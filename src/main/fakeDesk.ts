@@ -5,6 +5,7 @@
  */
 import { annotationLink, zoteroLink } from '../core/highlights';
 import { LOOSE_TASKS_ID } from '../shared/app';
+import { fakeDrafts } from './fakeDrafts';
 import type {
   Activity,
   AiLogEntry,
@@ -350,7 +351,7 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
   // ----- tasks -----
   const sourceOf = (noteId: string): Task['source'] => {
     const note = findNote(noteId);
-    const kinds: Record<NoteKind, TaskSourceKind> = { tasks: 'loose', thought: 'thought', meeting: 'meeting', work: 'work', paper: 'paper', aiLog: 'ai' };
+    const kinds: Record<NoteKind, TaskSourceKind> = { tasks: 'loose', thought: 'thought', meeting: 'meeting', work: 'work', paper: 'paper', aiLog: 'ai', draft: 'draft' };
     return { kind: note ? kinds[note.kind] : 'loose', noteId, title: note?.title ?? 'Tasks' };
   };
   const toTask = ({ noteId, ...task }: (typeof tasks)[number]): Task => ({ ...task, source: sourceOf(noteId) });
@@ -372,6 +373,7 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
       ['thought', 'Thoughts', thoughts],
       ['paper', 'Papers', papers],
       ['aiLog', 'AI log', aiLog.map((a) => ({ id: a.id, title: a.done, body: a.done }))],
+      ['draft', 'Drafts', drafts.drafts],
       ['tasks', '', [{ id: LOOSE_TASKS_ID, title: 'Tasks', body: tasks.filter((t) => t.noteId === LOOSE_TASKS_ID).map((t) => t.ref.text).join('\n') }]],
     ];
     for (const [kind, dir, notes] of all) {
@@ -496,7 +498,15 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
   };
   const recent = <T extends { date: string }>(items: T[]) => copy([...items].sort((a, b) => b.date.localeCompare(a.date)));
 
+  const drafts = fakeDrafts({
+    empty,
+    tasksOf: (noteId) => tasks.filter((t) => t.noteId === noteId).map(toTask),
+    addEdit: (noteId, text, at) => Object.assign(newTask(noteId, text, null), { at }),
+    changed,
+    nextId,
+  });
   const desk: Desk = {
+    ...drafts.desk,
     getSettings: async () => copy({ ...settings, deskId: settings.folder ? 'demo' : null }),
     updateSettings: async (patch) => {
       const given = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) as Partial<WorkspaceSettings>;

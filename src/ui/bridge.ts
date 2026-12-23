@@ -17,6 +17,7 @@ export async function connect(): Promise<{ desk: Desk; shell: Shell }> {
       pickFolder: async () => '/demo/Picked folder',
       suggestedFolder: async () => '/demo/Notebook',
       appVersion: async () => 'dev',
+      openDraftFolder: async () => ({ ok: true, value: null }),
     },
   };
 }

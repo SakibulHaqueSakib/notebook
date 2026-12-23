@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AgentAccessError, createDesk } from '../node/desk';
+import { draftTools } from './draftTools';
 import type { Result } from '../shared/types';
 
 const pageFields = {
@@ -51,7 +52,7 @@ const workFields = { title: id.optional(), status: z.enum(['now', 'next', 'later
   about: str.optional(), area: str.optional() };
 const patch = z.strictObject({ ...workFields, started: date.nullable().optional(), finished: date.nullable().optional(),
   body: z.strictObject({ text: str, version: str }).optional() });
-const taskFilter = z.strictObject({ sources: z.array(z.enum(['loose', 'thought', 'meeting', 'work', 'paper', 'ai'])).optional(),
+const taskFilter = z.strictObject({ sources: z.array(z.enum(['loose', 'thought', 'meeting', 'work', 'paper', 'ai', 'draft'])).optional(),
   includeDone: z.boolean().optional() });
 const paperFilter = z.strictObject({ status: status.optional() });
 const newTask = z.strictObject({ text: id, due: date.optional(), noteId: id.optional(), paper: paper.optional() })
@@ -104,6 +105,7 @@ export const tools = {
       return result.ok ? desk.importPaperNotes(args.paper) : result;
     }),
   sync_now: tool('Sync with connected storage. Only the user can approve removals.', empty, () => desk.syncNow()),
+  ...draftTools(tool, desk, page, pageFields),
 };
 
 export function isTool(name: string): name is keyof typeof tools {

@@ -10,6 +10,7 @@ const KINDS: Record<NoteKind, [IconName, string]> = {
   paper: ['papers', 'Paper'],
   aiLog: ['ailog', 'AI log'],
   tasks: ['tasks', 'Tasks'],
+  draft: ['drafts', 'Draft'],
 };
 
 interface Item {
@@ -42,6 +43,7 @@ export function Palette({ onClose }: { onClose: () => void }) {
     command('meetings', 'Go to Meetings', 'Ctrl+5', () => go({ screen: 'meetings' })),
     command('thoughts', 'Go to Thoughts', 'Ctrl+6', () => go({ screen: 'thoughts' })),
     command('ailog', 'Go to AI log', 'Ctrl+7', () => go({ screen: 'ailog' })),
+    command('drafts', 'Go to Drafts', 'Ctrl+8', () => go({ screen: 'drafts' })),
     command('settings', 'Open Settings', 'Ctrl+,', () => go({ screen: 'settings' })),
     command('refresh', 'Check Zotero', 'Papers', () => {
       void desk.checkZotero().then((r) => report(r) && notify('Zotero checked.'));

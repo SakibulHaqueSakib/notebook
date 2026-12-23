@@ -12,6 +12,8 @@ import type { Activity, AiLogEntry, BodyEdit, Desk, ImportedNote, LineRef, Meeti
 import { atomicWrite, deskStateDir, historyEntries, isMissing, readBytes, readHistory, removeFile, replaceFile, withLock } from './files';
 import type { FileContext, HistoryEntry } from './files';
 import { mcpSetup } from '../agent/setup';
+import { addEditLine, writePlace } from '../core/drafts';
+import { draftService, replaceLinked } from './drafts';
 import { indexWorkspace, newWorkspace, openWorkspace, watchWorkspace } from './workspace';
 import type { WorkspaceIndex } from './workspace';
 import { readSettings, saveSettings } from './settings';
@@ -48,7 +50,8 @@ const name = (title: string) => title.replace(/[<>:"/\\|?*]/g, ' ').replace(/\s/
 const byNewest = <T>(items: T[], date: (item: T) => string) => items.sort((a,b) => date(b).localeCompare(date(a)));
 /** A property as the one-line field on a screen shows it. */
 const asShown = (value: unknown) => Array.isArray(value) ? value.join(', ') : typeof value === 'string' ? value : '';
-interface ActivityRecord extends Activity { before: string | null; after: string | null; renamedFrom?: string }
+/** `linked`: `path` is inside a draft's folder outside the desk, not inside the desk. */
+interface ActivityRecord extends Activity { before: string | null; after: string | null; renamedFrom?: string; linked?: { draft: string; root: string } }
 
 export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?: OneDriveAuth }): Desk {
   const listeners = new Set<() => void>();
@@ -102,7 +105,10 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
     if (ctx?.root === watchedRoot && stopWatch) return;
     stopWatch?.();
     watchedRoot = listeners.size ? ctx?.root ?? null : null;
-    stopWatch = ctx && listeners.size ? watchWorkspace(ctx, () => { notify(); sync?.localChanged(); }) : undefined;
+    const stopDesk = ctx && listeners.size ? watchWorkspace(ctx, () => { notify(); sync?.localChanged(); }) : undefined;
+    // Changes in a linked LaTeX folder are not desk changes: nothing to sync.
+    const stopDrafts = stopDesk && drafts.watch(notify);
+    stopWatch = stopDesk && (() => { stopDesk(); stopDrafts?.(); });
   }
   async function index(): Promise<WorkspaceIndex> {
     const ctx = await context();
@@ -125,9 +131,9 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
     } catch (error) { return fail('storage', error instanceof Error ? error.message : 'Could not save.'); }
   }
   const activityFile = (ctx: FileContext) => join(deskStateDir(ctx.deskId), 'activity.jsonl');
-  async function activity(ctx: FileContext, path: string, id: string | null, before: string | null, after: string | null, renamedFrom?: string) {
+  async function activity(ctx: FileContext, path: string, id: string | null, before: string | null, after: string | null, renamedFrom?: string, extra?: Pick<ActivityRecord, 'summary' | 'linked'>) {
     if (who !== 'agent') return;
-    const record: ActivityRecord = { id: randomUUID(), at: new Date().toISOString(), summary: 'Changed ' + path, path, noteId: id, before, after, undone: false, canUndo: true, renamedFrom };
+    const record: ActivityRecord = { id: randomUUID(), at: new Date().toISOString(), summary: 'Changed ' + path, path, noteId: id, before, after, undone: false, canUndo: true, renamedFrom, ...extra };
     await mkdir(deskStateDir(ctx.deskId), { recursive: true });
     // The leading newline ends any line a crash cut off.
     await appendFile(activityFile(ctx), '\n' + JSON.stringify(record) + '\n');
@@ -139,6 +145,11 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
       });
     }
     catch (error) { if (isMissing(error)) return []; throw error; }
+  }
+  /** Where the file of a change is now: the desk, or a draft's folder while it is still linked and there. */
+  async function placeOf(ctx: FileContext, r: ActivityRecord): Promise<FileContext | null> {
+    if (!r.linked) return ctx;
+    return await drafts.folderOf(ctx, r.linked.draft) === r.linked.root ? { ...ctx, root: r.linked.root, unlisted: true } : null;
   }
   async function write(ctx: FileContext, path: string, raw: string, old: ParsedNote | null): Promise<Result<ParsedNote>> {
     if (!parseNote(path, raw, '')) return fail('invalid', 'Invalid note properties.');
@@ -313,7 +324,12 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
     const data = note.kind === 'paper' ? await readBytes(ctx.root, highlightsPath(path)) : null;
     return !!data && !importedData(data.bytes, note.id);
   }
+  const drafts = draftService({
+    who, context, index, mutate, write, add, update, matches, visible, notify,
+    linkedActivity: (ctx, n, root, file, before, after) => activity(ctx, file, n.id, before, after, undefined, { summary: `Changed ${file} in ${n.title}`, linked: { draft: n.id, root } }),
+  });
   const desk: Desk = {
+    ...drafts.desk,
     async listHistory(noteId) {
       const ctx = await context(); if (!ctx) return [];
       const idx = await indexWorkspace(ctx);
@@ -417,8 +433,9 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
           n = created.value;
         }
         if (!n) return missing();
-        const text = '- [ ] ' + task.text + (task.due ? ' due:' + task.due : '');
-        const raw = setBody(n, n.kind === 'paper' ? appendPaperSection(n.body, 'To do', text) : appendSection(n.body, n.kind === 'tasks' ? null : 'To do', text, n.kind === 'meeting' ? ['Notes', 'Decided', 'To do'] : ['To do']));
+        if (task.at && n.kind !== 'draft') return fail('invalid', 'Only an edit of a draft has a place.');
+        const text = '- [ ] ' + task.text + (task.at ? ' ' + writePlace(task.at) : '') + (task.due ? ' due:' + task.due : '');
+        const raw = setBody(n, n.kind === 'draft' ? addEditLine(n.body, text) : n.kind === 'paper' ? appendPaperSection(n.body, 'To do', text) : appendSection(n.body, n.kind === 'tasks' ? null : 'To do', text, n.kind === 'meeting' ? ['Notes', 'Decided', 'To do'] : ['To do']));
         const result = await write(ctx, n.path, raw, n);
         return result.ok ? ok(tasksIn(result.value).filter(t => t.ref.text === text).at(-1)!) : result;
       });
@@ -561,12 +578,24 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
     async logDone(e) { return mutate(async ctx => { const r = await add(ctx,'AI log',e.done,{ when: new Date().toISOString(), done: e.done, check: e.check ?? '', project: e.project ?? '' }, e.check ? '- [ ] '+e.check+'\n' : ''); return r.ok ? ok(ai(r.value)) : r; }); },
     async listActivity() {
       const ctx = await context(); if (!ctx) return [];
-      return Promise.all((await records(ctx)).reverse().map(async r => ({ id:r.id, at:r.at, summary:r.summary,path:r.path,noteId:r.noteId,undone:r.undone,canUndo: !r.undone && (!r.before || await readHistory(ctx,r.before) !== null) && ((await readBytes(ctx.root,r.path))?.version ?? null) === r.after && (!r.renamedFrom || !await readBytes(ctx.root,r.renamedFrom)) })));
+      return Promise.all((await records(ctx)).reverse().map(async r => {
+        const place = await placeOf(ctx, r);
+        const canUndo = !!place && !r.undone && (!r.before || await readHistory(ctx,r.before) !== null) && ((await readBytes(place.root,r.path).catch(() => null))?.version ?? null) === r.after && (!r.renamedFrom || !await readBytes(ctx.root,r.renamedFrom));
+        return { id:r.id, at:r.at, summary:r.summary,path:r.path,noteId:r.noteId,undone:r.undone,canUndo };
+      }));
     },
     async undoActivity(id) {
       if (who === 'agent') return fail('notAllowed','Only the user can undo changes.');
       return mutate(async ctx => {
         const entries = await records(ctx); const r = entries.find(e => e.id === id); if (!r || r.undone) return missing();
+        if (r.linked) {
+          const place = await placeOf(ctx, r);
+          const bytes = r.before && await readHistory(ctx, r.before);
+          if (!place || !bytes || !r.after || (await readBytes(place.root, r.path))?.version !== r.after) return changed();
+          const restored = await replaceLinked(place, r.path, bytes, r.after);
+          if (!restored.ok) return restored;
+          r.undone = true; await atomicWrite(activityFile(ctx),Buffer.from(entries.map(e=>JSON.stringify(e)).join('\n')+'\n')); return ok(null);
+        }
         if (((await readBytes(ctx.root,r.path))?.version ?? null) !== r.after || !r.after) return changed();
         if (r.renamedFrom) {
           if(await readBytes(ctx.root,r.renamedFrom)) return changed();
@@ -652,8 +681,8 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
     if (who === 'agent') return fail('notAllowed','Agents cannot open desks.');
     try { const ctx = await openWorkspace(folder); const settings = (await saveSettings({folder:ctx.root,storage:null}))!; await watchCurrent(); await syncService(); notify(); return ok(settings); } catch(error) { return fail('storage',reason(error)); }
   }
-  const reads = new Set<keyof Desk>(['overview', 'search', 'readNote', 'listTasks', 'listWork', 'listMeetings', 'listThoughts', 'listPapers', 'getPaper', 'getHighlightPicture', 'getZoteroStatus', 'listZoteroCollections', 'listZoteroPapers', 'listAiLog', 'listBrokenFiles', 'listActivity', 'getSyncState', 'listConflicts']);
-  const writes = new Set<keyof Desk>(['addTask', 'setTaskDone', 'setTaskDue', 'makeTask', 'addWork', 'updateWork', 'addMeeting', 'updateMeeting', 'addThought', 'updateThought', 'updatePaper', 'saveMyNotes', 'addPaperNote', 'addToExplore', 'removeToExplore', 'setSimilar', 'importPaperNotes', 'logDone', 'syncNow']);
+  const reads = new Set<keyof Desk>(['listDrafts', 'getDraft', 'readDraftFile', 'overview', 'search', 'readNote', 'listTasks', 'listWork', 'listMeetings', 'listThoughts', 'listPapers', 'getPaper', 'getHighlightPicture', 'getZoteroStatus', 'listZoteroCollections', 'listZoteroPapers', 'listAiLog', 'listBrokenFiles', 'listActivity', 'getSyncState', 'listConflicts']);
+  const writes = new Set<keyof Desk>(['editDraftFile', 'makeDraftPdf', 'addTask', 'setTaskDone', 'setTaskDue', 'makeTask', 'addWork', 'updateWork', 'addMeeting', 'updateMeeting', 'addThought', 'updateThought', 'updatePaper', 'saveMyNotes', 'addPaperNote', 'addToExplore', 'removeToExplore', 'setSimilar', 'importPaperNotes', 'logDone', 'syncNow']);
   return new Proxy(desk, {
     get(target, property: keyof Desk) {
       if (typeof target[property] !== 'function') return undefined;

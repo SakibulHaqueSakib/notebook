@@ -3,7 +3,7 @@ import { ignoredPath } from './syncPlan';
 import { LOOSE_TASKS_ID } from '../shared/app';
 import type { Note, NoteKind } from '../shared/types';
 
-const folders: Record<string, NoteKind> = { Thoughts: 'thought', Meetings: 'meeting', Work: 'work', Papers: 'paper', 'AI log': 'aiLog' };
+const folders: Record<string, NoteKind> = { Thoughts: 'thought', Meetings: 'meeting', Work: 'work', Papers: 'paper', 'AI log': 'aiLog', Drafts: 'draft' };
 export const kindOf = (path: string): NoteKind | undefined => path === 'Tasks.md' ? 'tasks' : /^(?:[^/]+)\/[^/]+\.md$/.test(path) && !path.includes('(conflict ') && !ignoredPath(path) ? folders[path.split('/')[0]!] : undefined;
 /** The file a sync conflict copy was made from; other paths stay as they are. */
 export const originalPath = (path: string) => path.replace(/ \(conflict [^/]*\)(?=\.[^./]*$|$)/, '');
@@ -27,6 +27,7 @@ function valid(kind: NoteKind, p: Properties): boolean {
     case 'meeting': return date(p['date']) && optional('with', strings);
     case 'work': return ['now', 'next', 'later', 'done'].includes(String(p['status'])) && ['about', 'area'].every(k => optional(k, string)) && ['started', 'finished'].every(k => optional(k, date));
     case 'paper': return string(p['title']) && ['authors', 'zoteroKeys', 'citekeys', 'tags', 'similar'].every(k => optional(k, strings)) && ['venue', 'doi', 'why'].every(k => optional(k, string)) && optional('year', v => Number.isInteger(v)) && optional('added', date) && optional('status', v => ['planned', 'reading', 'read'].includes(String(v)));
+    case 'draft': return optional('kind', v => ['paper', 'report', 'thesis', 'slides', 'other'].includes(String(v))) && optional('status', v => ['writing', 'review', 'submitted', 'done'].includes(String(v))) && ['venue', 'work'].every(k => optional(k, string)) && optional('due', date);
     case 'aiLog': return string(p['when']) && string(p['done']) && ['check', 'project'].every(k => optional(k, string));
     default: return true;
   }

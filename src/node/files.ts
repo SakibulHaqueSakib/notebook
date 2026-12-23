@@ -13,6 +13,11 @@ export interface FileContext {
   deskId: string;
   /** Why history keeps what this context overwrites or removes; omit for the user's own change or removal. */
   why?: HistoryReason;
+  /**
+   * A folder outside the desk (a draft's LaTeX folder): the old bytes are kept for undo, but not
+   * listed in history, whose paths are all inside the desk.
+   */
+  unlisted?: boolean;
 }
 /** One line of `history.jsonl`, beside the content in `history/<version>`. */
 export interface HistoryEntry {
@@ -257,7 +262,7 @@ const pruned = new Map<string, number>();
 /** Keep the old bytes. With `why`, also list them in "Older versions". */
 async function preserve(ctx: FileContext, rel: string, old: { bytes: Buffer; version: Version }, why?: HistoryReason): Promise<void> {
   await atomicWrite(path.join(deskStateDir(ctx.deskId), 'history', old.version), old.bytes);
-  if (!why) return;
+  if (!why || ctx.unlisted) return;
   const entry: HistoryEntry = { id: randomUUID(), at: new Date().toISOString(), why, path: rel, version: old.version };
   // The leading newline ends any line a crash cut off.
   await fs.appendFile(historyLog(ctx.deskId), '\n' + JSON.stringify(entry) + '\n');

@@ -75,6 +75,10 @@ export function moment(at: string): string {
 
 /** `due:2030-01-02` in a note reads as "due 2 Jan 2030". Only the look: the text stays. */
 export const DATE_MARK = /(?<=^|\s)(due|done):(\d{4}-\d{2}-\d{2})(?=\s|$)/g;
-export const dateWords = (text: string) => text.replace(DATE_MARK, (_, word: string, date: string) => `${word} ${shortDate(date)}`);
+export const dateWords = (text: string) =>
+  text
+    .replace(DATE_MARK, (_, word: string, date: string) => `${word} ${shortDate(date)}`)
+    // The place of a draft's edit, where a whole note is read.
+    .replace(/(?<=^|\s)at:(\S+?\.[A-Za-z0-9]+)(?::(\d+))?(?=\s|$)/g, (_, file: string, line?: string) => `in ${file.replace(/%20/g, ' ')}${line ? `, line ${line}` : ''}`);
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;

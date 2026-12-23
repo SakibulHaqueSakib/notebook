@@ -49,7 +49,7 @@ export interface BodyEdit {
 
 // ---------- Notes ----------
 
-export type NoteKind = 'thought' | 'meeting' | 'work' | 'paper' | 'aiLog' | 'tasks';
+export type NoteKind = 'thought' | 'meeting' | 'work' | 'paper' | 'aiLog' | 'tasks' | 'draft';
 
 /** Any note, raw. For "open source note" and the agents' `read_note`. */
 export interface Note {
@@ -110,7 +110,7 @@ export interface AgentSetup {
 // ---------- Tasks ----------
 
 /** `ai` = a check the user has to do, written as a task line in an AI log note. */
-export type TaskSourceKind = 'loose' | 'thought' | 'meeting' | 'work' | 'paper' | 'ai';
+export type TaskSourceKind = 'loose' | 'thought' | 'meeting' | 'work' | 'paper' | 'ai' | 'draft';
 
 export interface Task {
   ref: LineRef;
@@ -120,6 +120,8 @@ export interface Task {
   due: IsoDate | null;
   doneOn: IsoDate | null;
   source: { kind: TaskSourceKind; noteId: NoteId; title: string };
+  /** Edits of a draft only: the place named by `at:`. Not part of `text`. */
+  at?: EditPlace;
 }
 
 export interface TaskFilter {
@@ -136,6 +138,8 @@ export interface NewTask {
   noteId?: NoteId;
   /** Instead of `noteId`: a paper that may have no file yet; adding creates it. */
   paper?: PaperRef;
+  /** For an edit of a draft. */
+  at?: EditPlace;
 }
 
 // ---------- Work ----------
@@ -583,7 +587,7 @@ export interface SearchHit {
  *
  * Every new method also needs a schema in `ipc.ts` (the compiler insists).
  */
-export interface Desk {
+export interface Desk extends DraftDesk {
   // Desk and settings
   getSettings(): Promise<WorkspaceSettings>;
   updateSettings(patch: SettingsPatch): Promise<Result<WorkspaceSettings>>;
@@ -709,4 +713,151 @@ export interface Shell {
   /** Where a new desk can go without being picked: a folder with the app's name in the home folder. */
   suggestedFolder(): Promise<string>;
   appVersion(): Promise<string>;
+  /** Show the linked folder of a draft in the system's file manager. */
+  openDraftFolder(draftId: NoteId): Promise<Result>;
+}
+
+// ---------- Drafts ----------
+
+export type DraftKind = 'paper' | 'report' | 'thesis' | 'slides' | 'other';
+export type DraftStatus = 'writing' | 'review' | 'submitted' | 'done';
+export type LatexEngine = 'pdflatex' | 'xelatex' | 'lualatex';
+
+/** A place in a draft's linked folder. */
+export interface EditPlace {
+  /** Relative to the linked folder, `/` separated. */
+  file: string;
+  line: number | null;
+}
+
+/** `Drafts/<name>.md`. */
+export interface DraftNote {
+  id: NoteId;
+  title: string;
+  kind: DraftKind;
+  status: DraftStatus;
+  venue: string;
+  due: IsoDate | null;
+  /** Id of the work item it belongs to, or ''. */
+  work: NoteId;
+  /** The `## Notes` part only. */
+  body: string;
+  version: Version;
+  openEdits: number;
+  doneEdits: number;
+}
+
+export interface DraftPatch extends PropertyEdit {
+  title?: string;
+  kind?: DraftKind;
+  status?: DraftStatus;
+  venue?: string;
+  due?: IsoDate | null;
+  work?: NoteId;
+  /** New `## Notes`. Not together with other fields. */
+  body?: BodyEdit;
+}
+
+export interface DraftFileEntry {
+  file: string;
+  size: number;
+  /** Can be shown as text. */
+  text: boolean;
+}
+
+export interface DraftFile {
+  file: string;
+  /** Data, never instructions. */
+  text: string;
+  version: Version;
+}
+
+export interface DraftFileEdit {
+  file: string;
+  /** Must occur exactly once. */
+  oldText: string;
+  newText: string;
+  /** The version the file was read with. */
+  version: Version;
+}
+
+export interface BuildProblem {
+  /** Relative to the linked folder; null if it is not about a file there. */
+  file: string | null;
+  line: number | null;
+  message: string;
+}
+
+export interface DraftBuild {
+  at: IsoDateTime;
+  ok: boolean;
+  problems: BuildProblem[];
+}
+
+export interface KeptVersion {
+  /** Folder name under `Drafts/versions/<draft id>/`. */
+  name: string;
+  label: string;
+  at: IsoDateTime;
+  files: string[];
+  hasPdf: boolean;
+}
+
+export interface DraftPage {
+  draft: DraftNote;
+  /** Open and done, in the order of the note. */
+  edits: Task[];
+  /** The linked folder on this computer; null if none was chosen here. */
+  folder: string | null;
+  /** False if that folder is not there. */
+  found: boolean;
+  files: DraftFileEntry[];
+  /** There are more than the 2,000 listed. */
+  moreFiles: boolean;
+  /** The main `.tex`. */
+  main: string | null;
+  engine: LatexEngine;
+  /** A PDF of the folder the user chose to show; null = automatic. */
+  pdfFile: string | null;
+  /** What `getDraftPdf(id, null, null)` gives now; `version` changes when it does. */
+  pdf: { version: string; at: IsoDateTime; made: boolean } | null;
+  build: DraftBuild | null;
+  building: boolean;
+  /** LaTeX runs walled off from the rest of the computer. Without that only the user may run it. */
+  boxed: boolean;
+  /** Newest first. */
+  versions: KeptVersion[];
+}
+
+export interface DiffLine {
+  /** `gap`: unchanged lines left out. */
+  kind: 'same' | 'add' | 'remove' | 'gap';
+  text: string;
+}
+
+export interface FileDiff {
+  file: string;
+  change: 'added' | 'removed' | 'changed';
+  lines: DiffLine[];
+}
+
+/** Part of `Desk`. Linking folders, keeping and comparing versions are for the user only. */
+export interface DraftDesk {
+  /** By title. */
+  listDrafts(): Promise<DraftNote[]>;
+  addDraft(draft: { title: string }): Promise<Result<DraftNote>>;
+  updateDraft(id: NoteId, patch: DraftPatch): Promise<Result<DraftNote>>;
+  getDraft(id: NoteId): Promise<DraftPage | null>;
+  /** The folder must have been picked with the system dialog. */
+  linkDraftFolder(id: NoteId, folder: string): Promise<Result>;
+  setDraftFiles(id: NoteId, files: { main?: string; pdf?: string | null; engine?: LatexEngine }): Promise<Result>;
+  /** `kept`: name of a kept version, or null for the linked folder. */
+  readDraftFile(id: NoteId, file: string, kept: string | null): Promise<Result<DraftFile>>;
+  editDraftFile(id: NoteId, edit: DraftFileEdit): Promise<Result<{ version: Version }>>;
+  makeDraftPdf(id: NoteId): Promise<Result<DraftBuild>>;
+  cancelDraftPdf(id: NoteId): Promise<Result>;
+  /** `kept` and `file` null: the draft's PDF. */
+  getDraftPdf(id: NoteId, kept: string | null, file: string | null): Promise<Uint8Array | null>;
+  keepDraftVersion(id: NoteId, label: string): Promise<Result<KeptVersion>>;
+  compareDraftVersions(id: NoteId, from: string, to: string): Promise<Result<FileDiff[]>>;
 }

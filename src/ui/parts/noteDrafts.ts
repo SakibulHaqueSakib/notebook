@@ -1,10 +1,10 @@
-/** How the text and fields of meetings, thoughts and work are saved and read back. */
+/** How the text and fields of meetings, thoughts, work and drafts are saved and read back. */
 import type { Desk, NoteId, Result } from '../../shared/types';
 import { noteRoute } from './context';
 import { currentDraftKey, type DraftFinder, type DraftSpec, type Saved } from './drafts';
 
-export type EditableKind = 'meeting' | 'thought' | 'work';
-export type FieldName = 'title' | 'with' | 'about' | 'area';
+export type EditableKind = 'meeting' | 'thought' | 'work' | 'draft';
+export type FieldName = 'title' | 'with' | 'about' | 'area' | 'venue';
 
 interface Item {
   id: NoteId;
@@ -14,14 +14,16 @@ interface Item {
   with?: string[];
   about?: string;
   area?: string;
+  venue?: string;
 }
 
 const read = (desk: Desk, kind: EditableKind): Promise<Item[]> =>
-  kind === 'meeting' ? desk.listMeetings() : kind === 'thought' ? desk.listThoughts() : desk.listWork();
+  kind === 'meeting' ? desk.listMeetings() : kind === 'thought' ? desk.listThoughts() : kind === 'draft' ? desk.listDrafts() : desk.listWork();
 
 function update(desk: Desk, kind: EditableKind, id: NoteId, patch: object): Promise<Result<Item>> {
   if (kind === 'meeting') return desk.updateMeeting(id, patch);
   if (kind === 'thought') return desk.updateThought(id, patch);
+  if (kind === 'draft') return desk.updateDraft(id, patch);
   return desk.updateWork(id, patch);
 }
 
@@ -59,7 +61,7 @@ export function noteDraft(desk: Desk, kind: EditableKind, id: NoteId, title: str
 /** For `connectDrafts`: unsaved words from an earlier run that can be saved right away. */
 export function noteDraftFor(desk: Desk): DraftFinder {
   const find = (key: string): DraftSpec | null => {
-    const [, kind, id, field] = /^(meeting|thought|work):([^:]+)(?::(title|with|about|area))?$/.exec(key) ?? [];
+    const [, kind, id, field] = /^(meeting|thought|work|draft):([^:]+)(?::(title|with|about|area|venue))?$/.exec(key) ?? [];
     return kind && id ? noteDraft(desk, kind as EditableKind, id, '', field as FieldName | undefined) : null;
   };
   return Object.assign(find, { desk });

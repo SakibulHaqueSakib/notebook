@@ -13,12 +13,16 @@ export const SOURCE_LABEL: Record<TaskSourceKind, string> = {
   work: 'Work',
   paper: 'Paper',
   ai: 'AI check',
+  draft: 'Draft',
 };
 
 export function sourceRoute({ kind, noteId }: Task['source']): Route | null {
   if (kind === 'loose') return null;
   return noteRoute(kind === 'ai' ? 'aiLog' : kind, noteId);
 }
+
+/** `intro.tex, line 4`: the file without its folders; the whole path is in the tooltip. */
+const placeText = ({ file, line }: NonNullable<Task['at']>) => file.slice(file.lastIndexOf('/') + 1) + (line ? `, line ${line}` : '');
 
 export function DueLabel({ due }: { due: string | null }) {
   if (!due) return null;
@@ -73,6 +77,11 @@ export function TaskRow({
       />
       <span className="task-text">{task.text}</span>
       <span className="task-meta">
+        {task.at && (
+          <button type="button" className="source-link place-link" title={`Show ${placeText(task.at)}`} onClick={() => go({ screen: 'drafts', id: task.source.noteId, place: task.at })}>
+            <span className="source-name">{placeText(task.at)}</span>
+          </button>
+        )}
         {source && route && (
           <button type="button" className="source-link" title={`Open ${task.source.title}`} onClick={() => go(route)}>
             <span className="source-name">{date === 'input' ? task.source.title : SOURCE_LABEL[task.source.kind]}</span> ↗

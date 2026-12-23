@@ -38,7 +38,7 @@ test('agents use stdio, share a desk and obey live access levels', async () => {
     }
     const a = await connect();
     const b = await connect();
-    expect((await a.listTools()).tools).toHaveLength(17);
+    expect((await a.listTools()).tools).toHaveLength(23);
     async function call<T = Record<string, unknown>>(name: string, args: Record<string, unknown> = {}, client = a) {
       const response = await client.callTool({ name, arguments: args });
       const result = response.structuredContent as Result<T>;

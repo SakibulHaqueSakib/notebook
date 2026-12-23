@@ -1,0 +1,174 @@
+/**
+ * Make a PDF with latexmk. A `.tex` file is a program. The flags stop it running other programs, but
+ * not all file reading (pdfTeX embeds any file it is told to), so on Linux the whole build also runs
+ * inside bubblewrap, which shows it only TeX, the linked folder (read only) and the build folder.
+ */
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { constants } from 'node:fs';
+import * as fs from 'node:fs/promises';
+import { homedir, platform } from 'node:os';
+import path from 'node:path';
+import { atomicWrite, readBytes } from './files';
+import type { BuildProblem, DraftBuild, LatexEngine } from '../shared/types';
+
+const LIMIT = 120_000;
+const FLAG: Record<LatexEngine, string> = { pdflatex: '-pdf', xelatex: '-pdfxe', lualatex: '-pdflua' };
+
+export async function findProgram(name: string): Promise<string | null> {
+  const dirs = (process.env.PATH ?? '').split(path.delimiter).filter(dir => path.isAbsolute(dir));
+  // An app started from the dock does not get the shell's PATH.
+  if (platform() === 'darwin') dirs.push('/Library/TeX/texbin');
+  for (const dir of dirs) {
+    const file = path.join(dir, platform() === 'win32' ? name + '.exe' : name);
+    if (await fs.access(file, constants.X_OK).then(() => true, () => false)) return file;
+  }
+  return null;
+}
+
+/** Folders a build may see, read only. */
+async function toolFolders(latexmk: string): Promise<string[]> {
+  const home = homedir();
+  const folders = ['/usr', '/bin', '/sbin', '/lib', '/lib32', '/lib64', '/opt', '/etc/alternatives', '/etc/fonts', '/etc/texmf',
+    '/etc/papersize', '/etc/ld.so.cache', '/etc/perl', '/var/lib/texmf', path.join(home, 'texmf'), path.join(home, '.fonts'), path.join(home, '.local/share/fonts')];
+  // A TeX Live of one's own: `<root>/bin/<system>/latexmk`.
+  for (const file of [latexmk, await fs.realpath(latexmk)]) {
+    const root = path.resolve(file, '../../..');
+    const own = root !== path.parse(root).root && !(home + path.sep).startsWith(root + path.sep);
+    if (own && !file.startsWith('/usr/')) folders.push(root);
+  }
+  return folders;
+}
+
+const boxArgs = (folders: string[]) => ['--unshare-all', '--die-with-parent', '--new-session', '--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp',
+  ...folders.flatMap(dir => ['--ro-bind-try', dir, dir])];
+
+let probe: Promise<string | null> | undefined;
+/** The bubblewrap program, if it works here. Some systems have it but forbid what it needs. */
+export function sandbox(): Promise<string | null> {
+  return probe ??= (async () => {
+    if (platform() !== 'linux') return null;
+    const bwrap = await findProgram('bwrap');
+    if (!bwrap) return null;
+    const args = [...boxArgs(['/usr', '/bin', '/lib', '/lib64']), '/usr/bin/true'];
+    return new Promise<string | null>(done => execFile(bwrap, args, { timeout: 10_000 }, error => done(error ? null : bwrap)));
+  })();
+}
+
+export function parseLog(log: string, mainDir: string): BuildProblem[] {
+  const problems: BuildProblem[] = [];
+  const seen = new Set<string>();
+  const add = (file: string | null, line: number | null, message: string) => {
+    if (file) {
+      const relative = path.posix.normalize(path.posix.join(mainDir, file));
+      // Something of TeX's own, or outside the folder: named, not linked.
+      if (path.posix.isAbsolute(file) || relative.startsWith('..')) [message, file, line] = [path.posix.basename(file) + ': ' + message, null, null];
+      else file = relative;
+    }
+    const key = file + ':' + line + ':' + message;
+    if (!seen.has(key) && problems.length < 50) problems.push({ file, line, message: message.slice(0, 300) });
+    seen.add(key);
+  };
+  for (const text of log.split(/\r?\n/)) {
+    let match = /^((?:\.{0,2}\/)?[^:\n]+\.[A-Za-z]+):(\d+): (.+)$/.exec(text);
+    if (match && !match[3]!.startsWith(' ==>')) add(match[1]!, Number(match[2]), match[3]!);
+    // bibtex: "I was expecting a `,'---line 3 of file refs.bib"
+    else if ((match = /^(.+?)---line (\d+) of file (.+)$/.exec(text))) add(match[3]!, Number(match[2]), match[1]!);
+    else if (/^(! |I couldn't open )/.test(text)) add(null, null, text.replace(/^! /, ''));
+  }
+  return problems;
+}
+
+export interface BuildRequest {
+  /** The linked folder. */
+  folder: string;
+  /** Relative to it. */
+  main: string;
+  engine: LatexEngine;
+  /** Sub-folders of the main file's folder: `\include` writes its `.aux` into the same ones. */
+  subfolders: string[];
+  /** Build folder in the state folder; the user's own build files are not touched. */
+  dir: string;
+  /** Where the finished PDF goes. */
+  pdf: string;
+  signal: AbortSignal;
+  timeout?: number;
+}
+
+export class CannotBuild extends Error {}
+
+export async function makePdf({ folder, main, engine, subfolders, dir, pdf, signal, timeout = LIMIT }: BuildRequest): Promise<DraftBuild> {
+  const latexmk = await findProgram('latexmk');
+  if (!latexmk) throw new CannotBuild('latexmk is not installed. Install TeX Live (or MiKTeX) to make PDFs.');
+  if (!await findProgram(engine)) throw new CannotBuild(engine + ' is not installed.');
+  const name = path.posix.basename(main);
+  // latexmk hands this name to a shell.
+  if (!/^[\p{L}\p{N}_][\p{L}\p{M}\p{N} _.()+,=@-]*\.(tex|ltx)$/u.test(name)) throw new CannotBuild('Rename the main file: use letters, numbers, spaces, dots, - or _.');
+
+  const mainDir = path.posix.dirname(main) === '.' ? '' : path.posix.dirname(main);
+  await fs.mkdir(dir, { recursive: true });
+  const out = path.join(await fs.realpath(dir), 'out');
+  const home = path.join(path.dirname(out), 'home');
+  await fs.mkdir(home, { recursive: true });
+  for (const sub of ['', ...subfolders]) await fs.mkdir(path.join(out, sub), { recursive: true });
+  const cwd = path.join(folder, mainDir);
+  const env: Record<string, string> = { openin_any: 'p', openout_any: 'p', TEXMFOUTPUT: out, max_print_line: '10000' };
+  const args = ['-norc', '-no-shell-escape', '-interaction=nonstopmode', '-file-line-error', '-g', FLAG[engine], '-outdir=' + out, name];
+
+  const bwrap = await sandbox();
+  let command = latexmk;
+  let commandArgs = args;
+  if (bwrap) {
+    command = bwrap;
+    Object.assign(env, { PATH: path.dirname(latexmk) + ':/usr/bin:/bin', HOME: home, TEXMFHOME: path.join(homedir(), 'texmf'), TEXMFVAR: path.join(home, 'var'), LANG: 'C.UTF-8' });
+    commandArgs = [...boxArgs(await toolFolders(latexmk)), '--ro-bind', folder, folder, '--bind', out, out, '--bind', home, home,
+      '--chdir', cwd, '--clearenv', ...Object.entries(env).flatMap(([key, value]) => ['--setenv', key, value]), latexmk, ...args];
+  }
+
+  const started = Date.now();
+  let output = '';
+  const ended = await new Promise<{ code: number | null; stopped: string | null }>((done, fail) => {
+    let stopped: string | null = null;
+    const child = spawn(command, commandArgs, { cwd, env: { ...process.env, ...env }, detached: platform() !== 'win32', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    running.add(child);
+    const collect = (data: Buffer) => { output = (output + data.toString('utf8')).slice(-100_000); };
+    child.stdout.on('data', collect);
+    child.stderr.on('data', collect);
+    const stop = (why: string) => { stopped ??= why; kill(child); };
+    const timer = setTimeout(() => stop('Stopped: it took longer than 2 minutes.'), timeout);
+    const cancel = () => stop('Stopped.');
+    signal.addEventListener('abort', cancel);
+    if (signal.aborted) cancel();
+    const finish = () => { clearTimeout(timer); signal.removeEventListener('abort', cancel); running.delete(child); };
+    child.on('error', error => { finish(); fail(error); });
+    child.on('close', code => { finish(); done({ code, stopped }); });
+  });
+
+  const jobName = name.replace(/\.(tex|ltx)$/i, '');
+  const read = (file: string) => readBytes(out, file).then(data => data?.bytes ?? null, () => null);
+  const made = await fs.lstat(path.join(out, jobName + '.pdf')).catch(() => null);
+  // After an error there is often still a PDF, and it helps to see it.
+  if (!ended.stopped && made?.isFile() && made.mtimeMs >= started - 1000) {
+    const bytes = await read(jobName + '.pdf');
+    if (bytes) await atomicWrite(pdf, bytes);
+  }
+  const at = new Date().toISOString();
+  if (ended.stopped) return { at, ok: false, problems: [{ file: null, line: null, message: ended.stopped }] };
+  if (ended.code === 0) return { at, ok: true, problems: [] };
+  const log = [(await read(jobName + '.log'))?.toString('utf8'), (await read(jobName + '.blg'))?.toString('utf8')].join('\n');
+  const problems = parseLog(log, mainDir);
+  if (!problems.length) problems.push({ file: null, line: null, message: 'LaTeX stopped: ' + output.trim().split(/\r?\n/).slice(-3).join(' ').slice(-300) });
+  return { at, ok: false, problems };
+}
+
+// ---------- Stopping. Only what was started here. ----------
+
+const running = new Set<ChildProcess>();
+function kill(child: ChildProcess): void {
+  if (!child.pid || child.exitCode !== null) return;
+  if (platform() === 'win32') execFile('taskkill', ['/pid', String(child.pid), '/t', '/f'], () => undefined);
+  else {
+    // The whole group: latexmk starts the engine, bibtex and so on.
+    try { process.kill(-child.pid, 'SIGKILL'); } catch { /* It has just ended. */ }
+  }
+}
+process.on('exit', () => running.forEach(kill));

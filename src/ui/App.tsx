@@ -25,7 +25,7 @@ import { Today } from './screens/Today';
 import { Work } from './screens/Work';
 
 // Screens kept in their own folders, loaded when first shown. A missing one says so.
-const others = import.meta.glob<{ default: ComponentType }>('./{papers,settings,ailog,setup}/index.tsx');
+const others = import.meta.glob<{ default: ComponentType }>('./{papers,settings,ailog,setup,drafts}/index.tsx');
 function screenFrom(folder: string): ComponentType {
   const load = others[`./${folder}/index.tsx`];
   return load ? lazy(load) : () => <p className="screen-scroll">This screen is not built yet.</p>;
@@ -34,6 +34,7 @@ const Papers = screenFrom('papers');
 const Settings = screenFrom('settings');
 const AiLog = screenFrom('ailog');
 const Setup = screenFrom('setup');
+const Drafts = screenFrom('drafts');
 
 const SCREENS: Record<ScreenName, ComponentType> = {
   today: Today,
@@ -43,10 +44,11 @@ const SCREENS: Record<ScreenName, ComponentType> = {
   meetings: Meetings,
   thoughts: Thoughts,
   ailog: AiLog,
+  drafts: Drafts,
   settings: Settings,
 };
-/** Ctrl+1 … Ctrl+7 */
-const ORDER: ScreenName[] = ['today', 'tasks', 'papers', 'work', 'meetings', 'thoughts', 'ailog'];
+/** Ctrl+1 … Ctrl+8 */
+const ORDER: ScreenName[] = ['today', 'tasks', 'papers', 'work', 'meetings', 'thoughts', 'ailog', 'drafts'];
 
 /** A screen that breaks must not take the rest of the window with it. */
 class Guard extends Component<{ children: ReactNode }, { broken: boolean }> {

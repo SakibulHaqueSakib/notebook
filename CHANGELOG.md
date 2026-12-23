@@ -2,6 +2,17 @@
 
 All notable changes to Notebook are listed here.
 
+## 0.2.0
+
+### Added
+
+- **Drafts**: track the papers and reports you write in LaTeX. Link a folder, keep edits (with file and line) and notes, read the files, make the PDF and see it inside the app, keep versions and compare them.
+- **Drafts for AI agents**: six new tools to read a draft, change its files, make its PDF and tick its edits, with undo.
+
+### Known limits
+
+- LaTeX is walled off only on Linux with `bubblewrap`. Elsewhere the draft page warns, and AI agents cannot make PDFs.
+
 ## 0.1.0 — Unreleased
 
 First version of Notebook.
