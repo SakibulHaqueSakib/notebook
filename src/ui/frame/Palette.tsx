@@ -1,7 +1,7 @@
 /** Ctrl+K: search the desk, or run a command. */
 import { useCallback, useState, type KeyboardEvent } from 'react';
 import type { Desk, NoteKind } from '../../shared/types';
-import { Dialog, Icon, noteRoute, notify, report, useApp, useData, type IconName } from '../parts';
+import { Dialog, Icon, noteRoute, notify, onPhone, report, useApp, useData, type IconName } from '../parts';
 
 const KINDS: Record<NoteKind, [IconName, string]> = {
   thought: ['thoughts', 'Thought'],
@@ -30,7 +30,8 @@ export function Palette({ onClose }: { onClose: () => void }) {
     group: 'Commands',
     icon,
     label,
-    meta,
+    // Its shortcut: a phone has no such keys.
+    meta: onPhone ? '' : meta,
     run,
   });
   const commands = [
@@ -49,7 +50,7 @@ export function Palette({ onClose }: { onClose: () => void }) {
     command('refresh', 'Sync now', 'Storage', () => {
       void desk.syncNow().then((r) => report(r) && notify('Synced.'));
     }),
-  ].filter((c) => c.label.toLowerCase().includes(query.trim().toLowerCase()));
+  ].filter((c) => !(onPhone && c.label === 'Check Zotero') && c.label.toLowerCase().includes(query.trim().toLowerCase()));
 
   const items: Item[] = [
     ...(query.trim() ? (hits ?? []) : []).slice(0, 20).map((hit): Item => ({

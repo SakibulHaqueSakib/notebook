@@ -10,6 +10,7 @@ import {
   Empty,
   ErrorLine,
   Icon,
+  onPhone,
   plural,
   report,
   SectionHead,
@@ -260,7 +261,7 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
               </>
             ) : (
               <Empty>
-                {fromZotero ? 'Nothing imported yet. Use Import notes above.' : 'This paper is not from Zotero.'}
+                {fromZotero ? (onPhone ? 'Nothing imported yet. Import notes on your computer.' : 'Nothing imported yet. Use Import notes above.') : 'This paper is not from Zotero.'}
               </Empty>
             )}
           </section>

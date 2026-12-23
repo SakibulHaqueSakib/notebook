@@ -1,0 +1,28 @@
+// The Android shell: one activity around the screens in ../out/android (made by `npm run android:build`).
+plugins { id 'com.android.application' version '9.5.3' }
+
+// Name, id and version come from the same places as on the desktop.
+def appTs = file('../src/shared/app.ts').text
+def constant = { key -> (appTs =~ /${key} = '([^'\n]+)'/)[0][1] }
+def release = new groovy.json.JsonSlurper().parse(file('../package.json')).version
+def (major, minor, patch) = release.tokenize('.-').take(3)*.toInteger()
+
+android {
+  namespace = 'app.notebook'
+  compileSdk = 36
+  defaultConfig {
+    applicationId = constant('APP_ID')
+    minSdk = 30
+    targetSdk = 36
+    versionCode = major * 10000 + minor * 100 + patch
+    versionName = release
+    resValue 'string', 'app_name', constant('APP_NAME')
+  }
+  buildFeatures { resValues = true }
+  compileOptions {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+  }
+  sourceSets { main { assets.srcDirs = ['../out/android'] } }
+  lint { abortOnError = true }
+}

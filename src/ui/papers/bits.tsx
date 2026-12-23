@@ -1,7 +1,7 @@
 /** Shared by the lists and the paper page. */
 import { useState } from 'react';
 import type { PaperRef, PaperStatus, Result, NotesImport } from '../../shared/types';
-import { Button, Icon, notify, plural, report, StatusMark, useApp } from '../parts';
+import { Button, Icon, notify, onPhone, plural, report, StatusMark, useApp } from '../parts';
 
 const STATUSES: PaperStatus[] = ['planned', 'reading', 'read'];
 
@@ -34,6 +34,8 @@ const told = ({ added, changed, removed }: NotesImport) =>
 export function ImportButton({ paperRef, hasNotes, small = true }: { paperRef: PaperRef; hasNotes: boolean; small?: boolean }) {
   const { desk } = useApp();
   const [busy, setBusy] = useState(false);
+  // Highlights come in on the computer, where Zotero is.
+  if (onPhone) return null;
   const run = async () => {
     setBusy(true);
     const result: Result<NotesImport> = await desk.importPaperNotes(paperRef).finally(() => setBusy(false));

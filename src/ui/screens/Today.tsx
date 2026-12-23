@@ -7,6 +7,7 @@ import {
   longDate,
   noteRoute,
   notify,
+  onPhone,
   report,
   Screen,
   SectionHead,
@@ -199,7 +200,7 @@ export function Today() {
       subtitle={longDate()}
       actions={
         <>
-          <Button onClick={checkZotero}>Check Zotero</Button>
+          {!onPhone && <Button onClick={checkZotero}>Check Zotero</Button>}
           <Button variant="primary" icon="plus" onClick={() => quickAdd()}>
             Quick add
           </Button>
@@ -226,12 +227,12 @@ export function Today() {
       {data?.nothingYet && (
         <div className="empty-state">
           <h2 className="empty-title">Your desk is ready</h2>
-          <p className="empty-desc">Add a task or a quick thought, or connect Zotero to bring in your highlights.</p>
+          <p className="empty-desc">{onPhone ? 'Add a task or a quick thought.' : 'Add a task or a quick thought, or connect Zotero to bring in your highlights.'}</p>
           <div className="empty-actions">
             <Button variant="primary" onClick={() => quickAdd('task')}>
               Add first task
             </Button>
-            <Button onClick={() => go({ screen: 'settings' })}>Connect Zotero or bring in notes</Button>
+            {!onPhone && <Button onClick={() => go({ screen: 'settings' })}>Connect Zotero or bring in notes</Button>}
           </div>
         </div>
       )}

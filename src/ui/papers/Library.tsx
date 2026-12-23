@@ -1,7 +1,7 @@
 /** The tree, and next to it the papers on your desk or in one collection. */
 import { useCallback, useState } from 'react';
 import type { Desk, PaperCard, PaperRef, PaperStatus, ZoteroPaper, ZoteroRef } from '../../shared/types';
-import { ago, Button, Empty, ErrorLine, plural, report, Screen, Segmented, Tag, useApp, useData } from '../parts';
+import { ago, Button, Empty, ErrorLine, onPhone, plural, report, Screen, Segmented, Tag, useApp, useData } from '../parts';
 import { ImportButton, StatusPicker, ZoteroButton } from './bits';
 import { collectionId, Tree } from './Tree';
 
@@ -214,7 +214,7 @@ export function Library() {
       subtitle={
         collection ? `Zotero collection · ${collection.count} items` : 'Papers with imported notes or a status'
       }
-      actions={
+      actions={!onPhone && (
         <>
           {zotero?.checkedAt && <span className="section-meta num">Checked {ago(zotero.checkedAt)}</span>}
           <Button icon="refresh" disabled={checking || !zotero?.folder} onClick={check}>
@@ -222,17 +222,18 @@ export function Library() {
           </Button>
           {collection && <ZoteroButton text link={collection.link} />}
         </>
-      }
+      )}
     >
       <div className="papers-split">
-        <Tree
+        {/* The collections are in Zotero, on the computer. */}
+        {!onPhone && <Tree
           collections={data?.collections ?? []}
           chosen={chosen}
           toggled={toggled}
           toggle={toggle}
           choose={choose}
           deskCount={cards.length}
-        />
+        />}
         <div className="papers-main">
           <div className="papers-toolbar">
             <Segmented label="Show by status" options={FILTERS} value={filter} onChange={setFilter} />
@@ -260,7 +261,7 @@ export function Library() {
           <div className="papers-list-scroll" tabIndex={0}>
             {failed && <ErrorLine>The papers could not be read.</ErrorLine>}
             {zotero?.problem && <ErrorLine>{zotero.problem.message}</ErrorLine>}
-            {zotero && !zotero.folder && (
+            {!onPhone && zotero && !zotero.folder && (
               <p className="empty-line">
                 Zotero is not connected.{' '}
                 <Button small onClick={() => go({ screen: 'settings' })}>
@@ -279,7 +280,9 @@ export function Library() {
                   ? 'No paper matches.'
                   : collection
                     ? 'No papers in this collection.'
-                    : 'No papers on your desk yet. Choose a collection, then set a status or import notes.'}
+                    : onPhone
+                      ? 'No papers on this desk yet. They come from Zotero on your computer.'
+                      : 'No papers on your desk yet. Choose a collection, then set a status or import notes.'}
               </Empty>
             )}
           </div>

@@ -2,6 +2,12 @@
 
 All notable changes to Notebook are listed here.
 
+## 0.2.0 — Unreleased
+
+### Added
+
+- **Android app** (first version, a test build): the same screens on a phone, with a desk of its own that works without a network. Read and change tasks, thoughts, meetings, work and papers; highlights and pictures are shown. A bar at the bottom for the main screens, one thing at a time, Android's Back button, light and dark. Words are kept as you type them, also when Android stops the app. It cannot sync yet, and Zotero, agents and the vault import stay on the computer.
+
 ## 0.1.0 — Unreleased
 
 First version of Notebook.

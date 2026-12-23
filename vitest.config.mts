@@ -1,7 +1,25 @@
-import { defineConfig } from 'vitest/config';
+import { defineConfig, type Plugin } from 'vitest/config';
+import { phoneModules } from './vite.android.config.mts';
+
+/** Gives `src/node` the phone's files; the tests themselves keep Node's. */
+const phone: Plugin = {
+  name: 'phone-under-service',
+  enforce: 'pre',
+  resolveId: (id, importer) => (/\/src\/node\/(?!.*\.test\.)/.test(importer ?? '') ? phoneModules[id] : undefined),
+};
 
 export default defineConfig({
   test: {
-    include: ['src/**/*.test.{ts,tsx}', 'tests/unit/**/*.test.{ts,tsx}'],
+    projects: [
+      { test: { name: 'computer', include: ['src/**/*.test.{ts,tsx}', 'tests/unit/**/*.test.{ts,tsx}', 'tests/android/**/*.test.ts'] } },
+      {
+        plugins: [phone],
+        test: {
+          name: 'phone',
+          include: ['src/node/desk.test.ts', 'tests/unit/{files,sync,sync-crash}.test.ts'],
+          setupFiles: ['tests/android/underService.ts'],
+        },
+      },
+    ],
   },
 });

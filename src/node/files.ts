@@ -135,6 +135,8 @@ export async function publishTemp(temp: string, file: string, bytes: Buffer, gua
 }
 
 async function processStart(pid: number): Promise<string> {
+  // The phone's app is one process, with a new number at every start (src/android/globals.ts).
+  if (platform() === 'android') return 'app';
   if (platform() === 'linux') {
     const [stat, boot] = await Promise.all([
       fs.readFile('/proc/' + pid + '/stat', 'utf8'),

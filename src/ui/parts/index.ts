@@ -12,4 +12,5 @@ export * from './keys';
 export * from './LazyEditor';
 export * from './List';
 export * from './noteDrafts';
+export * from './phone';
 export * from './TaskRow';

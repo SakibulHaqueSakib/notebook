@@ -21,6 +21,7 @@ const ICONS = {
   back: 'M9.8 3.5 5.2 8l4.6 4.5',
   refresh: 'M13 8a5 5 0 1 1-1.3-3.4M13 2.5v2.8h-2.8',
   lock: 'M3.5 7h9v6.5h-9zM5.5 7V5a2.5 2.5 0 0 1 5 0v2',
+  more: 'M2.5 4.5h11M2.5 8h11M2.5 11.5h11',
   alert: 'M8 2.2 14 13H2L8 2.2ZM8 6.4v3.1M8 11.4h.01',
 } as const;
 
@@ -41,7 +42,7 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 };
 
 export function Button({ variant, small, icon, className, children, ...rest }: ButtonProps) {
-  const classes = ['btn', variant && `btn-${variant}`, small && 'btn-sm', className].filter(Boolean).join(' ');
+  const classes = ['btn', variant && `btn-${variant}`, small && 'btn-sm', icon === 'back' && 'btn-back', className].filter(Boolean).join(' ');
   return (
     <button type="button" className={classes} {...rest}>
       {icon && <Icon name={icon} small />}

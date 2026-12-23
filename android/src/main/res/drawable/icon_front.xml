@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The desk mark of build/icon.svg, inside the part of the icon every launcher shows. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+  <group android:translateX="54" android:translateY="54" android:scaleX="3" android:scaleY="3">
+    <group android:translateX="-9" android:translateY="-9">
+      <path android:strokeColor="#ffffff" android:strokeWidth="1.6" android:strokeLineCap="round"
+          android:pathData="M4,2.5h10a2,2 0,0 1,2 2v9a2,2 0,0 1,-2 2h-10a2,2 0,0 1,-2 -2v-9a2,2 0,0 1,2 -2z" />
+      <path android:strokeColor="#ffffff" android:strokeWidth="1.5" android:strokeLineCap="round"
+          android:pathData="M6.5,2.5v13M9.5,6.5h4M9.5,9.5h3" />
+    </group>
+  </group>
+</vector>

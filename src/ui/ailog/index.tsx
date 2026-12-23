@@ -9,6 +9,7 @@ import {
   moment,
   noteRoute,
   notify,
+  onPhone,
   report,
   Screen,
   Tag,
@@ -110,7 +111,7 @@ export default function AiLog() {
       title="AI log"
       subtitle="What agents did on your desk"
       actions={
-        data && (
+        data && !onPhone && (
           <Button onClick={() => go({ screen: 'settings' })}>
             Agents: {AGENT_CHOICES.find(([value]) => value === data.access)![1]}
           </Button>

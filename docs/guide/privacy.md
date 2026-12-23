@@ -46,6 +46,8 @@ Everything below lives on your own computer unless you sync your desk folder.
 | **App window storage** (Electron Chromium `localStorage`) | Small UI choices (collapsed Zotero collections, narrow paper tab) and temporary unsaved editor drafts until they are written to disk. | No |
 | **System temp folder** (briefly during **Check Zotero**) | Temporary copy of `zotero.sqlite` (and `-wal`), deleted as soon as the check finishes. | No |
 
+On an Android phone both folders are inside the app's own storage, which other apps cannot read, and are left out of Google's backup. This version of the phone app has no permission to use the network at all.
+
 App state folder paths:
 
 - **Linux**: `~/.local/state/notebook/` (or `$XDG_STATE_HOME/notebook`)
