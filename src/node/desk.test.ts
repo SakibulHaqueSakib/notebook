@@ -416,3 +416,73 @@ it('gives the paper page the code blocks under To explore', async () => {
   expect(page.toExplore.map(item => item.text)).toEqual(['A method', 'A survey']);
   expect(page.exploreCode).toBe('```py\nfit(x)\n```');
 });
+
+it('serves AI requests, saves summaries, keeps a changed request waiting and restores a removed paper', async () => {
+  const user = createDesk({ who: 'user' }), agent = createDesk({ who: 'agent' }), root = join(temp, 'desk');
+  await user.createDesk(root);
+  await writeFile(join(root, 'Papers', 'p.md'), paperFile('p1'));
+  const ref = { id: 'p1' };
+  await user.updatePaper(ref, { aiNotes: 'wanted' });
+  await expect(agent.listAiRequests()).rejects.toThrow('Change agent access');
+  await user.updateSettings({ agentAccess: 'read' });
+  expect(await agent.listAiRequests()).toMatchObject([{ of: 'notes', paper: { id: 'p1' } }]);
+  const source = await agent.getPaperNotes(ref);
+  if (!source.ok) throw new Error(source.problem.message);
+  expect(await agent.savePaperSummary(ref, 'notes', source.value.source, 'First summary')).toMatchObject({ ok: false, problem: { code: 'notAllowed' } });
+  await user.updateSettings({ agentAccess: 'write' });
+  await user.addPaperNote(ref, 'New words');
+  expect(await agent.savePaperSummary(ref, 'notes', source.value.source, 'First summary')).toMatchObject({ ok: true, value: { waiting: true } });
+  expect(await user.getPaper(ref)).toMatchObject({ summaries: { notes: { outOfDate: true } }, paper: { aiNotes: 'wanted' } });
+  const fresh = await agent.getPaperNotes(ref);
+  if (!fresh.ok) throw new Error(fresh.problem.message);
+  expect(await agent.savePaperSummary(ref, 'notes', fresh.value.source, 'New summary')).toMatchObject({ ok: true, value: { waiting: false } });
+  expect(await agent.listAiRequests()).toEqual([]);
+  expect(await readFile(join(root, 'Papers', 'p.md'), 'utf8')).not.toContain('aiNotes:');
+  const hits = await user.search('New summary');
+  expect(hits).toMatchObject([{ paperId: 'p1', kind: 'summary' }]);
+  expect(await agent.readNote(hits[0]!.id)).toMatchObject({ body: 'New summary', paperId: 'p1' });
+  expect(await user.listPapers({})).toHaveLength(1);
+  expect(await user.getPaper(ref)).toMatchObject({ summaries: { notes: { text: 'New summary', outOfDate: false } } });
+  const note = await user.readNote('p1');
+  expect(await user.removeNote('p1', note!.version)).toMatchObject({ ok: true });
+  expect(await user.search('New summary')).toEqual([]);
+  const previous = (await user.listHistory('p1'))[0]!;
+  expect(await user.restoreVersion(previous.id)).toMatchObject({ ok: true });
+  expect(await user.getPaper(ref)).toMatchObject({ summaries: { notes: { text: 'New summary' } } });
+});
+
+it('reads stored and linked PDFs by annotation count, and clears a full text request only for the current PDF', async () => {
+  const root = join(temp, 'desk'), library = join(temp, 'library'), linked = join(temp, 'linked');
+  const user = createDesk({ who: 'user' }), agent = createDesk({ who: 'agent' });
+  await mkdir(library); await mkdir(linked);
+  const db = makeZoteroDatabase(library);
+  db.exec(`ALTER TABLE itemAttachments ADD COLUMN path TEXT;
+    ALTER TABLE itemAttachments ADD COLUMN contentType TEXT;
+    UPDATE itemAttachments SET path='storage:paper.pdf', contentType='application/pdf' WHERE itemID=6;
+    UPDATE itemAttachments SET path='attachments:other.pdf', contentType='application/pdf' WHERE itemID=10;`);
+  db.close();
+  const stored = join(library, 'storage', 'FILE0001');
+  await mkdir(stored, { recursive: true });
+  const pdf = '%PDF-1.7\ninvented';
+  await writeFile(join(stored, 'paper.pdf'), pdf);
+  await writeFile(join(linked, 'other.pdf'), '%PDF-1.7\nother');
+  await user.createDesk(root);
+  await user.updateSettings({ zoteroFolder: library, linkedPdfFolder: linked, agentAccess: 'write' });
+  await user.checkZotero();
+  const ref = { zotero: { groupId: null, key: 'TEST0001' } };
+  const requested = await user.updatePaper(ref, { aiFullText: 'wanted' });
+  if (!requested.ok) throw new Error(requested.problem.message);
+  const snapshot = await zotero.checkZotero(library);
+  if (!snapshot.ok) throw new Error(snapshot.problem.message);
+  expect(await zotero.paperPdfs(snapshot.value, requested.value.zoteroKeys, linked)).toMatchObject([
+    { path: join(stored, 'paper.pdf'), annotations: 2 },
+    { path: join(linked, 'other.pdf'), annotations: 1 },
+  ]);
+  const paper = { id: requested.value.id! };
+  const source = hashBytes(Buffer.from(pdf));
+  expect(await agent.savePaperSummary(paper, 'fullText', source, 'Full summary')).toMatchObject({ ok: true, value: { waiting: false } });
+  await user.updatePaper(paper, { aiFullText: 'wanted' });
+  await writeFile(join(stored, 'paper.pdf'), pdf + ' changed');
+  expect(await agent.savePaperSummary(paper, 'fullText', source, 'Old source')).toMatchObject({ ok: true, value: { waiting: true } });
+  expect(await user.getPaper(paper)).toMatchObject({ summaries: { fullText: { outOfDate: true } } });
+});

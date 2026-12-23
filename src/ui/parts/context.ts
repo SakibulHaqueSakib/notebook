@@ -35,7 +35,7 @@ export function useApp(): AppValue {
 }
 
 /** "Open source note": where a note of this kind is shown. */
-export function noteRoute(kind: NoteKind, id: NoteId): Route {
+export function noteRoute(kind: NoteKind, id: NoteId, paperId?: NoteId): Route {
   switch (kind) {
     case 'work':
       return { screen: 'work', id };
@@ -43,6 +43,8 @@ export function noteRoute(kind: NoteKind, id: NoteId): Route {
       return { screen: 'meetings', id };
     case 'thought':
       return { screen: 'thoughts', id };
+    case 'summary':
+      return paperId ? { screen: 'papers', paper: { id: paperId } } : { screen: 'settings', section: 'history' };
     case 'paper':
       return { screen: 'papers', paper: { id } };
     case 'aiLog':

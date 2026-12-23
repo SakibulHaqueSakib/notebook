@@ -9,6 +9,7 @@ All notable changes to Notebook are listed here.
 - **Paper graph**: **Papers → Graph** shows your papers and tags as dots, with lines for “has this tag” and “similar paper”. Search, filter by status or tag, show Zotero tags or not, and **Show in graph** from a paper. **As a list** gives the same links without a mouse.
 - **Edit meanings** next to a paper’s colour chips, as well as in Settings.
 - **Check Zotero** on a paper page, with the time of the last check.
+- **For AI** on a paper page: tick **Summarise my notes** or **Read and summarise the full paper**, and the next AI agent that connects does it. Full papers are read through Docling, on this computer.
 
 ### Changed
 

@@ -215,3 +215,25 @@ test('Update notes reads Zotero first, in one press', async () => {
   await page.getByRole('button', { name: 'Update notes' }).click();
   await expect(page.getByText('Zotero checked. Nothing new.')).toBeVisible();
 });
+
+test('AI summary request can be set and cleared on a paper', async () => {
+  await row(FIRST).getByRole('button', { name: FIRST, exact: true }).click();
+  const request = page.getByRole('checkbox', { name: 'Summarise my notes' });
+  await request.click();
+  await expect(request).toBeChecked();
+  await expect(page.getByRole('region', { name: 'For AI' }).getByText('Waiting')).toBeVisible();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const width of [1280, 900]) {
+    await page.setViewportSize({ width, height: 860 });
+    for (const theme of ['light', 'dark'] as const) {
+      await page.evaluate(theme => (window as unknown as { desk: Desk }).desk.updateSettings({ theme }), theme);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      await expect(request).toBeChecked();
+    }
+  }
+  await page.getByRole('button', { name: 'Papers', exact: true }).click();
+  await expect(row(FIRST).getByText('AI waiting')).toBeVisible();
+  await row(FIRST).getByRole('button', { name: FIRST, exact: true }).click();
+  await request.click();
+  await expect(request).not.toBeChecked();
+});

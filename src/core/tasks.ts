@@ -3,6 +3,7 @@ import type { ParsedNote } from './notes';
 import type { Task, TaskSourceKind, LineRef } from '../shared/types';
 
 export function tasksIn(note: ParsedNote): Task[] {
+  if (note.kind === 'summary') return [];
   const kind: TaskSourceKind = note.kind === 'tasks' ? 'loose' : note.kind === 'aiLog' ? 'ai' : note.kind;
   return lines(note.body).flatMap(line => {
     const match = !line.fenced && /^(\s*- \[([ xX])\] )(.*)$/.exec(line.text);

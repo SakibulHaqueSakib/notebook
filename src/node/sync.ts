@@ -74,7 +74,10 @@ function plans(local: Snapshot, remote: Snapshot, base: Base): Plan[] {
   for (const [rel, agreed] of Object.entries(base.files)) {
     const paper = /^Papers\/([^/]+)\.md$/.exec(rel)?.[1];
     const here = local.get(rel)?.version, there = remote.get(rel)?.version;
-    if (paper && !here !== !there && (here ?? there) !== agreed) delete base.files['Highlights/' + paper + '.json'];
+    if (paper && !here !== !there && (here ?? there) !== agreed) {
+      delete base.files['Highlights/' + paper + '.json'];
+      for (const suffix of ['notes', 'full text']) delete base.files['Summaries/' + paper + ' (' + suffix + ').md'];
+    }
   }
   const names = [...new Set([...local.keys(), ...remote.keys(), ...Object.keys(base.files)])].sort();
   checkFileNames(names);

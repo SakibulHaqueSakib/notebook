@@ -17,7 +17,7 @@ const folderArgs: { [M in DeskMethod]?: (...args: Parameters<Desk[M]>) => (strin
   connectStorage: (target) => [inFolder(target)],
   previewVaultImport: (source) => [source],
   runVaultImport: (source) => [source],
-  updateSettings: (patch) => [patch.zoteroFolder],
+  updateSettings: (patch) => [patch.zoteroFolder, patch.linkedPdfFolder],
 };
 
 /** Serve a Desk (and the app-only calls) to the window. Every argument is validated here. */
@@ -28,7 +28,7 @@ export function serve(desk: Desk): void {
   async function approved(folder: string): Promise<boolean> {
     if (chosen.has(resolve(folder))) return true;
     const s = await desk.getSettings();
-    return [s.folder, s.zoteroFolder, s.storage && inFolder(s.storage)].some((f) => !!f && resolve(f) === resolve(folder));
+    return [s.folder, s.zoteroFolder, s.linkedPdfFolder, s.storage && inFolder(s.storage)].some((f) => !!f && resolve(f) === resolve(folder));
   }
   const appShell: Shell = {
     openLink: async (url) => {

@@ -38,7 +38,7 @@ test('agents use stdio, share a desk and obey live access levels', async () => {
     }
     const a = await connect();
     const b = await connect();
-    expect((await a.listTools()).tools).toHaveLength(17);
+    expect((await a.listTools()).tools).toHaveLength(21);
     async function call<T = Record<string, unknown>>(name: string, args: Record<string, unknown> = {}, client = a) {
       const response = await client.callTool({ name, arguments: args });
       const result = response.structuredContent as Result<T>;
@@ -78,6 +78,13 @@ test('agents use stdio, share a desk and obey live access levels', async () => {
     await value('add_paper_note', { paper, text: 'Invented note' });
     await value('import_paper_notes', { paper });
     expect(await value('list_papers')).toMatchObject({ total: 1 });
+    await desk.checkZotero();
+    await desk.updatePaper(paper, { aiNotes: 'wanted' });
+    expect(await value('list_ai_requests')).toMatchObject({ total: 1, items: [{ of: 'notes' }] });
+    const notes = await value<{ source: string }>('get_paper_notes', { paper });
+    expect(await value('save_paper_summary', { paper, of: 'notes', source: notes.source, text: 'Summary of invented notes.' })).toMatchObject({ waiting: false });
+    expect(await value('list_ai_requests')).toMatchObject({ total: 0 });
+    expect(await desk.getPaper(paper)).toMatchObject({ summaries: { notes: { text: 'Summary of invented notes.' } } });
     expect(await call('sync_now')).toMatchObject({ ok: false, problem: { code: 'invalid' } });
     await desk.updateSettings({ agentAccess: 'off' });
     expect(await call('list_tasks', {}, b)).toMatchObject({ ok: false, problem: { code: 'notAllowed' } });

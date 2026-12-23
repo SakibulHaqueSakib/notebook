@@ -429,25 +429,30 @@ test('keep both twice over the same words still works', async () => {
   expect((await listFolder(ctx.root)).filter(name => name.startsWith('Meetings/'))).toHaveLength(3);
 });
 
-test.each(['removed here, edited there', 'edited here, removed there'])('a paper %s is kept with its highlights', async which => {
+test.each(['removed here, edited there', 'edited here, removed there'])('a paper %s is kept with its highlights and summaries', async which => {
   const paper = (words: string) => '---\nid: p1\ntitle: Invented drift\n---\n## My notes\n' + words + '\n';
   const highlights = '{"importedAt":"2030-01-01"}';
   await put(ctx, 'Papers/drift.md', paper('before'));
   await put(ctx, 'Highlights/drift.json', highlights);
+  const summary = '---\nid: summary1\npaper: p1\nof: notes\nat: "2030-01-01"\nsource: test\n---\nSummary';
+  await put(ctx, 'Summaries/drift (notes).md', summary);
   const sync = await setup();
   if (which === 'removed here, edited there') {
     await del(ctx, 'Papers/drift.md');
     await del(ctx, 'Highlights/drift.json');
+    await del(ctx, 'Summaries/drift (notes).md');
     await fs.writeFile(path.join(remoteRoot, 'Papers/drift.md'), paper('after'));
   } else {
     await put(ctx, 'Papers/drift.md', paper('after'));
     await fs.unlink(path.join(remoteRoot, 'Papers/drift.md'));
     await fs.unlink(path.join(remoteRoot, 'Highlights/drift.json'));
+    await fs.unlink(path.join(remoteRoot, 'Summaries/drift (notes).md'));
   }
   expect((await sync.syncNow()).ok).toBe(true);
   for (const root of [ctx.root, remoteRoot]) {
     expect(await text(root, 'Papers/drift.md')).toBe(paper('after'));
     expect(await text(root, 'Highlights/drift.json')).toBe(highlights);
+    expect(await text(root, 'Summaries/drift (notes).md')).toBe(summary);
   }
 });
 

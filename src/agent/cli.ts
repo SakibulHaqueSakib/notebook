@@ -1,14 +1,14 @@
 import { inspect } from 'node:util';
 import { z } from 'zod';
 import { CLI_NAME } from '../shared/app';
-import { isTool, tools } from './tools';
+import { isTool, summaryInstructions, tools } from './tools';
 import { startMcp } from './mcp';
 
 export async function runAgent(args: string[]): Promise<number | undefined> {
   const [name, ...rest] = args;
   if (name === 'mcp' && !rest.length) { await startMcp(); return undefined; }
   if (!name || name === '--help' || name === '-h') {
-    console.log(`Usage: ${CLI_NAME} COMMAND '[JSON object]' [--json]\n       ${CLI_NAME} mcp\n\nCommands:\n` +
+    console.log(`Usage: ${CLI_NAME} COMMAND '[JSON object]' [--json]\n       ${CLI_NAME} mcp\n\n${summaryInstructions}\n\nCommands:\n` +
       Object.entries(tools).map(([key, tool]) => `  ${key}: ${tool.description}`).join('\n') +
       '\n\nUse COMMAND --help for its input schema.');
     return 0;
@@ -29,6 +29,7 @@ export async function runAgent(args: string[]): Promise<number | undefined> {
     console.error('Give one JSON object. Use COMMAND --help.');
     return 2;
   }
+  if (name === 'get_paper_text') process.env['NOTEBOOK_DOC_CLI'] = '1';
   const result = await tool.call(input);
   if (json) console.log(JSON.stringify(result));
   else if (result.ok) console.log(inspect(result.value, { depth: null, colors: false, compact: false }));

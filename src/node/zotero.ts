@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { copyFile, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { isAbsolute, join, resolve, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { annotationChanges, annotationIdentity, annotationLink, carryImportedPictures, highlightColor, zoteroKey, zoteroLink } from '../core/highlights.ts';
 import { readBytes, replaceFile, type FileContext } from './files.ts';
@@ -22,6 +22,20 @@ export interface ZoteroSnapshot {
   annotations: Record<string, ZoteroAnnotation[]>;
   /** Lower left corner of each picture annotation, by annotation identity. */
   corners: Record<string, [number, number]>;
+  pdfs?: Record<string, { attachment: ZoteroRef; path: string }[]>;
+}
+
+export async function paperPdfs(snapshot: ZoteroSnapshot, keys: ZoteroRef[], linkedBase?: string | null) {
+  return keys.flatMap(key => (snapshot.pdfs?.[zoteroKey(key)] ?? []).map(pdf => ({
+    ...pdf, annotations: (snapshot.annotations[zoteroKey(key)] ?? []).filter(a => zoteroKey(a.attachment) === zoteroKey(pdf.attachment)).length
+  }))).sort((a, b) => b.annotations - a.annotations).map(pdf => {
+    const prefix = pdf.path.startsWith('storage:') ? join(snapshot.folder, 'storage', pdf.attachment.key) : pdf.path.startsWith('attachments:') ? linkedBase : null;
+    if (prefix) {
+      const path = resolve(prefix, pdf.path.slice(pdf.path.indexOf(':') + 1));
+      return { ...pdf, path: path.startsWith(resolve(prefix) + sep) ? path : '' };
+    }
+    return { ...pdf, path: isAbsolute(pdf.path) ? pdf.path : '' };
+  });
 }
 
 export async function findZotero(): Promise<string | null> {
@@ -235,7 +249,18 @@ function readSnapshot(db: DatabaseSync, folder: string): ZoteroSnapshot {
   for (const collection of collectionMap.values()) {
     collection.count = new Set((members[zoteroKey(collection.ref)] ?? []).map((key) => copyGroup.get(key))).size;
   }
-  return { folder, checkedAt: new Date().toISOString(), collections: [...collectionMap.values()], papers, merged, members, annotations, corners };
+  const pdfs: NonNullable<ZoteroSnapshot['pdfs']> = {};
+  const attachmentColumns = new Set(rows("SELECT name FROM pragma_table_info('itemAttachments')").map(row => row.name));
+  if (attachmentColumns.has('path') && attachmentColumns.has('contentType')) {
+    for (const row of rows(`SELECT i.key, i.libraryID, a.parentItemID, a.path FROM itemAttachments a
+      JOIN items i ON i.itemID=a.itemID WHERE a.contentType='application/pdf'
+      AND NOT EXISTS (SELECT 1 FROM deletedItems d WHERE d.itemID=i.itemID) ORDER BY i.itemID`)) {
+      const paper = records.get(Number(row.parentItemID));
+      if (!paper || !row.path || !libraries.has(Number(row.libraryID))) continue;
+      (pdfs[zoteroKey(paper.ref)] ??= []).push({ attachment: ref(row), path: String(row.path) });
+    }
+  }
+  return { pdfs, folder, checkedAt: new Date().toISOString(), collections: [...collectionMap.values()], papers, merged, members, annotations, corners };
 }
 
 /** Read only a stable temporary copy, and release it even when validation fails. */

@@ -7,6 +7,7 @@ const KINDS: Record<NoteKind, [IconName, string]> = {
   thought: ['thoughts', 'Thought'],
   meeting: ['meetings', 'Meeting'],
   work: ['work', 'Work'],
+  summary: ['papers', 'Summary'],
   paper: ['papers', 'Paper'],
   aiLog: ['ailog', 'AI log'],
   tasks: ['tasks', 'Tasks'],
@@ -57,7 +58,7 @@ export function Palette({ onClose }: { onClose: () => void }) {
       icon: KINDS[hit.kind][0],
       label: hit.title,
       meta: KINDS[hit.kind][1],
-      run: () => go(noteRoute(hit.kind, hit.id)),
+      run: () => go(noteRoute(hit.kind, hit.id, hit.paperId)),
     })),
     ...commands,
   ];

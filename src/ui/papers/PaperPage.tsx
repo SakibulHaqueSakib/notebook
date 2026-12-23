@@ -239,6 +239,19 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
             <Tags page={page} paperRef={paperRef} />
           </div>
         </div>
+        <section className="paper-header" aria-label="For AI">
+          <SectionHead title="For AI" />
+          {(['notes', 'fullText'] as const).map(of => {
+            const key = of === 'notes' ? 'aiNotes' : 'aiFullText';
+            const summary = page.summaries?.[of];
+            const waiting = paper[key] === 'wanted';
+            return <div key={of} className="ai-summary">
+              <label><input type="checkbox" checked={waiting} onChange={e => void desk.updatePaper(paperRef, { [key]: e.target.checked ? 'wanted' : null, expected: waiting ? 'wanted' : '' }).then(report)} /> {of === 'notes' ? 'Summarise my notes' : 'Read and summarise the full paper'}</label>
+              {waiting && <Tag accent>Waiting</Tag>}
+              {summary && <><p className="section-meta">Done {new Date(summary.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}{summary.outOfDate && (of === 'notes' ? ' · Your notes changed since' : ' · Full paper changed since')}</p><NoteText text={summary.text} /></>}
+            </div>;
+          })}
+        </section>
         <div className="paper-tabs">
           <Segmented
             label="Part of the paper"
