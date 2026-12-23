@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import type { Desk, PaperCard, WorkItem } from '../../shared/types';
+import type { Desk, PaperCard, Task, WorkItem } from '../../shared/types';
 import {
   Button,
   Icon,
@@ -11,8 +11,6 @@ import {
   Screen,
   SectionHead,
   shortDate,
-  StatusMark,
-  Tag,
   TaskRow,
   today,
   useApp,
@@ -32,11 +30,11 @@ const load = async (desk: Desk) => {
   return { overview, broken, nothingYet: shown.every((list) => !list.length) };
 };
 
-function Row({ title, sub, right, to }: { title: ReactNode; sub?: ReactNode; right?: ReactNode; to: Route }) {
+function Row({ title, sub, right, to }: { title: string; sub?: ReactNode; right?: ReactNode; to: Route }) {
   const { go } = useApp();
   return (
     <li>
-      <button type="button" className="list-row" data-row onClick={() => go(to)}>
+      <button type="button" className="list-row" data-row title={title} onClick={() => go(to)}>
         <span className="list-row-main">
           <span className="list-row-title">{title}</span>
           {sub && <span className="list-row-sub">{sub}</span>}
@@ -47,15 +45,72 @@ function Row({ title, sub, right, to }: { title: ReactNode; sub?: ReactNode; rig
   );
 }
 
+/** The first few, and a link that shows the rest in place. */
+function useShort<T>(items: T[], limit: number, what: string): [T[], ReactNode] {
+  const [all, setAll] = useState(false);
+  const more = items.length > limit && (
+    <button type="button" className="link" aria-expanded={all} onClick={() => setAll(!all)}>
+      {all ? 'Show fewer' : `Show all ${items.length}`}
+      <span className="sr-only"> {what}</span>
+    </button>
+  );
+  return [all ? items : items.slice(0, limit), more];
+}
+
 function Section({ title, meta, empty, children }: { title: string; meta?: ReactNode; empty: string | false; children: ReactNode }) {
   return (
-    <div>
+    <section aria-label={title}>
       <SectionHead title={title}>{meta}</SectionHead>
-      {empty ? (
-        <p className="empty-line">{empty}</p>
-      ) : (
-        <List>{children}</List>
-      )}
+      {empty ? <p className="empty-line">{empty}</p> : children}
+    </section>
+  );
+}
+
+function DoNow({ tasks }: { tasks: Task[] }) {
+  const [shown, more] = useShort(tasks, 6, 'tasks to do now');
+  return (
+    <Section title="Do now" meta="Overdue & next 7 days" empty={!tasks.length && 'Nothing is due this week.'}>
+      <List>
+        {shown.map((task) => (
+          <li key={`${task.ref.noteId}:${task.ref.line}`}>
+            <TaskRow task={task} date="label" />
+          </li>
+        ))}
+      </List>
+      {more && <p className="more-line">{more}</p>}
+    </Section>
+  );
+}
+
+function Work({ title, items, limit, empty, sub }: { title: string; items: WorkItem[]; limit: number; empty: string; sub: (item: WorkItem) => string }) {
+  const [shown, more] = useShort(items, limit, `work, ${title.toLowerCase()}`);
+  return (
+    <Section title={title} meta={more} empty={!items.length && empty}>
+      <List>
+        {shown.map((item) => (
+          <Row
+            key={item.id}
+            to={noteRoute('work', item.id)}
+            title={item.title}
+            sub={[item.area, sub(item)].filter(Boolean).join(' · ')}
+            right={workTasks(item)}
+          />
+        ))}
+      </List>
+    </Section>
+  );
+}
+
+function PaperGroup<T>({ title, items, row }: { title: string; items: T[]; row: (item: T) => ReactNode }) {
+  const [shown, more] = useShort(items, 3, `papers, ${title.toLowerCase()}`);
+  if (!items.length) return null;
+  return (
+    <div className="paper-group">
+      <div className="paper-group-head">
+        <h3>{title}</h3>
+        {more}
+      </div>
+      <List>{shown.map(row)}</List>
     </div>
   );
 }
@@ -92,11 +147,16 @@ function QuickTask() {
   );
 }
 
-const workSub = (item: WorkItem, extra: string) => [item.area, extra].filter(Boolean).join(' · ');
 const workTasks = (item: WorkItem) =>
   item.openTasks + item.doneTasks ? `${item.doneTasks} / ${item.openTasks + item.doneTasks} tasks` : '';
-const paperSub = (paper: PaperCard) =>
-  [paper.authors.slice(0, 2).join(' & '), paper.year, paper.hasNotes ? '' : 'no notes yet'].filter(Boolean).join(' · ');
+const paperRow = (paper: PaperCard) => (
+  <Row
+    key={paper.id}
+    to={paper.id ? { screen: 'papers', paper: { id: paper.id } } : { screen: 'papers' }}
+    title={paper.title}
+    sub={[paper.authors.slice(0, 2).join(' & '), paper.year, paper.hasNotes ? '' : 'no notes yet'].filter(Boolean).join(' · ')}
+  />
+);
 
 export function Today() {
   const { desk, go, quickAdd } = useApp();
@@ -122,14 +182,21 @@ export function Today() {
       }
     >
       {failed && <p className="error-line">Could not read the desk.</p>}
-      {data?.broken.map((file) => (
-        <div key={file.path} className="broken-file-box" role="alert">
-          <h2 className="broken-file-title">A note could not be read</h2>
-          <p className="broken-file-desc">
-            <span className="mono">{file.path}</span>: {file.message} It was not changed.
-          </p>
-        </div>
-      ))}
+      {!!data?.broken.length && (
+        <details className="broken-line">
+          <summary>
+            {data.broken.length === 1 ? 'A note could not be read.' : `${data.broken.length} notes could not be read.`}{' '}
+            <span className="broken-more">Show details</span>
+          </summary>
+          <ul>
+            {data.broken.map((file) => (
+              <li key={file.path}>
+                <span className="mono">{file.path}</span>: {file.message} It was not changed.
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
 
       {data?.nothingYet && (
         <div className="empty-state">
@@ -149,73 +216,44 @@ export function Today() {
           <QuickTask />
           <div className="today-grid">
             <div className="today-col">
-              <Section
-                title="Do now"
-                meta={`Overdue & next 7 days · ${overview.doNow.length}`}
-                empty={!overview.doNow.length && 'Nothing is due this week.'}
-              >
-                {overview.doNow.map((task) => (
-                  <li key={`${task.ref.noteId}:${task.ref.line}`}>
-                    <TaskRow task={task} date="label" />
-                  </li>
-                ))}
-              </Section>
-
-              <Section
+              <DoNow tasks={overview.doNow} />
+              <Work
                 title="Working on"
-                meta={overview.workingOn.length ? `${overview.workingOn.length} active` : ''}
-                empty={!overview.workingOn.length && 'Nothing in Now.'}
-              >
-                {overview.workingOn.map((item) => (
-                  <Row
-                    key={item.id}
-                    to={noteRoute('work', item.id)}
-                    title={item.title}
-                    sub={workSub(item, item.started ? `started ${shortDate(item.started)}` : '')}
-                    right={workTasks(item)}
-                  />
-                ))}
-              </Section>
-
-              <Section title="Coming up" empty={!overview.comingUp.length && 'Nothing waiting.'}>
-                {overview.comingUp.slice(0, 6).map((item) => (
-                  <Row
-                    key={item.id}
-                    to={noteRoute('work', item.id)}
-                    title={item.title}
-                    sub={workSub(item, item.status === 'next' ? 'Next' : 'Later')}
-                    right={workTasks(item)}
-                  />
-                ))}
-              </Section>
+                items={overview.workingOn}
+                limit={4}
+                empty="Nothing in Now."
+                sub={(item) => (item.started ? `started ${shortDate(item.started)}` : '')}
+              />
+              <Work
+                title="Coming up"
+                items={overview.comingUp}
+                limit={3}
+                empty="Nothing waiting."
+                sub={(item) => (item.status === 'next' ? 'Next' : 'Later')}
+              />
             </div>
 
             <div className="today-col today-col--side">
               <Section
                 title="Papers"
-                meta={`${overview.reading.length} reading · ${overview.planned.length} planned`}
                 empty={
                   !overview.reading.length && !overview.planned.length && !overview.toExplore.length && 'No papers yet.'
                 }
               >
-                {[...overview.reading.slice(0, 4), ...overview.planned.slice(0, 3)].map((paper) => (
-                  <Row
-                    key={paper.id}
-                    to={paper.id ? { screen: 'papers', paper: { id: paper.id } } : { screen: 'papers' }}
-                    title={paper.title}
-                    sub={paperSub(paper)}
-                    right={<StatusMark status={paper.status} />}
-                  />
-                ))}
-                {overview.toExplore.slice(0, 3).map((ref) => (
-                  <Row
-                    key={`${ref.ref.noteId}:${ref.ref.line}`}
-                    to={{ screen: 'papers', paper: { id: ref.paperId } }}
-                    title={`To explore: ${ref.text}`}
-                    sub={`From ${ref.paperTitle}`}
-                    right={<Tag>Explore</Tag>}
-                  />
-                ))}
+                <PaperGroup title="Reading" items={overview.reading} row={paperRow} />
+                <PaperGroup title="Planned" items={overview.planned} row={paperRow} />
+                <PaperGroup
+                  title="To explore"
+                  items={overview.toExplore}
+                  row={(ref) => (
+                    <Row
+                      key={`${ref.ref.noteId}:${ref.ref.line}`}
+                      to={{ screen: 'papers', paper: { id: ref.paperId } }}
+                      title={ref.text}
+                      sub={`From ${ref.paperTitle}`}
+                    />
+                  )}
+                />
               </Section>
 
               <Section
@@ -227,39 +265,43 @@ export function Today() {
                 }
                 empty={!overview.aiDid.length && 'Nothing yet.'}
               >
-                {overview.aiDid.map((entry) => (
-                  <Row
-                    key={entry.id}
-                    to={noteRoute('aiLog', entry.id)}
-                    title={entry.done}
-                    sub={entry.check && <span className="ai-mini-check">Check: {entry.check}</span>}
-                  />
-                ))}
+                <List>
+                  {overview.aiDid.slice(0, 3).map((entry) => (
+                    <Row
+                      key={entry.id}
+                      to={noteRoute('aiLog', entry.id)}
+                      title={entry.done}
+                      sub={entry.check && <span className="ai-mini-check">Check: {entry.check}</span>}
+                    />
+                  ))}
+                </List>
               </Section>
 
               <Section
                 title="Latest meetings & thoughts"
                 empty={!overview.meetings.length && !overview.thoughts.length && 'Nothing written yet.'}
               >
-                {[
-                  ...overview.meetings.map((m) => ({
-                    ...m,
-                    to: noteRoute('meeting', m.id),
-                    sub: m.with.length ? `Meeting · with ${m.with.join(', ')}` : 'Meeting',
-                  })),
-                  ...overview.thoughts.map((t) => ({ ...t, to: noteRoute('thought', t.id), sub: 'Thought' })),
-                ]
-                  .sort((a, b) => b.date.localeCompare(a.date))
-                  .slice(0, 5)
-                  .map((note) => (
-                    <Row
-                      key={note.id}
-                      to={note.to}
-                      title={note.title}
-                      sub={note.sub}
-                      right={note.date === today() ? 'Today' : shortDate(note.date)}
-                    />
-                  ))}
+                <List>
+                  {[
+                    ...overview.meetings.map((m) => ({
+                      ...m,
+                      to: noteRoute('meeting', m.id),
+                      sub: m.with.length ? `Meeting · with ${m.with.join(', ')}` : 'Meeting',
+                    })),
+                    ...overview.thoughts.map((t) => ({ ...t, to: noteRoute('thought', t.id), sub: 'Thought' })),
+                  ]
+                    .sort((a, b) => b.date.localeCompare(a.date))
+                    .slice(0, 3)
+                    .map((note) => (
+                      <Row
+                        key={note.id}
+                        to={note.to}
+                        title={note.title}
+                        sub={note.sub}
+                        right={note.date === today() ? 'Today' : shortDate(note.date)}
+                      />
+                    ))}
+                </List>
               </Section>
             </div>
           </div>

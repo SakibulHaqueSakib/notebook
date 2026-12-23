@@ -1,7 +1,7 @@
 import type { Desk, Meeting } from '../../shared/types';
 import { DateInput, Field, noteDraft, report, shortDate, today, useApp, useData } from '../parts';
 import { NoteList } from './NoteList';
-import { NoteEditor, NoteTasks } from './NoteParts';
+import { NoteEditor, NoteMenu, NoteTasks } from './NoteParts';
 
 const load = (desk: Desk) => desk.listMeetings();
 
@@ -15,7 +15,7 @@ export function Meetings() {
     });
 
   const setDate = (meeting: Meeting, date: string) => {
-    if (date) void desk.updateMeeting(meeting.id, { date }).then(report);
+    if (date) void desk.updateMeeting(meeting.id, { date, version: meeting.version }).then(report);
   };
 
   return (
@@ -30,12 +30,15 @@ export function Meetings() {
     >
       {(meeting) => (
         <div key={meeting.id}>
-          <Field
-            {...noteDraft(desk, 'meeting', meeting.id, meeting.title, 'title')}
-            label="Title"
-            value={meeting.title}
-            className="editor-title-input"
-          />
+          <div className="title-row">
+            <Field
+              {...noteDraft(desk, 'meeting', meeting.id, meeting.title, 'title')}
+              label="Title"
+              value={meeting.title}
+              className="editor-title-input"
+            />
+            <NoteMenu screen="meetings" kind="meeting" note={meeting} />
+          </div>
           <div className="props-strip">
             <div className="prop-field">
               <span className="prop-label">Date</span>

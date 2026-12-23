@@ -59,7 +59,7 @@ test('tree: opens with the keyboard, remembers, opens in Zotero', async () => {
 
   await tree().getByRole('button', { name: 'Open Methods in Zotero' }).focus();
   await page.keyboard.press('Enter');
-  await expect.poll(opened).toEqual(['zotero://select/library/collections/COLL6']);
+  await expect.poll(opened).toEqual(['zotero://select/library/collections/COLL0006']);
 });
 
 test('lists: one-click status, filter, import, check Zotero', async () => {
@@ -131,8 +131,9 @@ test('paper page: highlights, my notes, tags, similar, explore', async () => {
   await expect.poll(async () => (await firstPaper())?.paper.tags).not.toContain('chapter 3');
 
   const before = (await firstPaper())!.similar.length;
-  await page.getByRole('combobox', { name: 'Paper to link' }).selectOption('paper-5');
-  await page.getByRole('button', { name: 'Link', exact: true }).click();
+  const fifth = (await desk((d) => d.getPaper({ id: 'paper-5' })))!.paper.title;
+  await page.getByRole('searchbox', { name: 'Find a paper to link' }).fill(fifth);
+  await page.locator('.link-choice').first().click();
   await expect.poll(async () => (await firstPaper())?.similar.length).toBe(before + 1);
   // Shown on the other paper too.
   await expect.poll(async () => (await desk((d) => d.getPaper({ id: 'paper-5' })))?.similar.map((p) => p.id)).toContain('paper-0');

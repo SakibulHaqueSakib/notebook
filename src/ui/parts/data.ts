@@ -67,3 +67,15 @@ export function report<T>(result: Result<T>): result is { ok: true; value: T } {
   if (!result.ok) notify(result.problem.message);
   return result.ok;
 }
+
+/** Copy text. The window may not use the clipboard API, so this answers the system's copy event. */
+export function copyText(text: string): void {
+  const put = (event: ClipboardEvent) => {
+    event.clipboardData?.setData('text/plain', text);
+    event.preventDefault();
+  };
+  document.addEventListener('copy', put);
+  const done = document.execCommand('copy');
+  document.removeEventListener('copy', put);
+  notify(done ? 'Copied.' : 'Could not copy. Select the text and press Ctrl+C.');
+}

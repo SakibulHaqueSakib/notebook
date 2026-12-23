@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 
 import type { Desk, WorkItem, WorkStatus } from '../../shared/types';
 import {
   Button,
+  DateInput,
   Empty,
   Field,
   List,
@@ -31,6 +32,7 @@ const move = (desk: Desk, item: WorkItem, status: WorkStatus) =>
   desk
     .updateWork(item.id, {
       status,
+      version: item.version,
       ...(status === 'now' && !item.started && { started: today() }),
       ...(status === 'done' && !item.finished && { finished: today() }),
       ...(status !== 'done' && item.finished && { finished: null }),
@@ -178,7 +180,7 @@ function Detail({ item }: { item: WorkItem }) {
           <span className="prop-label">Status</span>
           <StatusMenu item={item} onMove={(status) => void move(desk, item, status)} />
         </div>
-        <div className="prop-field">
+        <div className="prop-field prop-field--wide">
           <span className="prop-label">About</span>
           {field('about', 'About', item.about, 'input')}
         </div>
@@ -186,12 +188,22 @@ function Detail({ item }: { item: WorkItem }) {
           <span className="prop-label">Area</span>
           {field('area', 'Area', item.area, 'input')}
         </div>
-        {when(item) && (
-          <div className="prop-field">
-            <span className="prop-label">Dates</span>
-            <span className="prop-value">{when(item)}</span>
-          </div>
-        )}
+        {(['started', 'finished'] as const).map((name) => {
+          if (name === 'finished' && !item.finished && item.status !== 'done') return null;
+          const label = name === 'started' ? 'Started' : 'Finished';
+          return (
+            <div key={name} className="prop-field">
+              <span className="prop-label">{label}</span>
+              <DateInput
+                value={item[name] ?? ''}
+                label={label}
+                onCommit={(date) =>
+                  void desk.updateWork(item.id, { [name]: date || null, version: item.version }).then(report)
+                }
+              />
+            </div>
+          );
+        })}
       </div>
       <NoteEditor kind="work" note={item} />
       <NoteTasks noteId={item.id} />

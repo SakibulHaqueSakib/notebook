@@ -29,7 +29,7 @@ function Pane({ title, meta, text, other }: { title: string; meta: string; text:
 
 function Conflict({ c }: { c: SyncConflict }) {
   const { desk } = useApp();
-  const keep = (choice: ConflictChoice) => void desk.resolveConflict(c.id, choice).then(report);
+  const keep = (choice: ConflictChoice) => void desk.resolveConflict(c.id, choice, c.version, c.copyVersion).then(report);
   return (
     <li className="conflict">
       <h2 className="settings-heading">{friendlyName(c.path)}</h2>

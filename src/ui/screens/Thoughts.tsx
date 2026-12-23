@@ -1,7 +1,7 @@
 import type { Desk } from '../../shared/types';
 import { Field, noteDraft, shortDate, useApp, useData } from '../parts';
 import { NoteList } from './NoteList';
-import { NoteEditor, NoteTasks } from './NoteParts';
+import { NoteEditor, NoteMenu, NoteTasks } from './NoteParts';
 
 const load = (desk: Desk) => desk.listThoughts();
 
@@ -20,12 +20,15 @@ export function Thoughts() {
     >
       {(thought) => (
         <div key={thought.id}>
-          <Field
-            {...noteDraft(desk, 'thought', thought.id, thought.title, 'title')}
-            label="Title"
-            value={thought.title}
-            className="editor-title-input"
-          />
+          <div className="title-row">
+            <Field
+              {...noteDraft(desk, 'thought', thought.id, thought.title, 'title')}
+              label="Title"
+              value={thought.title}
+              className="editor-title-input"
+            />
+            <NoteMenu screen="thoughts" kind="thought" note={thought} />
+          </div>
           <NoteEditor kind="thought" note={thought} />
           <NoteTasks noteId={thought.id} />
         </div>

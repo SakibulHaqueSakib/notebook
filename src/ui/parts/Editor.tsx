@@ -1,14 +1,15 @@
 /** Markdown editor that never loses words. */
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
-import { markdown } from '@codemirror/lang-markdown';
+import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
-import { Annotation, EditorState } from '@codemirror/state';
+import { Annotation, EditorState, Text } from '@codemirror/state';
 import { drawSelection, EditorView, keymap } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 import { useEffect, useRef, useState } from 'react';
 import { Button, ErrorLine, Segmented } from './bits';
 import { notify } from './data';
 import { flushDraft, resolveDraft, retryDraft, typeDraft, useDraft, type DraftSpec, type Saved } from './drafts';
+import { livePreview } from './livePreview';
 import { NoteText } from './NoteText';
 
 const styles = HighlightStyle.define([
@@ -77,7 +78,8 @@ export function Editor({ saved, label, onMakeTask, ...spec }: Props) {
             ...defaultKeymap,
             ...historyKeymap,
           ]),
-          markdown(),
+          markdown({ base: markdownLanguage }),
+          livePreview,
           syntaxHighlighting(styles),
           EditorView.lineWrapping,
           EditorView.contentAttributes.of({ 'aria-label': label, spellcheck: 'true' }),
@@ -101,11 +103,16 @@ export function Editor({ saved, label, onMakeTask, ...spec }: Props) {
   useEffect(() => {
     const editor = view.current;
     if (!editor) return;
-    const old = editor.state.sliceDoc();
-    if (old === draft.text) return;
+    if (editor.state.sliceDoc() === draft.text) return;
+    // Replace only the part that differs, so the cursor stays with its words.
+    const old = editor.state.doc.toString();
+    const next = editor.state.toText(draft.text).toString();
+    let start = 0;
+    while (start < old.length && old[start] === next[start]) start++;
+    let end = 0;
+    while (end < old.length - start && end < next.length - start && old.at(-1 - end) === next.at(-1 - end)) end++;
     editor.dispatch({
-      changes: { from: 0, to: editor.state.doc.length, insert: draft.text },
-      selection: { anchor: 0 },
+      changes: { from: start, to: old.length - end, insert: Text.of(next.slice(start, next.length - end).split('\n')) },
       annotations: fromDesk.of(true),
     });
   }, [draft.text]);

@@ -1,8 +1,8 @@
 /** Settings. The conflict screen lives under it (`route.section === 'conflicts'`). */
-import { useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { APP_NAME, CLI_NAME } from '../../shared/app';
 import type { Desk, Legend, SyncState, Theme, WorkspaceSettings } from '../../shared/types';
-import { ago, Button, ErrorLine, Field, notify, plural, report, Screen, Segmented, useApp, useData } from '../parts';
+import { ago, Button, copyText, ErrorLine, Field, notify, plural, report, Screen, Segmented, useApp, useData } from '../parts';
 import { COLORS, swatch } from '../papers/Highlights';
 import { Conflicts } from './Conflicts';
 import { StoragePicker } from './StoragePicker';
@@ -97,12 +97,6 @@ function Storage({ settings, sync }: { settings: WorkspaceSettings; sync: SyncSt
 
 function Agents({ settings }: { settings: WorkspaceSettings }) {
   const { desk } = useApp();
-  const text = useRef<HTMLPreElement>(null);
-  const copy = () => {
-    // The window may not use the clipboard API, so copy the selected text.
-    getSelection()?.selectAllChildren(text.current!);
-    notify(document.execCommand('copy') ? 'Copied.' : 'Press Ctrl+C to copy.');
-  };
   const chosen = AGENT_CHOICES.find(([value]) => value === settings.agentAccess)!;
   return (
     <Section title="AI agents">
@@ -115,9 +109,9 @@ function Agents({ settings }: { settings: WorkspaceSettings }) {
         />
       </Row>
       <Row label="Set up an MCP client" help="Paste this into the client's server settings.">
-        <Button onClick={copy}>Copy</Button>
+        <Button onClick={() => copyText(SETUP)}>Copy</Button>
       </Row>
-      <pre className="setup-text mono" ref={text}>
+      <pre className="setup-text mono">
         {SETUP}
       </pre>
     </Section>

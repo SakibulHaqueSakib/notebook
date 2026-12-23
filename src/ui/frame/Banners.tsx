@@ -3,10 +3,10 @@ import { useState, type ReactNode } from 'react';
 import type { Desk } from '../../shared/types';
 import {
   Button,
+  copyText,
   Dialog,
   discardDraft,
   Icon,
-  notify,
   plural,
   report,
   useApp,
@@ -59,7 +59,7 @@ function Stuck({ drafts, onClose }: { drafts: Draft[]; onClose: () => void }) {
               >
                 Open
               </Button>
-              <Button small onClick={() => void navigator.clipboard.writeText(draft.text).then(() => notify('Copied.'))}>
+              <Button small onClick={() => copyText(draft.text)}>
                 Copy
               </Button>
               <Button

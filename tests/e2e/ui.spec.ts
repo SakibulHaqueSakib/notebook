@@ -59,9 +59,10 @@ test('add a task, give it a date, tick it', async () => {
 
   await page.keyboard.press('Control+2');
   await expect(page.getByRole('heading', { level: 1, name: 'Tasks' })).toBeVisible();
-  const date = page.getByLabel('Due date for Order new filter paper');
-  await date.fill('2030-05-17');
-  await date.press('Enter');
+  // What the system picker would set.
+  const row = page.getByRole('listitem').filter({ hasText: 'Order new filter paper' });
+  await row.locator('input[type=date]').fill('2030-05-17');
+  await expect(row.getByRole('button', { name: /17 May 2030/ })).toBeVisible();
   await expect.poll(async () => (await taskNamed('Order new filter paper'))?.due).toBe('2030-05-17');
 
   const box = page.getByRole('checkbox', { name: 'Order new filter paper' });
@@ -126,6 +127,30 @@ test('edit a meeting: typed words are saved, also when the window goes', async (
   await expect.poll(async () => (await meetingNamed('Rig review'))?.body).toContain('Ask Sam.');
 });
 
+test('dates on a meeting and a work item are saved; a note can be removed', async () => {
+  await desk((d) => d.addMeeting({ title: 'Dated', date: '2030-01-01' }));
+  await desk((d) => d.addWork({ title: 'Timed', status: 'now' }));
+  const date = () => page.locator('.props-strip input[type=date]').first();
+
+  await goTo('Meetings');
+  await page.getByRole('button', { name: /^Dated/ }).click();
+  await date().fill('2030-02-03');
+  await expect.poll(async () => (await meetingNamed('Dated'))?.date).toBe('2030-02-03');
+  await expect(page.getByRole('button', { name: /^Date: 3 Feb 2030/ })).toBeVisible();
+
+  await goTo('Work');
+  await page.getByRole('button', { name: 'Timed' }).click();
+  await date().fill('2030-02-04');
+  await expect.poll(async () => (await workNamed('Timed'))?.started).toBe('2030-02-04');
+
+  await goTo('Meetings');
+  await page.getByRole('button', { name: /^Dated/ }).click();
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('button', { name: 'Remove meeting…' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect.poll(() => meetingNamed('Dated')).toBeUndefined();
+});
+
 test('a change from elsewhere never drops typed words', async () => {
   await desk((d) => d.addMeeting({ title: 'Two places', body: 'Start.' }));
   await goTo('Meetings');
@@ -161,8 +186,8 @@ test('make a task from the current line', async () => {
   await editor().getByText('Send the drawings').click();
   await page.keyboard.press('Control+Shift+T');
   await expect.poll(() => taskNamed('Send the drawings')).toBeTruthy();
-  await expect(editor()).toContainText('- [ ] Send the drawings');
-  await expect(page.getByRole('checkbox', { name: 'Send the drawings' })).toBeVisible();
+  await expect.poll(async () => (await meetingNamed('Line to task'))?.body).toContain('- [ ] Send the drawings');
+  await expect(page.getByRole('checkbox', { name: 'Send the drawings', exact: true })).toBeVisible();
 });
 
 test('quick add keeps what was typed until it is saved', async () => {

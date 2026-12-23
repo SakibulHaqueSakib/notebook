@@ -7,7 +7,7 @@ import { shortDate, today } from './format';
 import { focusRow } from './keys';
 
 export const SOURCE_LABEL: Record<TaskSourceKind, string> = {
-  loose: 'Loose',
+  loose: 'No note',
   thought: 'Thought',
   meeting: 'Meeting',
   work: 'Work',
@@ -51,6 +51,16 @@ export function TaskRow({
     void flushAll().then(() => desk.setTaskDone(task.ref, done).then(report));
   };
 
+  const setDue = async (due: string) => {
+    await flushAll();
+    report(await desk.setTaskDue(task.ref, due || null));
+    // On the Tasks screen the row moves to another group: take the keyboard with it.
+    setTimeout(() => {
+      if (document.activeElement !== document.body) return;
+      document.querySelector<HTMLElement>(`[data-date="${CSS.escape(`Due date for ${task.text}`)}"]`)?.focus();
+    }, 100);
+  };
+
   return (
     <div className={task.done ? 'task-row is-done' : 'task-row'}>
       <input
@@ -63,25 +73,17 @@ export function TaskRow({
       />
       <span className="task-text">{task.text}</span>
       <span className="task-meta">
-        {source &&
-          (route ? (
-            <button
-              type="button"
-              className="source-link"
-              title={`Open ${task.source.title}`}
-              onClick={() => go(route)}
-            >
-              <span className="source-name">{date === 'input' ? task.source.title : SOURCE_LABEL[task.source.kind]}</span> ↗
-            </button>
-          ) : (
-            <span className="section-meta">{SOURCE_LABEL[task.source.kind]}</span>
-          ))}
+        {source && route && (
+          <button type="button" className="source-link" title={`Open ${task.source.title}`} onClick={() => go(route)}>
+            <span className="source-name">{date === 'input' ? task.source.title : SOURCE_LABEL[task.source.kind]}</span> ↗
+          </button>
+        )}
         {date === 'input' ? (
           <DateInput
             value={task.due ?? ''}
             label={`Due date for ${task.text}`}
-            className={overdue ? 'input input-date due-badge--overdue' : 'input input-date'}
-            onCommit={(due) => void flushAll().then(() => desk.setTaskDue(task.ref, due || null).then(report))}
+            className={overdue ? 'input input-date date-btn due-badge--overdue' : 'input input-date date-btn'}
+            onCommit={(due) => void setDue(due)}
           />
         ) : (
           <DueLabel due={task.due} />

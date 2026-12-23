@@ -1,8 +1,12 @@
 /** What a meeting, thought and work item share: the text, and the tasks in it. */
-import { useCallback, useState } from 'react';
+import { useCallback, useId, useState } from 'react';
 import type { Desk, NoteId } from '../../shared/types';
 import {
+  Button,
+  Dialog,
+  discardDraft,
   Editor,
+  flushAll,
   List,
   noteDraft,
   notify,
@@ -11,9 +15,87 @@ import {
   TaskRow,
   useApp,
   useData,
+  useStuckDrafts,
   type EditableKind,
   type EditorLine,
 } from '../parts';
+
+/** A small menu with "Remove", which asks once. There is no way back in the app, and it says so. */
+export function NoteMenu({
+  screen,
+  kind,
+  note,
+}: {
+  screen: 'meetings' | 'thoughts';
+  kind: 'meeting' | 'thought';
+  note: { id: NoteId; title: string };
+}) {
+  const { desk, go } = useApp();
+  const menu = useId();
+  const stuck = useStuckDrafts();
+  /** The version being asked about: a note that changes meanwhile is not removed. */
+  const [asking, setAsking] = useState<string | null>(null);
+  const drafts = ([undefined, 'title', 'with'] as const).map(
+    (field) => noteDraft(desk, kind, note.id, note.title, field).draftId,
+  );
+
+  const ask = async () => {
+    await flushAll();
+    const now = await desk.readNote(note.id);
+    if (now) setAsking(now.version);
+  };
+  const remove = async (version: string) => {
+    setAsking(null);
+    if (!report(await desk.removeNote(note.id, version))) return;
+    drafts.forEach(discardDraft);
+    notify('Removed.');
+    go({ screen });
+  };
+
+  return (
+    <div className="note-menu">
+      <button type="button" className="btn btn-ghost btn-sm" popoverTarget={menu}>
+        More
+      </button>
+      <div id={menu} popover="auto" className="menu-popover">
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm"
+          popoverTarget={menu}
+          popoverTargetAction="hide"
+          onClick={() => {
+            // Words that could not be saved would be lost with the note.
+            if (stuck.some((d) => drafts.includes(d.key))) notify('Some words in this note are not saved yet. Save them first.');
+            else void ask();
+          }}
+        >
+          Remove {kind}…
+        </button>
+      </div>
+      {asking !== null && (
+        <Dialog label={`Remove ${kind}`} onClose={() => setAsking(null)}>
+          <div className="modal-header">
+            <h2 className="modal-title">Remove “{note.title}”?</h2>
+          </div>
+          <div className="modal-body">
+            <p>The {kind} and the tasks in it leave your desk. You cannot undo this in the app.</p>
+          </div>
+          <div className="modal-footer">
+            <span />
+            <span className="empty-actions">
+              <Button data-autofocus onClick={() => setAsking(null)}>
+                Keep it
+              </Button>
+              <Button variant="danger" onClick={() => void remove(asking)}>
+                Remove
+              </Button>
+            </span>
+          </div>
+        </Dialog>
+      )}
+    </div>
+  );
+}
 
 export function NoteTasks({ noteId }: { noteId: NoteId }) {
   const { desk } = useApp();

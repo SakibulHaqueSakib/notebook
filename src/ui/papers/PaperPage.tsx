@@ -1,6 +1,6 @@
 /** One paper: what came from Zotero on the left, the user's own words and links beside it. */
 import { useCallback, useState } from 'react';
-import type { Desk, PaperPage as Page, PaperRef } from '../../shared/types';
+import type { Desk, PaperCard as Card, PaperPage as Page, PaperRef } from '../../shared/types';
 import {
   ago,
   arrowList,
@@ -62,10 +62,67 @@ function Tags({ page, paperRef }: { page: Page; paperRef: PaperRef }) {
   );
 }
 
+/** Type a title, author or year; pick from what matches. */
+function LinkPaper({ choices, link }: { choices: Card[]; link: (id: string) => Promise<boolean> }) {
+  const [query, setQuery] = useState('');
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const found = words.length
+    ? choices.filter((p) => {
+        const all = `${p.title} ${p.authors.join(' ')} ${p.year ?? ''}`.toLowerCase();
+        return words.every((word) => all.includes(word));
+      })
+    : [];
+  return (
+    // The keys only move the focus between the field and what it found.
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions
+    <div
+      className="link-paper"
+      data-list
+      onKeyDown={(e) => {
+        const to = e.target as HTMLElement;
+        if (e.key === 'Escape') {
+          setQuery('');
+          to.closest('.link-paper')?.querySelector('input')?.focus();
+        } else if (to.tagName === 'INPUT' && (e.key === 'ArrowDown' || e.key === 'Enter')) {
+          e.preventDefault();
+          to.closest('.link-paper')?.querySelector<HTMLElement>('button')?.focus();
+        } else arrowList(e);
+      }}
+    >
+      <input
+        type="search"
+        className="input"
+        data-row
+        aria-label="Find a paper to link"
+        placeholder="Link a paper: title, author or year"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+      />
+      <p className="section-meta" role="status">
+        {!words.length ? '' : found.length ? `${plural(found.length, 'paper')} found` : 'No paper matches.'}
+      </p>
+      <ul className="rows">
+        {found.slice(0, 6).map((p) => (
+          <li key={p.id}>
+            <button
+              type="button"
+              className="link-choice"
+              data-row
+              onClick={() => void link(p.id!).then((done) => done && setQuery(''))}
+            >
+              <span>{p.title}</span>
+              <span className="section-meta">{[p.authors.join(', '), p.year].filter(Boolean).join(' · ')}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function Similar({ page, paperRef }: { page: Page; paperRef: PaperRef }) {
   const { desk, go } = useApp();
   const { data: all } = useData(loadDeskPapers);
-  const [other, setOther] = useState('');
   const linked = new Set([page.paper.id, ...page.similar.map((p) => p.id)]);
   const choices = (all ?? []).filter((p) => p.id && !linked.has(p.id));
   return (
@@ -94,26 +151,7 @@ function Similar({ page, paperRef }: { page: Page; paperRef: PaperRef }) {
       </ul>
       {!page.similar.length && <Empty>No similar papers yet.</Empty>}
       {choices.length > 0 && (
-        <form
-          className="add-line"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!other) return;
-            void desk.setSimilar(paperRef, { id: other }, true).then((r) => report(r) && setOther(''));
-          }}
-        >
-          <select className="select" aria-label="Paper to link" value={other} onChange={(e) => setOther(e.target.value)}>
-            <option value="">Choose a paper…</option>
-            {choices.map((p) => (
-              <option key={p.id} value={p.id!}>
-                {p.title}
-              </option>
-            ))}
-          </select>
-          <Button small type="submit" disabled={!other}>
-            Link
-          </Button>
-        </form>
+        <LinkPaper choices={choices} link={(id) => desk.setSimilar(paperRef, { id }, true).then(report)} />
       )}
     </section>
   );

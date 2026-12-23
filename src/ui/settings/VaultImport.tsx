@@ -10,7 +10,7 @@ const KINDS: [VaultItemKind, string][] = [
   ['papers', 'Papers'],
   ['toExplore', 'References to explore'],
   ['aiLog', 'AI log entries'],
-  ['tasks', 'Loose tasks'],
+  ['tasks', 'Tasks without a note'],
   ['highlights', 'Papers with highlights'],
   ['pictures', 'Pictures'],
 ];

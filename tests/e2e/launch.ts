@@ -38,6 +38,7 @@ export async function launch(): Promise<{ app: ElectronApplication; close: () =>
     XDG_CACHE_HOME: own('cache'),
     XDG_STATE_HOME: own('state'),
     XDG_RUNTIME_DIR: own('runtime'),
+    THESIS_DESK_STATE: own('deskState'),
   });
 
   const args = [resolve(__dirname, '../..'), `--user-data-dir=${own('userData')}`];
@@ -47,7 +48,10 @@ export async function launch(): Promise<{ app: ElectronApplication; close: () =>
   if (!chromiumSandbox) {
     console.warn('e2e: this system cannot run the Chromium sandbox; starting with --no-sandbox.');
   }
-  const app = await _electron.launch({ args, env, chromiumSandbox });
+  const app = await _electron.launch({ args, env, chromiumSandbox }).catch(error => {
+    rmSync(home, { recursive: true, force: true });
+    throw error;
+  });
 
   return {
     app,

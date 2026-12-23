@@ -1,10 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef } from 'react';
+import { shortDate } from './format';
 
-/** A date field that saves after a short pause, so typing a date does not save half of one. */
+/**
+ * A date shown as `15 Dec`. The button opens the system date picker; the native field behind it
+ * is never shown, because it writes dates as `mm/dd/yyyy`.
+ */
 export function DateInput({
   value,
   label,
-  className = 'input',
+  className = 'input date-btn',
   onCommit,
 }: {
   value: string;
@@ -13,40 +17,29 @@ export function DateInput({
   /** `''` when the date was cleared. */
   onCommit: (value: string) => void;
 }) {
-  const [typed, setTyped] = useState(value);
-  const [seen, setSeen] = useState(value);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const pending = useRef<(() => void) | null>(null);
-  if (seen !== value) {
-    setSeen(value);
-    setTyped(value);
-  }
-  const commit = () => {
-    clearTimeout(timer.current);
-    pending.current?.();
-    pending.current = null;
-  };
-  // Leaving the screen must not drop a date that was just picked.
-  useEffect(() => commit, []);
+  const field = useRef<HTMLInputElement>(null);
+  const shown = value ? shortDate(value) : 'Add date';
 
   return (
-    <input
-      type="date"
-      className={className}
-      aria-label={label}
-      value={typed}
-      onChange={(event) => {
-        const next = event.target.value;
-        setTyped(next);
-        clearTimeout(timer.current);
-        // Years still being typed (0002, 0020, ...) are not dates yet.
-        if ((next && next < '1900') || next === value) return void (pending.current = null);
-        pending.current = () => onCommit(next);
-        // An emptied field waits until it is left: it may be half-way through retyping.
-        if (next) timer.current = setTimeout(commit, 800);
-      }}
-      onBlur={commit}
-      onKeyDown={(event) => event.key === 'Enter' && commit()}
-    />
+    <span className="date-field">
+      <button
+        type="button"
+        className={value ? className : `${className} is-empty`}
+        aria-label={`${label}: ${shown}`}
+        data-date={label}
+        onClick={() => field.current?.showPicker()}
+      >
+        {shown}
+      </button>
+      <input
+        ref={field}
+        type="date"
+        className="date-native"
+        tabIndex={-1}
+        aria-hidden="true"
+        value={value}
+        onChange={(event) => onCommit(event.target.value)}
+      />
+    </span>
   );
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Desk, NoteKind, Result } from '../../shared/types';
-import { Button, Dialog, ErrorLine, noteRoute, notify, Segmented, today, useApp, useData, type QuickKind } from '../parts';
+import { Button, DateInput, Dialog, ErrorLine, noteRoute, notify, Segmented, today, useApp, useData, type QuickKind } from '../parts';
 
 const KEY = 'thesis-desk:quickadd';
 const BLANK = { kind: 'task' as QuickKind, text: '', due: '', where: '' };
@@ -99,15 +99,20 @@ export function QuickAdd({ kind, onClose }: { kind?: QuickKind; onClose: () => v
           </label>
           {(form.kind === 'task' || form.kind === 'meeting') && (
             <div className="form-grid-2">
-              <label>
+              <div>
                 <span className="field-label">{form.kind === 'task' ? 'Due date (optional)' : 'Date'}</span>
-                <input type="date" className="input" value={form.due} onChange={(e) => change({ due: e.target.value })} />
-              </label>
+                <DateInput
+                  value={form.due || (form.kind === 'meeting' ? today() : '')}
+                  label={form.kind === 'task' ? 'Due date' : 'Date'}
+                  className="input date-btn date-btn--form"
+                  onCommit={(due) => change({ due })}
+                />
+              </div>
               {form.kind === 'task' && (
                 <label>
                   <span className="field-label">Add to</span>
                   <select className="select" value={form.where} onChange={(e) => change({ where: e.target.value })}>
-                    <option value="">Loose tasks</option>
+                    <option value="">Tasks (no note)</option>
                     {places.map((place) => (
                       <option key={place.id} value={place.id}>
                         {place.title.slice(0, 60)}

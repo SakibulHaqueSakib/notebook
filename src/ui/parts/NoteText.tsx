@@ -17,7 +17,10 @@ export function NoteText({ text }: { text: string }) {
         USE_PROFILES: { html: true },
         FORBID_TAGS: ['img', 'style', 'form', 'input', 'button', 'textarea', 'select'],
         FORBID_ATTR: ['style'],
-      }),
+      })
+        // Task lines: a box to look at, not a mark to read.
+        .replace(/<li>(\s*<p>)?\[ \] /g, '<li>$1☐ ')
+        .replace(/<li>(\s*<p>)?\[[xX]\] /g, '<li>$1☑ '),
     [text],
   );
   const open = (event: MouseEvent) => {

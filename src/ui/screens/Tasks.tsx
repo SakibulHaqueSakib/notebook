@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Desk, Task, TaskSourceKind } from '../../shared/types';
-import { arrowList, Button, Empty, Screen, Segmented, TaskRow, today, useApp, useData } from '../parts';
+import { arrowList, Button, Empty, Screen, Segmented, SOURCE_LABEL, TaskRow, today, useApp, useData } from '../parts';
 
 const load = (desk: Desk) => desk.listTasks({ includeDone: true });
 
@@ -12,7 +12,7 @@ const FILTERS: [Filter, string][] = [
   ['paper', 'Papers'],
   ['ai', 'AI checks'],
   ['thought', 'Thoughts'],
-  ['loose', 'Loose'],
+  ['loose', SOURCE_LABEL.loose],
 ];
 
 function groups(tasks: Task[]): [title: string, tasks: Task[]][] {
