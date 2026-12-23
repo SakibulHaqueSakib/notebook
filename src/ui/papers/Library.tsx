@@ -1,8 +1,8 @@
 /** The tree, and next to it the papers on your desk or in one collection. */
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import type { Desk, PaperCard, PaperRef, PaperStatus, ZoteroPaper, ZoteroRef } from '../../shared/types';
-import { ago, Button, Empty, ErrorLine, plural, report, Screen, Segmented, Tag, useApp, useData } from '../parts';
-import { ImportButton, StatusPicker, ZoteroButton } from './bits';
+import { Button, Empty, ErrorLine, plural, Screen, Segmented, Tag, useApp, useData } from '../parts';
+import { CheckZotero, ImportButton, StatusPicker, ZoteroButton } from './bits';
 import { collectionId, Tree } from './Tree';
 
 const VIEW = 'notebook:papers:view';
@@ -125,14 +125,13 @@ const FILTERS = [
   ['read', 'Read'],
 ] as const;
 
-export function Library() {
+export function Library({ switcher }: { switcher?: ReactNode }) {
   const { desk, go } = useApp();
   const { data, failed } = useData(loadLibrary);
   const [view, setView] = useState(() => localStorage.getItem(VIEW) ?? '');
   const [toggled, setToggled] = useState(storedSet);
   const [filter, setFilter] = useState<Filter>('all');
   const [words, setWords] = useState('');
-  const [checking, setChecking] = useState(false);
   const [update, setUpdate] = useState<Update | null>(null);
 
   const collection = data?.collections.find((c) => collectionId(c.ref) === view);
@@ -178,34 +177,27 @@ export function Library() {
   const stale = items?.filter((i) => i.newNotes) ?? [];
   const updateAll = async () => {
     const todo = stale;
+    setUpdate({ view: chosen, running: true, text: `Checking Zotero and updating ${plural(todo.length, 'paper')}…` });
+    const all = await desk.updatePaperNotes(todo.map((item) => item.ref)).catch(() => null);
+    if (!all?.ok) {
+      setUpdate({ view: chosen, running: false, text: all?.problem.message ?? 'Could not read the notes.' });
+      return;
+    }
     let done = 0;
     let added = 0;
     let why = '';
-    for (const [index, item] of todo.entries()) {
-      setUpdate({ view: chosen, running: true, text: `Updating ${index + 1} of ${todo.length}…` });
-      try {
-        const result = await desk.importPaperNotes(item.ref);
-        if (result.ok) {
-          done++;
-          added += result.value.added;
-        } else why = result.problem.message;
-      } catch {
-        why = 'Could not read the notes.';
-      }
+    for (const result of all.value) {
+      if (result.ok) {
+        done++;
+        added += result.value.added;
+      } else why = result.problem.message;
     }
     const failed = todo.length - done;
-    const text = `Updated ${plural(done, 'paper')}: ${plural(added, 'new highlight')}.`;
+    const text = `Zotero checked. Updated ${plural(done, 'paper')}: ${plural(added, 'new highlight')}.`;
     setUpdate({ view: chosen, running: false, text: failed ? `${text} ${failed} not updated. ${why}` : text });
   };
 
   const zotero = data?.zotero;
-  const check = () => {
-    setChecking(true);
-    void desk
-      .checkZotero()
-      .then(report)
-      .finally(() => setChecking(false));
-  };
 
   return (
     <Screen
@@ -216,10 +208,8 @@ export function Library() {
       }
       actions={
         <>
-          {zotero?.checkedAt && <span className="section-meta num">Checked {ago(zotero.checkedAt)}</span>}
-          <Button icon="refresh" disabled={checking || !zotero?.folder} onClick={check}>
-            {checking ? 'Checking…' : 'Check Zotero'}
-          </Button>
+          {switcher}
+          <CheckZotero />
           {collection && <ZoteroButton text link={collection.link} />}
         </>
       }

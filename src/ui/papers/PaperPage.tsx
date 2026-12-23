@@ -23,7 +23,7 @@ import {
 } from '../parts';
 import { NoteText } from '../parts/NoteText';
 import { NoteMenu } from '../screens/NoteParts';
-import { AddLine, ImportButton, StatusPicker, ZoteroButton } from './bits';
+import { AddLine, CheckZotero, ImportButton, StatusPicker, ZoteroButton } from './bits';
 import { Highlights } from './Highlights';
 
 const loadSettings = (desk: Desk) => desk.getSettings();
@@ -204,7 +204,7 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
 
   return (
     <section className="screen" aria-label="Paper">
-      <header className="screen-topbar">
+      <header className="screen-topbar paper-topbar">
         <div className="screen-title-group">
           {back}
           <span className="mono section-meta">{paper.citekeys[0]}</span>
@@ -212,6 +212,12 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
         <div className="topbar-actions">
           {imported && <span className="section-meta">Updated {ago(imported.importedAt)}</span>}
           {paper.newNotes && <Tag accent>New highlights</Tag>}
+          {paper.id && (
+            <Button variant="ghost" onClick={() => go({ screen: 'papers', graph: paper.id! })}>
+              Show in graph
+            </Button>
+          )}
+          {fromZotero && <CheckZotero quiet />}
           {fromZotero && <ImportButton paperRef={paperRef} hasNotes={paper.hasNotes} small={false} />}
           <ZoteroButton text link={paper.zoteroLink} />
           {paper.id && <NoteMenu kind="paper" note={{ id: paper.id, title: paper.title }} drafts={[currentDraftKey(draftId)]} />}

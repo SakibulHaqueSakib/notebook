@@ -34,14 +34,26 @@ Four columns: **Now**, **Next**, **Later**, **Done**. Drag a card, use its statu
 ![Paper page](img/paper.png)
 
 - The left tree lists **My papers** (papers with imported notes or a status) plus your Zotero library and group collections. Click the link icon on any paper or collection to open it in Zotero.
-- Click **Check Zotero** whenever you want to refresh (no background timer). Copies of the same paper in Zotero (same DOI, or same title and year when one lacks a DOI) merge into one card.
-- After a check, **New highlights** marks a paper with more to import. **Update all (N)** imports them for every marked paper in the list, one after another.
+- Click **Check Zotero** whenever you want to refresh (no background timer). It is on the Papers screen and on each paper page, with the time of the last check. Copies of the same paper in Zotero (same DOI, or same title and year when one lacks a DOI) merge into one card.
+- After a check, **New highlights** marks a paper with more to import. **Update all (N)** reads Zotero once, then imports them for every marked paper in the list.
 - Set **Planned**, **Reading**, or **Read** in one click, and add your own tags with **+ Tag**.
-- Click **Import notes** or **Update notes** to pull highlights, comments, pictures, and Zotero tags into `Highlights/`. Your own **My notes**, **To do**, **Similar papers** (shown on both sides), and **References to explore** stay in the paper's Markdown file and are never touched by Zotero updates.
-- Filter highlights by colour (edit colour meanings in **Settings**). Each highlight has **Make task**, **Add to explore**, and a page link (`p. 2 ↗`) to Zotero.
+- Click **Import notes** or **Update notes** to pull highlights, comments, pictures, and Zotero tags into `Highlights/`. It reads Zotero first, so one press is enough, and then says what changed. If Zotero cannot be read, it says so and nothing changes. Your own **My notes**, **To do**, **Similar papers** (shown on both sides), and **References to explore** stay in the paper's Markdown file and are never touched by Zotero updates.
+- Filter highlights by colour. Zotero only stores colours; what they mean is up to you: **Edit meanings** next to the chips, or **Settings**. A meaning belongs to your desk, so it is the same on all your computers (the later change wins). Leave one empty to show the colour’s name. Each highlight has **Make task**, **Add to explore**, and a page link (`p. 2 ↗`) to Zotero.
 - If a figure says *No picture yet*, open the PDF in Zotero so it caches the image, then click **Update notes**.
 - **More → Remove paper…** takes the paper, your notes on it and its highlights off your desk. Zotero is not changed.
 - On narrow windows (under 1200 px), the paper page switches between **Highlights** and **My notes** tabs.
+
+## Graph
+
+**Papers → Graph** draws the papers on your desk: round dots are papers (the shape shows the status), squares are tags, and the thicker coloured lines join similar papers.
+
+- Drag the background to move around, scroll to zoom, or use **+**, **−** and **Fit**. Drag a dot to move it.
+- Point at a dot to light up what it is linked to. Paper names appear when you zoom in.
+- Click a paper to open it. Click a tag to see only its papers; click **Tag: … ×** to see all again.
+- Search by title, author, year or tag, and filter by status. Untick **Zotero tags** to see only your own tags.
+- **Show in graph** on a paper page puts that paper in the middle.
+- **As a list** shows the same links in words, for the keyboard and screen readers.
+- Dots stay where they are while you work. They are arranged afresh when you restart the app.
 
 ## Meetings, thoughts, and AI log
 

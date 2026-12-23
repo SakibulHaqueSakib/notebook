@@ -1,0 +1,25 @@
+.graph-main { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+.graph-toolbar { justify-content: flex-start; }
+.graph-toolbar .papers-search { margin-left: auto; }
+.graph-switch { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-sm); color: var(--text-secondary); white-space: nowrap; }
+.graph-as-list[aria-pressed='true'] { border-color: var(--text-primary); font-weight: var(--weight-semibold); }
+
+.graph-stage { position: relative; flex: 1; min-height: 0; background: var(--bg-surface); }
+.graph-canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+.graph-zoom { position: absolute; right: var(--space-3); bottom: var(--space-3); display: flex; gap: 4px; }
+
+.graph-key { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding: var(--space-2) var(--space-5); border-top: 1px solid var(--border-subtle); font-size: var(--text-xs); color: var(--text-secondary); }
+.graph-key .status-pill { all: unset; display: inline-flex; align-items: center; gap: 5px; }
+.graph-key-item { display: inline-flex; align-items: center; gap: 5px; }
+.graph-key-ring { width: 10px; height: 10px; border: 1.5px solid var(--border-strong); border-radius: 50%; }
+.graph-key-tag { width: 9px; height: 9px; border: 1.5px solid var(--text-secondary); }
+.graph-key-similar { width: 16px; height: 2px; background: var(--accent); }
+
+.graph-list { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-4) var(--space-5) var(--space-8); }
+.graph-list > section + section { margin-top: var(--space-6); }
+.graph-row { padding: var(--space-2) 6px; border-bottom: 1px solid var(--border-subtle); overflow-wrap: anywhere; content-visibility: auto; contain-intrinsic-size: auto 56px; }
+.graph-row-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); }
+.graph-row-title { padding: 0; border: 0; background: transparent; text-align: left; cursor: pointer; }
+.graph-row-title:hover { color: var(--accent); text-decoration: underline; }
+.graph-links { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--space-3); font-size: var(--text-sm); color: var(--text-muted); }
+.graph-links .link { text-align: left; }

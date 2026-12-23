@@ -155,7 +155,7 @@ test('all papers with new highlights are updated with one button', async () => {
   await expect(page.getByText('New highlights', { exact: true })).toHaveCount(2);
   await shot('papers');
   await button('Update all (2)').click();
-  await expect(page.locator('.update-line')).toHaveText('Updated 2 papers: 0 new highlights.');
+  await expect(page.locator('.update-line')).toHaveText('Zotero checked. Updated 2 papers: 2 new highlights.');
   await expect(page.getByRole('button', { name: /^Update all/ })).toHaveCount(0);
   await expect(page.getByText('New highlights', { exact: true })).toHaveCount(0);
 });

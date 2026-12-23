@@ -349,6 +349,25 @@ export interface PaperPage {
   exploreCode: string;
 }
 
+/** A paper on the desk, as the graph draws it. */
+export interface GraphPaper {
+  id: NoteId;
+  title: string;
+  authors: string[];
+  year: number | null;
+  status: PaperStatus | null;
+  /** The user's tags. */
+  tags: string[];
+  /** The paper's Zotero tags, as of its last notes import. */
+  zoteroTags: string[];
+}
+
+export interface PaperGraph {
+  papers: GraphPaper[];
+  /** Similar papers: each pair once, whichever side made the link. */
+  similar: [NoteId, NoteId][];
+}
+
 export interface ZoteroCollection {
   ref: ZoteroRef;
   /** null = top level of its library. */
@@ -635,6 +654,8 @@ export interface Desk {
   /** Only papers with imported notes or a status. */
   listPapers(filter: PaperFilter): Promise<PaperCard[]>;
   getPaper(ref: PaperRef): Promise<PaperPage | null>;
+  /** Every paper with a file on the desk, with its tags and links. */
+  getPaperGraph(): Promise<PaperGraph>;
   updatePaper(ref: PaperRef, patch: PaperPatch): Promise<Result<PaperCard>>;
   saveMyNotes(ref: PaperRef, edit: BodyEdit): Promise<Result<PaperPage>>;
   /** Appends to My notes. */
@@ -654,8 +675,10 @@ export interface Desk {
   checkZotero(): Promise<Result<ZoteroStatus>>;
   listZoteroCollections(): Promise<ZoteroCollection[]>;
   listZoteroPapers(collection: ZoteroRef): Promise<ZoteroPaper[]>;
-  /** Import notes / Update notes. Rewrites only `Highlights/`; never My notes. */
+  /** Import notes / Update notes: reads Zotero afresh first. Rewrites only `Highlights/`; never My notes. */
   importPaperNotes(ref: PaperRef): Promise<Result<NotesImport>>;
+  /** Update all: one read of Zotero for the whole list. Fails as a whole only if Zotero cannot be read. */
+  updatePaperNotes(refs: PaperRef[]): Promise<Result<Result<NotesImport>[]>>;
 
   // Import from an existing vault (source is only read)
   previewVaultImport(source: string): Promise<Result<VaultImportPreview>>;

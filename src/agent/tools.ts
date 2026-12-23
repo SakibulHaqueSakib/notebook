@@ -98,11 +98,8 @@ export const tools = {
   add_thought: tool('Save a thought.', z.strictObject({ body: str, title: id.optional() }), args => desk.addThought(args)),
   add_meeting: tool('Save a meeting.', z.strictObject({ title: id, date: date.optional(), with: z.array(str).optional(), body: str.optional() }), args => desk.addMeeting(args)),
   log_done: tool('Record what you did and an optional check for the user.', z.strictObject({ done: id, check: str.optional(), project: str.optional() }), args => desk.logDone(args)),
-  import_paper_notes: tool('Import or update highlights from the configured Zotero library.', z.strictObject({ paper }),
-    async args => {
-      const result = await desk.checkZotero();
-      return result.ok ? desk.importPaperNotes(args.paper) : result;
-    }),
+  import_paper_notes: tool('Read Zotero afresh, then import or update the highlights of one paper.', z.strictObject({ paper }),
+    args => desk.importPaperNotes(args.paper)),
   sync_now: tool('Sync with connected storage. Only the user can approve removals.', empty, () => desk.syncNow()),
 };
 

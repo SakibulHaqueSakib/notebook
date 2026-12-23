@@ -1,9 +1,9 @@
 /** Settings. The conflict screen lives under it (`route.section === 'conflicts'`). */
 import { useState, type ReactNode } from 'react';
 import { APP_NAME } from '../../shared/app';
-import type { AgentSetup, Desk, Legend, SyncState, Theme, WorkspaceSettings } from '../../shared/types';
-import { ago, Button, copyText, ErrorLine, Field, notify, plural, report, Screen, Segmented, useApp, useData } from '../parts';
-import { COLORS, swatch } from '../papers/Highlights';
+import type { AgentSetup, Desk, SyncState, Theme, WorkspaceSettings } from '../../shared/types';
+import { ago, Button, copyText, ErrorLine, notify, plural, report, Screen, Segmented, useApp, useData } from '../parts';
+import { Meanings } from '../papers/Meanings';
 import { Conflicts } from './Conflicts';
 import { History } from './History';
 import { StoragePicker } from './StoragePicker';
@@ -136,31 +136,6 @@ function Agents({ settings, setup }: { settings: WorkspaceSettings; setup: Agent
   );
 }
 
-function LegendName({ color, legend }: { color: keyof Legend; legend: Legend }) {
-  const { desk } = useApp();
-  const value = legend[color];
-  return (
-    <div className="legend-editor-row">
-      <span className="legend-editor-swatch" style={swatch(color)} />
-      <span className="legend-editor-name">{color}</span>
-      <Field
-        className="input"
-        label={`Meaning of ${color}`}
-        value={value}
-        draftId={`legend:${color}`}
-        title={`Meaning of ${color}`}
-        route={{ screen: 'settings' }}
-        load={async () => ({ text: (await desk.getSettings()).legend[color], version: '' })}
-        save={async ({ text }) => {
-          const { legend: now } = await desk.getSettings();
-          const result = await desk.updateSettings({ legend: { ...now, [color]: text.trim() || color } });
-          return result.ok ? { ok: true, value: { text: result.value.legend[color], version: '' } } : result;
-        }}
-      />
-    </div>
-  );
-}
-
 const THEMES: readonly (readonly [Theme, string])[] = [
   ['system', 'Same as system'],
   ['light', 'Light'],
@@ -201,11 +176,7 @@ export default function Settings() {
                 <Button onClick={() => void desk.findZotero().then(report)}>Find Zotero</Button>
               )}
             </Row>
-            <div className="legend-editor-grid">
-              {COLORS.map((color) => (
-                <LegendName key={color} color={color} legend={settings.legend} />
-              ))}
-            </div>
+            <Meanings legend={settings.legend} />
           </Section>
           <Section title="Older versions">
             <Row label="Changed and removed notes" help="Kept for 90 days on this computer.">

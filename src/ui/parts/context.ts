@@ -10,6 +10,8 @@ export interface Route {
   id?: NoteId;
   /** The open paper (`papers`). */
   paper?: PaperRef;
+  /** Show the graph, with this paper in the middle (`papers`). */
+  graph?: NoteId;
   /** A part of `settings` to show first. */
   section?: 'sync' | 'conflicts' | 'history';
 }

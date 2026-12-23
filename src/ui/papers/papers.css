@@ -25,12 +25,20 @@ button.tree-twist { cursor: pointer; }
 .status-picker .status-pill { all: unset; display: inline-flex; align-items: center; gap: 5px; }
 
 .screen-scroll.paper-scroll { padding: 0; }
+/* Many actions: on a narrow window they go to a second line, and Back stays. */
+.paper-topbar { flex-wrap: wrap; }
+.paper-topbar .topbar-actions { flex-wrap: wrap; flex-shrink: 1; justify-content: flex-end; margin-left: auto; }
 .paper-why { margin: 0 0 var(--space-3); font-size: var(--text-sm); color: var(--text-secondary); max-width: 720px; }
 .paper-body-grid > * { min-width: 0; }
 .tag-remove { margin-left: 4px; padding: 0 2px; border: 0; background: transparent; color: inherit; cursor: pointer; }
 .readonly-strip { margin-top: 0; }
 .readonly-words { display: inline-flex; align-items: center; gap: 6px; }
 
+.legend-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.legend-editor-name { text-transform: capitalize; }
+.meanings-hint { margin: var(--space-3) 0 0; font-size: var(--text-sm); color: var(--text-secondary); }
+.modal-body .meanings-hint { margin: 0; }
+.modal-body .legend-editor-grid { grid-template-columns: minmax(0, 1fr); margin: 0; overflow-y: auto; max-height: calc(100vh - 280px); padding: 2px; }
 .legend-word, .hl-kind { display: inline-block; }
 .legend-word::first-letter, .hl-kind::first-letter { text-transform: uppercase; }
 

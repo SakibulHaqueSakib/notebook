@@ -2,6 +2,23 @@
 
 All notable changes to Notebook are listed here.
 
+## 0.2.0 — Unreleased
+
+### Added
+
+- **Paper graph**: **Papers → Graph** shows your papers and tags as dots, with lines for “has this tag” and “similar paper”. Search, filter by status or tag, show Zotero tags or not, and **Show in graph** from a paper. **As a list** gives the same links without a mouse.
+- **Edit meanings** next to a paper’s colour chips, as well as in Settings.
+- **Check Zotero** on a paper page, with the time of the last check.
+
+### Changed
+
+- **Import notes** and **Update notes** read Zotero first, so one press brings in what you just highlighted. **Update all** reads it once.
+- What the highlight colours mean is now kept in the desk (`Highlights/legend.json`), so it syncs; the later change wins. Your old setting is taken over. A meaning can be left empty: the colour’s name is shown.
+
+### Fixed
+
+- West of Greenwich, **New highlights** could stay after an update: Zotero’s times are now read as UTC.
+
 ## 0.1.0 — Unreleased
 
 First version of Notebook.

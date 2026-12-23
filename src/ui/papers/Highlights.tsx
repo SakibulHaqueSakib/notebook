@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { HighlightColor, Legend, PaperRef, ZoteroAnnotation } from '../../shared/types';
 import { Button, Empty, notify, report, Tag, useApp } from '../parts';
+import { EditMeanings } from './Meanings';
 
 export const COLORS: HighlightColor[] = ['yellow', 'orange', 'gray', 'red', 'green', 'blue', 'purple', 'magenta'];
 export const swatch = (color: HighlightColor) => ({ background: `var(--hl-${color}-bar)` });
@@ -107,13 +108,16 @@ export function Highlights({ annotations, legend, paperRef }: { annotations: Zot
   );
   return (
     <>
-      <div className="legend-bar" role="group" aria-label="Show by colour">
-        {chip(null, `All (${annotations.length})`)}
-        {COLORS.map((color) => chip(color, legend[color]))}
+      <div className="legend-bar">
+        <div className="legend-chips" role="group" aria-label="Show by colour">
+          {chip(null, `All (${annotations.length})`)}
+          {COLORS.map((color) => chip(color, legend[color] || color))}
+        </div>
+        <EditMeanings legend={legend} />
       </div>
       <ul className="highlight-list">
         {shown.map((a) => (
-          <Highlight key={`${a.attachment.key}/${a.key}`} a={a} kind={legend[a.color]} paperRef={paperRef} />
+          <Highlight key={`${a.attachment.key}/${a.key}`} a={a} kind={legend[a.color] || a.color} paperRef={paperRef} />
         ))}
       </ul>
       {!shown.length && <Empty>{only ? 'No highlights in this colour.' : 'No highlights in this paper.'}</Empty>}
