@@ -98,13 +98,13 @@ export function PdfView({ data, name }: { data: Uint8Array; name: string }) {
           <span className="num">of {doc?.pdf.numPages ?? '…'}</span>
         </label>
         <span className="pdf-zoom">
-          <Button small aria-label="Zoom out" onClick={() => step(-1)}>
+          <Button small variant="ghost" aria-label="Zoom out" onClick={() => step(-1)}>
             −
           </Button>
-          <span className="num" aria-live="polite">
-            {Math.round(scale * 100)} %
+          <span className="num pdf-zoom-value" aria-live="polite">
+            {Math.round(scale * 100)}%
           </span>
-          <Button small aria-label="Zoom in" onClick={() => step(1)}>
+          <Button small variant="ghost" aria-label="Zoom in" onClick={() => step(1)}>
             +
           </Button>
           <Button small aria-pressed={zoom === null} onClick={() => setZoom(null)}>

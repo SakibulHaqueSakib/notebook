@@ -43,6 +43,7 @@ export function Files({
             Use as the draft’s PDF
           </Button>
         )}
+        {!isPdf && isText && onEdit && <span className="section-meta draft-file-hint">Click a line number to add an edit</span>}
         {page.moreFiles && <span className="section-meta">Only the first 2,000 files are listed.</span>}
       </div>
       {file && isPdf && <Pdf id={id} kept={null} file={file} version={String(entry?.size)} />}

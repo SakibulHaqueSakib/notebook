@@ -1,7 +1,7 @@
 /** Kept versions: open one, or compare the text of two. */
 import { useState } from 'react';
 import type { DraftPage, FileDiff } from '../../shared/types';
-import { Button, Empty, List, moment, plural, report, useApp } from '../parts';
+import { Button, Empty, List, moment, plural, report, SectionHead, Tag, useApp } from '../parts';
 
 export function Versions({ page, onShow }: { page: DraftPage; onShow: (kept: string, tab: 'pdf' | 'files') => void }) {
   const { desk } = useApp();
@@ -39,41 +39,52 @@ export function Versions({ page, onShow }: { page: DraftPage; onShow: (kept: str
         {versions.map((v) => (
           <li key={v.name} className="version-row">
             <span className="version-name">
-              <span>{v.label}</span>
+              <span className="version-label">{v.label}</span>
               <span className="section-meta num">
                 {moment(v.at)} · {plural(v.files.length, 'file')}
               </span>
             </span>
-            <Button small onClick={() => onShow(v.name, 'files')} aria-label={`Files of ${v.label}`}>
-              Files
-            </Button>
-            {v.hasPdf && (
-              <Button small onClick={() => onShow(v.name, 'pdf')} aria-label={`PDF of ${v.label}`}>
-                PDF
+            <span className="version-actions">
+              <Button small onClick={() => onShow(v.name, 'files')} aria-label={`Files of ${v.label}`}>
+                Files
               </Button>
-            )}
+              {v.hasPdf && (
+                <Button small onClick={() => onShow(v.name, 'pdf')} aria-label={`PDF of ${v.label}`}>
+                  PDF
+                </Button>
+              )}
+            </span>
           </li>
         ))}
       </List>
+      {versions.length === 1 && <p className="section-meta version-hint">Keep a second version to compare text changes.</p>}
       {versions.length > 1 && (
-        <div className="compare-bar">
-          {pick('From', from, 'from')}
-          {pick('To', to, 'to')}
-          <Button onClick={compare}>Compare</Button>
+        <div className="compare-section">
+          <SectionHead title="Compare text files" />
+          <div className="compare-bar">
+            {pick('From', from, 'from')}
+            {pick('To', to, 'to')}
+            <Button disabled={!from || !to || from === to} onClick={compare}>
+              Compare
+            </Button>
+          </div>
         </div>
       )}
       {diff && diff.from === from && diff.to === to && (
         <div className="diff-list">
           {!diff.files.length && <Empty>The text files are the same.</Empty>}
           {diff.files.map((file) => (
-            <section key={file.file}>
+            <section key={file.file} className="diff-card">
               <h3 className="diff-file">
-                <span className="mono">{file.file}</span> <span className="section-meta">{file.change}</span>
+                <span className="mono diff-file-name">{file.file}</span>
+                <Tag>{file.change}</Tag>
               </h3>
               <div className="diff-lines">
                 {file.lines.map((line, i) => (
                   <div key={i} className={`diff-line diff-line--${line.kind}`}>
-                    <span aria-hidden="true">{{ same: ' ', add: '+', remove: '−', gap: '⋯' }[line.kind]}</span>
+                    <span className="diff-sign" aria-hidden="true">
+                      {{ same: ' ', add: '+', remove: '−', gap: '⋯' }[line.kind]}
+                    </span>
                     {line.kind === 'add' && <ins>{line.text}</ins>}
                     {line.kind === 'remove' && <del>{line.text}</del>}
                     {line.kind === 'same' && <span>{line.text}</span>}

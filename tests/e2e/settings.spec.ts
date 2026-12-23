@@ -105,9 +105,12 @@ test('storage shows counts first; vault import shows a preview, then a report', 
 
 test('a conflict shows both versions and is solved', async () => {
   await start(true);
+  // Load Drafts CSS first so any unscoped `.diff-line` rule would surface here.
+  await nav(/^Drafts/);
   await button('Review conflict').click();
   await expect(page.getByRole('region', { name: 'Synced version' })).toContainText('office computer');
   await expect(page.getByRole('region', { name: 'Version from Laptop' })).toContainText('on the train');
+  await expect(page.locator('.conflict .diff-line').first()).toHaveCSS('display', 'block');
   const found: string[] = [];
   await axe('conflict', found);
   expect(found).toEqual([]);

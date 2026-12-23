@@ -61,11 +61,35 @@ function Storage({ settings, sync }: { settings: WorkspaceSettings; sync: SyncSt
   const { desk, go } = useApp();
   const { storage } = settings;
   const { removals } = sync;
+  const syncMode = settings.syncMode ?? 'automatic';
+  const storageLabel = storage?.kind === 'folder' ? 'Synced folder' : storage?.kind === 'googledrive' ? 'Google Drive' : 'OneDrive';
   return (
     <Section title="Sync" about="Your desk works offline. Sync copies changes to and from your storage.">
-      <Row label="When to sync">
-        <Segmented label="When to sync" options={[['automatic', 'Automatic'], ['manual', 'Only when I press Sync']]} value={settings.syncMode ?? 'automatic'} onChange={(syncMode) => void desk.updateSettings({ syncMode }).then(report)} />
-      </Row>
+      {storage ? (
+        <Row
+          label={storageLabel}
+          help={
+            <>
+              <span className="mono">{storage.path}</span> · {syncWords(sync)}
+            </>
+          }
+        >
+          <Button onClick={() => void desk.disconnectStorage().then(report)}>Disconnect</Button>
+          <Button variant="primary" disabled={sync.status === 'syncing'} onClick={() => void desk.syncNow().then(report)}>
+            Sync now
+          </Button>
+        </Row>
+      ) : onPhone ? (
+        <Row label="Storage" help="Not connected. This version cannot sync a phone yet. Your notes are on this phone only." />
+      ) : (
+        <div className="setting-row setting-row--stack">
+          <div>
+            <div className="setting-label">Storage</div>
+            <div className="setting-help">Not connected. First you see what would be copied, then you confirm.</div>
+          </div>
+          <StoragePicker settings={settings} mode="connect" />
+        </div>
+      )}
       {sync.problem && <ErrorLine>{sync.problem.message}</ErrorLine>}
       {removals && (
         <div className="conflict-box" role="alert">
@@ -80,32 +104,25 @@ function Storage({ settings, sync }: { settings: WorkspaceSettings; sync: SyncSt
           </Button>
         </div>
       )}
-      <Row label="Copies by hand"><CopyPicker /></Row>
       {sync.conflicts > 0 && (
         <Row label={plural(sync.conflicts, 'sync conflict')} help="Both copies were saved.">
           <Button onClick={() => go({ screen: 'settings', section: 'conflicts' })}>Review</Button>
         </Row>
       )}
-      {storage ? (
-        <Row
-          label={storage.kind === 'folder' ? 'Synced folder' : storage.kind === 'googledrive' ? 'Google Drive folder' : 'OneDrive folder'}
-          help={
-            <>
-              <span className="mono">{storage.path}</span> · {syncWords(sync)}
-            </>
-          }
-        >
-          <Button onClick={() => void desk.disconnectStorage().then(report)}>Disconnect</Button>
-          <Button variant="primary" onClick={() => void desk.syncNow().then(report)}>
-            Sync now
-          </Button>
-        </Row>
-      ) : (
-        onPhone ? <p className="setting-help">Not connected. This version cannot sync a phone yet. Your notes are on this phone only.</p> : <>
-          <p className="setting-help">Not connected. First you see what would be copied, then you confirm.</p>
-          <StoragePicker settings={settings} mode="connect" />
-        </>
-      )}
+      <Row
+        label="When to sync"
+        help={syncMode === 'manual' ? 'Changes wait until you press Sync.' : 'Syncs at start, after changes, and every 10 minutes.'}
+      >
+        <Segmented
+          label="When to sync"
+          options={[['automatic', 'Automatic'], ['manual', 'Only when I press Sync']]}
+          value={syncMode}
+          onChange={(mode) => void desk.updateSettings({ syncMode: mode }).then(report)}
+        />
+      </Row>
+      <Row label="Copies by hand" help="Save the whole desk as one .zip file, or bring one in. Nothing is removed.">
+        <CopyPicker />
+      </Row>
     </Section>
   );
 }
