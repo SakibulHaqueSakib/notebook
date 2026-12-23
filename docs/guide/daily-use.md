@@ -1,103 +1,105 @@
 # Daily use
 
+This page follows the left menu from top to bottom. For setup, see [Getting started](start.md); for sync, copies, conflicts, and older versions, see [Sync, copies, and safety](sync-and-safety.md).
+
 ## Today
 
 ![Today screen](img/today.png)
 
 **Today** puts your day on one screen:
 
-- **Add a task** at the top: type a line and press `Enter` to add a loose task to `Tasks.md`.
-- **Do now**: overdue tasks and tasks due in the next 7 days.
+- **Add a task** at the top: type a line and press `Enter` to save a loose task to `Tasks.md`.
+- **Do now**: overdue tasks and tasks due in the next 7 days, plus **No date yet**.
 - **Working on**: work in **Now**. **Coming up**: work in **Next**, then **Later**.
 - **Papers**: papers marked **Reading** or **Planned**, plus **To explore** references.
 - **AI did this** and **Latest meetings & thoughts**.
 
-Long lists stay short; click **Show all** to expand one in place. If a file has broken properties or a duplicate ID, a one-line warning appears at the top with **Show details**. Notebook never rewrites a broken file until you fix it.
+Long lists stay short; click **Show all** to expand one in place. If a file has broken properties or a duplicate ID, a warning appears at the top with **Show details**. Notebook never rewrites a broken file until you fix it.
 
 ## Tasks
 
-Any `- [ ]` line in any note (outside fenced code) appears in **Tasks**, grouped by **Overdue**, **Today**, **Next 7 days**, **Later**, **No date**, and (when ticked) **Done**.
+Any `- [ ]` line in any note (outside fenced code) appears in **Tasks**, grouped by **Overdue**, **Today**, **Next 7 days**, **Later**, **No date**, and (when **Show completed** is ticked) **Done**.
 
-- Filter by source: **All**, **Work**, **Meetings**, **Papers**, **AI checks**, **Thoughts**, or **No note**.
-- Tick a box to finish it (`done:YYYY-MM-DD`). Hover or focus a task to give it a due date (`due:YYYY-MM-DD`). Click the source tag to open that note.
-- Add tasks from Quick add (`Ctrl+N`), Today, or the box under any note.
-- Every date box takes typing or the calendar button. Type `24 Dec`, `24/12`, `2026-12-24`, `today` or `tomorrow`, then press `Enter`. In numbers the day comes first. Without a year you get the one nearest to today.
+- Filter by source: **All**, **Work**, **Meetings**, **Papers**, **AI checks**, **Thoughts**, **Drafts**, or **No note**.
+- Tick a box to finish it (`done:YYYY-MM-DD`). Hover or focus a task to set a due date (`due:YYYY-MM-DD`). Click its source tag to open that note — or its file/line link on a draft edit.
+- Every date box accepts typing or the calendar button. Type `24 Dec`, `24/12`, `2026-12-24`, `today`, or `tomorrow`, then press `Enter`. Numeric dates are day-first; without a year, Notebook picks the nearest one.
 
-## Work
-
-Four columns: **Now**, **Next**, **Later**, **Done**. Drag a card, use its status menu, or press `←` / `→` while focused on its title. Moving to **Now** sets **Started**; moving to **Done** sets **Finished**. Click a title to edit **About**, **Area**, dates, notes, and tasks. **More → Remove work…** removes the item and the tasks in it.
-
-## Papers and Zotero
+## Papers
 
 ![My papers and the Zotero collections](img/papers.png)
 
-![Paper page](img/paper.png)
+The left tree shows **My papers** (papers with imported notes, a status, or an AI request) plus your Zotero library and group collections. Click the external-link icon on any paper or collection to open it in Zotero.
 
-- The left tree lists **My papers** (papers with imported notes or a status) plus your Zotero library and group collections. Click the link icon on any paper or collection to open it in Zotero.
-- Click **Check Zotero** whenever you want to refresh (no background timer). It is on the Papers screen and on each paper page, with the time of the last check. Copies of the same paper in Zotero (same DOI, or same title and year when one lacks a DOI) merge into one card.
-- After a check, **New highlights** marks a paper with more to import. **Update all (N)** reads Zotero once, then imports them for every marked paper in the list.
-- Set **Planned**, **Reading**, or **Read** in one click, and add your own tags with **+ Tag**.
-- Click **Import notes** or **Update notes** to pull highlights, comments, pictures, and Zotero tags into `Highlights/`. It reads Zotero first, so one press is enough, and then says what changed. If Zotero cannot be read, it says so and nothing changes. Your own **My notes**, **To do**, **Similar papers** (shown on both sides), and **References to explore** stay in the paper's Markdown file and are never touched by Zotero updates.
-- Filter highlights by colour. Zotero only stores colours; what they mean is up to you: **Edit meanings** next to the chips, or **Settings**. A meaning belongs to your desk, so it is the same on all your computers (the later change wins). Leave one empty to show the colour’s name. Each highlight has **Make task**, **Add to explore**, and a page link (`p. 2 ↗`) to Zotero.
+- **Check Zotero** refreshes the Zotero view (no background timer). It appears on the Papers screen and on each paper page, beside the time of the last check. Copies of the same paper (same DOI, or same title and year when one lacks a DOI) merge into one card.
+- After a check, **New highlights** marks papers with more to import. **Update all (N)** reads Zotero once and updates every marked paper in the list.
+- Set **Planned**, **Reading**, or **Read** in one click (click the chosen status again to clear it), and add your own tags with **+ Tag**.
+- **Import notes** / **Update notes** reads Zotero first, so one press pulls in highlights, comments, pictures, and Zotero tags. Your own **My notes**, **To do**, **Similar papers** (shown on both sides), and **References to explore** live in the paper's Markdown file and are never touched by Zotero updates.
+- **More → Remove paper…** removes the paper, your notes, and its highlights from your desk (recoverable for 90 days; Zotero is not changed).
+
+### Paper page and highlight meanings
+
+![Paper page highlights](img/paper.png)
+
+- Filter highlights by colour. Zotero only stores colours; what they mean is up to you. Click **Edit meanings** next to the chips (or open **Settings → Zotero and highlight colours**). Leave a meaning empty to show the colour's name. Meanings are stored in `Highlights/legend.json`, so they sync across computers (the later change wins).
+- Each highlight has **Make task**, **Add to explore**, and a page link (`p. 2 ↗`) to Zotero.
 - If a figure says *No picture yet*, open the PDF in Zotero so it caches the image, then click **Update notes**.
-- **More → Remove paper…** takes the paper, your notes on it and its highlights off your desk. Zotero is not changed.
-- On narrow windows (under 1200 px), the paper page switches between **Highlights** and **My notes** tabs.
+- On windows narrower than 1200 px, the paper page switches between **Highlights** and **My notes** tabs.
 
-## Graph
+### Summaries by AI
 
-**Papers → Graph** draws the papers on your desk: round dots are papers (the shape shows the status), squares are tags, and the thicker coloured lines join similar papers.
+Each paper page has a **For AI** section with two tick boxes: **Summarise my notes** and **Read and summarise the full paper**.
 
-- Drag the background to move around, scroll to zoom, or use **+**, **−** and **Fit**. Drag a dot to move it.
-- Point at a dot to light up what it is linked to. Paper names appear when you zoom in.
-- Click a paper to open it. Click a tag to see only its papers; click **Tag: … ×** to see all again.
-- Search by title, author, year or tag, and filter by status. Untick **Zotero tags** to see only your own tags.
-- **Show in graph** on a paper page puts that paper in the middle.
-- **As a list** shows the same links in words, for the keyboard and screen readers.
-- Dots stay where they are while you work. They are arranged afresh when you restart the app.
+- Ticking a box saves the request on the paper. The next AI agent that connects (with **Can read and change** access) finds waiting requests via `list_ai_requests`, writes the summary to its own file under `Summaries/`, and clears the tick. Your **My notes** and `Highlights/` are never touched.
+- Summaries stay visible under the tick boxes. If your notes or the paper change later, Notebook notes that the summary is out of date; tick again to request a new one (the old copy goes to local history).
+- Full papers are converted to Markdown and figure images on this computer with **Docling** — the agent reads that output, never PDF pages as images. To set it up, open **Settings → Full paper reading** and click **Install Docling** (requires `uv`; downloads about 4 GB and uses about 8 GB). Pages without text (scans) are read with OCR. The same place shows the version, removes Docling again, or takes one you installed yourself with **Choose program**. You can also set a **Linked PDF folder** for Zotero linked attachments.
+- Start your AI agent and say “Do what is waiting for you in Notebook.” It needs no other explanation. Docling misreads some formulas, so check an equation against the PDF before you use it.
+- Remember: any agent allowed to read can send what it reads to its AI provider.
+
+### Graph
+
+![Papers graph](img/graph.png)
+
+Switch to **Graph** in the top bar of **Papers** to see papers and tags as dots. Paper shapes show reading status, squares are tags, and the thicker coloured lines join similar papers.
+
+- Drag the background to pan, scroll to zoom, or use **+**, **−**, and **Fit**. Drag a dot to move it while you work.
+- Point at a dot to light up its neighbours. Paper titles appear as you zoom in.
+- Click a paper to open it. Click a tag to show only its papers; click **Tag: … ×** to clear it.
+- Search by title, author, year, or tag, and filter by status. Untick **Zotero tags** to show only your own tags.
+- **Show in graph** on a paper page centres the graph on that paper.
+- **As a list** shows the exact same links as a plain list for keyboards and screen readers.
+
+## Work
+
+Four columns: **Now**, **Next**, **Later**, and **Done**. Drag a card, use its status menu, or press `←` / `→` while focused on its title. Moving to **Now** sets **Started**; moving to **Done** sets **Finished**. Click a title to edit **About**, **Area**, dates, notes, and tasks. **More → Remove work…** removes the item and its tasks.
 
 ## Drafts
 
-For the papers and reports you write in LaTeX. **Drafts** lists them by status; **New draft** adds one.
+![Draft page](img/drafts.png)
 
-- **Folder:** press **Choose folder** and pick the folder with the LaTeX files. Your files stay there; you write in your own editor, and **Open folder** takes you to them. The folder is remembered on this computer only. On another computer the page says **Not on this computer**; notes, edits and kept versions still work.
-- **Edits:** type what needs changing, and pick a file and line if you like. In **Files**, press a line number to write an edit about that line. Edits are tasks, so they also show under **Tasks**, with the place as a link.
-- **Make PDF** needs `latexmk` (it comes with TeX Live, MacTeX and MiKTeX). Your own build files are not touched. Problems are listed with file and line.
-- **Keep a version** copies the LaTeX files and the PDF into your desk, at most 50 MB. Kept versions never change. Open one, or compare the text of two.
+Use **Drafts** to track papers, reports, thesis chapters, or slides you write in LaTeX. Click **New draft** to start one.
 
-On Linux with `bubblewrap` installed, LaTeX is walled off: it can read only your draft's folder and the TeX installation. Elsewhere the page warns you, because a LaTeX file you did not write could read your files; there, only you can press **Make PDF**, not an AI agent.
+- **Metadata:** set **Kind** (Paper, Report, Thesis, Slides, Other), **Status** (Writing, In review, Submitted, Done), **Where it goes**, **Due**, and an optional linked **Work item**.
+- **Folder:** click **Choose folder** and pick your LaTeX folder. Your files stay there — keep editing in your own editor, and click **Open folder** to jump to them. The path is remembered on this computer only; on another computer the page says **Not on this computer**, while notes, edits, and kept versions still work.
+- **Edits:** add what needs changing, optionally tied to a file and line. In the **Files** tab, click a line number to write an edit about that line. Edits are tasks, so they also appear under **Tasks** with a link back to the line.
+- **PDF and Make PDF:** pick **Main file** and the LaTeX program (`pdflatex`, `xelatex`, or `lualatex`), then click **Make PDF** (needs `latexmk`). Your own build files stay untouched, and problems are listed with file and line links. If the PDF is newer in your folder, Notebook shows that one unless you pick it explicitly.
+- **Security note:** on Linux with `bubblewrap` installed, LaTeX is walled off so it can read only your draft folder and TeX installation. Elsewhere, the page warns you that an untrusted `.tex` file could read other files, and only you (not an AI agent) can press **Make PDF**.
+- **Versions:** click **Keep a version** to copy the `.tex`, `.bib`, `.sty`, `.cls`, and `.bst` files plus the PDF into `Drafts/versions/` in your desk (up to 50 MB). Kept versions sync and never change; open one or compare the text of two.
+- **AI agents:** with **Can read and change** access, agents can list drafts, read notes/edits/files, make exact text replacements, tick edits done, and run **Make PDF** (when walled off). Agents cannot change the linked folder, and every file edit can be undone in **AI log**.
+- **More → Remove draft…** removes the draft note, its notes, and its edits from your desk. Your LaTeX folder and kept versions stay.
 
-With **Can read and change**, an AI agent can read a draft, do its open edits, make the PDF, tick them and write to the AI log. **Undo** in the AI log puts a file back while nothing else has changed it. An agent cannot choose or change the folder.
+## Meetings and thoughts
 
-## Meetings, thoughts, and AI log
+**Meetings** and **Thoughts** open a list beside the Markdown editor. Meetings add **Date**, **With** (comma-separated names), and starter headings (**Notes**, **Decided**, **To do**).
 
-- **Meetings** and **Thoughts** open a list beside the Markdown editor. Meetings include **Date**, **With** (comma-separated names), and starter sections (**Notes**, **Decided**, **To do**).
-- Away from the cursor line, the editor hides Markdown marks (`##`, `**`, `_`, backticks, `>`, link URLs) and formats `due:`/`done:` dates. Switch between **Write** and **Read** anytime.
-- Put your cursor on a line and click **Make task** (`Ctrl+Shift+T`) to turn it into a task.
-- Maths between `$…$`, `$$…$$`, `\(…\)` or `\[…\]` is drawn. In **Write** it shows as typed on the line your cursor is on. Money like `$5` and anything in code stays text.
-- Edits save 600 ms after you stop typing, on leaving the field or screen, and on window close. Unsaved text stays in browser storage until written.
-- Remove a meeting or thought from **More → Remove…** (asks once; refused while that note has unsaved words).
-- **AI log** lists what agents wrote and changed, with **To check** boxes and **Undo** while the note is still as the agent left it.
+- In **Write**, Markdown marks (`##`, `**`, `_`, backticks, `>`, link URLs) hide away from your cursor line, and `due:`/`done:` dates stay readable. Switch between **Write** and **Read** anytime.
+- Maths between `$…$`, `$$…$$`, `\(…\)`, or `\[…\]` is rendered; in **Write**, the cursor line shows the raw syntax. Prices like `$5` and code stay plain text.
+- Put your cursor on a line and press **Make task** (`Ctrl+Shift+T`) to turn it into a task.
+- Edits save 600 ms after you stop typing, on leaving the field or screen, and on window close. Unsaved text stays in window storage until written to disk.
+- Remove any meeting, thought, work item, paper, or draft from **More → Remove …**. Removing asks once and refuses while that note has unsaved text.
 
-## Older versions
+## AI log
 
-![Older versions screen](img/older-versions.png)
-
-Every overwrite or removal keeps the previous copy on this computer for **90 days** (up to 500 MB; the latest version of a removed note stays the full 90 days). Open **More → Older versions** on any note, or **Settings → Older versions** for all notes.
-
-- Saves of one note close together (within ten minutes) show as one line, such as *3 versions*; click it to pick a time.
-- Search finds words inside the kept versions, as well as titles, kinds and reasons.
-- Preview, then click **Restore**. Restoring over an existing note keeps the current copy first.
-- A removed meeting, thought, work item or paper comes back this way; a paper brings its highlights.
-
-## On an Android phone
-
-The phone app is a first version: a file (`.apk`) you install by hand, for Android 11 or later.
-
-- **Start a new desk** makes an empty desk on the phone. It works without a network. It does **not** sync yet, and this desk cannot be joined with a desk on your computer later. Use it to try the app.
-- The bar at the bottom has Today, Tasks, Papers and Work. **More** has the rest, with search and Settings.
-- Android's Back button closes what is open, then goes back the way you came.
-- What needs a computer is not there: checking Zotero, importing notes, agents and the Obsidian import. Highlights and pictures are shown.
-- **There is no backup.** The notes are inside the app, where other apps cannot read them. They do not go into Google's backup of your phone. If you remove the app, clear its data or lose the phone, they are gone. When you set up a new phone directly from the old one, Android may copy them over.
+**AI log** lists what AI agents wrote and changed, with **To check** boxes and an **Undo** button for each agent change while the file is still as the agent left it.
 
 ## Keyboard shortcuts
 
@@ -105,21 +107,9 @@ The phone app is a first version: a file (`.apk`) you install by hand, for Andro
 | --- | --- |
 | `Ctrl+K` | Search notes and run commands (`Check Zotero`, `Sync now`) |
 | `Ctrl+N` | Quick add (Task, Thought, Meeting, Work; `Enter` saves, `Ctrl+Enter` saves a Thought) |
-| `Ctrl+1` … `Ctrl+8` | Switch screens (Today, Tasks, Papers, Work, Meetings, Thoughts, AI log, Drafts) |
+| `Ctrl+1` … `Ctrl+8` | Switch screens: 1 Today, 2 Tasks, 3 Papers, 4 Work, 5 Meetings, 6 Thoughts, 7 AI log, 8 Drafts |
 | `Ctrl+,` | Open Settings |
 | `Ctrl+Shift+T` | Turn the current editor line into a task |
-| `↑` / `↓` | Move between rows in lists, tasks, and the collection tree |
+| `↑` / `↓` | Move between rows in lists, tasks, and the Zotero collection tree |
 | `←` / `→` | Move a focused Work card between columns; open/close a Zotero collection |
 | `Esc` | Close a dialog or clear a filter box |
-
-### Ask AI to read a paper
-
-On a paper, use **For AI** to request a summary of your notes or the full paper. The request waits until an agent connects and finishes it. Summaries appear on the paper and can be requested again. For full papers, install Docling in **Settings → Full paper reading**. It needs `uv` and several GB of downloads, and reads PDFs on this computer; pages without text (scans) are read with OCR. The same place shows the version and removes it again, or takes a Docling you installed yourself with **Choose program**. Then start your AI agent and say “Do what is waiting for you in Notebook.” An agent with reading access can send what it reads to its AI provider.
-
-## Storage and copies
-
-In Settings, choose **When to sync**. Automatic sends changes as you work. **Only when I press Sync** waits until you press Sync in the sidebar. The sidebar counts local files waiting to sync. During a first upload you can keep working. The sidebar shows how many files have synced. Agents cannot start a manual sync.
-
-If enabled in your build, sign in to Google Drive, choose a Notebook folder or make a new one, and review the preview before connecting.
-
-**Save a copy** creates a ZIP containing the desk files. **Bring in a copy** previews what will be brought in, keeps both versions of different notes, and never removes files. Choose a new location for a ZIP during first run. If you already have a desk open, only copies of that desk can be brought in.
