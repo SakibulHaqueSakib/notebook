@@ -72,3 +72,13 @@ it('never shows the letters that keep two file names apart', () => {
   expect(parseNote('Thoughts/Idea abcdef12.md', raw, '')?.title).toBe('Idea');
   expect(parseNote('Thoughts/Idea 12345678.md', raw, '')?.title).toBe('Idea 12345678');
 });
+
+it('quotes what would break a list written on one line', () => {
+  const n = parseNote('Meetings/Test.md', '---\nid: x\ndate: 2030-01-01\nwith: [A, B]\n---\n', 'v')!;
+  for (const value of [['A, Jr', 'B'], ['see [1]', 'B'], ['A', 'B', '{x}, y'], ['C', 'B']]) {
+    const raw = setProperty(n, 'with', value);
+    expect(parseNote(n.path, raw, 'v')?.properties['with'], raw).toEqual(value);
+  }
+  // A plain name stays plain.
+  expect(setProperty(n, 'with', ['C', 'B'])).toContain('[C, B]');
+});

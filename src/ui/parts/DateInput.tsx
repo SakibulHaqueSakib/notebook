@@ -1,9 +1,12 @@
-import { useRef } from 'react';
-import { shortDate } from './format';
+import { useRef, useState } from 'react';
+import { Icon } from './bits';
+import { parseDate, shortDate } from './format';
+
+const HELP = 'Type a date like 24 Dec, 24/12, 2026-12-24 or tomorrow.';
 
 /**
- * A date shown as `15 Dec`. The button opens the system date picker; the native field behind it
- * is never shown, because it writes dates as `mm/dd/yyyy`.
+ * A date shown as `15 Dec`: type another, or pick one with the button beside it. The native field
+ * behind the button is never shown, because it writes dates as `mm/dd/yyyy`.
  */
 export function DateInput({
   value,
@@ -18,18 +21,60 @@ export function DateInput({
   onCommit: (value: string) => void;
 }) {
   const field = useRef<HTMLInputElement>(null);
-  const shown = value ? shortDate(value) : 'Add date';
+  const shown = value ? shortDate(value) : '';
+  const [typed, setTyped] = useState<string | null>(null);
+  const classes = value ? className : `${className} is-empty`;
+
+  /** False while the words are not a date: they stay, and a form around them will not save. */
+  const commit = (box: HTMLInputElement) => {
+    if (typed === null || typed === shown) {
+      setTyped(null);
+      return true;
+    }
+    const date = parseDate(typed);
+    if (date === null) return box.reportValidity();
+    setTyped(null);
+    if (date !== value) onCommit(date);
+    return true;
+  };
 
   return (
     <span className="date-field">
+      <input
+        type="text"
+        className={`${classes} date-text`}
+        aria-label={label}
+        data-date={label}
+        placeholder="Add date"
+        size={11}
+        value={typed ?? shown}
+        onFocus={(event) => event.target.select()}
+        onChange={(event) => {
+          setTyped(event.target.value);
+          event.target.setCustomValidity(parseDate(event.target.value) === null ? HELP : '');
+        }}
+        onBlur={(event) => void commit(event.currentTarget)}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && typed !== null) {
+            event.preventDefault();
+            event.stopPropagation();
+            event.currentTarget.setCustomValidity('');
+            setTyped(null);
+          } else if (event.key === 'Enter' && typed !== null && typed !== shown) {
+            // In a form, a second Enter saves: by then the date is taken.
+            event.preventDefault();
+            commit(event.currentTarget);
+          }
+        }}
+      />
       <button
         type="button"
-        className={value ? className : `${className} is-empty`}
-        aria-label={`${label}: ${shown}`}
-        data-date={label}
+        className={`${classes} date-pick`}
+        aria-label={`${label}: ${shown || 'Add date'}`}
+        title="Pick a date"
         onClick={() => field.current?.showPicker()}
       >
-        {shown}
+        <Icon name="calendar" small />
       </button>
       <input
         ref={field}
@@ -38,7 +83,10 @@ export function DateInput({
         tabIndex={-1}
         aria-hidden="true"
         value={value}
-        onChange={(event) => onCommit(event.target.value)}
+        onChange={(event) => {
+          setTyped(null);
+          onCommit(event.target.value);
+        }}
       />
     </span>
   );

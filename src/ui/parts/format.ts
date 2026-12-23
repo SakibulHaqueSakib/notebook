@@ -7,6 +7,41 @@ export function today(offset = 0): IsoDate {
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 }
 
+const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+
+/**
+ * A date as typed: `24 Dec`, `24/12` (day first), `2026-12-24`, `today`, `tomorrow`. `''` stays `''`;
+ * null if it is not a date. Without a year it is the one nearest to today.
+ */
+export function parseDate(typed: string, now = new Date()): IsoDate | null {
+  const text = typed.trim().toLowerCase();
+  if (!text) return '';
+  const two = (n: number) => String(n).padStart(2, '0');
+  const at = (year: number, month: number, day: number) => {
+    const d = new Date(year, month - 1, day, 12);
+    return d.getMonth() === month - 1 && d.getDate() === day ? d : null;
+  };
+  const iso = (d: Date) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+  if (text === 'today' || text === 'tomorrow') {
+    return iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() + (text === 'today' ? 0 : 1), 12));
+  }
+  // "sep", "sept" and "september" are all September.
+  const month = (word: string) => (word.length < 3 ? 0 : MONTHS.findIndex((m) => m.startsWith(word)) + 1);
+  let found: [number, number, string | undefined] | undefined; // day, month, year
+  let m: RegExpExecArray | null;
+  if ((m = /^(\d{4})-(\d\d?)-(\d\d?)$/.exec(text))) found = [Number(m[3]), Number(m[2]), m[1]];
+  else if ((m = /^(\d\d?)[/.](\d\d?)(?:[/.](\d\d|\d{4}))?$/.exec(text))) found = [Number(m[1]), Number(m[2]), m[3]];
+  else if ((m = /^(\d\d?) ([a-z]+)\.?(?: (\d{4}))?$/.exec(text))) found = [Number(m[1]), month(m[2]!), m[3]];
+  else if ((m = /^([a-z]+)\.? (\d\d?)(?:,? (\d{4}))?$/.exec(text))) found = [Number(m[2]), month(m[1]!), m[3]];
+  if (!found) return null;
+  const [day, mon, year] = found;
+  const near = [-1, 0, 1].map((step) => now.getFullYear() + step);
+  const years = year ? [year.length === 2 ? 2000 + Number(year) : Number(year)] : near;
+  const dates = years.flatMap((y) => at(y, mon, day) ?? []);
+  dates.sort((a, b) => Math.abs(a.getTime() - now.getTime()) - Math.abs(b.getTime() - now.getTime()));
+  return dates[0] ? iso(dates[0]) : null;
+}
+
 /** `Mar 12`, with the year if it is not this one. */
 export function shortDate(date: IsoDate): string {
   const d = new Date(`${date.slice(0, 10)}T12:00:00`);

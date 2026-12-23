@@ -29,3 +29,12 @@ test('wrong, extra and path-like arguments are refused', () => {
   expect(ok(deskArgs.listZoteroPapers, [{ groupId: null, key: '../bad' }])).toBe(false);
   expect(ok(shellArgs.openLink, [42])).toBe(false);
 });
+
+test('malformed https links and control characters are refused', () => {
+  for (const bad of ['https:///etc/passwd', 'https://\\\\host', 'https://', 'https://?q', 'https://[', 'https://example.invalid/\u0000', 'https://example.invalid/\u001b[31m', 'https://example.invalid/a b', 'https://example.invalid/\u007f']) {
+    expect(isAllowedLink(bad), JSON.stringify(bad)).toBe(false);
+  }
+  for (const good of ['HTTPS://Example.org', 'https://example.org/Müller?a=1&b=%20#c', 'https://[::1]:8080/x']) {
+    expect(isAllowedLink(good), good).toBe(true);
+  }
+});

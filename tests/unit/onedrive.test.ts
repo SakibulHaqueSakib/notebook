@@ -2,8 +2,10 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { OneDriveRemote } from '../../src/node/remotes/onedrive';
+import { SyncService } from '../../src/node/sync';
 
 test('Graph delta restarts, reads bytes, and refuses a stale eTag', async () => {
   const cache = await mkdtemp(join(tmpdir(), 'desk-graph-'));
@@ -135,3 +137,104 @@ test('upload sessions, Retry-After, conditional trash and offline use fake Graph
     await rm(cache, { recursive: true, force: true });
   }
 }, 20_000);
+
+type Entry = { id: string; parent: string; name: string; bytes?: Buffer; tag: number };
+/** A drive in memory, enough of Graph for reading, uploading and moving. */
+function fakeDrive() {
+  const items: Entry[] = [{ id: 'desk', parent: 'top', name: 'Desk', tag: 0 }];
+  const drive = { items, downloads: [] as string[], failUploads: false, next: 0 };
+  const child = (parent: string, name: string) => items.find(item => item.parent === parent && item.name === name);
+  const at = (path: string) => path.split('/').reduce<Entry | undefined>((folder, name) => folder && child(folder.id, name), { id: 'top' } as Entry);
+  const view = (item: Entry) => ({ id: item.id, name: item.name, eTag: '"' + item.id + '.' + item.tag + '"', parentReference: { id: item.parent },
+    ...(item.bytes ? { file: {} } : { folder: {} }) });
+  const add = (parent: string, name: string, bytes?: Buffer) => {
+    const item = { id: 'i' + ++drive.next, parent, name, bytes, tag: 0 };
+    items.push(item);
+    return item;
+  };
+  const put = (path: string, bytes: Buffer) => {
+    const names = path.split('/');
+    const name = names.pop()!;
+    let parent = 'top';
+    for (const folder of names) parent = (child(parent, folder) ?? add(parent, folder)).id;
+    const existing = child(parent, name);
+    if (existing) { existing.bytes = bytes; existing.tag++; } else add(parent, name, bytes);
+  };
+  const fetch = async (input: URL, init: RequestInit = {}): Promise<Response> => {
+    const route = decodeURIComponent(input.pathname);
+    const method = init.method ?? 'GET';
+    const send = (value: unknown) => Response.json(value);
+    const no = (status: number) => new Response(null, { status });
+    const path = /^\/me\/drive\/root:\/(.+?)(?::\/content)?$/.exec(route)?.[1];
+    const id = /^\/me\/drive\/items\/([^/]+)/.exec(route)?.[1];
+    const item = id ? items.find(entry => entry.id === id) : path ? at(path) : undefined;
+    if (route === '/me/drive/root/delta') return send({ value: items.map(view), '@odata.deltaLink': 'http://graph.test/me/drive/root/delta' });
+    if (method === 'PUT' && path) {
+      if (drive.failUploads) return no(500);
+      if (item) return no(409);
+      put(path, Buffer.from(init.body as Uint8Array));
+      return send(view(at(path)!));
+    }
+    if (!item) return no(404);
+    if (method === 'POST') {
+      const { name } = JSON.parse(init.body as string) as { name: string };
+      return child(item.id, name) ? no(409) : send(view(add(item.id, name)));
+    }
+    if (method === 'PATCH') {
+      const tag = new Headers(init.headers).get('if-match');
+      if (tag && tag !== view(item).eTag) return no(412);
+      const move = JSON.parse(init.body as string) as { name: string; parentReference: { id: string } };
+      if (child(move.parentReference.id, move.name)) return no(409);
+      Object.assign(item, { parent: move.parentReference.id, name: move.name, tag: item.tag + 1 });
+      return send(view(item));
+    }
+    if (route.endsWith('/content')) { drive.downloads.push(item.name); return new Response(new Uint8Array(item.bytes!)); }
+    return send(view(item));
+  };
+  return { drive, put, at, fetch };
+}
+async function withDrive(run: (fake: ReturnType<typeof fakeDrive>, remote: OneDriveRemote, temp: string) => Promise<void>): Promise<void> {
+  const temp = await mkdtemp(join(tmpdir(), 'desk-graph-fake-'));
+  const fake = fakeDrive();
+  vi.stubGlobal('fetch', fake.fetch);
+  vi.stubEnv('THESIS_DESK_STATE', join(temp, 'state'));
+  try { await run(fake, new OneDriveRemote('Desk', 'account', async () => 'fake', 'http://graph.test', join(temp, 'cache')), temp); }
+  finally {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    await rm(temp, { recursive: true, force: true });
+  }
+}
+
+test('a failed upload leaves the live file where it was', () => withDrive(async ({ drive, put, at }, remote) => {
+  put('Desk/Work/Plan.md', Buffer.from('v0'));
+  const old = (await remote.read('Work/Plan.md'))!;
+  drive.failUploads = true;
+  await expect(remote.replace('Work/Plan.md', Buffer.from('v1'), old)).rejects.toThrow();
+  expect(at('Desk/Work/Plan.md')?.bytes?.toString()).toBe('v0');
+  drive.failUploads = false;
+  expect(await remote.replace('Work/Plan.md', Buffer.from('v1'), old)).toBe(true);
+  expect(at('Desk/Work/Plan.md')?.bytes?.toString()).toBe('v1');
+  const trashed = drive.items.filter(item => item.bytes?.toString() === 'v0');
+  expect(trashed).toHaveLength(1);
+  expect(drive.items.filter(item => item.bytes?.toString() === 'v1')).toHaveLength(1);
+}));
+
+test('an unchanged automatic sync downloads no note; a changed one only that note', () => withDrive(async ({ drive, put }, remote, temp) => {
+  const root = join(temp, 'local');
+  const marker = JSON.stringify({ version: 1, id: 'invented-desk' });
+  await mkdir(join(root, 'Work'), { recursive: true });
+  await writeFile(join(root, 'desk.json'), marker);
+  await writeFile(join(root, 'Work', 'Plan.md'), 'plan');
+  await writeFile(join(root, 'Work', 'Other.md'), 'other');
+  const target = { kind: 'onedrive' as const, path: 'Desk' };
+  const sync = new SyncService({ root, deskId: 'invented-desk' }, { deviceName: 'test', target, oneDrive: () => remote });
+  expect((await sync.connectStorage(target)).ok).toBe(true);
+  drive.downloads.length = 0;
+  expect((await sync.syncNow(false)).ok).toBe(true);
+  expect(drive.downloads.filter(name => name !== 'desk.json')).toEqual([]);
+  put('Desk/Work/Other.md', Buffer.from('other, changed elsewhere'));
+  drive.downloads.length = 0;
+  expect((await sync.syncNow(false)).ok).toBe(true);
+  expect(new Set(drive.downloads)).toEqual(new Set(['desk.json', 'Other.md']));
+}));

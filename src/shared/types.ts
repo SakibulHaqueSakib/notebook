@@ -281,6 +281,8 @@ export interface PaperCard {
 }
 
 export interface PaperPatch {
+  /** The one value being changed, as the screen showed it (tags joined by `, `). */
+  expected?: string;
   status?: PaperStatus | null;
   tags?: string[];
   why?: string;
@@ -599,6 +601,8 @@ export interface Desk {
   // Older versions: user only, never an agent tool
   /** Newest first. `null` = every note. */
   listHistory(noteId: NoteId | null): Promise<OldVersion[]>;
+  /** For each word, the ids of the kept versions that hold it. */
+  searchHistory(words: string[]): Promise<string[][]>;
   /** `text` is the body without the properties block. */
   readOldVersion(id: string): Promise<(OldVersion & { text: string }) | null>;
   /** Puts it back; a current version goes into history first, a removed note is created again. */
@@ -700,5 +704,7 @@ export interface Shell {
   openLink(url: string): Promise<Result>;
   /** System folder picker; null if cancelled. */
   pickFolder(): Promise<string | null>;
+  /** Where a new desk can go without being picked: a folder with the app's name in the home folder. */
+  suggestedFolder(): Promise<string>;
   appVersion(): Promise<string>;
 }

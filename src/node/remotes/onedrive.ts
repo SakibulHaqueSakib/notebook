@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { atomicWrite, hashBytes, stateDir, validateRelative } from '../files';
@@ -19,6 +20,8 @@ const changed = (error: unknown) => error instanceof GraphError && [409, 412, 40
 
 export class OneDriveRemote implements Remote {
   readonly id: string;
+  /** eTag of each file as last listed or read. */
+  private tags = new Map<string, string>();
   constructor(private readonly folder: string, account: string, private readonly token: () => Promise<string>,
     private readonly graph = 'https://graph.microsoft.com/v1.0', private readonly cacheDir = stateDir()) {
     if (folder) validateRelative(folder);
@@ -94,6 +97,7 @@ export class OneDriveRemote implements Remote {
       break;
     }
     const names: string[] = [];
+    this.tags.clear();
     for (const item of items.values()) {
       if (!item.file || item.deleted) continue;
       const parts = [item.name];
@@ -109,11 +113,17 @@ export class OneDriveRemote implements Remote {
       }
       if (parent !== root.id) continue;
       const rel = parts.join('/');
-      if (!ignoredPath(rel)) names.push(rel);
+      if (ignoredPath(rel)) continue;
+      names.push(rel);
+      if (item.eTag) this.tags.set(rel, item.eTag);
     }
     checkFileNames(names);
     await atomicWrite(cache, Buffer.from(JSON.stringify({ link, items: [...items.values()] })));
     return names.sort();
+  }
+  /** An eTag changes with every change, so automatic runs need not download what kept its own. */
+  async hints(names: string[]): Promise<Record<string, string>> {
+    return Object.fromEntries(names.flatMap(rel => this.tags.has(rel) ? [[rel, this.tags.get(rel)!]] : []));
   }
   async read(rel: string): Promise<RemoteFile | null> {
     const item = await this.item(rel);
@@ -122,6 +132,7 @@ export class OneDriveRemote implements Remote {
     const bytes = Buffer.from(await (await this.request('/me/drive/items/' + encodeURIComponent(item.id) + '/content')).arrayBuffer());
     const after = await this.item(rel);
     if (after?.id !== item.id || after.eTag !== item.eTag) throw new Error('OneDrive file changed: ' + rel);
+    this.tags.set(rel, item.eTag);
     return { bytes, version: hashBytes(bytes), revision: item.eTag };
   }
   private async ensureFolder(rel: string): Promise<Item> {
@@ -168,8 +179,18 @@ export class OneDriveRemote implements Remote {
       const current = await this.read(rel);
       if ((current?.version ?? null) !== (expected?.version ?? null) ||
           (expected?.revision && current?.revision !== expected.revision)) return false;
-      if (current && !await this.remove(rel, current)) return false;
-      await this.upload(rel, bytes);
+      if (!current) await this.upload(rel, bytes);
+      else {
+        // Upload beside the trash first: a slow or failed upload must leave the live file where it is.
+        const staged = '.thesis-desk-trash/upload-' + randomUUID();
+        await this.upload(staged, bytes);
+        const item = await this.item(staged);
+        const parent = await this.ensureFolder(rel.split('/').slice(0, -1).join('/'));
+        if (!item || !await this.remove(rel, current)) return false;
+        await this.request('/me/drive/items/' + encodeURIComponent(item.id), {
+          method: 'PATCH', ...json({ parentReference: { id: parent.id }, name: rel.split('/').pop(), '@microsoft.graph.conflictBehavior': 'fail' }),
+        });
+      }
       return (await this.read(rel))?.version === hashBytes(bytes);
     } catch (error) { if (changed(error)) return false; throw error; }
   }

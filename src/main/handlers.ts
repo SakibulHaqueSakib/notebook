@@ -1,12 +1,35 @@
+import { join, resolve } from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } from 'electron';
-import { CHANGED_CHANNEL, deskArgs, deskChannel, shellArgs, shellChannel } from '../shared/ipc';
+import { APP_NAME } from '../shared/app';
+import { CHANGED_CHANNEL, deskArgs, deskChannel, shellArgs, shellChannel, type DeskMethod } from '../shared/ipc';
 import { isAllowedLink } from '../shared/links';
-import type { Desk, Shell } from '../shared/types';
+import type { Desk, Result, Shell, StorageTarget, VaultImportPreview } from '../shared/types';
 
 type AnyMethod = (...args: unknown[]) => Promise<unknown>;
 
+const inFolder = (target: StorageTarget) => target.kind === 'folder' ? target.path : null;
+/** The calls that name a folder of this computer, and where in their arguments. */
+const folderArgs: { [M in DeskMethod]?: (...args: Parameters<Desk[M]>) => (string | null | undefined)[] } = {
+  createDesk: (folder) => [folder],
+  openDesk: (folder) => [folder],
+  openSyncedDesk: (target, folder) => [inFolder(target), folder],
+  previewStorage: (target) => [inFolder(target)],
+  connectStorage: (target) => [inFolder(target)],
+  previewVaultImport: (source) => [source],
+  runVaultImport: (source) => [source],
+  updateSettings: (patch) => [patch.zoteroFolder],
+};
+
 /** Serve a Desk (and the app-only calls) to the window. Every argument is validated here. */
 export function serve(desk: Desk): void {
+  // The page may name only folders the user chose, or ones the settings already hold.
+  const chosen = new Set<string>();
+  const approve = (folder: string) => { chosen.add(resolve(folder)); return folder; };
+  async function approved(folder: string): Promise<boolean> {
+    if (chosen.has(resolve(folder))) return true;
+    const s = await desk.getSettings();
+    return [s.folder, s.zoteroFolder, s.storage && inFolder(s.storage)].some((f) => !!f && resolve(f) === resolve(folder));
+  }
   const appShell: Shell = {
     openLink: async (url) => {
       if (!isAllowedLink(url)) {
@@ -19,8 +42,10 @@ export function serve(desk: Desk): void {
       const window = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
       if (!window) return null;
       const picked = await dialog.showOpenDialog(window, { properties: ['openDirectory', 'createDirectory'] });
-      return picked.filePaths[0] ?? null;
+      const folder = picked.filePaths[0];
+      return folder ? approve(folder) : null;
     },
+    suggestedFolder: async () => approve(join(app.getPath('home'), APP_NAME)),
     appVersion: async () => app.getVersion(),
   };
 
@@ -35,7 +60,20 @@ export function serve(desk: Desk): void {
   };
 
   for (const name of Object.keys(deskArgs) as (keyof typeof deskArgs)[]) {
-    handle(deskChannel(name), deskArgs[name], (desk[name] as AnyMethod).bind(desk));
+    const method = (desk[name] as AnyMethod).bind(desk);
+    const named = folderArgs[name] as ((...args: unknown[]) => (string | null | undefined)[]) | undefined;
+    handle(deskChannel(name), deskArgs[name], async (...args) => {
+      for (const folder of named?.(...args) ?? []) {
+        if (folder && !await approved(folder)) return { ok: false, problem: { code: 'notAllowed', message: 'Choose the folder with the button.' } };
+      }
+      const result = await method(...args);
+      // The preview gives the folder back with links resolved; that is the one brought in next.
+      if (name === 'previewVaultImport') {
+        const preview = result as Result<VaultImportPreview>;
+        if (preview.ok) approve(preview.value.source);
+      }
+      return result;
+    });
   }
   for (const name of Object.keys(shellArgs) as (keyof Shell)[]) {
     handle(shellChannel(name), shellArgs[name], (appShell[name] as AnyMethod).bind(appShell));

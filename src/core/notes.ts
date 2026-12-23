@@ -5,6 +5,8 @@ import type { Note, NoteKind } from '../shared/types';
 
 const folders: Record<string, NoteKind> = { Thoughts: 'thought', Meetings: 'meeting', Work: 'work', Papers: 'paper', 'AI log': 'aiLog' };
 export const kindOf = (path: string): NoteKind | undefined => path === 'Tasks.md' ? 'tasks' : /^(?:[^/]+)\/[^/]+\.md$/.test(path) && !path.includes('(conflict ') && !ignoredPath(path) ? folders[path.split('/')[0]!] : undefined;
+/** The file a sync conflict copy was made from; other paths stay as they are. */
+export const originalPath = (path: string) => path.replace(/ \(conflict [^/]*\)(?=\.[^./]*$|$)/, '');
 export type Properties = Record<string, unknown>;
 export interface ParsedNote extends Note {
   raw: string;
@@ -97,7 +99,9 @@ export function setProperty(note: ParsedNote, key: string, value: unknown): stri
       for (let i = Math.min(items.length, value.length) - 1; i >= 0; i--) {
         const item = items[i]!;
         if (!isScalar(item) || !item.range || item.value === value[i]) continue;
-        raw = raw.slice(0, note.yamlStart + item.range[0]) + encode(value[i], item.type) + raw.slice(note.yamlStart + item.range[1]);
+        // Inside [ ], a plain comma or bracket would split the item: quote those.
+        const style = seq.flow && item.type === 'PLAIN' && /[,[\]{}]/.test(String(value[i])) ? undefined : item.type;
+        raw = raw.slice(0, note.yamlStart + item.range[0]) + encode(value[i], style) + raw.slice(note.yamlStart + item.range[1]);
       }
       return raw;
     }
@@ -160,6 +164,15 @@ export function paperSectionText(text: string): string {
     }
   }
   return result;
+}
+/** Old notes may leave a code block open, which would swallow every part after it. */
+export function closeFence(text: string): string {
+  if (!lines(text + '\n').at(-1)?.fenced) return text;
+  for (const [marker] of text.matchAll(/(?<=^ {0,3})(`{3,}|~{3,})/gm)) {
+    const closed = text + '\n' + marker;
+    if (!lines(closed + '\n').at(-1)?.fenced) return closed;
+  }
+  return text;
 }
 export function appendPaperSection(body: string, heading: string, text: string): string {
   return appendSection(body, heading, paperSectionText(text), paperHeadings);

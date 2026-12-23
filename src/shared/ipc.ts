@@ -58,6 +58,7 @@ export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
   readNote: z.tuple([id]),
   removeNote: z.tuple([id, str]),
   listHistory: z.tuple([id.nullable()]),
+  searchHistory: z.tuple([z.array(str)]),
   readOldVersion: z.tuple([id]),
   restoreVersion: z.tuple([id]),
 
@@ -136,6 +137,7 @@ export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
       status: paperStatus.nullable().optional(),
       tags: names.optional(),
       why: str.optional(),
+      expected: str.optional(),
     }),
   ]),
   saveMyNotes: z.tuple([paperRef, bodyEdit]),
@@ -181,5 +183,6 @@ export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
 export const shellArgs: ArgSchemas<Shell, keyof Shell> = {
   openLink: z.tuple([str]),
   pickFolder: nothing,
+  suggestedFolder: nothing,
   appVersion: nothing,
 };

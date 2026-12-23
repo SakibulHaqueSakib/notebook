@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { appendFile, mkdir, readFile } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
-import { appendPaperSection, appendSection, createNote, lines, newline, paperSection, paperSectionText, parseNote, setBody, setProperty } from '../core/notes';
+import { appendPaperSection, appendSection, createNote, lines, newline, originalPath, paperSection, paperSectionText, parseNote, setBody, setProperty } from '../core/notes';
 import type { ParsedNote, Properties } from '../core/notes';
 import { changeLine, changeTask, tasksIn } from '../core/tasks';
 import { mergePapers, parseZoteroKey, zoteroKey, zoteroLink } from '../core/papers';
@@ -25,6 +25,7 @@ import type { StorageTarget, ZoteroStatus } from '../shared/types';
 
 const ok = <T>(value: T): Result<T> => ({ ok: true, value });
 const fail = (code: ProblemCode, message: string): Result<never> => ({ ok: false, problem: { code, message } });
+const reason = (error: unknown) => error instanceof Error ? error.message : String(error);
 const missing = () => fail('notFound', 'That note is no longer there.');
 const changed = () => fail('changed', 'The note changed. Reload and try again.');
 const unavailable = () => fail('unexpected', 'This feature is not ready yet.');
@@ -45,6 +46,8 @@ const meeting = (n: ParsedNote): Meeting => ({ ...thought(n), with: arr(n, 'with
 const ai = (n: ParsedNote): AiLogEntry => ({ id: n.id, when: str(n, 'when'), done: str(n, 'done'), check: str(n, 'check'), project: str(n, 'project') });
 const name = (title: string) => title.replace(/[<>:"/\\|?*]/g, ' ').replace(/\s/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 150) || 'Untitled';
 const byNewest = <T>(items: T[], date: (item: T) => string) => items.sort((a,b) => date(b).localeCompare(date(a)));
+/** A property as the one-line field on a screen shows it. */
+const asShown = (value: unknown) => Array.isArray(value) ? value.join(', ') : typeof value === 'string' ? value : '';
 interface ActivityRecord extends Activity { before: string | null; after: string | null; renamedFrom?: string }
 
 export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?: OneDriveAuth }): Desk {
@@ -126,10 +129,15 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
     if (who !== 'agent') return;
     const record: ActivityRecord = { id: randomUUID(), at: new Date().toISOString(), summary: 'Changed ' + path, path, noteId: id, before, after, undone: false, canUndo: true, renamedFrom };
     await mkdir(deskStateDir(ctx.deskId), { recursive: true });
-    await appendFile(activityFile(ctx), JSON.stringify(record) + '\n');
+    // The leading newline ends any line a crash cut off.
+    await appendFile(activityFile(ctx), '\n' + JSON.stringify(record) + '\n');
   }
   async function records(ctx: FileContext): Promise<ActivityRecord[]> {
-    try { return (await readFile(activityFile(ctx), 'utf8')).split('\n').filter(Boolean).map(line => JSON.parse(line) as ActivityRecord); }
+    try {
+      return (await readFile(activityFile(ctx), 'utf8')).split('\n').flatMap(line => {
+        try { return line ? [JSON.parse(line) as ActivityRecord] : []; } catch { return []; }
+      });
+    }
     catch (error) { if (isMissing(error)) return []; throw error; }
   }
   async function write(ctx: FileContext, path: string, raw: string, old: ParsedNote | null): Promise<Result<ParsedNote>> {
@@ -178,8 +186,7 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
       const value = (note: ParsedNote, key: string) => key === 'title' ? note.title : note.properties[key];
       if (edit?.expected !== undefined) {
         if (keys.length !== 1) return fail('invalid', 'Choose one property.');
-        const actual = value(n, keys[0]!);
-        if ((Array.isArray(actual) ? actual.join(', ') : typeof actual === 'string' ? actual : '') !== edit.expected) return changed();
+        if (asShown(value(n, keys[0]!)) !== edit.expected) return changed();
       }
       if (edit?.version && !matches(ctx, n, edit.version)) {
         const [, , hash, path] = edit.version.split(':');
@@ -264,15 +271,18 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
       return result.ok ? ok(tasksIn(result.value).find(t => t.ref.line === ref.line)!) : result;
     });
   }
-  // Which note a kept copy is. Its bytes never change, so each is read once.
-  const kept = new Map<string, Pick<ParsedNote, 'id' | 'kind' | 'title'> | null>();
+  // Which note a kept copy is, and its words. Its bytes never change, so each is read once.
+  // ponytail: the words of every kept note stay in memory; read them per search if a desk's history grows huge.
+  const kept = new Map<string, (Pick<ParsedNote, 'id' | 'kind' | 'title'> & { words: string }) | null>();
+  /** A discarded conflict copy counts as an older version of the note it was a copy of. */
+  const parseKept = (path: string, bytes: Buffer, version: string) => parseNote(originalPath(path), bytes.toString('utf8'), version);
   async function keptNote(ctx: FileContext, e: HistoryEntry) {
     const key = e.path + ':' + e.version;
     let note = kept.get(key);
     if (note === undefined) {
       const bytes = await readHistory(ctx, e.version);
-      const parsed = bytes && parseNote(e.path, bytes.toString('utf8'), e.version);
-      note = parsed ? { id: parsed.id, kind: parsed.kind, title: parsed.title } : null;
+      const parsed = bytes && parseKept(e.path, bytes, e.version);
+      note = parsed ? { id: parsed.id, kind: parsed.kind, title: parsed.title, words: [parsed.title, ...Object.entries(parsed.properties).filter(([k]) => k !== 'id').flatMap(([, v]) => v), parsed.body].join('\n').toLowerCase() } : null;
       kept.set(key, note);
     }
     return note;
@@ -284,11 +294,20 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
     const current = find(idx, note.id);
     return { id: e.id, noteId: note.id, kind: note.kind, title: current?.title ?? note.title, at: e.at, why: e.why, gone: !current };
   }
-  /** A removed paper took its highlights with it: bring the newest ones back too. */
+  /** A removed paper took its highlights with it: bring the newest ones of that paper back too. */
   async function restoreHighlights(ctx: FileContext, entries: HistoryEntry[], from: string, to: string, id: string) {
-    const last = entries.findLast(e => e.path === highlightsPath(from));
-    const bytes = last && await readHistory(ctx, last.version);
-    if (bytes && importedData(bytes, id) && !await readBytes(ctx.root, highlightsPath(to))) await replaceFile(ctx, highlightsPath(to), bytes, null);
+    for (const entry of entries.filter(e => e.path === highlightsPath(from)).reverse()) {
+      const bytes = await readHistory(ctx, entry.version);
+      if (!bytes || !importedData(bytes, id)) continue;
+      if (!await readBytes(ctx.root, highlightsPath(to))) await replaceFile(ctx, highlightsPath(to), bytes, null);
+      return;
+    }
+  }
+  /** Is this file name in use, by a note or by another paper's highlights? */
+  async function taken(ctx: FileContext, note: ParsedNote, path: string) {
+    if (await readBytes(ctx.root, path)) return true;
+    const data = note.kind === 'paper' ? await readBytes(ctx.root, highlightsPath(path)) : null;
+    return !!data && !importedData(data.bytes, note.id);
   }
   const desk: Desk = {
     async listHistory(noteId) {
@@ -301,12 +320,22 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
       }
       return found;
     },
+    async searchHistory(words) {
+      const ctx = await context();
+      const found: string[][] = words.map(() => []);
+      if (!ctx) return found;
+      for (const entry of await historyEntries(ctx)) {
+        const note = await keptNote(ctx, entry);
+        if (note) words.forEach((word, i) => { if (note.words.includes(word.toLowerCase())) found[i]!.push(entry.id); });
+      }
+      return found;
+    },
     async readOldVersion(id) {
       const ctx = await context(); if (!ctx) return null;
       const entry = (await historyEntries(ctx)).find(e => e.id === id);
       const view = entry && await oldVersion(ctx, entry, await indexWorkspace(ctx));
       const bytes = view && await readHistory(ctx, entry.version);
-      const note = bytes && parseNote(entry.path, bytes.toString('utf8'), entry.version);
+      const note = bytes && parseKept(entry.path, bytes, entry.version);
       return note ? { ...view, text: note.body } : null;
     },
     async restoreVersion(id) {
@@ -316,18 +345,22 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
         const entries = await historyEntries(ctx);
         const entry = entries.find(e => e.id === id);
         const bytes = entry && await readHistory(ctx, entry.version);
-        const old = bytes && parseNote(entry.path, bytes.toString('utf8'), entry.version);
+        const old = bytes && parseKept(entry.path, bytes, entry.version);
         if (!entry || !bytes || !old) return gone();
         const current = find(idx, old.id);
-        let path = current?.path ?? entry.path;
+        let path = current?.path ?? originalPath(entry.path);
         if (!current) {
-          // Also covers two files sharing this id: a third would not help.
-          if (idx.broken.some(b => b.path === entry.path)) return fail('brokenFile', 'The file of that note cannot be read. Fix it first.');
-          if (await readBytes(ctx.root, path)) path = path.replace(/\.md$/, ' ' + old.id.slice(0, 8) + '.md');
+          if (idx.broken.some(b => b.path === path)) return fail('brokenFile', 'The file of that note cannot be read. Fix it first.');
+          // Two files that already share this id: a third would not help.
+          for (const broken of idx.broken) {
+            const there = await readBytes(ctx.root, broken.path).catch(() => null);
+            if (there && parseNote(broken.path, there.bytes.toString('utf8'), '')?.id === old.id) return fail('brokenFile', 'Two files already hold this note. Fix them first.');
+          }
+          if (await taken(ctx, old, path)) path = path.replace(/\.md$/, ' ' + old.id.slice(0, 8) + '.md');
         }
         const saved = await replaceFile(ctx, path, bytes, current?.version ?? null);
         if (!saved.ok) return saved;
-        if (!current && old.kind === 'paper') await restoreHighlights(ctx, entries, entry.path, path, old.id);
+        if (!current && old.kind === 'paper') await restoreHighlights(ctx, entries, originalPath(entry.path), path, old.id);
         return ok(noteView(visible(ctx, parseNote(path, bytes.toString('utf8'), saved.value)!)));
       });
     },
@@ -346,7 +379,7 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
     },
     async createDesk(folder) {
       if (who === 'agent') return fail('notAllowed', 'Agents cannot open desks.');
-      try { const ctx = await newWorkspace(folder); return await open(ctx.root); } catch (error) { return fail('storage', String(error)); }
+      try { const ctx = await newWorkspace(folder); return await open(ctx.root); } catch (error) { return fail('storage', reason(error)); }
     },
     openDesk: open,
     async listBrokenFiles() { return (await index()).broken; },
@@ -411,13 +444,18 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
       if(!p || !group) return null;
       return { paper:{id:null,title:p.title,authors:p.authors,year:p.year,venue:p.venue,doi:p.doi,zoteroKeys:group.map(c=>c.ref),citekeys:group.flatMap(c=>c.citekey?[c.citekey]:[]),status:null,tags:[],why:'',added:null,hasNotes:false,newNotes:group.some(c=>c.annotationCount>0),zoteroLink:p.link},myNotes:'',myNotesVersion:versionOf(ctx),imported:null,tasks:[],similar:[],toExplore:[] };
     },
-    async updatePaper(ref, p) { return mutate(async (ctx, idx) => { const ensured = await ensurePaper(ctx, idx, ref); if (!ensured.ok) return ensured; const r = await patch(ctx, ensured.value, { ...p }); return r.ok ? ok(await card(ctx, r.value)) : r; }); },
+    async updatePaper(ref, { expected, ...p }) { return mutate(async (ctx, idx) => {
+      // The screen names the one value it showed: a newer one is not overwritten.
+      const [key] = Object.keys(p);
+      if (expected !== undefined && key && asShown(paperNote(idx, ref)?.properties[key]) !== expected) return changed();
+      const ensured = await ensurePaper(ctx, idx, ref); if (!ensured.ok) return ensured; const r = await patch(ctx, ensured.value, { ...p }); return r.ok ? ok(await card(ctx, r.value)) : r; }); },
     async saveMyNotes(ref, edit) { return editPaper(ref, (n, ctx) => {
       if (deskIdForVersion(edit.version) && deskIdForVersion(edit.version) !== ctx.deskId) return null;
       if (!matches(ctx, n, edit.version) && !((edit.version === '' || edit.version === versionOf(ctx)) && paperSection(n.body,'My notes') && !n.body.slice(paperSection(n.body,'My notes')!.start,paperSection(n.body,'My notes')!.end).trim())) return null;
       const target = paperSection(n.body, 'My notes');
       const text = paperSectionText(edit.text);
-      return setBody(n, target ? n.body.slice(0, target.start) + text + (target.end < n.body.length && !text.endsWith('\n') ? newline(n.body) : '') + n.body.slice(target.end) : appendPaperSection(n.body, 'My notes', text));
+      const head = target ? n.body.slice(0, target.start) : '';
+      return setBody(n, target ? head + (head.endsWith('\n') ? '' : newline(n.body)) + text + (target.end < n.body.length && !text.endsWith('\n') ? newline(n.body) : '') + n.body.slice(target.end) : appendPaperSection(n.body, 'My notes', text));
     }, edit.deskId ?? deskIdForVersion(edit.version) ?? undefined, edit.version); },
     async addPaperNote(ref, text) { return editPaper(ref, n => setBody(n, appendPaperSection(n.body, 'My notes', text))); },
     async addToExplore(ref, text) { return editPaper(ref, n => setBody(n, appendPaperSection(n.body, 'To explore', '- ' + text))); },
@@ -608,7 +646,7 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
   }
   async function open(folder: string): Promise<Result<WorkspaceSettings>> {
     if (who === 'agent') return fail('notAllowed','Agents cannot open desks.');
-    try { const ctx = await openWorkspace(folder); const settings = (await saveSettings({folder:ctx.root,storage:null}))!; await watchCurrent(); await syncService(); notify(); return ok(settings); } catch(error) { return fail('storage',String(error)); }
+    try { const ctx = await openWorkspace(folder); const settings = (await saveSettings({folder:ctx.root,storage:null}))!; await watchCurrent(); await syncService(); notify(); return ok(settings); } catch(error) { return fail('storage',reason(error)); }
   }
   const reads = new Set<keyof Desk>(['overview', 'search', 'readNote', 'listTasks', 'listWork', 'listMeetings', 'listThoughts', 'listPapers', 'getPaper', 'getHighlightPicture', 'getZoteroStatus', 'listZoteroCollections', 'listZoteroPapers', 'listAiLog', 'listBrokenFiles', 'listActivity', 'getSyncState', 'listConflicts']);
   const writes = new Set<keyof Desk>(['addTask', 'setTaskDone', 'setTaskDue', 'makeTask', 'addWork', 'updateWork', 'addMeeting', 'updateMeeting', 'addThought', 'updateThought', 'updatePaper', 'saveMyNotes', 'addPaperNote', 'addToExplore', 'removeToExplore', 'setSimilar', 'importPaperNotes', 'logDone', 'syncNow']);

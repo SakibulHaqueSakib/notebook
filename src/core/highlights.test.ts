@@ -46,3 +46,18 @@ test('keeps an unmatched picture until Zotero shows its own for the whole page',
   const borrowed = carryImportedPictures([make('0AAAAAAA', placed(10, 20)), make('0BBBBBBB', placed(50, 60))], [make('REALAAAA', null)], corner('REALAAAA', 10, 20));
   expect(shown(borrowed.annotations)).toEqual([['REALAAAA', placed(10, 20)], ['0BBBBBBB', placed(50, 60)]]);
 });
+
+test('keeps an imported picture that names no page, also when Zotero has its own pictures', () => {
+  const plain = `${'a'.repeat(64)}-diagram.png`;
+  const previous = [{ ...make('0AAAAAAA', plain), pageLabel: '', page: undefined }];
+  const next = [make('REALAAAA', own('REALAAAA'), 10)];
+  expect(carryImportedPictures(previous, next, {}).annotations.map((a) => a.picture)).toContain(plain);
+});
+
+test('a picture named with page "undefined" uses its page label, not any page', () => {
+  const name = `${'a'.repeat(64)}-image-undefined-x30-y40.png`;
+  const previous = [make('0AAAAAAA', name, 5)];
+  const corners = { ...corner('REALAAAA', 30, 40), ...corner('REALBBBB', 30, 40) };
+  const result = carryImportedPictures(previous, [make('REALAAAA', null, 1), make('REALBBBB', null, 5)], corners);
+  expect(shown(result.annotations)).toEqual([['REALAAAA', null], ['REALBBBB', name]]);
+});

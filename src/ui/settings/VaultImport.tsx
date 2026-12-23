@@ -1,6 +1,6 @@
 /** Bring in an Obsidian vault: look (nothing is written), run, then say what happened. */
-import { useState } from 'react';
-import type { VaultCounts, VaultImportPreview, VaultImportReport, VaultItemKind, VaultProblem } from '../../shared/types';
+import { useCallback, useEffect, useState } from 'react';
+import type { Result, VaultCounts, VaultImportPreview, VaultImportReport, VaultItemKind, VaultProblem } from '../../shared/types';
 import { Button, ErrorLine, useApp } from '../parts';
 
 const KINDS: [VaultItemKind, string][] = [
@@ -52,13 +52,21 @@ function Problems({ title, list }: { title: string; list: VaultProblem[] }) {
   );
 }
 
-export function VaultImport() {
+/** `source`: a vault already chosen, looked at right away. */
+export function VaultImport({ source: chosen }: { source?: string }) {
   const { desk, shell } = useApp();
   const [preview, setPreview] = useState<VaultImportPreview | null>(null);
   const [done, setDone] = useState<VaultImportReport | null>(null);
   const [problem, setProblem] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(!!chosen);
 
+  const take = useCallback((result: Result<VaultImportPreview>) => {
+    if (result.ok) setPreview(result.value);
+    else setProblem(result.problem.message);
+  }, []);
+  useEffect(() => {
+    if (chosen) void desk.previewVaultImport(chosen).then(take).finally(() => setBusy(false));
+  }, [chosen, desk, take]);
   const look = async () => {
     const source = await shell.pickFolder();
     if (!source) return;
@@ -66,9 +74,7 @@ export function VaultImport() {
     setDone(null);
     setPreview(null);
     setBusy(true);
-    const result = await desk.previewVaultImport(source).finally(() => setBusy(false));
-    if (result.ok) setPreview(result.value);
-    else setProblem(result.problem.message);
+    take(await desk.previewVaultImport(source).finally(() => setBusy(false)));
   };
   const run = async () => {
     setProblem('');

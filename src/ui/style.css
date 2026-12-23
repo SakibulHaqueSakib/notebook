@@ -626,6 +626,32 @@ a:hover {
   color: var(--text-muted);
 }
 
+/* The typed date and the picker button beside it. */
+.date-text {
+  width: 13ch;
+  cursor: text;
+}
+
+.date-text:not(.input-date) {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.date-pick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: auto;
+  padding: 0 6px;
+}
+
+.date-pick:not(.input-date) {
+  border-left: 0;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
 .task-row:hover .date-btn.is-empty,
 .task-row:focus-within .date-btn.is-empty,
 .prop-field:hover .date-btn.is-empty,

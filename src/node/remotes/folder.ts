@@ -1,7 +1,7 @@
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { atomicWrite, hashBytes, isMissing, readBytes, safePath, validateRelative, publishTemp, stateDir } from '../files';
+import { atomicWrite, hashBytes, isMissing, readBytes, safePath, validateRelative, publishTemp } from '../files';
 import { ignoredPath } from '../../core/syncPlan';
 import type { Version } from '../../shared/types';
 
@@ -107,9 +107,13 @@ export class FolderRemote implements Remote {
     await atomicWrite(trash, moved.bytes);
     await this.afterStep?.('remote trash hash');
     if (moved.version !== meta.expected) {
-      const conflict = conflictPath(meta.rel, 'remote', moved.version, new Date(meta.at));
-      const existing = await this.read(conflict);
-      if (existing && existing.version !== moved.version) throw new Error('Conflict name already exists: ' + conflict);
+      // A name that already holds other bytes (a damaged write) is left alone; take the next one.
+      let conflict = conflictPath(meta.rel, 'remote', moved.version, new Date(meta.at));
+      let existing = await this.read(conflict);
+      for (let n = 2; existing && existing.version !== moved.version; n++) {
+        conflict = conflictPath(meta.rel, 'remote' + n, moved.version, new Date(meta.at));
+        existing = await this.read(conflict);
+      }
       if (!existing) {
         const destination = await safePath(this.root, conflict);
         await atomicWrite(destination, moved.bytes, async () => !await this.read(conflict), true);
@@ -129,24 +133,6 @@ export class FolderRemote implements Remote {
     });
     for (const entry of entries) {
       if (entry.startsWith('pending-')) await this.finishTrash('.thesis-desk-trash/' + entry);
-    }
-    const pending = path.join(stateDir(), 'sync-pending');
-    const records = await fs.readdir(pending).catch(error => {
-      if (isMissing(error)) return [];
-      throw error;
-    });
-    for (const name of records) {
-      if (!/^[a-f0-9]{64}$/.test(name)) continue;
-      const file = path.join(pending, name);
-      const raw = await fs.readFile(file, 'utf8').catch(error => {
-        if (isMissing(error)) return null;
-        throw error;
-      });
-      if (!raw) continue;
-      const record = JSON.parse(raw) as { remote: string; rel: string; hash: Version };
-      if (record.remote !== this.id) continue;
-      if ((await this.read(record.rel))?.version === record.hash) await fs.rm(file, { force: true });
-      // A different live hash must be replanned from the current local and remote bytes.
     }
   }
   private async moveToTrash(rel: string, expected: RemoteFile): Promise<boolean> {
@@ -171,18 +157,12 @@ export class FolderRemote implements Remote {
   async replace(rel: string, bytes: Buffer, expected: RemoteFile | null): Promise<boolean> {
     const destination = await safePath(this.root, rel);
     const hash = hashBytes(bytes);
-    // The local retry record survives both a crash and a failed mount publication.
-    const pending = path.join(stateDir(), 'sync-pending', hashBytes(Buffer.from(this.id + ':' + rel + ':' + hash)));
-    await atomicWrite(pending, Buffer.from(JSON.stringify({ remote: this.id, rel, expected: expected?.version ?? null, hash, bytes: bytes.toString('base64') })));
     const temp = path.join(path.dirname(destination), '.thesis-desk-tmp-' + randomUUID());
     await atomicWrite(temp, bytes);
     try {
       await this.afterStep?.('remote temp');
       const current = await this.read(rel);
-      if (current?.version === hash) {
-        await fs.rm(pending, { force: true });
-        return true;
-      }
+      if (current?.version === hash) return true;
       if ((current?.version ?? null) !== (expected?.version ?? null)) return false;
       if (expected && !await this.moveToTrash(rel, expected)) return false;
       if (await this.read(rel)) return false;
@@ -193,9 +173,7 @@ export class FolderRemote implements Remote {
         if ((await this.read(rel))?.version !== hash) return false;
       }
       await this.afterStep?.('remote publish');
-      if ((await this.read(rel))?.version !== hash) return false;
-      await fs.rm(pending, { force: true });
-      return true;
+      return (await this.read(rel))?.version === hash;
     } finally { await fs.rm(temp, { force: true }); }
   }
   async remove(rel: string, expected: RemoteFile): Promise<boolean> {

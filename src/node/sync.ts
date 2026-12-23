@@ -14,6 +14,12 @@ export type { Remote, RemoteFile } from './remotes/folder';
 type Base = { deskId: string; remoteId: string; files: Record<string, Version>; hints?: Record<string, { hint: string; version: Version }>; lastFull?: number };
 type Snapshot = Map<string, RemoteFile>;
 type Plan = { rel: string; local: RemoteFile | null; remote: RemoteFile | null; base: Version | null };
+/** A file changed after it was planned: its path is left for the next pass. */
+class Moved extends Error {}
+function written(result: Result<unknown>): void {
+  if (!result.ok && result.problem.code === 'changed') throw new Moved();
+  unwrap(result);
+}
 
 function ok<T>(value: T): Result<T> { return { ok: true, value }; }
 function error(message: string, code: 'storage' | 'changed' | 'busy' | 'invalid' | 'offline' = 'storage'): Result<never> {
@@ -74,6 +80,22 @@ function importedAt(file: RemoteFile): string {
   if (typeof value !== 'object' || value === null || !('importedAt' in value) ||
     typeof value.importedAt !== 'string' || !Number.isFinite(Date.parse(value.importedAt))) throw new Error('Invalid import time');
   return value.importedAt;
+}
+/** Keep both for the loose tasks: one list, with the lines only the other side has added at the end. */
+function bothTasks(kept: string, other: string): string {
+  const spare = new Map<string, number>();
+  for (const line of kept.split(/\r?\n/)) spare.set(line, (spare.get(line) ?? 0) + 1);
+  // Leaving lines out of a fenced block would break it, so such a file is added whole.
+  const fenced = /^ {0,3}(```|~~~)/m.test(other);
+  const added = other.replace(/^\uFEFF/, '').split(/\r?\n/).filter(line => {
+    const left = spare.get(line) ?? 0;
+    spare.set(line, left - 1);
+    return fenced || left <= 0;
+  });
+  while (added.length && !added.at(-1)) added.pop();
+  if (!added.length) return kept;
+  const eol = kept.includes('\r\n') ? '\r\n' : '\n';
+  return (kept && !kept.endsWith('\n') ? kept + eol : kept) + added.join(eol) + eol;
 }
 function conflictInfo(copyPath: string): { path: string; device: string; at: string } | null {
   const match = /^(.*) \(conflict (.+) (\d{4}-\d{2}-\d{2}) (\d{2})(\d{2}) [a-f0-9]{6}\)(\.[^/]*)?$/.exec(copyPath);
@@ -331,14 +353,17 @@ export class SyncService {
         const results = await Promise.allSettled(batch.map(async (p, i) => {
           const local = localFiles[i]!;
           const other = await readRemote(remote, p.rel);
-          if (version(local) !== version(p.local) || version(other) !== version(p.remote)) throw new Error('File changed during sync: ' + p.rel);
+          if (version(local) !== version(p.local) || version(other) !== version(p.remote)) return undefined;
           p.local = local;
           p.remote = other;
-          return this.apply(remote, p, data, base);
+          return this.apply(remote, p, data, base).catch(cause => {
+            if (cause instanceof Moved) return undefined;
+            throw cause;
+          });
         }));
         const present = batch.filter((_p, i) => {
           const result = results[i];
-          return result?.status === 'fulfilled' && result.value !== null;
+          return result?.status === 'fulfilled' && !!result.value;
         });
         const hints = await remote.hints?.(present.map(p => p.rel));
         await withLock(ctx.deskId, async () => {
@@ -347,6 +372,11 @@ export class SyncService {
             if (result.status !== 'fulfilled') continue;
             const p = batch[i]!;
             const agreed = result.value;
+            if (agreed === undefined) {
+              delete base.hints?.[p.rel];
+              this.localChanged();
+              continue;
+            }
             if (base.hints) {
               if (agreed && hints?.[p.rel] !== undefined) base.hints[p.rel] = { hint: hints[p.rel]!, version: agreed };
               else delete base.hints[p.rel];
@@ -387,7 +417,7 @@ export class SyncService {
   private async apply(remote: Remote, p: Plan, data: { local: Snapshot; remote: Snapshot }, base: Base): Promise<Version | null> {
     const ctx = this.context();
     const localWrite = async (rel: string, bytes: Buffer, expected: Version | null) => {
-      await withLock(ctx.deskId, async () => unwrap(await replaceFile(ctx, rel, bytes, expected)));
+      await withLock(ctx.deskId, async () => written(await replaceFile(ctx, rel, bytes, expected)));
       await this.step('local replace');
     };
     const remoteWrite = async (rel: string, bytes: Buffer, expected: RemoteFile | null) => {
@@ -395,17 +425,24 @@ export class SyncService {
       if (!await remote.replace(rel, bytes, expected)) throw new Error('Storage file changed: ' + rel);
       await this.step('remote replace');
     };
+    // What both sides hold once this is done. That is the new base, whatever is typed in the meantime.
+    let agreed = version(p.local);
     switch (action(p)) {
       case 'equal': break;
       case 'upload': await remoteWrite(p.rel, p.local!.bytes, p.remote); break;
-      case 'download': await localWrite(p.rel, p.remote!.bytes, version(p.local)); break;
+      case 'download':
+        await localWrite(p.rel, p.remote!.bytes, version(p.local));
+        agreed = version(p.remote);
+        break;
       case 'removeLocal':
-        await withLock(ctx.deskId, async () => unwrap(await removeFile(ctx, p.rel, p.local!.version)));
+        await withLock(ctx.deskId, async () => written(await removeFile(ctx, p.rel, p.local!.version)));
         await this.step('local remove');
+        agreed = null;
         break;
       case 'removeRemote':
         if (!await remote.remove(p.rel, p.remote!)) throw new Error('Storage file changed: ' + p.rel);
         await this.step('remote remove');
+        agreed = null;
         break;
       case 'highlights': {
         const local = p.local!;
@@ -414,7 +451,10 @@ export class SyncService {
           await atomicWrite(path.join(deskStateDir(ctx.deskId), 'history', other.version), other.bytes);
           await this.step('history');
           await remoteWrite(p.rel, local.bytes, other);
-        } else await localWrite(p.rel, other.bytes, local.version);
+        } else {
+          await localWrite(p.rel, other.bytes, local.version);
+          agreed = other.version;
+        }
         break;
       }
       case 'conflict': {
@@ -434,13 +474,13 @@ export class SyncService {
         base.files[copy] = local.version;
         await withLock(ctx.deskId, () => this.saveBase(base));
         await localWrite(p.rel, other.bytes, local.version);
+        agreed = other.version;
         break;
       }
     }
-    const other = await readRemote(remote, p.rel);
-    const local = await readBytes(ctx.root, p.rel);
-    if (version(local) !== version(other)) throw new Error('File changed during sync: ' + p.rel);
-    return version(local);
+    // A save during the transfer is newer than what was agreed: the next pass sends it.
+    if (version(await readBytes(ctx.root, p.rel)) !== agreed) this.localChanged();
+    return agreed;
   }
   async listConflicts(): Promise<SyncConflict[]> {
     if (!this.ctx) return [];
@@ -465,15 +505,32 @@ export class SyncService {
         const original = await readBytes(ctx.root, info.path);
         if (!copy || copy.version !== copyVersion || version(original) !== expected) return error('Conflict changed. Reload and try again.', 'changed');
         if (choice === 'copy') unwrap(await replaceFile(ctx, info.path, copy.bytes, version(original)));
-        if (choice === 'both') {
+        if (choice === 'both' && info.path === 'Tasks.md') {
+          const [kept, other] = [original?.bytes ?? Buffer.alloc(0), copy.bytes].map(bytes => {
+            const raw = bytes.toString('utf8');
+            return Buffer.from(raw).equals(bytes) ? raw : null;
+          });
+          if (kept == null || other == null) return error('Cannot read the task list.', 'invalid');
+          unwrap(await replaceFile(ctx, info.path, Buffer.from(bothTasks(kept, other)), version(original)));
+        } else if (choice === 'both') {
           const ext = path.posix.extname(info.path);
-          const name = info.path.slice(0, info.path.length - ext.length) + ' (copy ' + copy.version.slice(0, 6) + ')' + ext;
+          const stem = info.path.slice(0, info.path.length - ext.length);
+          let label = 'copy ' + copy.version.slice(0, 6);
+          for (let n = 2; await readBytes(ctx.root, stem + ' (' + label + ')' + ext); n++) label = 'copy ' + copy.version.slice(0, 6) + ' ' + n;
+          const name = stem + ' (' + label + ')' + ext;
           let bytes = copy.bytes;
           if (kindOf(name)) {
             const raw = bytes.toString('utf8');
             const note = parseNote(name, raw, copy.version);
             if (!note || !Buffer.from(raw).equals(bytes)) return error('Cannot read conflict note properties.', 'invalid');
-            bytes = Buffer.from(setProperty(note, 'id', randomUUID()));
+            let text = setProperty(note, 'id', randomUUID());
+            if (note.kind === 'paper') {
+              // Zotero and its highlights stay with the original; the copy is told apart by its title.
+              for (const [key, value] of [['title', note.title + ' (' + label + ')'], ['zoteroKeys', []]] as const) {
+                if (note.properties[key] !== undefined) text = setProperty(parseNote(name, text, copy.version)!, key, value);
+              }
+            }
+            bytes = Buffer.from(text);
           }
           unwrap(await replaceFile(ctx, name, bytes, null));
         }

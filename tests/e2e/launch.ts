@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { _electron, type ElectronApplication } from '@playwright/test';
+import { _electron, type ElectronApplication, type Page } from '@playwright/test';
 
 /**
  * Ubuntu 23.10+ blocks the user namespaces Chromium's sandbox needs, unless its helper is
@@ -14,6 +14,14 @@ function systemCanSandbox(): boolean {
   if (!existsSync(restriction) || readFileSync(restriction, 'utf8').trim() === '0') return true;
   const helper = statSync(resolve(__dirname, '../../node_modules/electron/dist/chrome-sandbox'));
   return helper.uid === 0 && (helper.mode & 0o4000) !== 0;
+}
+
+/** Answer the folder dialog with `folder` and press it: the app takes only folders picked this way. */
+export async function pick(app: ElectronApplication, page: Page, folder: string): Promise<void> {
+  await app.evaluate(({ dialog }, picked) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [picked] });
+  }, folder);
+  await page.evaluate(() => (window as unknown as { shell: { pickFolder(): Promise<unknown> } }).shell.pickFolder());
 }
 
 export async function launch(): Promise<{ app: ElectronApplication; close: () => Promise<void> }> {

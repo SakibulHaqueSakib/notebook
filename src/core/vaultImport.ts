@@ -1,5 +1,5 @@
 import { parseDocument } from 'yaml';
-import { appendSection, lines, paperSection, type Properties } from './notes';
+import { appendSection, closeFence, lines, paperSection, paperSectionText, type Properties } from './notes';
 import { annotationIdentity, annotationLink } from './highlights';
 import type { HighlightColor, ImportedNote, VaultCounts, ZoteroAnnotation } from '../shared/types';
 
@@ -21,7 +21,7 @@ export function tidyMyNotes(body: string): string {
 /** Notes from a `literature_notes` file, under one quiet line, after what My notes already says. */
 export function addOldNotes(body: string, notes: string): string {
   if (!notes.trim()) return body;
-  const block = '*From your old notes*\n\n' + notes;
+  const block = '*From your old notes*\n\n' + paperSectionText(closeFence(notes));
   const target = paperSection(body, 'My notes');
   if (!target) return appendSection(body, 'My notes', block);
   const head = body.slice(0, target.start);

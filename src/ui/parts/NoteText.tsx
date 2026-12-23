@@ -70,6 +70,8 @@ export function NoteText({ text }: { text: string }) {
     putBack(holder.current!, maths);
   }, [html, maths]);
   const open = (event: MouseEvent) => {
+    // A right click asks for a menu; only the middle button also means "open".
+    if (event.type === 'auxclick' && event.button !== 1) return;
     const link = (event.target as HTMLElement).closest('a');
     if (!link) return;
     event.preventDefault();

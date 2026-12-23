@@ -1,5 +1,5 @@
 /** Choose where to sync: look first (counts), then confirm. Also used to fetch a desk on first run. */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { StoragePreview, StorageTarget, WorkspaceSettings } from '../../shared/types';
 import { Button, ErrorLine, plural, report, useApp } from '../parts';
 
@@ -64,6 +64,28 @@ function OneDrive({ account, choose }: { account: string | null; choose: (target
   );
 }
 
+/** The place for a new desk: the suggested folder (made if it is not there), or another one. */
+export function Place({ disabled, onChoose }: { disabled?: boolean; onChoose: (folder: string) => void }) {
+  const { shell } = useApp();
+  const [suggested, setSuggested] = useState('');
+  useEffect(() => {
+    void shell.suggestedFolder().then(setSuggested);
+  }, [shell]);
+  return (
+    <div className="place">
+      <p className="mono">{suggested}</p>
+      <div className="empty-actions">
+        <Button variant="primary" disabled={disabled || !suggested} onClick={() => onChoose(suggested)}>
+          Use this folder
+        </Button>
+        <Button disabled={disabled} onClick={() => void shell.pickFolder().then((folder) => folder && onChoose(folder))}>
+          Choose another folder
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 /** `connect`: the open desk. `open`: bring the desk found there down to this computer. */
 export function StoragePicker({
   settings,
@@ -90,10 +112,9 @@ export function StoragePicker({
     const path = await shell.pickFolder();
     if (path) await look({ kind: 'folder', path });
   };
-  const confirm = async () => {
+  /** `folder`: where the copy goes on this computer, for `open`. */
+  const confirm = async (folder?: string) => {
     const { target } = found!;
-    const folder = mode === 'open' ? await shell.pickFolder() : null;
-    if (mode === 'open' && !folder) return;
     setProblem('');
     setBusy(true);
     const result = await (mode === 'open' ? desk.openSyncedDesk(target, folder!) : desk.connectStorage(target)).finally(() =>
@@ -111,11 +132,14 @@ export function StoragePicker({
         <div className="import-preview">
           <strong>{found.target.path}</strong>
           {mode === 'open' ? (
-            <p>
-              {found.preview.remoteIsNew
-                ? 'There is no desk in this folder.'
-                : `${plural(found.preview.download, 'file')} to bring to this computer. Next, choose an empty folder for them.`}
-            </p>
+            <>
+              <p>
+                {found.preview.remoteIsNew
+                  ? 'There is no desk in this folder.'
+                  : `${plural(found.preview.download, 'file')} to bring to this computer. Where should your copy go? It is kept in step with the one above.`}
+              </p>
+              {!found.preview.remoteIsNew && <Place disabled={busy} onChoose={(folder) => void confirm(folder)} />}
+            </>
           ) : (
             <p>
               {plural(found.preview.upload, 'file')} to send, {found.preview.download} to get, {found.preview.differ} different
@@ -123,9 +147,9 @@ export function StoragePicker({
             </p>
           )}
           <div className="empty-actions">
-            {!(mode === 'open' && found.preview.remoteIsNew) && (
+            {mode === 'connect' && (
               <Button variant="primary" disabled={busy} onClick={() => void confirm()}>
-                {mode === 'open' ? 'Choose folder and open' : 'Connect'}
+                Connect
               </Button>
             )}
             <Button disabled={busy} onClick={() => setFound(null)}>

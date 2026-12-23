@@ -2,13 +2,13 @@
  * Older versions, the narrow paper page, readable dates and the agent setup, on the real desk in a
  * throwaway folder. `SHOTS=1` also saves pictures of them.
  */
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { mcpSetup } from '../../src/agent/setup';
 import type { Desk } from '../../src/shared/types';
-import { launch } from './launch';
+import { launch, pick } from './launch';
 
 let app: ElectronApplication;
 let page: Page;
@@ -47,6 +47,7 @@ test.beforeEach(async () => {
   await app.evaluate(() => void (process.env['APPIMAGE'] = '/opt/thesis-desk/Thesis Desk.AppImage'));
   await page.setViewportSize({ width: 1600, height: 860 });
   folder = mkdtempSync(join(tmpdir(), 'thesis-desk-restore-'));
+  await pick(app, page, join(folder, 'desk'));
   await desk(async (d, path) => {
     await d.createDesk(path);
     await d.updateSettings({ setupDone: true });
@@ -159,4 +160,89 @@ test('settings show the setup of this program for each client', async () => {
   }
   await page.getByRole('heading', { name: 'AI agents' }).scrollIntoViewIfNeeded();
   await shot('agent-setup');
+});
+
+test('a work item and a paper are removed and brought back; search finds old words', async () => {
+  await desk(async (d) => {
+    const work = await d.addWork({ title: 'Rig rebuild', status: 'now', body: 'Gaskets are torn.' });
+    if (!work.ok) throw new Error();
+    await d.updateWork(work.value.id, { body: { text: 'Fixed now.', version: work.value.version } });
+  });
+  const root = (await desk((d) => d.getSettings())).folder!;
+  writeFileSync(join(root, 'Papers', 'sealed.md'), '---\nid: paper-sealed\ntitle: Sealed probes\nstatus: reading\n---\n## My notes\nKeep this.\n');
+  writeFileSync(join(root, 'Highlights', 'sealed.json'), JSON.stringify({ paperId: 'paper-sealed', importedAt: '2026-01-01T00:00:00Z', tags: [], annotations: [] }));
+
+  await nav(/^Work/);
+  await button('Rig rebuild').click();
+  await button('More').click();
+  await button('Remove work…').click();
+  await expect(page.getByRole('dialog')).toContainText('bring it back for 90 days');
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect.poll(async () => (await desk((d) => d.listWork())).length).toBe(0);
+
+  await nav(/^Papers/);
+  await page.getByRole('button', { name: /Sealed probes/ }).first().click();
+  await button('More').click();
+  await button('Remove paper…').click();
+  await expect(page.getByRole('dialog')).toContainText('highlights');
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect.poll(async () => (await desk((d) => d.listPapers({}))).length).toBe(0);
+  expect(existsSync(join(root, 'Highlights', 'sealed.json'))).toBe(false);
+
+  await page.keyboard.press('Control+,');
+  await button('Older versions').click();
+  const search = page.getByRole('searchbox', { name: 'Search older versions' });
+  // A word only an older version holds, beside one from its title.
+  await search.fill('rig gaskets');
+  await page.getByRole('button', { name: /^Rig rebuild/ }).click();
+  await expect(page.getByRole('region', { name: 'Preview' })).toContainText('Gaskets are torn.');
+  await button('Restore').click();
+  await expect(editor()).toContainText('Gaskets are torn.');
+
+  await page.keyboard.press('Control+,');
+  await button('Older versions').click();
+  await search.fill('keep this');
+  await page.getByRole('button', { name: /^Sealed probes.*Removed/ }).click();
+  await button('Restore').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Sealed probes' })).toBeVisible();
+  await expect.poll(() => existsSync(join(root, 'Highlights', 'sealed.json'))).toBe(true);
+});
+
+test('a date can be typed beside the picker', async () => {
+  await desk((d) => d.addTask({ text: 'Order seals' }));
+  await nav(/^Tasks/);
+  const field = () => page.getByRole('textbox', { name: 'Due date for Order seals' });
+  const due = async () => (await desk((d) => d.listTasks({})))[0]!.due;
+  await field().focus();
+  await field().fill('2030-03-04');
+  await page.keyboard.press('Enter');
+  await expect.poll(due).toBe('2030-03-04');
+  await expect(field()).toHaveValue('4 Mar 2030');
+  // Not a date: the words stay and nothing changes.
+  await field().fill('soonish');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  await expect(field()).toHaveValue('soonish');
+  expect(await due()).toBe('2030-03-04');
+  await field().focus();
+  await page.keyboard.press('Escape');
+  await expect(field()).toHaveValue('4 Mar 2030');
+  await field().fill('');
+  await field().blur();
+  await expect.poll(due).toBeNull();
+
+  // In quick add, Enter takes the date first and saves second.
+  await page.keyboard.press('Control+n');
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: 'Task', exact: true }).fill('Call the workshop');
+  const date = dialog.getByRole('textbox', { name: 'Due date' });
+  await date.fill('not a date');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeVisible();
+  await date.fill('6 May 2030');
+  await date.press('Enter');
+  await expect(dialog).toBeVisible();
+  await date.press('Enter');
+  await expect(dialog).toBeHidden();
+  await expect.poll(async () => (await desk((d) => d.listTasks({}))).find((t) => t.text === 'Call the workshop')?.due).toBe('2030-05-06');
 });

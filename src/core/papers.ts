@@ -17,7 +17,8 @@ export function samePaper(a: PaperCard, b: PaperCard): boolean {
 export function mergePapers(papers: PaperCard[]): PaperCard[] {
   const merged: PaperCard[] = [];
   for (const p of [...papers].sort((a, b) => Number(!!doi(b)) - Number(!!doi(a)))) {
-    const match = merged.find(m => samePaper(m, p));
+    // Two desk notes stay two cards: merging them would hide one of them.
+    const match = merged.find(m => samePaper(m, p) && !(m.id && p.id && m.id !== p.id));
     if (!match) { merged.push({ ...p }); continue; }
     const preferred = p.id && !match.id ? p : match;
     Object.assign(match, { ...preferred, doi: match.doi || p.doi, zoteroKeys: [...new Map([...match.zoteroKeys, ...p.zoteroKeys].map(k => [zoteroKey(k), k])).values()], citekeys: [...new Set([...match.citekeys, ...p.citekeys])], hasNotes: match.hasNotes || p.hasNotes, newNotes: match.newNotes || p.newNotes });

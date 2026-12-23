@@ -5,6 +5,7 @@ import {
   ago,
   arrowList,
   Button,
+  currentDraftKey,
   Editor,
   Empty,
   ErrorLine,
@@ -42,7 +43,7 @@ function Tags({ page, paperRef }: { page: Page; paperRef: PaperRef }) {
             type="button"
             className="tag-remove"
             aria-label={`Remove tag ${tag}`}
-            onClick={() => void desk.updatePaper(paperRef, { tags: tags.filter((t) => t !== tag) }).then(report)}
+            onClick={() => void desk.updatePaper(paperRef, { tags: tags.filter((t) => t !== tag), expected: tags.join(', ') }).then(report)}
           >
             ×
           </button>
@@ -53,7 +54,7 @@ function Tags({ page, paperRef }: { page: Page; paperRef: PaperRef }) {
           label="New tag"
           focus
           onDone={() => setAdding(false)}
-          add={(tag) => desk.updatePaper(paperRef, { tags: [...new Set([...tags, tag])] })}
+          add={(tag) => desk.updatePaper(paperRef, { tags: [...new Set([...tags, tag])], expected: tags.join(', ') })}
         />
       ) : (
         <Button small variant="ghost" onClick={() => setAdding(true)}>
@@ -212,7 +213,7 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
           {paper.newNotes && <Tag accent>New highlights</Tag>}
           {fromZotero && <ImportButton paperRef={paperRef} hasNotes={paper.hasNotes} small={false} />}
           <ZoteroButton text link={paper.zoteroLink} />
-          {paper.id && <NoteMenu kind="paper" note={{ id: paper.id, title: paper.title }} />}
+          {paper.id && <NoteMenu kind="paper" note={{ id: paper.id, title: paper.title }} drafts={[currentDraftKey(draftId)]} />}
         </div>
       </header>
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}

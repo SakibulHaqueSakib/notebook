@@ -40,6 +40,8 @@ function together(versions: OldVersion[]): OldVersion[][] {
   return groups;
 }
 
+const wordsOf = (query: string) => query.toLowerCase().split(/\s+/).filter(Boolean);
+
 function Preview({ id }: { id: string }) {
   const { desk, go } = useApp();
   const load = useCallback((d: Desk) => d.readOldVersion(id), [id]);
@@ -81,11 +83,19 @@ export function History({ noteId }: { noteId: NoteId | null }) {
   const [query, setQuery] = useState('');
   const [shown, setShown] = useState(100);
   const [open, setOpen] = useState<string | null>(null);
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const found = together(data ?? []).filter(([v]) => {
-    const all = `${v!.title} ${KIND[v!.kind]} ${WHY[v!.why]}`.toLowerCase();
-    return words.every((word) => all.includes(word));
-  });
+  const words = wordsOf(query);
+  // Which kept versions hold each word in their own text.
+  const search = useCallback(async (d: Desk) => {
+    const asked = wordsOf(query);
+    return asked.length ? (await d.searchHistory(asked)).map((ids) => new Set(ids)) : [];
+  }, [query]);
+  const inside = useData(search).data;
+  const found = together(
+    (data ?? []).filter((v) => {
+      const label = `${v.title} ${KIND[v.kind]} ${WHY[v.why]}`.toLowerCase();
+      return words.every((word, i) => label.includes(word) || inside?.[i]?.has(v.id));
+    }),
+  );
 
   return (
     <Screen
@@ -105,11 +115,11 @@ export function History({ noteId }: { noteId: NoteId | null }) {
         type="search"
         className="input"
         aria-label="Search older versions"
-        placeholder="Search by title, kind or reason"
+        placeholder="Search words, titles, kinds or reasons"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
       />
-      {data && !found.length && <Empty>{data.length ? 'Nothing matches.' : 'No older versions yet.'}</Empty>}
+      {data && inside && !found.length && <Empty>{data.length ? 'Nothing matches.' : 'No older versions yet.'}</Empty>}
       <div className="old-grid">
         <div>
           <ul className="rows" aria-label="Versions">

@@ -1,11 +1,11 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdir, mkdtemp, readFile, rm, writeFile, rename } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile, rename } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { makeZoteroDatabase } from '../../tests/fixtures/zotero';
-import { readHistory, hashBytes } from './files';
+import { readHistory, hashBytes, removeFile, withLock } from './files';
 import * as zotero from './zotero';
 import { SyncService } from './sync';
 import type { Result, SyncState } from '../shared/types';
@@ -294,4 +294,104 @@ it('brings a removed paper back with its highlights, and marks agent changes', a
   expect(await agent.restoreVersion(removed!.id)).toMatchObject({ok:false, problem:{code:'notAllowed'}});
   expect(await agent.listHistory(null)).toMatchObject({ok:false});
   expect(await agent.readOldVersion(removed!.id)).toMatchObject({ok:false});
+});
+
+async function freshDesk() {
+  const desk = createDesk({who:'user'}), root = join(temp,'desk');
+  expect((await desk.createDesk(root)).ok).toBe(true);
+  return { desk, root };
+}
+const paperFile = (id: string, body = '## My notes\n\nmine\n', extra = '') => '---\nid: ' + id + '\ntitle: Paper ' + id + '\n' + extra + '---\n' + body;
+const highlightsOf = (id: string) => JSON.stringify({paperId:id, importedAt:'2030-01-01T00:00:00Z', tags:[], annotations:[]});
+
+it('keeps a discarded conflict copy findable in Older versions', async () => {
+  const { desk, root } = await freshDesk();
+  const meeting = (text: string) => '---\nid: m1\ndate: 2030-01-01\n---\n' + text;
+  await writeFile(join(root,'Meetings','Lab.md'), meeting('Office words'));
+  const copy = 'Meetings/Lab (conflict Train 2030-01-01 0000 abcdef).md';
+  await writeFile(join(root,copy), meeting('Train words'));
+  const ctx = await openWorkspace(root);
+  expect((await withLock(ctx.deskId, () => removeFile(ctx, copy, hashBytes(Buffer.from(meeting('Train words')))))).ok).toBe(true);
+  const [old] = await desk.listHistory('m1');
+  expect(old).toMatchObject({title:'Lab', gone:false});
+  expect(await desk.readOldVersion(old!.id)).toMatchObject({text:'Train words'});
+  expect(await desk.restoreVersion(old!.id)).toMatchObject({ok:true, value:{path:'Meetings/Lab.md', body:'Train words'}});
+});
+
+it('brings highlights back also when another paper used the file name since', async () => {
+  const { desk, root } = await freshDesk();
+  const make = async (id: string) => {
+    await writeFile(join(root,'Papers','same.md'), paperFile(id));
+    await writeFile(join(root,'Highlights','same.json'), highlightsOf(id));
+  };
+  const remove = async (id: string) => expect((await desk.removeNote(id, (await desk.readNote(id))!.version)).ok).toBe(true);
+  await make('p1'); await remove('p1');
+  await make('p2'); await remove('p2');
+  const restore = async () => desk.restoreVersion((await desk.listHistory('p1')).find(v => v.why === 'removed')!.id);
+  expect(await restore()).toMatchObject({ok:true});
+  expect(await readFile(join(root,'Highlights','same.json'),'utf8')).toBe(highlightsOf('p1'));
+
+  // Another paper's highlights lie there with no note: keep them, and use another name.
+  await remove('p1');
+  await writeFile(join(root,'Highlights','same.json'), highlightsOf('p2'));
+  expect(await restore()).toMatchObject({ok:true, value:{path:'Papers/same p1.md'}});
+  expect(await readFile(join(root,'Highlights','same p1.json'),'utf8')).toBe(highlightsOf('p1'));
+  expect(await readFile(join(root,'Highlights','same.json'),'utf8')).toBe(highlightsOf('p2'));
+});
+
+it('does not restore a note whose id two files already share', async () => {
+  const { desk, root } = await freshDesk();
+  const note = '---\nid: tid\ndate: 2030-01-01\n---\ntext';
+  await writeFile(join(root,'Thoughts','Original.md'), note);
+  expect((await desk.updateThought('tid', {body:{text:'edited', version:(await desk.readNote('tid'))!.version}})).ok).toBe(true);
+  const [old] = await desk.listHistory('tid');
+  await rename(join(root,'Thoughts','Original.md'), join(root,'Thoughts','Renamed1.md'));
+  await writeFile(join(root,'Thoughts','Renamed2.md'), note);
+  expect(await desk.restoreVersion(old!.id)).toMatchObject({ok:false, problem:{code:'brokenFile'}});
+  expect(await desk.listBrokenFiles()).toHaveLength(2);
+});
+
+it('refuses a paper change made from a page that is out of date', async () => {
+  const { desk, root } = await freshDesk();
+  await writeFile(join(root,'Papers','p.md'), paperFile('p1', '## My notes\n', 'tags: [methods]\nstatus: planned\n'));
+  expect((await desk.updatePaper({id:'p1'}, {tags:['methods','important'], expected:'methods'})).ok).toBe(true);
+  expect(await desk.updatePaper({id:'p1'}, {tags:['methods','ch3'], expected:'methods'})).toMatchObject({ok:false, problem:{code:'changed'}});
+  expect(await desk.updatePaper({id:'p1'}, {status:'read', expected:'reading'})).toMatchObject({ok:false, problem:{code:'changed'}});
+  expect(await desk.updatePaper({id:'p1'}, {status:'read', expected:'planned'})).toMatchObject({ok:true, value:{status:'read', tags:['methods','important']}});
+});
+
+it('saves My notes under its heading when the file ends at the heading', async () => {
+  const { desk, root } = await freshDesk();
+  await writeFile(join(root,'Papers','eof.md'), paperFile('p1', '## My notes'));
+  const page = (await desk.getPaper({id:'p1'}))!;
+  expect(await desk.saveMyNotes({id:'p1'}, {text:'My important thought', version:page.myNotesVersion})).toMatchObject({ok:true, value:{myNotes:'My important thought'}});
+  expect((await desk.readNote('p1'))!.body).toBe('## My notes\nMy important thought');
+});
+
+it('reads the activity list past a line cut off by a crash', async () => {
+  const { desk } = await freshDesk();
+  await desk.updateSettings({agentAccess:'write'});
+  const agent = createDesk({who:'agent'});
+  expect((await agent.addTask({text:'One'})).ok).toBe(true);
+  const file = join(temp,'state','desks',(await desk.getSettings()).deskId!,'activity.jsonl');
+  await appendFile(file, '{"id":"half');
+  expect((await agent.addTask({text:'Two'})).ok).toBe(true);
+  const listed = await desk.listActivity();
+  expect(listed).toHaveLength(2);
+  expect((await desk.undoActivity(listed[0]!.id)).ok).toBe(true);
+  expect((await desk.listTasks({})).map(t => t.text)).toEqual(['One']);
+});
+
+it('searches the words inside older versions', async () => {
+  const { desk } = await freshDesk();
+  const made = await desk.addThought({title:'Idea', body:'Seals LEAK at night'});
+  if (!made.ok) throw new Error();
+  expect((await desk.updateThought(made.value.id, {body:{text:'Fixed', version:made.value.version}})).ok).toBe(true);
+  const [old] = await desk.listHistory(made.value.id);
+  expect(await desk.searchHistory(['leak', 'night', 'missing'])).toEqual([[old!.id], [old!.id], []]);
+});
+
+it('says plainly why a desk cannot be made', async () => {
+  const { desk, root } = await freshDesk();
+  expect(await desk.createDesk(root)).toMatchObject({ok:false, problem:{message:'Choose an empty folder.'}});
 });

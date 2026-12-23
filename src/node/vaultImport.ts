@@ -3,7 +3,7 @@ import { basename, dirname, join, resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { samePaper } from '../core/papers';
 import { annotationIdentity } from '../core/highlights';
-import { appendSection, createNote, lines, parseNote, setBody, type Properties } from '../core/notes';
+import { appendPaperSection, appendSection, closeFence, createNote, lines, newline, parseNote, setBody, type Properties } from '../core/notes';
 import { addOldNotes, convertTasks, datedName, emptyCounts, list, literatureNote, paperStatus, splitVaultNote, text, tidyMyNotes, wikiTarget } from '../core/vaultImport';
 import { atomicWrite, deskStateDir, hashBytes, isMissing, readBytes, replaceFile, type FileContext } from './files';
 import type { VaultImportPreview, VaultImportReport, VaultItemKind, VaultProblem, PaperCard, ImportedNote } from '../shared/types';
@@ -78,6 +78,13 @@ async function plan(ctx: FileContext, input: string) {
   const toAdd = emptyCounts(), alreadyThere = emptyCounts();
   const items: Item[] = [];
   const targets = new Map<string, { id: string; path: string }>();
+  /** A wikilink to a paper card: the whole path, the path inside PhD, or a name only one card has. */
+  const cardFor = (ref: string) => {
+    const exact = targets.get(ref) ?? targets.get('PhD/' + ref);
+    if (exact) return exact;
+    const named = new Map([...targets].filter(([path]) => /(^|\/)Papers\//.test(path) && basename(path) === ref).map(([, t]) => [t.id, t]));
+    return named.size === 1 ? [...named.values()][0] : undefined;
+  };
   const parsed = new Map<SourceFile, ReturnType<typeof splitVaultNote>>();
   const key = (f: SourceFile) => source + '/' + f.path;
   const pending: SourceFile[] = [];
@@ -154,7 +161,11 @@ async function plan(ctx: FileContext, input: string) {
   for (const f of files.filter(f => f.kind === 'papers' && parsed.has(f)).sort((a,b) => Number(!!records[key(b)]) - Number(!!records[key(a)]) || Number(!!identity(parsed.get(b)!.properties, '').doi) - Number(!!identity(parsed.get(a)!.properties, '').doi))) {
     const p = parsed.get(f)!;
     const ref = wikiTarget(p.properties['zotero_note']);
-    const lit = literature.find(l => l.path.replace(/\.md$/, '') === ref || stem(l.path) === text(p.properties['citekey']));
+    // The note the card names, before one that only has the same citekey.
+    const named = literature.filter(l => stem(l.path) === ref);
+    const lit = literature.find(l => [ref, 'literature_notes/' + ref].includes(l.path.replace(/\.md$/, '')))
+      ?? (named.length === 1 ? named[0] : undefined)
+      ?? literature.find(l => stem(l.path) === text(p.properties['citekey']));
     const previous = records[key(f)];
     if (previous) { candidates.push({ paper: identity(p.properties, stem(f.path)), target: previous }); if (lit) linked.set(lit, previous); continue; }
     const meaningful = p.body.split(/\r?\n/).some(l => l.trim() && !/^##?\s|^!\[\[Paper links\.base/.test(l.trim()));
@@ -186,20 +197,26 @@ async function plan(ctx: FileContext, input: string) {
       venue: text(p['venue']), doi: text(p['doi'] ?? p['DOI']).replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, ''),
       zoteroKeys: zotero ? [(zotero[1] ? zotero[1] + '/' : '') + zotero[2]] : /^[A-Z0-9]{8}$/.test(key) ? [key] : [],
       citekeys: [...new Set([...list(p['citekeys']), ...list(p['citekey'] ?? p['citation key'])])], status: paperStatus(p['status']),
-      tags: list(p['topics'] ?? p['tags']), similar: list(p['similar']).map(wikiTarget).flatMap(s => targets.get(s)?.id ?? []),
+      tags: list(p['topics'] ?? p['tags']), similar: list(p['similar']).map(wikiTarget).flatMap(s => cardFor(s)?.id ?? []),
       why: text(p['why']), added: date(p['added']) };
   }
+  /** Puts the words of a card under the headings the paper page shows. */
   function mergePaperBody(before: string, incoming: string) {
+    const parts: Record<string, string[]> = { 'My notes': [], 'To do': [], 'To explore': [] };
     let heading = 'My notes';
-    let start = 0;
     for (const line of lines(incoming)) {
       const next = /^## (My notes|To do|To explore)\s*$/.exec(line.text);
-      if (line.fenced || !next) continue;
-      if (incoming.slice(start, line.start).trim()) before = appendSection(before, heading, incoming.slice(start, line.start));
-      heading = next[1]!;
-      start = line.end + (incoming.slice(line.end, line.end + 2) === '\r\n' ? 2 : 1);
+      if (!line.fenced && next) { heading = next[1]!; continue; }
+      // Any other heading is the user's own: the page shows it under My notes.
+      if (!line.fenced && /^## /.test(line.text)) heading = 'My notes';
+      // To do shows only tasks, so other words there would not be seen.
+      const hidden = heading === 'To do' && line.text.trim() && !/^\s*- \[[ xX]\] /.test(line.text);
+      parts[hidden ? 'My notes' : heading]!.push(line.text);
     }
-    if (incoming.slice(start).trim()) before = appendSection(before, heading, incoming.slice(start));
+    for (const [name, chunk] of Object.entries(parts)) {
+      const words = closeFence(chunk.join(newline(incoming)).replace(/^(?:[ \t]*\r?\n)+/, '').trimEnd());
+      if (words) before = appendPaperSection(before, name, words);
+    }
     return before;
   }
   async function note(item: Item, properties: Properties, body: string) {
@@ -218,7 +235,7 @@ async function plan(ctx: FileContext, input: string) {
         if (!target) continue;
         item = itemFor(f, target.path, target.id);
         const props = paperProps(p, stem(f.path), target.id);
-        const unmapped = list(p['similar']).filter(s => !targets.has(wikiTarget(s)));
+        const unmapped = list(p['similar']).filter(s => !cardFor(wikiTarget(s)));
         // The old dashboard drew these views itself; here they would only clutter My notes.
         let content = body.replace(/^!\[\[[^\]\n]*\.base(?:#[^\]\n]*)?\]\][ \t]*(?:\r?\n|$)/gm, '');
         if (content !== body) {
@@ -238,7 +255,11 @@ async function plan(ctx: FileContext, input: string) {
           const raw = createNote(merged, mergePaperBody(n.body, convertTasks(tidyMyNotes(contentWithLinks))));
           item.outputs.push({ path: target.path, bytes: Buffer.from(raw), expected: hashBytes(existing) });
           virtual.set(target.path, item.outputs.at(-1)!);
-        } else await note(item, props, tidyMyNotes(contentWithLinks));
+        } else {
+          const eol = newline(contentWithLinks);
+          const empty = ['## My notes', '## To do', '## To explore', ''].join(eol);
+          await note(item, props, tidyMyNotes(mergePaperBody(empty, convertTasks(contentWithLinks))));
+        }
       } else if (f.kind === 'highlights') {
         const target = linked.get(f);
         if (!target) continue;
@@ -284,13 +305,13 @@ async function plan(ctx: FileContext, input: string) {
         } else await output(item, path, Buffer.from(JSON.stringify(lit.imported, null, 2)));
         for (const message of lit.omitted) omit(message);
       } else if (f.kind === 'toExplore') {
-        const target = targets.get(wikiTarget(p['from']));
+        const target = cardFor(wikiTarget(p['from']));
         const old = target && (virtual.get(target.path)?.bytes ?? (await readBytes(root, target.path))?.bytes);
         const n = old && target ? parseNote(target.path, old.toString(), '') : null;
         item = itemFor(f, n?.path ?? 'Tasks.md', n?.id ?? id);
         const content = convertTasks(body.trim() || '- [ ] ' + text(p['text'])) + '\n' + Object.entries(p).filter(([k]) => k !== 'type').map(([k,v]) => k + ': ' + text(v)).join('\n');
         if (n && old) {
-          const raw = setBody(n, appendSection(n.body, 'To explore', content));
+          const raw = setBody(n, appendPaperSection(n.body, 'To explore', closeFence(content)));
           item.outputs.push({ path: n.path, bytes: Buffer.from(raw), expected: hashBytes(old) });
           virtual.set(n.path, item.outputs.at(-1)!);
         } else await output(item, 'Tasks.md', Buffer.from(content + '\n'), true);

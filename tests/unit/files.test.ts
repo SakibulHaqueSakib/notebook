@@ -121,27 +121,27 @@ test('replace refuses an identical file with a different identity', async () => 
   } finally { spy.mockRestore(); syncBuiltinESMExports(); }
 });
 
-test('create verifies an ambiguous link and keeps retry bytes after a partial link', async () => {
+test('create verifies an ambiguous link and drops only the first part of a failed one', async () => {
   const link = fs.link;
   const spy = vi.spyOn(mutableFs, 'link').mockImplementation(async (from, to) => {
     await link(from, to);
     throw Object.assign(new Error('ambiguous'), { code: 'EIO' });
   });
   syncBuiltinESMExports();
+  const partial = (text: string) => spy.mockImplementation(async (_from, to) => {
+    await fs.writeFile(to, text);
+    throw Object.assign(new Error('partial'), { code: 'EIO' });
+  });
   try {
     expect((await replaceFile(ctx, 'a.md', Buffer.from('good'), null)).ok).toBe(true);
-    spy.mockImplementation(async (_from, to) => { await fs.writeFile(to, 'partial'); });
+    partial('compl');
     expect((await replaceFile(ctx, 'b.md', Buffer.from('complete'), null)).ok).toBe(false);
     expect(await readBytes(ctx.root, 'b.md')).toBeNull();
-    const pending = path.join(dir, 'state', 'desks', ctx.deskId, 'pending');
-    const records = await fs.readdir(pending);
-    expect(records).toHaveLength(1);
-    expect(JSON.parse(await fs.readFile(path.join(pending, records[0]!), 'utf8'))).toMatchObject({
-      rel: 'b.md', bytes: Buffer.from('complete').toString('base64'),
-    });
-    spy.mockRestore(); syncBuiltinESMExports();
-    expect((await replaceFile(ctx, 'b.md', Buffer.from('complete'), null)).ok).toBe(true);
-    expect(await fs.readdir(pending)).toEqual([]);
+    // Anything else under that name is somebody's: it stays where it can be seen.
+    partial('somebody else');
+    expect((await replaceFile(ctx, 'c.md', Buffer.from('complete'), null)).ok).toBe(false);
+    expect(await fs.readFile(path.join(ctx.root, 'c.md'), 'utf8')).toBe('somebody else');
+    expect((await fs.readdir(ctx.root)).sort()).toEqual(['a.md', 'c.md']);
   } finally { spy.mockRestore(); syncBuiltinESMExports(); }
 });
 
@@ -199,4 +199,41 @@ test('history forgets after 90 days or over the size limit, but keeps a removed 
     expect(await historyEntries(ctx)).toEqual([]);
     expect(await readHistory(ctx, gone)).toBeNull();
   });
+});
+
+/** An outside program writes the same name in the instant after `method` put ours there. */
+async function outsideRightAfter<T>(method: 'rename' | 'link', file: string, run: () => Promise<T>): Promise<T> {
+  const real = fs[method];
+  let done = false;
+  const spy = vi.spyOn(mutableFs, method).mockImplementation(async (from, to) => {
+    await real(from, to);
+    if (to === file && !done) { done = true; await fs.writeFile(file, 'outside latest words'); }
+  });
+  syncBuiltinESMExports();
+  try { return await run(); }
+  finally { spy.mockRestore(); syncBuiltinESMExports(); }
+}
+
+test.each(['rename', 'link'] as const)('a write that lands right after our %s stays on the desk, and both are kept', async method => {
+  const file = path.join(ctx.root, 'a.md');
+  if (method === 'rename') await fs.writeFile(file, 'initial words');
+  const expected = method === 'rename' ? hashBytes(Buffer.from('initial words')) : null;
+  const result = await outsideRightAfter(method, file, () => replaceFile(ctx, 'a.md', Buffer.from('app edit'), expected));
+  expect(result).toMatchObject({ ok: false, problem: { code: 'changed' } });
+  expect(await fs.readdir(ctx.root)).toEqual(['a.md']);
+  expect(await fs.readFile(file, 'utf8')).toBe('outside latest words');
+  const listed = await Promise.all((await historyEntries(ctx)).map(async e => String(await readHistory(ctx, e.version))));
+  expect(listed).toEqual(expect.arrayContaining(['app edit', 'outside latest words']));
+});
+
+test('a removed note is not pruned for size when a later one reuses its name', async () => {
+  const write = async (text: string, expected: string | null) => {
+    expect((await replaceFile(ctx, 'Weekly.md', Buffer.from(text), expected)).ok).toBe(true);
+    return hashBytes(Buffer.from(text));
+  };
+  const gone = await write('last week', null);
+  expect((await removeFile(ctx, 'Weekly.md', gone)).ok).toBe(true);
+  await write('next week, edited once', await write('next week', null));
+  await pruneHistory(ctx, 1);
+  expect(await readHistory(ctx, gone)).toEqual(Buffer.from('last week'));
 });

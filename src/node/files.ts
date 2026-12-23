@@ -83,6 +83,10 @@ export async function readBytes(root: string, rel: string): Promise<{ bytes: Buf
   }
 }
 class FileChanged extends Error {}
+/** Our bytes were published, but the name holds something else now. Whatever it is stays where it is. */
+class Overtaken extends FileChanged {
+  constructor(file: string) { super('Published file differs: ' + path.basename(file)); }
+}
 export async function atomicWrite(file: string, bytes: Buffer, guard?: () => Promise<boolean>, createOnly = false): Promise<void> {
   await fs.mkdir(path.dirname(file), { recursive: true });
   const temp = path.join(path.dirname(file), '.thesis-desk-tmp-' + randomUUID());
@@ -90,33 +94,24 @@ export async function atomicWrite(file: string, bytes: Buffer, guard?: () => Pro
     const handle = await fs.open(temp, 'wx');
     try { await handle.writeFile(bytes); await handle.sync(); }
     finally { await handle.close(); }
-    const previous = guard && !createOnly ? await readBytes(path.dirname(file), path.basename(file)) : null;
     if (guard && !await guard()) throw new FileChanged();
     if (createOnly) await publishTemp(temp, file, bytes, guard);
     else {
       try { await fs.rename(temp, file); }
-      catch (error) {
-        if (!await hasPublished(file, bytes)) {
-          if (guard && (await readBytes(path.dirname(file), path.basename(file)))?.version !== previous?.version) await quarantinePublished(file);
-          throw error;
-        }
-      }
-      if (!await hasPublished(file, bytes)) {
-        if (guard) await quarantinePublished(file);
-        throw new Error('Published file differs: ' + path.basename(file));
-      }
+      catch (error) { if (!await hasPublished(file, bytes)) throw error; }
+      if (!await hasPublished(file, bytes)) throw new Overtaken(file);
     }
   } finally { await fs.rm(temp, { force: true }); }
 }
 async function hasPublished(file: string, bytes: Buffer): Promise<boolean> {
   return (await readBytes(path.dirname(file), path.basename(file)))?.version === hashBytes(bytes);
 }
-async function quarantinePublished(file: string): Promise<void> {
-  // Preserve unexpected published bytes under an ignored name.
-  await fs.rename(file, path.join(path.dirname(file), '.thesis-desk-tmp-bad-' + randomUUID()))
-    .catch(error => { if (!isMissing(error)) throw error; });
+/** A failed creation can leave its first part behind. Only that is removed: every word of it is in `bytes`. */
+async function dropPartial(file: string, bytes: Buffer): Promise<void> {
+  const found = (await readBytes(path.dirname(file), path.basename(file)))?.bytes;
+  if (found && found.length < bytes.length && bytes.subarray(0, found.length).equals(found)) await fs.rm(file, { force: true });
 }
-/** Verify the actual result even if the mount reports an error after publication. */
+/** Create `file`, and verify the actual result even if the mount reports an error after publication. */
 export async function publishTemp(temp: string, file: string, bytes: Buffer, guard?: () => Promise<boolean>): Promise<void> {
   try { await fs.link(temp, file); }
   catch (error) {
@@ -124,22 +119,19 @@ export async function publishTemp(temp: string, file: string, bytes: Buffer, gua
     const code = (error as NodeJS.ErrnoException).code || '';
     if (code === 'EEXIST') throw new FileChanged();
     if (!['ENOSYS', 'ENOTSUP', 'EOPNOTSUPP', 'EPERM', 'EXDEV'].includes(code)) {
-      await quarantinePublished(file);
+      await dropPartial(file, bytes);
       throw error;
     }
     if (guard && !await guard()) throw new FileChanged();
     try { await fs.rename(temp, file); }
     catch (error) {
       if (!await hasPublished(file, bytes)) {
-        await quarantinePublished(file);
+        await dropPartial(file, bytes);
         throw error;
       }
     }
   }
-  if (!await hasPublished(file, bytes)) {
-    await quarantinePublished(file);
-    throw new Error('Published file differs: ' + path.basename(file));
-  }
+  if (!await hasPublished(file, bytes)) throw new Overtaken(file);
 }
 
 async function processStart(pid: number): Promise<string> {
@@ -222,8 +214,8 @@ export async function historyEntries(ctx: FileContext): Promise<HistoryEntry[]> 
   });
 }
 /**
- * Drop what is older than 90 days, then the oldest until under the size limit. The newest version of a
- * file that is gone from the desk stays for the whole 90 days, whatever the size. Call inside withLock.
+ * Drop what is older than 90 days, then the oldest until under the size limit. Removed versions, and the newest
+ * version of a file that is gone from the desk, stay for the whole 90 days, whatever the size. Call inside withLock.
  */
 export async function pruneHistory(ctx: FileContext, limit = HISTORY_BYTES, now = Date.now()): Promise<void> {
   const dir = path.join(deskStateDir(ctx.deskId), 'history');
@@ -238,6 +230,8 @@ export async function pruneHistory(ctx: FileContext, limit = HISTORY_BYTES, now 
   for (const [rel, version] of newest) {
     if (!await readBytes(ctx.root, rel).catch(() => null)) held.add(version);
   }
+  // What the user removed stays even when a later file took its name.
+  for (const e of entries) if (e.why === 'removed') held.add(e.version);
   const used = new Map(entries.map(e => [e.version, Date.parse(e.at)]));
   const files: { version: string; size: number; at: number }[] = [];
   for (const version of names.filter(name => /^[a-f0-9]{64}$/.test(name))) {
@@ -286,8 +280,6 @@ export async function replaceFile(ctx: FileContext, rel: string, bytes: Buffer, 
     if ((old?.version ?? null) !== expected) return changed();
     const identity = old ? await fs.lstat(file) : null;
     if (old) await preserve(ctx, rel, old, old.version === hashBytes(bytes) ? undefined : ctx.why ?? 'changed');
-    const pending = path.join(deskStateDir(ctx.deskId), 'pending', hashBytes(Buffer.from(rel + ':' + hashBytes(bytes))));
-    await atomicWrite(pending, Buffer.from(JSON.stringify({ rel, expected, version: hashBytes(bytes), bytes: bytes.toString('base64') })));
     await atomicWrite(file, bytes, async () => {
       await safePath(ctx.root, rel);
       if ((await readBytes(ctx.root, rel))?.version !== old?.version) return false;
@@ -296,9 +288,19 @@ export async function replaceFile(ctx: FileContext, rel: string, bytes: Buffer, 
       // An outside editor can still change the file in the instant before rename.
       return identity.dev === current.dev && identity.ino === current.ino && identity.ctimeMs === current.ctimeMs && identity.mtimeMs === current.mtimeMs;
     }, !old);
-    await fs.rm(pending, { force: true });
     return { ok: true, value: hashBytes(bytes) };
-  } catch (error) { return error instanceof FileChanged ? changed() : failed(error); }
+  } catch (error) {
+    if (error instanceof Overtaken) {
+      // Someone wrote this name just after us. Theirs stays on the desk; keep both in history too.
+      try {
+        const why = ctx.why ?? 'changed';
+        await preserve(ctx, rel, { bytes, version: hashBytes(bytes) }, why);
+        const live = await readBytes(ctx.root, rel);
+        if (live) await preserve(ctx, rel, live, why);
+      } catch (cause) { return failed(cause); }
+    }
+    return error instanceof FileChanged ? changed() : failed(error);
+  }
 }
 export async function removeFile(ctx: FileContext, rel: string, expected: Version): Promise<Result> {
   try {

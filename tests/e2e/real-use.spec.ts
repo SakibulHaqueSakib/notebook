@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import type { Desk } from '../../src/shared/types';
-import { launch } from './launch';
+import { launch, pick } from './launch';
 
 let app: ElectronApplication;
 let page: Page;
@@ -35,6 +35,7 @@ async function start(fakeDesk: boolean) {
   await page.setViewportSize({ width: 1600, height: 860 });
   folder = mkdtempSync(join(tmpdir(), 'thesis-desk-use-'));
   if (!fakeDesk) {
+    await pick(app, page, join(folder, 'desk'));
     await desk(async (d, path) => {
       await d.createDesk(path);
       await d.updateSettings({ setupDone: true });

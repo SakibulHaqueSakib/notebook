@@ -20,23 +20,33 @@ import {
   type EditorLine,
 } from '../parts';
 
-/** "Older versions", and for meetings and thoughts "Remove", which asks once. */
+const WHAT = {
+  meeting: ['meeting', 'The meeting and the tasks in it leave your desk.'],
+  thought: ['thought', 'The thought and the tasks in it leave your desk.'],
+  work: ['work', 'The work item and the tasks in it leave your desk.'],
+  paper: ['paper', 'The paper, your notes on it and its highlights leave your desk. Zotero is not changed.'],
+} as const;
+const SCREEN = { meeting: 'meetings', thought: 'thoughts', work: 'work', paper: 'papers' } as const;
+const FIELDS = { meeting: [undefined, 'title', 'with'], thought: [undefined, 'title'], work: [undefined, 'title', 'about', 'area'] } as const;
+
+/** "Older versions", and "Remove", which asks once. */
 export function NoteMenu({
   kind,
   note,
+  drafts: given,
 }: {
-  kind: 'meeting' | 'thought' | 'work' | 'paper';
+  kind: keyof typeof SCREEN;
   note: { id: NoteId; title: string };
+  /** The paper page's own text; the others are worked out here. */
+  drafts?: string[];
 }) {
   const { desk, go } = useApp();
   const menu = useId();
   const stuck = useStuckDrafts();
   /** The version being asked about: a note that changes meanwhile is not removed. */
   const [asking, setAsking] = useState<string | null>(null);
-  const removable = kind === 'meeting' || kind === 'thought' ? kind : null;
-  const drafts = removable
-    ? ([undefined, 'title', 'with'] as const).map((field) => noteDraft(desk, removable, note.id, note.title, field).draftId)
-    : [];
+  const drafts = given ?? (kind === 'paper' ? [] : FIELDS[kind].map((field) => noteDraft(desk, kind, note.id, note.title, field).draftId));
+  const [name, leaves] = WHAT[kind];
 
   const older = async () => {
     await flushAll();
@@ -52,7 +62,7 @@ export function NoteMenu({
     if (!report(await desk.removeNote(note.id, version))) return;
     drafts.forEach(discardDraft);
     notify('Removed.');
-    go({ screen: `${removable!}s` });
+    go({ screen: SCREEN[kind] });
   };
 
   return (
@@ -64,29 +74,27 @@ export function NoteMenu({
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => void older()}>
           Older versions
         </button>
-        {removable && (
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            popoverTarget={menu}
-            popoverTargetAction="hide"
-            onClick={() => {
-              // Words that could not be saved would be lost with the note.
-              if (stuck.some((d) => drafts.includes(d.key))) notify('Some words in this note are not saved yet. Save them first.');
-              else void ask();
-            }}
-          >
-            Remove {kind}…
-          </button>
-        )}
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm"
+          popoverTarget={menu}
+          popoverTargetAction="hide"
+          onClick={() => {
+            // Words that could not be saved would be lost with the note.
+            if (stuck.some((d) => drafts.includes(d.key))) notify('Some words in this note are not saved yet. Save them first.');
+            else void ask();
+          }}
+        >
+          Remove {name}…
+        </button>
       </div>
       {asking !== null && (
-        <Dialog label={`Remove ${kind}`} onClose={() => setAsking(null)}>
+        <Dialog label={`Remove ${name}`} onClose={() => setAsking(null)}>
           <div className="modal-header">
             <h2 className="modal-title">Remove “{note.title}”?</h2>
           </div>
           <div className="modal-body">
-            <p>The {kind} and the tasks in it leave your desk. You can bring it back for 90 days: Settings, Older versions.</p>
+            <p>{leaves} You can bring it back for 90 days: Settings, Older versions.</p>
           </div>
           <div className="modal-footer">
             <span />

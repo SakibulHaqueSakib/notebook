@@ -76,7 +76,7 @@ export function carryImportedPictures(previous: ZoteroAnnotation[], next: Zotero
   // The old names say where the figure is: `...-<page>-x<left>-y<bottom>.png`.
   const waiting = previous.filter((a) => a.key.startsWith('0') && a.picture).map((a) => {
     const name = /-(\d+|undefined)-x(-?\d+)-y(-?\d+)\.\w+$/.exec(a.picture!);
-    return { a, page: Number(name?.[1] ?? a.pageLabel) || null, corner: name ? [Number(name[2]), Number(name[3])] as const : null };
+    return { a, page: Number(name?.[1] && name[1] !== 'undefined' ? name[1] : a.pageLabel) || null, corner: name ? [Number(name[2]), Number(name[3])] as const : null };
   });
   const replaced = new Map<string, string>();
   const free = new Set(next.filter((a) => showsPicture(a) && !before.get(annotationIdentity(a))));
@@ -103,7 +103,7 @@ export function carryImportedPictures(previous: ZoteroAnnotation[], next: Zotero
     if (replaced.has(annotationIdentity(a))) continue;
     const there = next.filter((x) => showsPicture(x) && sameFile(x, a) && (page === null || x.page === page));
     // Once Zotero shows its own picture for everything on the page, this one would be a double.
-    if (there.length && there.every((x) => x.picture?.includes(`-${x.key}-`))) continue;
+    if (page !== null && there.length && there.every((x) => x.picture?.includes(`-${x.key}-`))) continue;
     // Zotero sorts by page, position in the text, height: put it at the end of its page.
     annotations.push(page === null ? a : { ...a, sortIndex: `${String(page - 1).padStart(5, '0')}|999999|99999` });
   }

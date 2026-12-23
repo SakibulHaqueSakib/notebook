@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import type { Desk } from '../../src/shared/types';
-import { launch } from './launch';
+import { launch, pick } from './launch';
 
 process.env['THESIS_DESK_FAKE'] ??= '1';
 
@@ -24,6 +24,7 @@ test.beforeEach(async () => {
   ({ app, close } = await launch());
   page = await app.firstWindow();
   folder = mkdtempSync(join(tmpdir(), 'thesis-desk-ui-'));
+  await pick(app, page, join(folder, 'desk'));
   await desk(async (d, path) => {
     await d.createDesk(path);
     await d.updateSettings({ setupDone: true });

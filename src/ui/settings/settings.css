@@ -24,7 +24,6 @@
 fieldset.choice-list { margin: 0 0 var(--space-5); padding: 0; }
 .choice-title, .choice-desc { display: block; }
 .choice-radio { flex: none; }
-.firstrun-or { margin: var(--space-4) 0 0; }
 .firstrun-or-actions { margin-bottom: var(--space-5); overflow-wrap: anywhere; }
 
 /* Older versions */

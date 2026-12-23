@@ -18,50 +18,80 @@ Thesis Desk keeps your tasks, work, meetings, thoughts, papers, and AI logs as p
 
 ## 2. First run
 
-When you open Thesis Desk for the first time, a four-step setup walks you through your desk, storage, Zotero, and AI agents. Every step after the first can be skipped and changed later in **Settings**.
+The first time you open Thesis Desk, a four-step setup walks you through your desk, storage, Zotero, and AI agents. Every step after the first can be skipped and changed later in **Settings**.
 
-### Step 1: Choose how to start
+### Step 1: Your desk
 
 ![Choose how to start](img/first-run.png)
 
-- **Start a new desk**: Click **Continue** and choose an empty folder. Your notes will stay there as plain text files.
-- **Open a synced desk**: Use this if your desk already exists on another computer.
-  - Under **In cloud storage or a synced folder**, pick your synced folder (or OneDrive, if enabled in your build). You will see how many files will be copied down, then pick an empty local folder for them. Setup then skips straight to Zotero.
-  - If the desk folder is already on this computer, click **Open that folder** at the bottom.
-- **Bring in an Obsidian vault**: Copies notes from an earlier Obsidian vault layout (`PhD/{Thoughts,Meetings,Work,Papers,To explore,AI log}`, `PhD/Tasks.md`, `literature_notes/*.md`).
-  1. Click **Continue** and pick an **empty folder** for your new desk.
-  2. Click **Choose the vault folder** and pick your Obsidian vault.
-  3. Review the preview counts and any listed problems. Nothing is copied until you click **Bring these in**. Your vault is only read.
-  4. Only papers with imported notes, a reading status, or your own notes are brought in. You can run the import again later in **Settings** to pull in new notes; notes changed in the vault since the first run are listed, never written over your edits.
+Pick one of four ways to start and click **Continue**.
+
+#### Start a new desk
+
+![Where the new desk goes](img/first-run-new.png)
+
+The app suggests a **Thesis Desk** folder in your home folder. Click **Use this folder** and it is made for you, or click **Choose another folder** and pick an empty one. Your notes stay there as plain text files.
+
+#### Open a desk on this computer
+
+![Where the desk is](img/first-run-open.png)
+
+For a desk folder you already have. Click **Choose the desk folder** and pick it.
+
+#### Open a synced desk
+
+![Choose the synced folder](img/first-run-synced.png)
+
+For a desk you use on another computer. Pick the cloud or synced folder it is in (or OneDrive, if enabled in your build). You see how many files will be copied down, then choose where the copy on this computer goes. Setup then skips straight to Zotero.
+
+#### Bring in an Obsidian vault
+
+Copies notes from an Obsidian vault laid out as `PhD/{Thoughts,Meetings,Work,Papers,To explore,AI log}`, `PhD/Tasks.md` and `literature_notes/*.md`.
+
+1. Click **Choose the vault folder** and pick your vault. It is only read.
+
+   ![Where the vault is](img/first-run-vault.png)
+
+2. Say where the new desk goes: the suggested folder, or another empty one.
+
+   ![Where the new desk goes](img/first-run-vault-desk.png)
+
+3. Look at the counts and any listed problems. Nothing is copied until you click **Bring these in**.
+
+   ![What will be brought in](img/first-run-vault-import.png)
+
+Only papers with imported notes, a reading status, or your own notes are brought in. You can run the import again later in **Settings** to pull in new notes; notes changed in the vault since the first run are listed, never written over your edits.
 
 ### Step 2: Connect storage (optional)
 
+![Connect storage](img/first-run-storage.png)
+
 Connect a synced folder (such as a mounted OneDrive, Dropbox, or Syncthing folder) or OneDrive directly (available when built with a Microsoft app ID; see [Connect OneDrive](../onedrive-setup.md)).
 
-Before anything moves, you see how many files will be sent, received, or differ on both sides. First connection never removes any files. Click **Skip** if you want to stay local for now.
-
-![Sync and AI agent settings](img/settings-sync-agents.png)
+Before anything moves, you see how many files will be sent, received, or differ on both sides. The first connection never removes any files. Click **Skip** to stay local for now.
 
 ### Step 3: Find Zotero (optional)
+
+![Find Zotero](img/first-run-zotero.png)
 
 Click **Find Zotero** to check your default `~/Zotero` folder, or **Choose folder myself** to pick the folder containing `zotero.sqlite`.
 
 Thesis Desk only reads Zotero through a temporary copy of its database. It never edits your Zotero library.
 
-![Papers screen with Zotero collections](img/papers.png)
-
 ### Step 4: AI agents (optional)
+
+![Choose what agents may do](img/first-run-agents.png)
 
 Choose what AI tools may do on your desk:
 
-- **Off** (default): Agents cannot see or change anything.
-- **Can read**: Agents can read and search notes.
-- **Can read and change**: Agents can also add tasks, notes, work items, and import highlights, never delete.
+- **Off** (default): agents cannot see or change anything.
+- **Can read**: agents can read and search notes.
+- **Can read and change**: agents can also add tasks, notes, work items, and import highlights, never delete.
 
-Any note an agent reads can be sent to its AI provider. You can change this switch at any time in **Settings**, where you will also find ready-to-copy setup snippets for Claude Code, Claude Desktop, and Codex (see [Connect an AI agent](../agents.md)).
+Any note an agent reads can be sent to its AI provider. You can change this at any time in **Settings**, where you also find ready-to-copy setup text for Claude Code, Claude Desktop, and Codex (see [Connect an AI agent](../agents.md)).
 
 ### Open your desk
 
-![Empty desk ready to start](img/desk-ready.png)
+![Your desk is ready](img/first-run-ready.png)
 
 Click **Open my desk**. Press `Ctrl+N` to add your first task or thought, or `Ctrl+K` to search and run commands.

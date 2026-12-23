@@ -78,3 +78,30 @@ test('the app opens and the window is locked down', async () => {
     await close();
   }
 });
+
+test('a right click on a link in a note opens nothing', async () => {
+  process.env['THESIS_DESK_FAKE'] = '1';
+  const { app, close } = await launch();
+  try {
+    await app.evaluate(({ shell }) => {
+      const opened: string[] = [];
+      Object.assign(globalThis, { opened });
+      shell.openExternal = async (url) => void opened.push(url);
+    });
+    const opened = () => app.evaluate(() => (globalThis as unknown as { opened: string[] }).opened);
+    const page = await app.firstWindow();
+    await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
+    await page.evaluate(() => (window as unknown as Bridge).desk.addMeeting({ title: 'Linked', date: '2030-01-01', body: '[the paper](https://example.invalid/paper)\n' }));
+    await page.getByRole('navigation', { name: 'Screens' }).getByRole('button', { name: /^Meetings/ }).click();
+    await page.getByRole('button', { name: /^Linked/ }).click();
+    await page.getByRole('button', { name: 'Read', exact: true }).click();
+    const link = page.locator('.note-text a');
+    await link.click({ button: 'right' });
+    await link.click();
+    await expect.poll(opened).toEqual(['https://example.invalid/paper']);
+    await link.click({ button: 'middle' });
+    await expect.poll(opened).toHaveLength(2);
+  } finally {
+    await close();
+  }
+});

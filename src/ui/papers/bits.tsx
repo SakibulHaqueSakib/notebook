@@ -17,7 +17,7 @@ export function StatusPicker({ paperRef, status, title }: { paperRef: PaperRef; 
           className="seg-btn"
           aria-pressed={s === status}
           title={s === status ? 'Click again to clear' : undefined}
-          onClick={() => void desk.updatePaper(paperRef, { status: s === status ? null : s }).then(report)}
+          onClick={() => void desk.updatePaper(paperRef, { status: s === status ? null : s, expected: status ?? '' }).then(report)}
         >
           <StatusMark status={s} />
         </button>

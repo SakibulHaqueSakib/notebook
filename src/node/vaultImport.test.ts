@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
 import { newWorkspace, indexWorkspace } from './workspace';
 import { previewVaultImport, runVaultImport } from './vaultImport';
+import { paperSection } from '../core/notes';
 import { withLock } from './files';
 
 let temp = '';
@@ -196,4 +197,66 @@ test('names files after their title, keeps the date in its field and starts old 
   await rm(join(temp, 'state'), { recursive: true });
   await run();
   expect((await indexWorkspace(ctx)).notes.filter(n => n.kind === 'meeting')).toHaveLength(1);
+});
+
+async function vault(files: Record<string, string>) {
+  temp = await mkdtemp(join(tmpdir(), 'desk-vault-'));
+  vi.stubEnv('THESIS_DESK_STATE', join(temp, 'state'));
+  const ctx = await newWorkspace(join(temp, 'desk'));
+  const source = join(temp, 'vault');
+  for (const [path, text] of Object.entries(files)) {
+    await mkdir(join(source, path, '..'), { recursive: true });
+    await writeFile(join(source, path), text);
+  }
+  const result = await withLock(ctx.deskId, () => runVaultImport(ctx, source));
+  expect(result.problems).toEqual([]);
+  const notes = (await indexWorkspace(ctx)).notes;
+  const paper = (title: string) => notes.find(n => n.kind === 'paper' && n.title === title)!;
+  const shown = (title: string, heading: string) => { const body = paper(title).body, at = paperSection(body, heading)!; return body.slice(at.start, at.end); };
+  return { ctx, notes, paper, shown };
+}
+const quote = (words: string) => '### In-text annotations\n<mark class="hltr-yellow">"' + words + '"</mark> [Page 1](zotero://open-pdf/library/items/ABCDEFGH?page=1&annotation=12345678)\n';
+
+test('words on a paper card are in a part of the page that shows them', async () => {
+  const { shown } = await vault({
+    'PhD/Papers/Loose.md': '---\ntitle: Loose\nstatus: Reading\n---\nHandwritten summary.\n## Summary\nEquation 4 is key.\n',
+    'PhD/Papers/After.md': '---\ntitle: After\nstatus: Reading\n---\n## My notes\nFirst.\n## To do\n- [ ] A task\nAsk about the seals.\n## Later thoughts\nStill here.\n```\nunclosed code\n',
+  });
+  expect(shown('Loose', 'My notes')).toContain('Handwritten summary.\n## Summary\nEquation 4 is key.');
+  for (const words of ['First.', 'Ask about the seals.', '## Later thoughts', 'Still here.', 'unclosed code']) expect(shown('After', 'My notes')).toContain(words);
+  expect(shown('After', 'To do').trim()).toBe('- [ ] A task');
+});
+
+test('headings inside old notes stay inside My notes', async () => {
+  const { shown } = await vault({
+    'literature_notes/clean.md': 'Title: Clean\n%% begin notes %%\nBefore.\n## To do\nHidden prose.\n## To explore\nMore prose.\n```\nopen\n%% end notes %%\n',
+    'PhD/Papers/card.md': '---\ntitle: Card\ncitekey: card\nstatus: Reading\n---\n## My notes\nMine.\n',
+    'literature_notes/card.md': '%% begin notes %%\n## To do\nAlso kept.\n%% end notes %%\n',
+  });
+  for (const words of ['Before.', '### To do\nHidden prose.', '### To explore\nMore prose.', 'open']) expect(shown('Clean', 'My notes')).toContain(words);
+  expect(shown('Card', 'My notes')).toContain('Also kept.');
+  expect(shown('Clean', 'To do').trim()).toBe('');
+});
+
+test('the named literature note wins over one that only matches the citekey', async () => {
+  const { ctx, paper } = await vault({
+    'PhD/Papers/Card1.md': '---\ntitle: One\ncitekey: alpha\nzotero_note: "[[literature_notes/z_card1]]"\n---\n',
+    'literature_notes/alpha.md': 'Title: Alpha\n' + quote('Quote for Alpha Paper'),
+    'literature_notes/z_card1.md': quote('Quote for card one').replace('12345678', '87654321'),
+  });
+  const data = JSON.parse(await readFile(join(ctx.root, 'Highlights', paper('One').path.slice('Papers/'.length).replace(/\.md$/, '.json')), 'utf8')) as import('../shared/types').ImportedNote;
+  expect(data.annotations.map(a => a.text)).toEqual(['Quote for card one']);
+});
+
+test('short wikilinks find the paper', async () => {
+  const { notes, paper, shown } = await vault({
+    'PhD/Papers/Card1.md': '---\ntitle: One\nstatus: Reading\nsimilar: ["[[Card2]]"]\n---\n',
+    'PhD/Papers/Card2.md': '---\ntitle: Two\nstatus: Reading\nzotero_note: "[[card2_lit]]"\n---\n',
+    'literature_notes/card2_lit.md': quote('Words of two'),
+    'PhD/To explore/Check.md': '---\nfrom: "[[Card1]]"\ntext: Check calibration\n---\n- Check calibration\n',
+  });
+  expect(notes.filter(n => n.kind === 'paper')).toHaveLength(2);
+  expect(paper('One').properties['similar']).toEqual([paper('Two').id]);
+  expect(shown('One', 'To explore')).toContain('Check calibration');
+  expect(notes.find(n => n.kind === 'tasks')!.body).not.toContain('Check calibration');
 });

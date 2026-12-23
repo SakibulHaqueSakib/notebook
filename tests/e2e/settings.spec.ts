@@ -2,11 +2,11 @@
  * Settings, the AI log, conflicts (fake desk) and first run (the real desk, in a throwaway HOME).
  * The folder dialog is answered by the test.
  */
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
-import type { Desk } from '../../src/shared/types';
+import type { Desk, Shell } from '../../src/shared/types';
 import { launch } from './launch';
 
 let app: ElectronApplication;
@@ -133,11 +133,20 @@ test('AI log: tick a check and undo a change', async () => {
 test('first run with the real desk: new desk, skip, agents off', async () => {
   await start(false);
   await expect(heading('Choose how to start')).toBeVisible();
+  await expect(page.getByRole('radio')).toHaveCount(4);
   const found: string[] = [];
   await axe('first run', found);
   await button('Continue').click();
+  await expect(heading('Where should your desk go?')).toBeVisible();
+  // The suggestion is the app's name in the home folder, and is not made before it is chosen.
+  const suggested = await page.evaluate(() => (window as unknown as { shell: Shell }).shell.suggestedFolder());
+  expect(suggested).toBe(join(await app.evaluate(({ app }) => app.getPath('home')), 'Thesis Desk'));
+  await expect(page.getByText(suggested)).toBeVisible();
+  expect(existsSync(suggested)).toBe(false);
+  await axe('where', found);
+  await button('Use this folder').click();
   await expect(heading('Connect storage')).toBeVisible();
-  expect(existsSync(join(folder, 'picked', 'desk.json'))).toBe(true);
+  expect(existsSync(join(suggested, 'desk.json'))).toBe(true);
   await button('Skip').click();
   await expect(heading('Find Zotero')).toBeVisible();
   await button('Skip').click();
@@ -146,6 +155,44 @@ test('first run with the real desk: new desk, skip, agents off', async () => {
   await button('Continue').click();
   await button('Open my desk').click();
   await expect(page.getByRole('navigation', { name: 'Screens' })).toBeVisible();
-  expect(await settings()).toMatchObject({ setupDone: true, agentAccess: 'off', storage: null });
+  expect(await settings()).toMatchObject({ setupDone: true, agentAccess: 'off', storage: null, folder: suggested });
   expect(found).toEqual([]);
+});
+
+test('first run: the vault is asked for first, then where the new desk goes', async () => {
+  await start(false);
+  const vault = join(folder, 'vault');
+  mkdirSync(join(vault, 'PhD', 'Thoughts'), { recursive: true });
+  writeFileSync(join(vault, 'PhD', 'Thoughts', '2030-01-02 Invented idea.md'), 'Try a second sensor.\n');
+  const answer = (path: string) => app.evaluate(({ dialog }, picked) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [picked] });
+  }, path);
+
+  await page.getByRole('radio', { name: /^Bring in an Obsidian vault/ }).check();
+  await button('Continue').click();
+  await expect(heading('Where is your Obsidian vault?')).toBeVisible();
+  await answer(vault);
+  await button('Choose the vault folder').click();
+  await expect(heading('Where should the new desk go?')).toBeVisible();
+  await answer(join(folder, 'desk'));
+  await button('Choose another folder').click();
+  await expect(page.getByText('Thoughts: 1')).toBeVisible();
+  await button('Bring these in').click();
+  await expect(page.getByText('Brought in', { exact: true })).toBeVisible();
+  expect((await desk((d) => d.listThoughts())).map((t) => t.title)).toEqual(['Invented idea']);
+});
+
+test('first run: a desk already on this computer', async () => {
+  await start(false);
+  const here = join(folder, 'here');
+  mkdirSync(here);
+  writeFileSync(join(here, 'desk.json'), JSON.stringify({ version: 1, id: 'invented' }));
+  await app.evaluate(({ dialog }, picked) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [picked] });
+  }, here);
+  await page.getByRole('radio', { name: /^Open a desk on this computer/ }).check();
+  await button('Continue').click();
+  await button('Choose the desk folder').click();
+  await expect(heading('Connect storage')).toBeVisible();
+  expect((await settings()).folder).toBe(here);
 });

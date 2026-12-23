@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { APP_NAME } from '../../shared/app';
 import type { AgentAccess, Desk, WorkspaceSettings } from '../../shared/types';
 import { Button, ErrorLine, Icon, report, useApp, useData } from '../parts';
-import { StoragePicker } from '../settings/StoragePicker';
+import { Place, StoragePicker } from '../settings/StoragePicker';
 import { VaultImport } from '../settings/VaultImport';
 import { AGENT_CHOICES } from '../settings/words';
 import '../settings/settings.css';
@@ -14,10 +14,11 @@ const loadSettings = async (desk: Desk) => {
 };
 
 const STEPS = ['Your desk', 'Storage', 'Zotero', 'Agents'];
-type Start = 'new' | 'synced' | 'vault';
+type Start = 'new' | 'open' | 'synced' | 'vault';
 const STARTS: [Start, string, string][] = [
-  ['new', 'Start a new desk', 'You choose an empty folder. Your notes stay there as plain text files.'],
-  ['synced', 'Open a synced desk', 'You already use a desk on another computer.'],
+  ['new', 'Start a new desk', 'An empty desk for your notes, on this computer.'],
+  ['open', 'Open a desk on this computer', 'You already have a desk folder here.'],
+  ['synced', 'Open a synced desk', 'Your desk is in cloud storage or a synced folder.'],
   ['vault', 'Bring in an Obsidian vault', 'Copies your notes into a new desk. The vault is only read.'],
 ];
 
@@ -66,28 +67,28 @@ function Steps({ settings, zoteroFolder }: { settings: WorkspaceSettings; zotero
   // A desk chosen in an earlier, unfinished run: go on from there.
   const [step, setStep] = useState(settings.folder ? 1 : 0);
   const [start, setStart] = useState<Start>('new');
-  const [sub, setSub] = useState<'choose' | 'synced' | 'vault'>('choose');
+  // Within the first step: the choice, what each choice asks, and the vault's import.
+  const [sub, setSub] = useState<'choose' | Start | 'vaultDesk' | 'bring'>('choose');
+  const [vault, setVault] = useState('');
   const [problem, setProblem] = useState('');
   const [access, setAccess] = useState<AgentAccess>(settings.agentAccess);
+  const show = (to: typeof sub) => {
+    setProblem('');
+    setSub(to);
+  };
   const next = () => {
     setProblem('');
     setStep((s) => s + 1);
   };
 
-  /** Pick a folder, then make or open the desk in it. */
-  const withFolder = async (act: 'createDesk' | 'openDesk', then: () => void) => {
-    const folder = await shell.pickFolder();
-    if (!folder) return;
+  /** Make or open the desk in a folder. */
+  const use = async (act: 'createDesk' | 'openDesk', folder: string, then: () => void) => {
     const result = await desk[act](folder);
     if (!result.ok) return setProblem(result.problem.message);
-    setProblem('');
     then();
   };
-
-  const go = () => {
-    if (start === 'synced') return setSub('synced');
-    void withFolder('createDesk', start === 'vault' ? () => setSub('vault') : next);
-  };
+  const pick = (then: (folder: string) => void) => void shell.pickFolder().then((folder) => folder && then(folder));
+  const back = (to: typeof sub = 'choose') => <Button onClick={() => show(to)}>Back</Button>;
 
   const skip = (text = 'Skip') => <Button onClick={next}>{text}</Button>;
 
@@ -115,11 +116,11 @@ function Steps({ settings, zoteroFolder }: { settings: WorkspaceSettings; zotero
         {step === 0 && sub === 'choose' && (
           <Step
             title="Choose how to start"
-            about="Next you choose a folder."
+            about="Your notes are plain text files in a folder of your own."
             foot={
               <>
                 <span />
-                <Button variant="primary" onClick={go}>
+                <Button variant="primary" onClick={() => show(start)}>
                   Continue
                 </Button>
               </>
@@ -128,21 +129,66 @@ function Steps({ settings, zoteroFolder }: { settings: WorkspaceSettings; zotero
             <Choices label="How to start" choices={STARTS} value={start} onChange={setStart} />
           </Step>
         )}
-        {step === 0 && sub === 'synced' && (
-          <Step title="Open a synced desk" about="Where is it?" foot={<Button onClick={() => setSub('choose')}>Back</Button>}>
-            <h2 className="setting-label">In cloud storage or a synced folder</h2>
-            <p className="setting-help">It is copied to this computer and kept in sync.</p>
-            <StoragePicker settings={settings} mode="open" onDone={() => setStep(2)} />
-            <h2 className="setting-label firstrun-or">Already in a folder on this computer</h2>
+        {step === 0 && sub === 'new' && (
+          <Step
+            title="Where should your desk go?"
+            about="Your notes will be kept in this folder. It is made if it is not there yet."
+            foot={back()}
+          >
+            <div className="firstrun-or-actions">
+              <Place onChoose={(folder) => void use('createDesk', folder, next)} />
+            </div>
+          </Step>
+        )}
+        {step === 0 && sub === 'open' && (
+          <Step title="Where is your desk?" about="Choose the folder that already holds your desk." foot={back()}>
             <div className="empty-actions firstrun-or-actions">
-              <Button onClick={() => void withFolder('openDesk', next)}>Open that folder</Button>
+              <Button variant="primary" icon="folder" onClick={() => pick((folder) => void use('openDesk', folder, next))}>
+                Choose the desk folder
+              </Button>
+            </div>
+          </Step>
+        )}
+        {step === 0 && sub === 'synced' && (
+          <Step title="Open a synced desk" about="Choose the cloud or synced folder your desk is in." foot={back()}>
+            <div className="firstrun-or-actions">
+              <StoragePicker settings={settings} mode="open" onDone={() => setStep(2)} />
             </div>
           </Step>
         )}
         {step === 0 && sub === 'vault' && (
+          <Step title="Where is your Obsidian vault?" about="Choose the folder of the vault to copy from. It is only read." foot={back()}>
+            <div className="empty-actions firstrun-or-actions">
+              <Button
+                variant="primary"
+                icon="folder"
+                onClick={() =>
+                  pick((folder) => {
+                    setVault(folder);
+                    show('vaultDesk');
+                  })
+                }
+              >
+                Choose the vault folder
+              </Button>
+            </div>
+          </Step>
+        )}
+        {step === 0 && sub === 'vaultDesk' && (
+          <Step
+            title="Where should the new desk go?"
+            about="Your notes are copied into this folder. It is made if it is not there yet. The vault stays as it is."
+            foot={back('vault')}
+          >
+            <div className="firstrun-or-actions">
+              <Place onChoose={(folder) => void use('createDesk', folder, () => show('bring'))} />
+            </div>
+          </Step>
+        )}
+        {step === 0 && sub === 'bring' && (
           <Step
             title="Bring in your vault"
-            about="Choose the vault folder. Nothing is written until you say so."
+            about="Look at what was found. Nothing is copied until you say so."
             foot={
               <>
                 <span />
@@ -151,7 +197,7 @@ function Steps({ settings, zoteroFolder }: { settings: WorkspaceSettings; zotero
             }
           >
             <div className="firstrun-or-actions">
-              <VaultImport />
+              <VaultImport source={vault} />
             </div>
           </Step>
         )}

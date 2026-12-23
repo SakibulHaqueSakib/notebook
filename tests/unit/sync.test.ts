@@ -1,65 +1,16 @@
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import * as fs from 'node:fs/promises';
 import mutableFs from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
-import { tmpdir } from 'node:os';
-import { hashBytes, readBytes, readHistory, replaceFile, removeFile, withLock } from '../../src/node/files';
-import type { FileContext } from '../../src/node/files';
+import { hashBytes, readBytes, readHistory } from '../../src/node/files';
 import { FolderRemote, listFolder } from '../../src/node/remotes/folder';
 import type { Remote, RemoteFile } from '../../src/node/remotes/folder';
 import { createDesk } from '../../src/node/desk';
 import { saveSettings } from '../../src/node/settings';
+import { parseNote } from '../../src/core/notes';
 import { downloadDesk, SyncService } from '../../src/node/sync';
-import type { SyncOptions } from '../../src/node/sync';
-
-let dir: string;
-let ctx: FileContext;
-let remoteRoot: string;
-const marker = Buffer.from(JSON.stringify({ version: 1, id: 'invented-desk' }));
-const bytes = (text: string) => Buffer.from(text);
-const target = () => ({ kind: 'folder' as const, path: remoteRoot });
-const service = (options: Partial<SyncOptions> = {}) => new SyncService(ctx, { deviceName: 'test', ...options });
-async function put(context: FileContext, rel: string, text: string): Promise<void> {
-  await withLock(context.deskId, async () => {
-    const old = await readBytes(context.root, rel);
-    expect((await replaceFile(context, rel, bytes(text), old?.version ?? null)).ok).toBe(true);
-  });
-}
-async function del(context: FileContext, rel: string): Promise<void> {
-  await withLock(context.deskId, async () => {
-    const old = await readBytes(context.root, rel);
-    if (old) expect((await removeFile(context, rel, old.version)).ok).toBe(true);
-  });
-}
-async function setup(): Promise<SyncService> {
-  const sync = service();
-  expect((await sync.connectStorage(target())).ok).toBe(true);
-  return sync;
-}
-async function equalFolders(a: string, b: string): Promise<void> {
-  const files = await listFolder(a);
-  expect(await listFolder(b)).toEqual(files);
-  await Promise.all(files.map(async rel => {
-    expect(await readBytes(a, rel)).toEqual(await readBytes(b, rel));
-  }));
-}
-
-beforeEach(async () => {
-  dir = await fs.mkdtemp(path.join(tmpdir(), 'desk-sync-'));
-  ctx = { root: path.join(dir, 'local'), deskId: 'invented-desk' };
-  remoteRoot = path.join(dir, 'remote');
-  await fs.mkdir(ctx.root);
-  await fs.mkdir(remoteRoot);
-  await fs.writeFile(path.join(ctx.root, 'desk.json'), marker);
-  vi.stubEnv('THESIS_DESK_STATE', path.join(dir, 'state'));
-});
-afterEach(async () => {
-  vi.unstubAllEnvs();
-  await fs.rm(dir, { recursive: true, force: true });
-});
+import { bytes, ctx, dir, marker, put, remoteRoot, service, setup, target, equalFolders } from './syncDesk';
 
 test('first preview is read only; first connection keeps both versions; later conflict resolution syncs', async () => {
   await put(ctx, 'a.md', 'local');
@@ -184,189 +135,6 @@ test('a changed remote version moved during replacement is retained', async () =
   expect((await readBytes(remoteRoot, conflict!))?.bytes.toString()).toBe('racing');
   expect(await fs.readFile(path.join(remoteRoot, '.thesis-desk-trash', hashBytes(bytes('racing'))), 'utf8')).toBe('racing');
 });
-
-test('real process kills after each durable sync step converge and retain each version', async () => {
-  async function run(stop: number): Promise<number> {
-    await fs.rm(ctx.root, { recursive: true, force: true });
-    await fs.rm(remoteRoot, { recursive: true, force: true });
-    await fs.rm(path.join(dir, 'state'), { recursive: true, force: true });
-    await fs.mkdir(ctx.root);
-    await fs.mkdir(remoteRoot);
-    await fs.writeFile(path.join(ctx.root, 'desk.json'), marker);
-    await put(ctx, 'a.md', 'base');
-    await put(ctx, 'b.md', 'obsolete');
-    await put(ctx, 'c.md', 'original');
-    await put(ctx, 'd.md', 'before download');
-    await put(ctx, 'e.md', 'before remote removal');
-    await put(ctx, 'Highlights/f.json', '{"importedAt":"2026-01-01"}');
-    await setup();
-    await put(ctx, 'a.md', 'local edit');
-    await fs.writeFile(path.join(remoteRoot, 'a.md'), 'remote edit');
-    await del(ctx, 'b.md');
-    await put(ctx, 'c.md', 'local upload');
-    await fs.writeFile(path.join(remoteRoot, 'd.md'), 'remote download');
-    await fs.unlink(path.join(remoteRoot, 'e.md'));
-    await put(ctx, 'Highlights/f.json', '{"importedAt":"2026-03-01"}');
-    await fs.writeFile(path.join(remoteRoot, 'Highlights/f.json'), '{"importedAt":"2026-02-01"}');
-    const syncUrl = new URL('../../src/node/sync.ts', import.meta.url).href;
-    const folderUrl = new URL('../../src/node/remotes/folder.ts', import.meta.url).href;
-    const countFile = path.join(dir, 'steps');
-    const script = `
-      import { registerHooks } from 'node:module';
-      import { writeFileSync } from 'node:fs';
-      registerHooks({ resolve(specifier, context, next) {
-        try { return next(specifier, context); }
-        catch (error) {
-          if (specifier.startsWith('.') && error.code === 'ERR_MODULE_NOT_FOUND') return next(specifier + '.ts', context);
-          throw error;
-        }
-      } });
-      const { SyncService } = await import(${JSON.stringify(syncUrl)});
-      const { FolderRemote } = await import(${JSON.stringify(folderUrl)});
-      let steps = 0;
-      const afterStep = () => {
-        writeFileSync(${JSON.stringify(countFile)}, String(++steps));
-        if (steps === ${stop}) process.kill(process.pid, 'SIGKILL');
-      };
-      const sync = new SyncService(${JSON.stringify(ctx)}, {
-        deviceName: 'test', target: ${JSON.stringify(target())}, afterStep,
-        remote: () => new FolderRemote(${JSON.stringify(remoteRoot)}, afterStep)
-      });
-      const result = await sync.syncNow();
-      if (!result.ok) { console.error(result); process.exitCode = 1; }
-    `;
-    const child = spawn(process.execPath, ['--experimental-transform-types', '--input-type=module', '-e', script], { env: process.env, stdio: ['ignore', 'ignore', 'pipe'] });
-    let stderr = '';
-    child.stderr.on('data', chunk => { stderr += String(chunk); });
-    const [code, signal] = await once(child, 'exit') as [number | null, NodeJS.Signals | null];
-    if (stop === Infinity) expect(code, stderr).toBe(0);
-    else expect(signal, stderr).toBe('SIGKILL');
-    const steps = Number(await fs.readFile(countFile, 'utf8'));
-    const resumed = service({ target: target() });
-    expect((await resumed.syncNow()).ok).toBe(true);
-    await equalFolders(ctx.root, remoteRoot);
-    const conflicts = await resumed.listConflicts();
-    expect(conflicts).toHaveLength(1);
-    expect(conflicts[0]).toMatchObject({ text: 'remote edit', copyText: 'local edit' });
-    for (const [rel, text] of [['c.md', 'local upload'], ['d.md', 'remote download'], ['Highlights/f.json', '{"importedAt":"2026-03-01"}']]) {
-      expect((await readBytes(ctx.root, rel!))?.bytes.toString()).toBe(text);
-    }
-    for (const rel of ['b.md', 'e.md']) expect(await readBytes(ctx.root, rel)).toBeNull();
-    const trash = path.join(remoteRoot, '.thesis-desk-trash');
-    for (const name of await fs.readdir(trash)) {
-      // A kill during a write leaves its temp file; those are ignored everywhere.
-      if (name.startsWith('.thesis-desk-tmp-')) continue;
-      if (name.startsWith('pending-')) {
-        expect(await readBytes(trash, name + '/data')).toBeNull();
-      } else expect(hashBytes(await fs.readFile(path.join(trash, name)))).toBe(name);
-    }
-    for (const text of ['obsolete', 'original', '{"importedAt":"2026-02-01"}']) {
-      expect(await fs.readFile(path.join(trash, hashBytes(bytes(text))), 'utf8')).toBe(text);
-    }
-    expect(await readHistory(ctx, hashBytes(bytes('base')))).toEqual(bytes('base'));
-    expect(await readHistory(ctx, hashBytes(bytes('obsolete')))).toEqual(bytes('obsolete'));
-    expect(await readHistory(ctx, hashBytes(bytes('original')))).toEqual(bytes('original'));
-    expect(await readHistory(ctx, hashBytes(bytes('before download')))).toEqual(bytes('before download'));
-    expect(await readHistory(ctx, hashBytes(bytes('before remote removal')))).toEqual(bytes('before remote removal'));
-    expect(await readHistory(ctx, hashBytes(bytes('{"importedAt":"2026-02-01"}')))).toEqual(bytes('{"importedAt":"2026-02-01"}'));
-    return steps;
-  }
-  const steps = await run(Infinity);
-  expect(steps).toBeGreaterThan(10);
-  for (let step = 1; step <= steps; step++) await run(step);
-}, 120_000);
-
-test('two computers, 500 seeded rounds of edits, removals and renames retain every version', async () => {
-  const other: FileContext = { deskId: ctx.deskId, root: path.join(dir, 'other') };
-  await fs.mkdir(other.root);
-  await fs.writeFile(path.join(other.root, 'desk.json'), marker);
-  const contexts = [ctx, other];
-  const states = [path.join(dir, 'state'), path.join(dir, 'other-state')];
-  const syncs: SyncService[] = [];
-  for (const [index, context] of contexts.entries()) {
-    vi.stubEnv('THESIS_DESK_STATE', states[index]);
-    const sync = new SyncService(context, { deviceName: 'computer-' + index });
-    expect((await sync.connectStorage(target())).ok).toBe(true);
-    syncs.push(sync);
-  }
-  let seed = 712367;
-  const random = (max: number) => {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    return (seed >>> 8) % max;
-  };
-  const allVersions = new Set<string>();
-  const names = ['a.md', 'b.md', 'c.md', 'd.md'];
-  async function checkVersions(): Promise<void> {
-    const found = new Set<string>();
-    for (const root of [...contexts.map(c => c.root), remoteRoot]) {
-      const files = await listFolder(root);
-      await Promise.all(files.map(async rel => {
-        const file = await readBytes(root, rel);
-        if (file) found.add(file.version);
-      }));
-    }
-    const archives = [
-      ...states.map(state => path.join(state, 'desks', ctx.deskId, 'history')),
-      path.join(remoteRoot, '.thesis-desk-trash'),
-    ];
-    for (const archive of archives) {
-      const entries = await fs.readdir(archive).catch((cause: NodeJS.ErrnoException) => {
-        if (cause.code === 'ENOENT') return [];
-        throw cause;
-      });
-      for (const name of entries) found.add(name);
-    }
-    for (const hash of allVersions) expect(found.has(hash), 'lost version ' + hash).toBe(true);
-  }
-  async function syncComputer(index: number): Promise<void> {
-    vi.stubEnv('THESIS_DESK_STATE', states[index]);
-    const result = await syncs[index]!.syncNow();
-    expect(result.ok, JSON.stringify(result)).toBe(true);
-    if (result.ok && result.value.removals) {
-      expect((await syncs[index]!.approveRemovals(result.value.removals.runId)).ok).toBe(true);
-    }
-  }
-  for (let round = 0; round < 500; round++) {
-    for (const index of [0, 1]) {
-      vi.stubEnv('THESIS_DESK_STATE', states[index]);
-      const context = contexts[index]!;
-      const rel = names[random(names.length)]!;
-      const choice = random(13);
-      if (choice < 7) {
-        const text = 'invented version ' + round + ' ' + index;
-        await put(context, rel, text);
-        allVersions.add(hashBytes(bytes(text)));
-      } else if (choice < 10) {
-        await del(context, rel);
-      } else {
-        const old = await readBytes(context.root, rel);
-        const destination = names[random(names.length)]!;
-        if (old && destination !== rel && !await readBytes(context.root, destination)) {
-          await withLock(context.deskId, async () => {
-            expect((await replaceFile(context, destination, old.bytes, null)).ok).toBe(true);
-            expect((await removeFile(context, rel, old.version)).ok).toBe(true);
-          });
-        }
-      }
-    }
-    const first = random(7) % 2;
-    await syncComputer(first);
-    if (random(3) !== 0) await syncComputer(1 - first);
-    await checkVersions();
-  }
-  await syncComputer(0);
-  await syncComputer(1);
-  await syncComputer(0);
-  await equalFolders(ctx.root, remoteRoot);
-  await equalFolders(other.root, remoteRoot);
-  await checkVersions();
-  // Verify archive names actually identify the contents.
-  for (const archive of [...states.map(state => path.join(state, 'desks', ctx.deskId, 'history')), path.join(remoteRoot, '.thesis-desk-trash')]) {
-    for (const name of await fs.readdir(archive)) {
-      expect(hashBytes(await fs.readFile(path.join(archive, name)))).toBe(name);
-    }
-  }
-}, 180_000);
 
 test('slow listing reads run six at a time and report scan progress', async () => {
   await fs.writeFile(path.join(remoteRoot, 'desk.json'), marker);
@@ -504,7 +272,7 @@ test.each(['supported', 'unsupported', 'partial', 'partial-error', 'ambiguous'] 
   const spy = vi.spyOn(mutableFs, 'link').mockImplementation(async (from, to) => {
     if (kind === 'unsupported') throw Object.assign(new Error('unsupported'), { code: 'ENOTSUP' });
     if (kind === 'partial' || kind === 'partial-error') {
-      await fs.writeFile(to, 'truncated');
+      await fs.writeFile(to, 'compl');
       if (kind === 'partial-error') throw Object.assign(new Error('partial'), { code: 'EIO' });
       return;
     }
@@ -517,16 +285,26 @@ test.each(['supported', 'unsupported', 'partial', 'partial-error', 'ambiguous'] 
     const old = (await remote.read('file.md'))!;
     const partial = kind === 'partial' || kind === 'partial-error';
     expect(await remote.replace('file.md', bytes('complete'), old)).toBe(!partial);
-    expect((await remote.read('file.md'))?.bytes.toString() ?? null).toBe(partial ? null : 'complete');
+    // After a link that reported success nothing is moved away; a failed one leaves no first part behind.
+    expect((await remote.read('file.md'))?.bytes.toString() ?? null).toBe(kind === 'partial' ? 'compl' : partial ? null : 'complete');
     expect(await fs.readFile(path.join(remoteRoot, '.thesis-desk-trash', old.version), 'utf8')).toBe('old');
-    if (partial) {
-      const pending = path.join(dir, 'state', 'sync-pending');
-      const [record] = await fs.readdir(pending);
-      expect(JSON.parse(await fs.readFile(path.join(pending, record!), 'utf8'))).toMatchObject({ rel: 'file.md', bytes: bytes('complete').toString('base64') });
-      spy.mockRestore(); syncBuiltinESMExports();
-      expect(await remote.replace('file.md', bytes('complete'), null)).toBe(true);
-      expect(await fs.readdir(pending)).toEqual([]);
-    }
+    expect((await fs.readdir(remoteRoot)).sort()).toEqual(kind === 'partial-error' ? ['.thesis-desk-trash'] : ['.thesis-desk-trash', 'file.md']);
+  } finally { spy.mockRestore(); syncBuiltinESMExports(); }
+});
+
+test('another computer writing right after our publication keeps its file', async () => {
+  const remote = new FolderRemote(remoteRoot);
+  const file = path.join(remoteRoot, 'a.md');
+  const link = fs.link;
+  const spy = vi.spyOn(mutableFs, 'link').mockImplementation(async (from, to) => {
+    await link(from, to);
+    if (to === file) await fs.writeFile(file, 'computer B');
+  });
+  syncBuiltinESMExports();
+  try {
+    expect(await remote.replace('a.md', bytes('computer A'), null)).toBe(false);
+    expect(await listFolder(remoteRoot)).toEqual(['a.md']);
+    expect(await fs.readFile(file, 'utf8')).toBe('computer B');
   } finally { spy.mockRestore(); syncBuiltinESMExports(); }
 });
 
@@ -550,14 +328,102 @@ test('a caught interruption after moving remote bytes to trash can be retried', 
   expect(await fs.readFile(path.join(remoteRoot, '.thesis-desk-trash', hashBytes(bytes('before'))), 'utf8')).toBe('before');
 });
 
-test('recovery clears a retry record only after reading back its published bytes', async () => {
-  const remote = new FolderRemote(remoteRoot, step => {
-    if (step === 'remote publish') throw new Error('interrupted after publish');
-  });
-  await expect(remote.replace('a.md', bytes('complete'), null)).rejects.toThrow('interrupted after publish');
-  const pending = path.join(dir, 'state', 'sync-pending');
-  expect(await fs.readdir(pending)).toHaveLength(1);
-  await new FolderRemote(remoteRoot).recover();
-  expect(await fs.readdir(pending)).toEqual([]);
-  expect((await remote.read('a.md'))?.bytes.toString()).toBe('complete');
+/** A folder remote that runs `during` in the middle of every transfer of `name`. */
+function typingRemote(name: string, during: () => Promise<void>, when: 'upload' | 'download' | 'written'): FolderRemote {
+  const remote = new FolderRemote(remoteRoot);
+  const replace = remote.replace.bind(remote);
+  const read = remote.read.bind(remote);
+  let reads = 0;
+  let done = false;
+  const once = async () => { if (!done) { done = true; await during(); } };
+  remote.replace = async (rel, contents, expected) => {
+    if (when === 'upload' && rel === name) await once();
+    return replace(rel, contents, expected);
+  };
+  remote.read = async rel => {
+    // The first read of a changed file is the scan, the second is just before it is applied.
+    if (rel === name && ++reads === 2 && when === 'download') await once();
+    return read(rel);
+  };
+  return remote;
+}
+const text = async (root: string, rel: string) => (await readBytes(root, rel))?.bytes.toString();
+
+test('a save while its upload is in flight is sent next, not turned against itself', async () => {
+  await put(ctx, 'm.md', 'paragraph 0');
+  await setup();
+  await put(ctx, 'm.md', 'paragraph 1');
+  const sync = service({ target: target(), remote: () => typingRemote('m.md', () => put(ctx, 'm.md', 'paragraph 1 and 2'), 'upload') });
+  expect((await sync.syncNow()).ok).toBe(true);
+  expect(await text(remoteRoot, 'm.md')).toBe('paragraph 1');
+  expect((await sync.syncNow()).ok).toBe(true);
+  expect(await sync.listConflicts()).toEqual([]);
+  expect(await text(ctx.root, 'm.md')).toBe('paragraph 1 and 2');
+  expect(await text(remoteRoot, 'm.md')).toBe('paragraph 1 and 2');
+});
+
+test('a save just before a download lands is left alone and becomes a normal conflict', async () => {
+  await put(ctx, 'm.md', 'base');
+  await setup();
+  await fs.writeFile(path.join(remoteRoot, 'm.md'), 'from the other computer');
+  const sync = service({ target: target(), remote: () => typingRemote('m.md', () => put(ctx, 'm.md', 'typed meanwhile'), 'download') });
+  expect(await sync.syncNow()).toMatchObject({ ok: true, value: { status: 'idle' } });
+  expect(await text(ctx.root, 'm.md')).toBe('typed meanwhile');
+  expect((await sync.syncNow()).ok).toBe(true);
+  expect(await sync.listConflicts()).toMatchObject([{ text: 'from the other computer', copyText: 'typed meanwhile' }]);
+});
+
+test('a save on top of a fresh download is sent, not turned into a conflict', async () => {
+  await put(ctx, 'm.md', 'base');
+  await setup();
+  await fs.writeFile(path.join(remoteRoot, 'm.md'), 'from the other computer');
+  let typed = false;
+  const sync = service({ target: target(), afterStep: async step => {
+    if (step === 'local replace' && !typed) { typed = true; await put(ctx, 'm.md', 'from the other computer, and more'); }
+  } });
+  expect((await sync.syncNow()).ok).toBe(true);
+  expect((await sync.syncNow()).ok).toBe(true);
+  expect(await sync.listConflicts()).toEqual([]);
+  expect(await text(remoteRoot, 'm.md')).toBe('from the other computer, and more');
+});
+
+async function conflictOn(rel: string, mine: string, theirs: string): Promise<SyncService> {
+  await put(ctx, rel, mine);
+  await fs.mkdir(path.dirname(path.join(remoteRoot, rel)), { recursive: true });
+  await fs.writeFile(path.join(remoteRoot, rel), theirs);
+  await fs.writeFile(path.join(remoteRoot, 'desk.json'), marker);
+  return setup();
+}
+async function keepBoth(sync: SyncService): Promise<void> {
+  const [found] = await sync.listConflicts();
+  expect((await sync.resolveConflict(found!.id, 'both', found!.version, found!.copyVersion)).ok).toBe(true);
+}
+
+test('keep both on the loose tasks leaves every task in Tasks.md, the unchanged ones once', async () => {
+  const sync = await conflictOn('Tasks.md', '- [ ] shared\n- [ ] Laptop task\n', '- [ ] shared\n- [ ] Office task');
+  await keepBoth(sync);
+  expect(await text(ctx.root, 'Tasks.md')).toBe('- [ ] shared\n- [ ] Office task\n- [ ] Laptop task\n');
+  expect(await listFolder(ctx.root)).toEqual(['Tasks.md', 'desk.json']);
+});
+
+test('keep both on a paper leaves Zotero pointing at the paper that owns the highlights', async () => {
+  const paper = (words: string) => '---\nid: p-orig\ntitle: Invented drift\nyear: 2030\nzoteroKeys:\n  - AAAA1111\n---\n## My notes\n' + words + '\n';
+  const sync = await conflictOn('Papers/drift.md', paper('train words'), paper('office words'));
+  await keepBoth(sync);
+  expect(await text(ctx.root, 'Papers/drift.md')).toBe(paper('office words'));
+  const other = (await listFolder(ctx.root)).find(name => name.startsWith('Papers/') && name !== 'Papers/drift.md')!;
+  const copy = parseNote(other, (await text(ctx.root, other))!, '')!;
+  expect(copy.id).not.toBe('p-orig');
+  expect(copy.title).toMatch(/^Invented drift \(copy [a-f0-9]{6}\)$/);
+  expect(copy.properties['zoteroKeys']).toEqual([]);
+  expect(copy.body).toContain('train words');
+});
+
+test('keep both twice over the same words still works', async () => {
+  const note = (words: string) => '---\nid: m1\ndate: 2030-01-01\n---\n' + words;
+  const sync = await conflictOn('Meetings/a.md', note('mine'), note('theirs'));
+  const [found] = await sync.listConflicts();
+  await put(ctx, 'Meetings/a (copy ' + found!.copyVersion.slice(0, 6) + ').md', note('an earlier copy').replace('m1', 'm2'));
+  await keepBoth(sync);
+  expect((await listFolder(ctx.root)).filter(name => name.startsWith('Meetings/'))).toHaveLength(3);
 });

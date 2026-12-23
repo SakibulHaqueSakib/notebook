@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { serve } from './handlers';
 import { createFakeDesk } from './fakeDesk';
@@ -8,8 +9,8 @@ const { handlers, openExternal, sender } = vi.hoisted(() => ({
   sender: { mainFrame: {} },
 }));
 vi.mock('electron', () => ({
-  app: {}, dialog: {}, shell: { openExternal },
-  BrowserWindow: { fromWebContents: () => ({}) },
+  app: { getPath: () => '/invented/home' }, dialog: {}, shell: { openExternal },
+  BrowserWindow: { fromWebContents: () => ({}), getFocusedWindow: () => ({}), getAllWindows: () => [] },
   ipcMain: { handle: (channel: string, call: (event: unknown, ...args: unknown[]) => Promise<unknown>) => handlers.set(channel, call) },
 }));
 
@@ -23,4 +24,33 @@ it('opens only exact checked Zotero forms through main', async () => {
   const link = 'zotero://open-pdf/groups/42/items/FILE0001?page=2&annotation=ANNO0001';
   expect(await invoke(event, link)).toMatchObject({ ok: true });
   expect(openExternal).toHaveBeenCalledExactlyOnceWith(link);
+});
+
+it('takes only folders the user picked, or the ones already in the settings', async () => {
+  const desk = createFakeDesk({ empty: true });
+  const picker = vi.fn(async () => ({ filePaths: ['/invented/picked'] }));
+  Object.assign((await import('electron')).dialog, { showOpenDialog: picker });
+  serve(desk);
+  const event = { sender, senderFrame: sender.mainFrame };
+  const call = (channel: string, ...args: unknown[]) => handlers.get(channel)!(event, ...args);
+  const refused = { ok: false, problem: { code: 'notAllowed' } };
+  for (const [channel, ...args] of [
+    ['desk:createDesk', '/invented/other'], ['desk:openDesk', '/invented/other'],
+    ['desk:openSyncedDesk', { kind: 'folder', path: '/invented/other' }, '/invented/picked'],
+    ['desk:previewStorage', { kind: 'folder', path: '/invented/other' }], ['desk:connectStorage', { kind: 'folder', path: '/invented/other' }],
+    ['desk:previewVaultImport', '/invented/other'], ['desk:runVaultImport', '/invented/other'],
+    ['desk:updateSettings', { zoteroFolder: '/invented/other' }],
+  ] as const) expect(await call(channel, ...args), channel).toMatchObject(refused);
+  expect(await call('desk:updateSettings', { theme: 'dark', zoteroFolder: null })).toMatchObject({ ok: true });
+
+  await call('shell:pickFolder');
+  expect(await call('desk:createDesk', '/invented/picked/')).toMatchObject({ ok: true });
+  expect(await call('desk:openSyncedDesk', { kind: 'folder', path: '/invented/picked' }, '/invented/other')).toMatchObject(refused);
+  // The suggested place for a new desk needs no picking.
+  const suggested = await call('shell:suggestedFolder') as string;
+  expect(suggested).toBe(join('/invented/home', 'Thesis Desk'));
+  expect(await call('desk:createDesk', suggested)).toMatchObject({ ok: true });
+  // What the settings already hold stays usable.
+  await desk.updateSettings({ zoteroFolder: '/invented/zotero' });
+  expect(await call('desk:updateSettings', { zoteroFolder: '/invented/zotero' })).toMatchObject({ ok: true });
 });

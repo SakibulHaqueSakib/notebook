@@ -540,10 +540,14 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
         items.splice(index, 1);
         return changed(null);
       }
-      return gone();
+      const paper = papers.findIndex((p) => p.id === id);
+      if (paper < 0) return gone();
+      papers.splice(paper, 1);
+      return changed(null);
     },
 
     listHistory: async (noteId) => history.filter((v) => !noteId || v.noteId === noteId).map(view),
+    searchHistory: async (words) => words.map((w) => history.filter((v) => v.text.toLowerCase().includes(w.toLowerCase())).map((v) => v.id)),
     readOldVersion: async (id) => {
       const found = history.find((v) => v.id === id);
       return found ? { ...view(found), text: found.text } : null;
