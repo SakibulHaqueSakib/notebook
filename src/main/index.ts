@@ -5,6 +5,8 @@ import { APP_NAME } from '../shared/app';
 import { createFakeDesk } from './fakeDesk';
 import { createDesk } from '../node/desk';
 import { OneDriveAuth } from '../node/onedriveAuth';
+import { readSettings } from '../node/settings';
+import { NewerDeskError, openWorkspace } from '../node/workspace';
 import { runAgent } from '../agent/cli';
 
 const nodeMode = process.env.ELECTRON_RUN_AS_NODE === '1';
@@ -13,9 +15,10 @@ if (nodeMode) {
     if (code !== undefined) process.exitCode = code;
   }).catch(error => { console.error(error); process.exitCode = 1; });
 } else {
-  const { app, BrowserWindow, safeStorage, shell } = createRequire(__filename)('electron') as typeof import('electron');
+  const { app, BrowserWindow, dialog, safeStorage, shell } = createRequire(__filename)('electron') as typeof import('electron');
   const firstArg = app.isPackaged ? 1 : process.argv.findIndex((arg, index) => index > 0 && !arg.startsWith('-')) + 1;
-  const args = process.argv.slice(firstArg);
+  // The AppImage launcher puts --no-sandbox first when the system blocks the sandbox.
+  const args = process.argv.slice(firstArg).filter(arg => arg !== '--no-sandbox');
   if (args.length && (['--help', '-h'].includes(args[0]!) || !args[0]?.startsWith('-'))) {
     // Block Chromium startup while the bundled Node handles the command over stdio.
     const result = spawnSync(process.execPath, [__filename, ...args], {
@@ -44,7 +47,24 @@ if (nodeMode) {
 
       lockDown(devUrl);
 
-      void app.whenReady().then(() => {
+      /** Why the window must not open, or null. */
+      async function refusal(): Promise<string | null> {
+        if (process.env.APPIMAGE && app.commandLine.hasSwitch('no-sandbox')) {
+          return `This computer blocks the protection the AppImage needs. Install the .deb package of ${APP_NAME} instead. Your notes and settings stay as they are.`;
+        }
+        const { folder } = await readSettings();
+        // Other problems with the folder are shown by the screens.
+        return folder ? openWorkspace(folder).then(() => null, error => error instanceof NewerDeskError ? error.message : null) : null;
+      }
+
+      void app.whenReady().then(async () => {
+        const problem = await refusal();
+        if (problem) {
+          console.error(problem);
+          dialog.showErrorBox(`${APP_NAME} cannot open`, problem);
+          app.exit(1);
+          return;
+        }
         const clientId = (import.meta as ImportMeta & { env: Record<string, string | undefined> }).env.MAIN_VITE_THESIS_DESK_ONEDRIVE_CLIENT_ID;
         const oneDrive = clientId ? new OneDriveAuth(clientId, {
           available: async () => await safeStorage.isAsyncEncryptionAvailable() &&

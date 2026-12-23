@@ -1,6 +1,8 @@
 .setting-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
 .setting-help, .setting-row > div:first-child { overflow-wrap: anywhere; min-width: 0; }
 .setup-text { margin: 0; padding: var(--space-3); background: var(--bg-subtle); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
+.setup-box { margin-top: var(--space-3); padding: var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); }
+.setup-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2); }
 .legend-editor-name { text-transform: capitalize; }
 .import-counts { list-style: none; padding: 0; }
 .import-preview { overflow-wrap: anywhere; }
@@ -11,6 +13,9 @@
 .conflict .diff-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .diff-grid > * { min-width: 0; }
 .diff-body { max-height: 320px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.old-times { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); list-style: none; margin: 0; padding: var(--space-2) 6px var(--space-3); }
+.old-times [aria-current] { font-weight: var(--weight-semibold); text-decoration: underline; }
 
 /* First run */
 .firstrun-shell { overflow: auto; height: 100%; min-height: 0; align-items: safe center; }

@@ -20,6 +20,8 @@ export default defineConfig({
     ...ui,
     build: {
       outDir: resolve(import.meta.dirname, 'out/renderer'),
+      // A small file made into a `data:` address would be refused: the page takes fonts from itself only.
+      assetsInlineLimit: 0,
       rollupOptions: { input: resolve(import.meta.dirname, 'src/ui/index.html') },
     },
   },

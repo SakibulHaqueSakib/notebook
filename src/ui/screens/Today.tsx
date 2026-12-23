@@ -19,15 +19,17 @@ import {
 } from '../parts';
 
 const load = async (desk: Desk) => {
-  const [overview, broken, tasks, work] = await Promise.all([
+  const [overview, broken, tasks, work, papers] = await Promise.all([
     desk.overview(),
     desk.listBrokenFiles(),
     desk.listTasks({ includeDone: true }),
     desk.listWork(),
+    desk.listPapers({}),
   ]);
   const { meetings, thoughts, aiDid, reading, planned, toExplore } = overview;
-  const shown = [tasks, work, meetings, thoughts, aiDid, reading, planned, toExplore];
-  return { overview, broken, nothingYet: shown.every((list) => !list.length) };
+  const shown = [tasks, work, meetings, thoughts, aiDid, papers, reading, planned, toExplore];
+  const undated = tasks.filter((task) => !task.done && !task.due);
+  return { overview, broken, undated, anyPapers: papers.length > 0, nothingYet: shown.every((list) => !list.length) };
 };
 
 function Row({ title, sub, right, to }: { title: string; sub?: ReactNode; right?: ReactNode; to: Route }) {
@@ -57,7 +59,7 @@ function useShort<T>(items: T[], limit: number, what: string): [T[], ReactNode] 
   return [all ? items : items.slice(0, limit), more];
 }
 
-function Section({ title, meta, empty, children }: { title: string; meta?: ReactNode; empty: string | false; children: ReactNode }) {
+function Section({ title, meta, empty, children }: { title: string; meta?: ReactNode; empty?: ReactNode; children: ReactNode }) {
   return (
     <section aria-label={title}>
       <SectionHead title={title}>{meta}</SectionHead>
@@ -66,18 +68,41 @@ function Section({ title, meta, empty, children }: { title: string; meta?: React
   );
 }
 
-function DoNow({ tasks }: { tasks: Task[] }) {
-  const [shown, more] = useShort(tasks, 6, 'tasks to do now');
+function Tasks({ tasks }: { tasks: Task[] }) {
   return (
-    <Section title="Do now" meta="Overdue & next 7 days" empty={!tasks.length && 'Nothing is due this week.'}>
-      <List>
-        {shown.map((task) => (
-          <li key={`${task.ref.noteId}:${task.ref.line}`}>
-            <TaskRow task={task} date="label" />
-          </li>
-        ))}
-      </List>
-      {more && <p className="more-line">{more}</p>}
+    <List>
+      {tasks.map((task) => (
+        <li key={`${task.ref.noteId}:${task.ref.line}`}>
+          <TaskRow task={task} date="label" />
+        </li>
+      ))}
+    </List>
+  );
+}
+
+function DoNow({ tasks, undated }: { tasks: Task[]; undated: Task[] }) {
+  const [shown, more] = useShort(tasks, 6, 'tasks to do now');
+  const [rest, moreRest] = useShort(undated, 5, 'tasks with no date');
+  return (
+    <Section
+      title="Do now"
+      meta={
+        <>
+          Overdue & next 7 days{more && <> · {more}</>}
+        </>
+      }
+    >
+      {tasks.length ? <Tasks tasks={shown} /> : <p className="empty-line">Nothing is due this week.</p>}
+      {undated.length > 0 && (
+        // Laid out like the groups under Papers.
+        <div className="paper-group">
+          <div className="paper-group-head">
+            <h3>No date yet</h3>
+            {moreRest}
+          </div>
+          <Tasks tasks={rest} />
+        </div>
+      )}
     </Section>
   );
 }
@@ -216,7 +241,7 @@ export function Today() {
           <QuickTask />
           <div className="today-grid">
             <div className="today-col">
-              <DoNow tasks={overview.doNow} />
+              <DoNow tasks={overview.doNow} undated={data.undated} />
               <Work
                 title="Working on"
                 items={overview.workingOn}
@@ -237,7 +262,19 @@ export function Today() {
               <Section
                 title="Papers"
                 empty={
-                  !overview.reading.length && !overview.planned.length && !overview.toExplore.length && 'No papers yet.'
+                  !overview.reading.length &&
+                  !overview.planned.length &&
+                  !overview.toExplore.length &&
+                  (data.anyPapers ? (
+                    <>
+                      Nothing marked Reading or Planned.{' '}
+                      <button type="button" className="link" onClick={() => go({ screen: 'papers' })}>
+                        Open Papers
+                      </button>
+                    </>
+                  ) : (
+                    'No papers yet.'
+                  ))
                 }
               >
                 <PaperGroup title="Reading" items={overview.reading} row={paperRow} />

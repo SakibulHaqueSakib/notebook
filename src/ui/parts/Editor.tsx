@@ -10,6 +10,7 @@ import { Button, ErrorLine, Segmented } from './bits';
 import { notify } from './data';
 import { flushDraft, resolveDraft, retryDraft, typeDraft, useDraft, type DraftSpec, type Saved } from './drafts';
 import { livePreview } from './livePreview';
+import { maths } from './mathsEditor';
 import { NoteText } from './NoteText';
 
 const styles = HighlightStyle.define([
@@ -79,6 +80,7 @@ export function Editor({ saved, label, onMakeTask, ...spec }: Props) {
             ...historyKeymap,
           ]),
           markdown({ base: markdownLanguage }),
+          maths,
           livePreview,
           syntaxHighlighting(styles),
           EditorView.lineWrapping,

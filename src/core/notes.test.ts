@@ -66,3 +66,9 @@ it('does not mistake a quoted hash for a comment and can grow an empty commented
   expect(grown).toContain('# keep');
   expect(parseNote(n.path,grown,'v')?.properties['with']).toEqual(['A']);
 });
+
+it('never shows the letters that keep two file names apart', () => {
+  const raw = '---\nid: abcdef1234567890\ndate: 2026-01-01\n---\n';
+  expect(parseNote('Thoughts/Idea abcdef12.md', raw, '')?.title).toBe('Idea');
+  expect(parseNote('Thoughts/Idea 12345678.md', raw, '')?.title).toBe('Idea 12345678');
+});

@@ -89,7 +89,7 @@ export function Tree({ collections, chosen, toggled, toggle, choose, deskCount }
         <div className={chosen ? 'tree-item-wrap' : 'tree-item-wrap is-active'}>
           <button type="button" className="tree-btn" data-row aria-current={chosen ? undefined : 'page'} onClick={() => choose('')}>
             <Icon name="papers" small />
-            <span className="tree-name">Desk papers</span>
+            <span className="tree-name">My papers</span>
             <span className="tree-count">{deskCount}</span>
           </button>
         </div>

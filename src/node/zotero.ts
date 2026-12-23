@@ -218,6 +218,17 @@ function readSnapshot(db: DatabaseSync, folder: string): ZoteroSnapshot {
     const paper = records.get(Number(row.itemID));
     if (collection && paper) (members[zoteroKey(collection.ref)] ??= []).push(zoteroKey(paper.ref));
   }
+  // A collection also holds what is in the collections below it.
+  const byKey = new Map([...collectionMap.values()].map((c) => [zoteroKey(c.ref), c]));
+  for (const [key, own] of Object.entries(members).map(([key, own]) => [key, [...own]] as const)) {
+    const seen = new Set([key]);
+    for (let at = byKey.get(key); at?.parentKey;) {
+      const parent = zoteroKey({ groupId: at.ref.groupId, key: at.parentKey });
+      at = seen.has(parent) ? undefined : byKey.get(parent);
+      if (at) (members[parent] ??= []).push(...own);
+      seen.add(parent);
+    }
+  }
   for (const collection of collectionMap.values()) {
     collection.count = new Set((members[zoteroKey(collection.ref)] ?? []).map((key) => copyGroup.get(key))).size;
   }

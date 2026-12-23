@@ -45,7 +45,11 @@ test.afterEach(async () => {
 
 test('Today fits one 1600x860 screen', async () => {
   const doNow = page.getByRole('region', { name: 'Do now' });
-  await expect(doNow.getByRole('listitem')).toHaveCount(6);
+  const dated = doNow.getByRole('list').first().getByRole('listitem');
+  const undated = doNow.getByRole('list').nth(1).getByRole('listitem');
+  await expect(dated).toHaveCount(6);
+  await expect(doNow.getByRole('heading', { name: 'No date yet' })).toBeVisible();
+  await expect(undated).toHaveCount(5);
   await expect(page.getByRole('region', { name: 'Working on' })).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole('region', { name: 'Coming up' })).toBeInViewport({ ratio: 1 });
   const spare = () => page.locator('.screen-scroll').evaluate((el) => el.clientHeight - el.scrollHeight);
@@ -54,7 +58,10 @@ test('Today fits one 1600x860 screen', async () => {
 
   const all = (await desk((d) => d.overview())).doNow.length;
   await page.getByRole('button', { name: `Show all ${all} tasks to do now` }).click();
-  await expect(doNow.getByRole('listitem')).toHaveCount(all);
+  await expect(dated).toHaveCount(all);
+  const none = (await desk((d) => d.listTasks({}))).filter((t) => !t.due).length;
+  await page.getByRole('button', { name: `Show all ${none} tasks with no date` }).click();
+  await expect(undated).toHaveCount(none);
 });
 
 test('dates: no mm/dd/yyyy, the picker works with the keyboard', async () => {

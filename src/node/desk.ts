@@ -156,7 +156,7 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
       current = parsed;
     }
     const raw = body ? setBody(current, body.text) : current.raw;
-    const path = title === undefined ? n.path : n.path.slice(0, n.path.lastIndexOf('/') + 1) + name(title) + '.md';
+    const path = title === undefined || title === n.title ? n.path : n.path.slice(0, n.path.lastIndexOf('/') + 1) + name(title) + '.md';
     if (!parseNote(path, raw, n.version)) return fail('invalid', 'Choose a valid note name.');
     if (path === n.path) return write(ctx, path, raw, n);
     if (await readBytes(ctx.root, path)) return fail('exists', 'A note already has that name.');
@@ -323,7 +323,7 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
         if (!current) {
           // Also covers two files sharing this id: a third would not help.
           if (idx.broken.some(b => b.path === entry.path)) return fail('brokenFile', 'The file of that note cannot be read. Fix it first.');
-          if (await readBytes(ctx.root, path)) path = path.replace(/\.md$/, ' ' + randomUUID().slice(0, 8) + '.md');
+          if (await readBytes(ctx.root, path)) path = path.replace(/\.md$/, ' ' + old.id.slice(0, 8) + '.md');
         }
         const saved = await replaceFile(ctx, path, bytes, current?.version ?? null);
         if (!saved.ok) return saved;

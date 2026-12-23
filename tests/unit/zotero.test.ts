@@ -42,6 +42,18 @@ describe('Zotero', () => {
     }
   });
 
+  it('counts and lists what is in a collection and everything below it, each paper once', async () => {
+    const db = makeZoteroDatabase(folder);
+    db.exec(`INSERT INTO collections VALUES (5,'Top',NULL,1,'COLL0005'),(6,'Middle',5,1,'COLL0006'),(7,'Leaf',6,1,'COLL0007');
+      INSERT INTO collectionItems VALUES (7,1),(7,3),(6,4);`);
+    db.close();
+    const result = await checkZotero(folder);
+    if (!result.ok) throw new Error(result.problem.message);
+    const counts = Object.fromEntries(result.value.collections.map((c) => [c.name, c.count]));
+    expect(counts).toMatchObject({ Top: 2, Middle: 2, Leaf: 2 });
+    expect(listZoteroPapers(result.value, { groupId: null, key: 'COLL0005' })).toHaveLength(2);
+  });
+
   it('imports images, links and tags from merged copies, keeping an earlier picture when missing', async () => {
     makeZoteroDatabase(folder).close();
     const result = await checkZotero(folder);

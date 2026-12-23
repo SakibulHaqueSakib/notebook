@@ -4,7 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { samePaper } from '../core/papers';
 import { annotationIdentity } from '../core/highlights';
 import { appendSection, createNote, lines, parseNote, setBody, type Properties } from '../core/notes';
-import { convertTasks, emptyCounts, list, literatureNote, paperStatus, splitVaultNote, text, wikiTarget } from '../core/vaultImport';
+import { addOldNotes, convertTasks, datedName, emptyCounts, list, literatureNote, paperStatus, splitVaultNote, text, tidyMyNotes, wikiTarget } from '../core/vaultImport';
 import { atomicWrite, deskStateDir, hashBytes, isMissing, readBytes, replaceFile, type FileContext } from './files';
 import type { VaultImportPreview, VaultImportReport, VaultItemKind, VaultProblem, PaperCard, ImportedNote } from '../shared/types';
 
@@ -110,16 +110,43 @@ async function plan(ctx: FileContext, input: string) {
   const literature = files.filter(f => f.kind === 'highlights');
   const linked = new Map<SourceFile, { id: string; path: string }>();
   const candidates: { paper: PaperCard; target: { id: string; path: string } }[] = [];
+  // Files are named after the title alone. Only a name that is taken gets a few letters of the id,
+  // which the title never shows. Compared as a file system without upper case would.
+  const fold = (path: string) => path.normalize('NFC').toLowerCase();
+  const claimed = new Set<string>();
+  const listings = new Map<string, string[]>();
+  async function isFree(path: string, id: string): Promise<boolean> {
+    if (claimed.has(fold(path))) return false;
+    const [folder, file] = path.split('/') as [string, string];
+    let names = listings.get(folder);
+    if (!names) listings.set(folder, names = await readdir(join(root, folder)).catch(() => []));
+    const there = names.find(name => fold(name) === fold(file));
+    if (there) {
+      // Our own note, when the record of an earlier import is gone.
+      const bytes = there === file ? (await readBytes(root, path))?.bytes : undefined;
+      return !!bytes && parseNote(path, bytes.toString(), '')?.id === id;
+    }
+    if (folder !== 'Papers') return true;
+    const kept = await readBytes(root, 'Highlights/' + basename(file, '.md') + '.json');
+    return !kept || kept.bytes.toString().includes(`"paperId": "${id}"`);
+  }
+  async function freePath(folder: string, title: string, id: string) {
+    const base = folder + '/' + safeName(title);
+    const path = await isFree(base + '.md', id) ? base + '.md' : base + ' ' + id.slice(0, 8) + '.md';
+    claimed.add(fold(path));
+    return path;
+  }
   function identity(p: Properties, title: string): PaperCard {
     return { id: null, title: text(p['title'] ?? p['Title']) || title, doi: text(p['doi'] ?? p['DOI']),
       year: /^\d{4}$/.test(text(p['year'] ?? p['Year'])) ? Number(p['year'] ?? p['Year']) : null,
       authors: [], venue: '', zoteroKeys: [], citekeys: [], status: null, tags: [], why: '', added: null,
       hasNotes: false, newNotes: false, zoteroLink: null };
   }
-  function match(p: Properties, title: string, target: {id: string; path: string}) {
+  async function match(p: Properties, title: string, id: string, name: string) {
     const paper = identity(p, title);
     const found = candidates.find(c => samePaper(c.paper, paper));
     if (found) { if (!found.paper.doi) found.paper.doi = paper.doi; return found.target; }
+    const target = { id, path: await freePath('Papers', name, id) };
     candidates.push({ paper, target });
     return target;
   }
@@ -135,8 +162,7 @@ async function plan(ctx: FileContext, input: string) {
       skippedPapers++; continue;
     }
     const id = idFor(source, f.path);
-    const path = 'Papers/' + safeName(text(p.properties['citekey']) || stem(f.path)) + ' ' + id.slice(0, 10) + '.md';
-    const target = match(p.properties, stem(f.path), { id, path });
+    const target = await match(p.properties, stem(f.path), id, text(p.properties['citekey']) || stem(f.path));
     targets.set(f.path.replace(/\.md$/, ''), target);
     if (lit) linked.set(lit, target);
   }
@@ -150,7 +176,7 @@ async function plan(ctx: FileContext, input: string) {
       leftOut.push({ path: f.path, message: 'Non-paper file not brought in.' });
       continue;
     }
-    linked.set(f, match(lit.meta, stem(f.path), { id, path: 'Papers/' + safeName(stem(f.path)) + ' ' + id.slice(0, 10) + '.md' }));
+    linked.set(f, await match(lit.meta, stem(f.path), id, stem(f.path)));
   }
   function paperProps(p: Properties, title: string, id: string): Properties {
     const zotero = /(?:library|groups\/(\d+))\/items\/([A-Z0-9]{8})/.exec(text(p['zotero']));
@@ -209,10 +235,10 @@ async function plan(ctx: FileContext, input: string) {
           for (const k of ['zoteroKeys', 'citekeys', 'tags', 'similar']) merged[k] = [...new Set([...list(n.properties[k]), ...list(props[k])])];
           for (const k of ['status', 'doi']) merged[k] = n.properties[k] || props[k];
           merged['why'] = [...new Set([text(n.properties['why']), text(props['why'])].filter(Boolean))].join('\n');
-          const raw = createNote(merged, mergePaperBody(n.body, convertTasks(contentWithLinks)));
+          const raw = createNote(merged, mergePaperBody(n.body, convertTasks(tidyMyNotes(contentWithLinks))));
           item.outputs.push({ path: target.path, bytes: Buffer.from(raw), expected: hashBytes(existing) });
           virtual.set(target.path, item.outputs.at(-1)!);
-        } else await note(item, props, contentWithLinks);
+        } else await note(item, props, tidyMyNotes(contentWithLinks));
       } else if (f.kind === 'highlights') {
         const target = linked.get(f);
         if (!target) continue;
@@ -223,12 +249,12 @@ async function plan(ctx: FileContext, input: string) {
           const n = parseNote(target.path, existing.toString(), '');
           if (!n || n.id !== target.id) throw new Error('Cannot find paper.');
           if (lit.notes.trim()) {
-            const raw = setBody(n, appendSection(n.body, 'My notes', 'From ' + f.path + ':\n' + lit.notes));
+            const raw = setBody(n, addOldNotes(n.body, lit.notes));
             item.outputs.push({ path: target.path, bytes: Buffer.from(raw), expected: hashBytes(existing) });
             virtual.set(target.path, item.outputs.at(-1)!);
           }
         } else {
-          await note(item, paperProps({ ...lit.meta, citekey: stem(f.path) }, stem(f.path), target.id), '## My notes\nFrom ' + f.path + ':\n' + lit.notes + '\n## To do\n## To explore\n');
+          await note(item, paperProps({ ...lit.meta, citekey: stem(f.path) }, stem(f.path), target.id), addOldNotes('## My notes\n## To do\n## To explore\n', lit.notes));
           item.extra = ['papers'];
         }
         for (const [identity, path] of lit.pictures) {
@@ -273,14 +299,15 @@ async function plan(ctx: FileContext, input: string) {
         await output(item, 'Tasks.md', Buffer.from(convertTasks(f.bytes.toString())), true);
       } else {
         const folder = Object.entries(folders).find(([, kind]) => kind === f.kind)![0];
-        item = itemFor(f, folder + '/' + safeName(stem(f.path)) + ' ' + id.slice(0, 10) + '.md');
+        const named = ['thoughts', 'meetings', 'aiLog'].includes(f.kind) ? datedName(stem(f.path)) : { title: stem(f.path), date: null, time: null };
+        item = itemFor(f, await freePath(folder, named.title, id));
         const props: Properties = { ...p, id };
         let content = body;
         if (f.kind === 'work') Object.assign(props, { status: text(p['status']).toLowerCase(), about: text(p['about']), area: text(p['area']), started: date(p['started']), finished: date(p['finished']) });
-        if (f.kind === 'thoughts' || f.kind === 'meetings') props['date'] = date(p['date']) ?? date(stem(f.path));
+        if (f.kind === 'thoughts' || f.kind === 'meetings') props['date'] = date(p['date']) ?? named.date;
         if (f.kind === 'meetings') props['with'] = list(p['with']);
         if (f.kind === 'aiLog') {
-          Object.assign(props, { when: text(p['when']), done: text(p['done']), check: text(p['check']), project: text(p['project']) });
+          Object.assign(props, { when: text(p['when']) || (named.date ? named.date + (named.time ? 'T' + named.time : '') : ''), done: text(p['done']), check: text(p['check']), project: text(p['project']) });
           if (text(p['check']) && !linesHaveTask(content)) content = appendSection(content, null, '- [ ] ' + text(p['check']));
         }
         await note(item, props, content);

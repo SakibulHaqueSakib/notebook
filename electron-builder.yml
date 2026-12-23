@@ -1,24 +1,42 @@
-# Name and id also live in src/shared/app.ts.
-appId: app.thesisdesk
-productName: Thesis Desk
+# Name, ids and file names come from src/shared/app.ts.
+extends: ./scripts/names.cjs
 # No native modules (node:sqlite is built in), so nothing to rebuild.
 npmRebuild: false
-artifactName: thesis-desk-${version}-${arch}.${ext}
 directories:
   output: release
 files:
   - out/**
   - package.json
+extraResources:
+  - LICENSE
+  - THIRD-PARTY-LICENSES.txt
+# Icons are picked up from build/: icons/ (Linux), icon.ico (Windows), icon.icns (macOS).
 linux:
-  executableName: thesis-desk
   target: [AppImage, deb]
   category: Office
   syncDesktopName: true
-  # Placeholder, as is `homepage` in package.json: set the publisher's before release.
-  maintainer: Thesis Desk <noreply@example.invalid>
   synopsis: Tasks, papers and AI activity for researchers
+# This runtime does not need libfuse2, which Ubuntu 24.04 no longer installs.
+toolsets:
+  appimage: 1.0.3
+appImage:
+  # The default adds --no-sandbox to the menu entry.
+  executableArgs: []
 deb:
-  packageName: thesis-desk
+  # electron-builder's own list, plus libgbm1 and libasound2, without which a clean
+  # Ubuntu 24.04 installs the package and then cannot start it.
+  depends:
+    - libgtk-3-0
+    - libnotify4
+    - libnss3
+    - libxss1
+    - libxtst6
+    - xdg-utils
+    - libatspi2.0-0
+    - libuuid1
+    - libsecret-1-0
+    - libgbm1
+    - libasound2t64 | libasound2
 win:
   target: [nsis]
 mac:
@@ -26,3 +44,7 @@ mac:
   category: public.app-category.productivity
   # Not signed until the owner buys certificates.
   identity: null
+  # On the other systems electron-builder keeps these next to the program; on macOS it does not.
+  extraResources:
+    - { from: node_modules/electron/dist/LICENSE, to: LICENSE.electron.txt }
+    - { from: node_modules/electron/dist/LICENSES.chromium.html, to: LICENSES.chromium.html }

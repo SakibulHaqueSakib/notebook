@@ -40,10 +40,11 @@ async function shot(name: string) {
 test.beforeEach(async () => {
   fake = process.env['THESIS_DESK_FAKE'];
   process.env['THESIS_DESK_FAKE'] = '0';
-  // What an AppImage sets: an invented program path, so no path of this computer is in a picture.
-  process.env['APPIMAGE'] = '/opt/thesis-desk/Thesis Desk.AppImage';
   ({ app, close } = await launch());
   page = await app.firstWindow();
+  // What an AppImage sets: an invented program path, so no path of this computer is in a picture.
+  // Only once the window is up: at start it would mean a real AppImage without its sandbox.
+  await app.evaluate(() => void (process.env['APPIMAGE'] = '/opt/thesis-desk/Thesis Desk.AppImage'));
   await page.setViewportSize({ width: 1600, height: 860 });
   folder = mkdtempSync(join(tmpdir(), 'thesis-desk-restore-'));
   await desk(async (d, path) => {
@@ -55,7 +56,6 @@ test.beforeEach(async () => {
 
 test.afterEach(async () => {
   await close();
-  delete process.env['APPIMAGE'];
   rmSync(folder, { recursive: true, force: true });
   if (fake === undefined) delete process.env['THESIS_DESK_FAKE'];
   else process.env['THESIS_DESK_FAKE'] = fake;
@@ -148,10 +148,12 @@ test('a narrow paper page has two tabs and remembers the last', async () => {
 });
 
 test('settings show the setup of this program for each client', async () => {
+  await desk((d) => d.updateSettings({ agentAccess: 'read' }));
   await page.keyboard.press('Control+,');
   const setup = mcpSetup('/opt/thesis-desk/Thesis Desk.AppImage');
   for (const [name, text] of [['Claude Code', setup.claudeCode], ['Claude Desktop', setup.claudeDesktop], ['Codex', setup.codex]] as const) {
     await app.evaluate(({ clipboard }) => clipboard.writeText(''));
+    await page.getByRole('group', { name: 'Set up' }).getByRole('button', { name, exact: true }).click();
     await button(`Copy ${name} setup`).click();
     await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(text);
   }

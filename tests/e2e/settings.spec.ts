@@ -65,12 +65,15 @@ test('agents, setup text, legend, theme', async () => {
   await openSettings();
   const access = page.getByRole('group', { name: 'Agent access' });
   await expect(access.getByRole('button', { name: 'Off' })).toHaveAttribute('aria-pressed', 'true');
+  // No setup to copy while agents are off.
+  await expect(page.getByRole('group', { name: 'Set up' })).toHaveCount(0);
   await access.getByRole('button', { name: 'Can read', exact: true }).click();
   await expect.poll(async () => (await settings()).agentAccess).toBe('read');
 
   await app.evaluate(({ clipboard }) => clipboard.writeText(''));
   const setup = await desk((d) => d.getAgentSetup());
   for (const [name, text] of [['Claude Code', setup.claudeCode], ['Claude Desktop', setup.claudeDesktop], ['Codex', setup.codex]] as const) {
+    await page.getByRole('group', { name: 'Set up' }).getByRole('button', { name, exact: true }).click();
     await button(`Copy ${name} setup`).click();
     await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(text);
   }

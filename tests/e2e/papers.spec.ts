@@ -32,7 +32,7 @@ test.beforeEach(async () => {
   });
   page = await app.firstWindow();
   await nav(/^Papers/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Desk papers' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'My papers' })).toBeVisible();
 });
 
 test.afterEach(async () => {
@@ -76,7 +76,7 @@ test('lists: one-click status, filter, import, check Zotero', async () => {
   await expect.poll(opened).toEqual(['zotero://select/library/items/ITEM2005']);
 
   // It is on the desk now.
-  await tree().getByRole('button', { name: /^Desk papers/ }).click();
+  await tree().getByRole('button', { name: /^My papers/ }).click();
   await page.getByRole('searchbox', { name: 'Filter papers' }).fill('field sensors');
   await expect(row(UNREAD)).toBeVisible();
   await expect(row(FIRST)).toHaveCount(0);
@@ -196,7 +196,7 @@ test('axe finds nothing, in both themes', async () => {
     await tree().getByRole('button', { name: /^Methods/ }).click();
     await expect(row(UNREAD)).toBeVisible();
     await check(`${theme} collection`);
-    await tree().getByRole('button', { name: /^Desk papers/ }).click();
+    await tree().getByRole('button', { name: /^My papers/ }).click();
     await row(FIRST).getByRole('button', { name: FIRST, exact: true }).click();
     await expect(page.locator('.hl-item').first()).toBeVisible();
     await check(`${theme} paper`);

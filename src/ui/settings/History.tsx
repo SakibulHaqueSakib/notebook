@@ -19,6 +19,27 @@ const WHY: Record<OldVersion['why'], string> = {
   agent: 'Changed by an agent',
 };
 
+const CLOSE = 10 * 60_000;
+/**
+ * Saves of one note, for one reason, within ten minutes of the latest of them are one line. Takes
+ * and gives newest first.
+ */
+function together(versions: OldVersion[]): OldVersion[][] {
+  const latest = new Map<string, OldVersion[]>();
+  const groups: OldVersion[][] = [];
+  for (const version of versions) {
+    const key = `${version.noteId}:${version.why}`;
+    const group = latest.get(key);
+    if (group && Date.parse(group[0]!.at) - Date.parse(version.at) <= CLOSE) group.push(version);
+    else {
+      const next = [version];
+      latest.set(key, next);
+      groups.push(next);
+    }
+  }
+  return groups;
+}
+
 function Preview({ id }: { id: string }) {
   const { desk, go } = useApp();
   const load = useCallback((d: Desk) => d.readOldVersion(id), [id]);
@@ -61,8 +82,8 @@ export function History({ noteId }: { noteId: NoteId | null }) {
   const [shown, setShown] = useState(100);
   const [open, setOpen] = useState<string | null>(null);
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const found = (data ?? []).filter((v) => {
-    const all = `${v.title} ${KIND[v.kind]} ${WHY[v.why]}`.toLowerCase();
+  const found = together(data ?? []).filter(([v]) => {
+    const all = `${v!.title} ${KIND[v!.kind]} ${WHY[v!.why]}`.toLowerCase();
     return words.every((word) => all.includes(word));
   });
 
@@ -92,17 +113,40 @@ export function History({ noteId }: { noteId: NoteId | null }) {
       <div className="old-grid">
         <div>
           <ul className="rows" aria-label="Versions">
-            {found.slice(0, shown).map((v) => (
-              <li key={v.id}>
-                <button type="button" className="link-choice" aria-current={v.id === open || undefined} onClick={() => setOpen(v.id)}>
-                  <span>{v.title}</span>
-                  <span className="section-meta">
-                    {KIND[v.kind]} · {WHY[v.why]} · {moment(v.at)}
-                    {v.gone && ' · Not on your desk'}
-                  </span>
-                </button>
-              </li>
-            ))}
+            {found.slice(0, shown).map((group) => {
+              const v = group[0]!;
+              const inside = group.some((x) => x.id === open);
+              const many = group.length > 1;
+              return (
+                <li key={group.at(-1)!.id}>
+                  <button
+                    type="button"
+                    className="link-choice"
+                    aria-current={inside || undefined}
+                    aria-expanded={many ? inside : undefined}
+                    onClick={() => setOpen(v.id)}
+                  >
+                    <span>{v.title}</span>
+                    <span className="section-meta">
+                      {KIND[v.kind]} · {WHY[v.why]} · {moment(v.at)}
+                      {many && ` · ${group.length} versions`}
+                      {v.gone && ' · Not on your desk'}
+                    </span>
+                  </button>
+                  {many && inside && (
+                    <ul className="old-times" aria-label={`Versions of ${v.title}`}>
+                      {group.map((x) => (
+                        <li key={x.id}>
+                          <button type="button" className="link num" aria-current={x.id === open || undefined} onClick={() => setOpen(x.id)}>
+                            {new Date(x.at).toLocaleTimeString('en-GB')}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </li>
+              );
+            })}
           </ul>
           {found.length > shown && <Button onClick={() => setShown(shown + 100)}>Show more</Button>}
         </div>

@@ -58,6 +58,14 @@ const pick = <T>(items: readonly T[], i: number): T => items[i % items.length] a
 const LONG =
   'A deliberately very long title about how calibration drift in low-cost soil moisture probes changes what a season of field measurements can honestly tell us';
 
+/** The keys of a collection and of everything below it. */
+function below(all: ZoteroCollection[], top: ZoteroRef): Set<string> {
+  const keys = new Set([top.key]);
+  // Parents come before their children in the list.
+  for (const c of all) if (c.ref.groupId === top.groupId && c.parentKey && keys.has(c.parentKey)) keys.add(c.ref.key);
+  return keys;
+}
+
 function sample() {
   const workTitles = ['Probe calibration rig', 'Chapter 3: sampling design', 'Field season plan', LONG, 'Data cleaning scripts', 'Ethics renewal', 'Poster for the spring meeting', 'Literature map'];
   const work: WorkItem[] = workTitles.map((title, i) => ({
@@ -177,7 +185,7 @@ function sample() {
   const allRefs = [...papers.flatMap((p) => p.zoteroKeys), ...extra.map((e) => e.ref)];
   spread(allRefs.filter((r) => r.groupId === null), false);
   spread(allRefs.filter((r) => r.groupId !== null), true);
-  for (const c of collections) c.count = [...places.values()].filter((k) => k === c.ref.key).length;
+  for (const c of collections) c.count = [...places.values()].filter((k) => below(collections, c.ref).has(k)).length;
 
   const picture = 'figure-1.svg';
   const annotations = new Map<string, ZoteroAnnotation[]>(
@@ -673,7 +681,8 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
     },
     listZoteroCollections: async () => copy(zotero.folder ? collections : []),
     listZoteroPapers: async (collection) => {
-      const here = (ref: ZoteroRef) => ref.groupId === collection.groupId && places.get(ref.key) === collection.key;
+      const keys = below(collections, collection);
+      const here = (ref: ZoteroRef) => ref.groupId === collection.groupId && keys.has(places.get(ref.key) ?? '');
       return copy([
         ...papers.flatMap((p) => p.zoteroKeys.filter(here).map((ref) => zoteroPaper(p, ref))),
         ...extra.filter((e) => here(e.ref) && !findPaper({ zotero: e.ref })),

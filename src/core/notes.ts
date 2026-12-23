@@ -44,7 +44,11 @@ export function parseNote(path: string, raw: string, version: string): ParsedNot
   let properties: Properties;
   try { properties = doc.toJS() as Properties; } catch { return null; }
   if (!valid(kind, properties)) return null;
-  return { id: properties['id'] as string, title: kind === 'paper' ? properties['title'] as string : title, kind, path, raw, version, properties, bodyStart: match[0].length, yamlStart, yamlEnd, body: raw.slice(match[0].length) };
+  const id = properties['id'] as string;
+  // Two notes with one name: the file of the second ends in the start of its id. Never shown.
+  const suffix = id.length >= 8 ? ' ' + id.slice(0, 8) : '';
+  const shown = suffix && title.length > suffix.length && title.endsWith(suffix) ? title.slice(0, -suffix.length) : title;
+  return { id, title: kind === 'paper' ? properties['title'] as string : shown, kind, path, raw, version, properties, bodyStart: match[0].length, yamlStart, yamlEnd, body: raw.slice(match[0].length) };
 }
 export function createNote(properties: Properties, body: string): string {
   return '---\n' + stringify(properties) + '---\n' + body;

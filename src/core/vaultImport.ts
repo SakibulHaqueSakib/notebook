@@ -1,5 +1,5 @@
 import { parseDocument } from 'yaml';
-import { lines, type Properties } from './notes';
+import { appendSection, lines, paperSection, type Properties } from './notes';
 import { annotationIdentity, annotationLink } from './highlights';
 import type { HighlightColor, ImportedNote, VaultCounts, ZoteroAnnotation } from '../shared/types';
 
@@ -7,6 +7,28 @@ export const emptyCounts = (): VaultCounts => ({ thoughts: 0, meetings: 0, work:
 export const text = (value: unknown): string => typeof value === 'string' ? value : typeof value === 'number' ? String(value) : '';
 export const list = (value: unknown): string[] => Array.isArray(value) ? value.map(text).filter(Boolean) : text(value).split(',').map(s => s.trim()).filter(Boolean);
 export const wikiTarget = (value: unknown) => text(value).replace(/^\[\[|\]\]$/g, '').split('|')[0]!.replace(/\.md$/, '');
+/** `2026-12-23 093000 Lab visit`: the date and time belong in the date field, not in the title. */
+export function datedName(stem: string) {
+  const found = /^(\d{4}-\d\d-\d\d)(?:[ _T-]+(\d\d)(\d\d)(\d\d))?(?:[ _-]+|$)/.exec(stem);
+  return { title: (found && stem.slice(found[0].length)) || stem, date: found?.[1] ?? null, time: found?.[2] ? `${found[2]}:${found[3]}:${found[4]}` : null };
+}
+const blankStart = /^(?:[ \t]*\r?\n)+/;
+/** My notes does not start with empty lines. */
+export function tidyMyNotes(body: string): string {
+  const target = paperSection(body, 'My notes');
+  return target ? body.slice(0, target.start) + body.slice(target.start).replace(blankStart, '') : body;
+}
+/** Notes from a `literature_notes` file, under one quiet line, after what My notes already says. */
+export function addOldNotes(body: string, notes: string): string {
+  if (!notes.trim()) return body;
+  const block = '*From your old notes*\n\n' + notes;
+  const target = paperSection(body, 'My notes');
+  if (!target) return appendSection(body, 'My notes', block);
+  const head = body.slice(0, target.start);
+  const before = body.slice(target.start, target.end).replace(blankStart, '').trimEnd();
+  const rest = body.slice(target.end);
+  return head + (head.endsWith('\n') ? '' : '\n') + (before ? before + '\n\n' : '') + block + '\n' + (rest ? '\n' + rest : '');
+}
 export function splitVaultNote(raw: string): { properties: Properties; body: string } {
   const match = /^\uFEFF?---\r?\n([\s\S]*?)^---[ \t]*(?:\r?\n|$)/m.exec(raw);
   if (!match || match.index !== 0) {

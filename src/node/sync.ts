@@ -8,6 +8,7 @@ import type { Remote, RemoteFile } from './remotes/folder';
 import { kindOf, parseNote, setProperty } from '../core/notes';
 import { removalLimit, syncPlan } from '../core/syncPlan';
 import type { ConflictChoice, Result, StoragePreview, StorageTarget, SyncConflict, SyncState, Version } from '../shared/types';
+import { refuseNewer } from './workspace';
 
 export type { Remote, RemoteFile } from './remotes/folder';
 type Base = { deskId: string; remoteId: string; files: Record<string, Version>; hints?: Record<string, { hint: string; version: Version }>; lastFull?: number };
@@ -51,6 +52,7 @@ async function snapshot(names: string[], read: (rel: string) => Promise<RemoteFi
 function deskId(file: RemoteFile | null): string | null {
   if (!file) return null;
   const value: unknown = JSON.parse(file.bytes.toString('utf8'));
+  refuseNewer((value as { version?: unknown } | null)?.version);
   if (typeof value !== 'object' || value === null || !('id' in value) ||
     typeof value.id !== 'string' || !('version' in value) || value.version !== 1) {
     throw new Error('Invalid desk.json');

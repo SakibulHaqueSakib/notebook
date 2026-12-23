@@ -5,15 +5,27 @@ import { randomUUID } from 'node:crypto';
 import { kindOf, parseNote } from '../core/notes';
 import type { ParsedNote } from '../core/notes';
 import type { BrokenFile } from '../shared/types';
+import { APP_NAME, DESK_VERSION } from '../shared/app';
 import { readBytes, replaceFile, safePath, withLock, isMissing } from './files';
 import type { FileContext } from './files';
+
+/** A desk written by a later version of the app: leave it alone and say why. */
+export class NewerDeskError extends Error {
+  // No name, so String(error) is just the sentence shown to the user.
+  override name = '';
+  constructor() { super(`This desk was made by a newer version of ${APP_NAME}. Update the app to open it.`); }
+}
+export function refuseNewer(version: unknown): void {
+  if (typeof version === 'number' && version > DESK_VERSION) throw new NewerDeskError();
+}
 
 const folders = ['Thoughts', 'Meetings', 'Work', 'Papers', 'AI log'];
 export async function openWorkspace(folder: string): Promise<FileContext> {
   const root = resolve(folder);
   const data = await readBytes(root, 'desk.json');
   const desk = data && JSON.parse(data.bytes.toString()) as { version: number; id: string } | null;
-  if (!desk || desk.version !== 1 || !/^[a-zA-Z0-9_-]+$/.test(desk.id)) throw new Error('This is not a desk folder.');
+  refuseNewer(desk?.version);
+  if (!desk || desk.version !== DESK_VERSION || !/^[a-zA-Z0-9_-]+$/.test(desk.id)) throw new Error('This is not a desk folder.');
   return { root, deskId: desk.id };
 }
 export async function newWorkspace(folder: string): Promise<FileContext> {

@@ -1,7 +1,7 @@
 /** The tree, and next to it the papers on your desk or in one collection. */
 import { useCallback, useState } from 'react';
 import type { Desk, PaperCard, PaperRef, PaperStatus, ZoteroPaper, ZoteroRef } from '../../shared/types';
-import { ago, Button, Empty, ErrorLine, report, Screen, Segmented, Tag, useApp, useData } from '../parts';
+import { ago, Button, Empty, ErrorLine, plural, report, Screen, Segmented, Tag, useApp, useData } from '../parts';
 import { ImportButton, StatusPicker, ZoteroButton } from './bits';
 import { collectionId, Tree } from './Tree';
 
@@ -74,7 +74,14 @@ const fromZotero = (z: ZoteroPaper, card: PaperCard | undefined): Item => ({
   link: z.link,
 });
 
-function Row({ item }: { item: Item }) {
+interface Update {
+  /** Which list the button was pressed on. */
+  view: string;
+  running: boolean;
+  text: string;
+}
+
+function Row({ item, mine }: { item: Item; mine: boolean }) {
   const { go } = useApp();
   return (
     <li className="paper-row">
@@ -95,10 +102,13 @@ function Row({ item }: { item: Item }) {
         </div>
       </div>
       <div className="paper-row-actions">
-        {item.newNotes && <Tag accent>New in Zotero</Tag>}
-        <span className={item.hasNotes ? 'notes-indicator' : 'notes-indicator notes-indicator--none'}>
-          {item.hasNotes ? 'Has notes' : 'No notes'}
-        </span>
+        {item.newNotes && <Tag accent>New highlights</Tag>}
+        {/* On your own list most have notes: only the ones without are worth a word. */}
+        {!(mine && item.hasNotes) && (
+          <span className={item.hasNotes ? 'notes-indicator' : 'notes-indicator notes-indicator--none'}>
+            {item.hasNotes ? 'Has notes' : 'No notes yet'}
+          </span>
+        )}
         <StatusPicker paperRef={item.ref} status={item.status} title={item.title} />
         {item.fromZotero && <ImportButton paperRef={item.ref} hasNotes={item.hasNotes} />}
         <ZoteroButton link={item.link} label={`Open ${item.title} in Zotero`} />
@@ -123,6 +133,7 @@ export function Library() {
   const [filter, setFilter] = useState<Filter>('all');
   const [words, setWords] = useState('');
   const [checking, setChecking] = useState(false);
+  const [update, setUpdate] = useState<Update | null>(null);
 
   const collection = data?.collections.find((c) => collectionId(c.ref) === view);
   const chosen = collection ? view : '';
@@ -164,6 +175,29 @@ export function Library() {
       (!needle || [i.title, ...i.authors, ...i.tags, i.citekey, i.venue, i.year ?? ''].join('\n').toLowerCase().includes(needle)),
   );
 
+  const stale = items?.filter((i) => i.newNotes) ?? [];
+  const updateAll = async () => {
+    const todo = stale;
+    let done = 0;
+    let added = 0;
+    let why = '';
+    for (const [index, item] of todo.entries()) {
+      setUpdate({ view: chosen, running: true, text: `Updating ${index + 1} of ${todo.length}…` });
+      try {
+        const result = await desk.importPaperNotes(item.ref);
+        if (result.ok) {
+          done++;
+          added += result.value.added;
+        } else why = result.problem.message;
+      } catch {
+        why = 'Could not read the notes.';
+      }
+    }
+    const failed = todo.length - done;
+    const text = `Updated ${plural(done, 'paper')}: ${plural(added, 'new highlight')}.`;
+    setUpdate({ view: chosen, running: false, text: failed ? `${text} ${failed} not updated. ${why}` : text });
+  };
+
   const zotero = data?.zotero;
   const check = () => {
     setChecking(true);
@@ -176,7 +210,7 @@ export function Library() {
   return (
     <Screen
       bare
-      title={collection?.name ?? 'Desk papers'}
+      title={collection?.name ?? 'My papers'}
       subtitle={
         collection ? `Zotero collection · ${collection.count} items` : 'Papers with imported notes or a status'
       }
@@ -211,7 +245,16 @@ export function Library() {
               onChange={(e) => setWords(e.target.value)}
               onKeyDown={(e) => e.key === 'Escape' && setWords('')}
             />
+            {(update?.running || stale.length > 0) && (
+              <Button icon="refresh" disabled={update?.running} onClick={() => void updateAll()}>
+                Update all ({stale.length})
+              </Button>
+            )}
           </div>
+          {/* Always there, so the words are read out when they change. */}
+          <p className="update-line" role="status">
+            {update && (update.running || update.view === chosen) ? update.text : ''}
+          </p>
           {/* Reachable by keyboard, so it can be scrolled. */}
           {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
           <div className="papers-list-scroll" tabIndex={0}>
@@ -227,7 +270,7 @@ export function Library() {
             )}
             <ul className="rows">
               {shown?.map((item) => (
-                <Row key={item.key} item={item} />
+                <Row key={item.key} item={item} mine={!collection} />
               ))}
             </ul>
             {shown?.length === 0 && (

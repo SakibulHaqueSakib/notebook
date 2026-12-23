@@ -2768,3 +2768,15 @@ button.link:hover {
     display: none;
   }
 }
+
+/* Maths. KaTeX brings its own look; this only keeps a long formula inside the note. */
+.maths { white-space: normal; }
+.maths-display { display: block; overflow-x: auto; overflow-y: hidden; text-align: center; }
+/* In the editor the note's own empty lines already make the room. */
+.editor-box .maths .katex-display { margin: var(--space-1) 0; }
+/* A line of dashes: a thin rule, in both views. */
+.cm-rule { display: inline-block; width: 100%; vertical-align: middle; border-top: 1px solid var(--border-default); }
+.note-text hr { border: 0; border-top: 1px solid var(--border-default); }
+
+.update-line { margin: 0; padding: var(--space-2) var(--space-4) 0; font-size: var(--text-sm); color: var(--text-secondary); }
+.update-line:empty { padding: 0; }

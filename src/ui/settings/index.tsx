@@ -108,6 +108,8 @@ function Storage({ settings, sync }: { settings: WorkspaceSettings; sync: SyncSt
 function Agents({ settings, setup }: { settings: WorkspaceSettings; setup: AgentSetup }) {
   const { desk } = useApp();
   const chosen = AGENT_CHOICES.find(([value]) => value === settings.agentAccess)!;
+  const [client, setClient] = useState<keyof AgentSetup>('claudeCode');
+  const [, name, help] = CLIENTS.find(([key]) => key === client)!;
   return (
     <Section title="AI agents">
       <Row label="Agent access" help={chosen[2]}>
@@ -118,16 +120,18 @@ function Agents({ settings, setup }: { settings: WorkspaceSettings; setup: Agent
           onChange={(agentAccess) => void desk.updateSettings({ agentAccess }).then(report)}
         />
       </Row>
-      {CLIENTS.map(([key, name, help]) => (
-        <div key={key}>
-          <Row label={name} help={help}>
-            <Button aria-label={`Copy ${name} setup`} onClick={() => copyText(setup[key])}>
+      {settings.agentAccess !== 'off' && (
+        <div className="setup-box">
+          <div className="setup-head">
+            <Segmented label="Set up" options={CLIENTS.map(([key, label]) => [key, label] as const)} value={client} onChange={setClient} />
+            <Button aria-label={`Copy ${name} setup`} onClick={() => copyText(setup[client])}>
               Copy
             </Button>
-          </Row>
-          <pre className="setup-text mono">{setup[key]}</pre>
+          </div>
+          <p className="setting-help">{help}</p>
+          <pre className="setup-text mono">{setup[client]}</pre>
         </div>
-      ))}
+      )}
     </Section>
   );
 }

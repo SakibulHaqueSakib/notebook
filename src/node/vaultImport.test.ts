@@ -165,3 +165,35 @@ test('keeps multi-paragraph comments and pictures without links, and drops templ
   expect(later.leftOut).toContainEqual({ path: 'literature_notes/images', message: 'Only the pictures your notes use were brought in.' });
   for (const gone of ['.base', 'Similar papers', 'yellow-', 'blue-', '###', 'Related::', 'Zotero PDF Link']) expect(paper.body).not.toContain(gone);
 });
+
+test('names files after their title, keeps the date in its field and starts old notes quietly', async () => {
+  temp = await mkdtemp(join(tmpdir(), 'desk-vault-'));
+  vi.stubEnv('THESIS_DESK_STATE', join(temp, 'state'));
+  const ctx = await newWorkspace(join(temp, 'desk'));
+  const source = join(temp, 'vault');
+  for (const folder of ['PhD/Meetings', 'PhD/Thoughts/old', 'PhD/AI log', 'PhD/Papers', 'literature_notes']) await mkdir(join(source, folder), { recursive: true });
+  await writeFile(join(source, 'PhD/Meetings/2026-03-02 Meeting with Robin.md'), '---\ntype: meeting\n---\nTalk\n');
+  await writeFile(join(source, 'PhD/Thoughts/2026-03-03 Same name.md'), 'One\n');
+  await writeFile(join(source, 'PhD/Thoughts/old/2026-03-04 Same name.md'), 'Two\n');
+  await writeFile(join(source, 'PhD/AI log/2026-03-05 093000 Sorted things.md'), '---\ndone: Sorted\n---\n');
+  await writeFile(join(source, 'PhD/Papers/card.md'), '---\ntitle: Card study\ncitekey: card\nstatus: Reading\n---\n## My notes\n\n\n## To do\n');
+  await writeFile(join(source, 'literature_notes/card.md'), '%% begin notes %%\nWords from before\n%% end notes %%\n');
+  await writeFile(join(source, 'literature_notes/alone.md'), 'Title: Alone study\n%% begin notes %%\nMore words\n%% end notes %%\n');
+  const run = () => withLock(ctx.deskId, () => runVaultImport(ctx, source));
+  expect((await run()).problems).toEqual([]);
+  const notes = (await indexWorkspace(ctx)).notes;
+  const of = (kind: string) => notes.filter(n => n.kind === kind);
+  expect(of('meeting')[0]).toMatchObject({ path: 'Meetings/Meeting with Robin.md', title: 'Meeting with Robin', properties: { date: '2026-03-02' } });
+  expect(of('thought').map(n => n.title)).toEqual(['Same name', 'Same name']);
+  expect(of('thought').map(n => n.path).sort()).toEqual(['Thoughts/Same name ' + of('thought').find(n => n.path !== 'Thoughts/Same name.md')!.id.slice(0, 8) + '.md', 'Thoughts/Same name.md']);
+  expect(of('aiLog')[0]).toMatchObject({ title: 'Sorted things', properties: { when: '2026-03-05T09:30:00' } });
+  expect(of('paper').map(n => [n.path, n.body.slice(0, n.body.indexOf('## To do'))]).sort()).toEqual([
+    ['Papers/alone.md', '## My notes\n*From your old notes*\n\nMore words\n\n'],
+    ['Papers/card.md', '## My notes\n*From your old notes*\n\nWords from before\n\n'],
+  ]);
+  // A second run adds nothing, also when the record of the first is lost.
+  expect((await run()).added).toMatchObject({ meetings: 0, thoughts: 0, papers: 0 });
+  await rm(join(temp, 'state'), { recursive: true });
+  await run();
+  expect((await indexWorkspace(ctx)).notes.filter(n => n.kind === 'meeting')).toHaveLength(1);
+});

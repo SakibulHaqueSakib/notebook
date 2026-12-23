@@ -1,10 +1,12 @@
 /** Note text shown read-only. No raw HTML, no pictures from elsewhere, links only through the app. */
 import DOMPurify from 'dompurify';
 import MarkdownIt from 'markdown-it';
-import { useMemo, type MouseEvent } from 'react';
+import { useLayoutEffect, useMemo, useRef, type MouseEvent } from 'react';
 import { useApp } from './context';
 import { report } from './data';
+import { mathsSpan } from './drawMaths';
 import { dateWords } from './format';
+import { findMaths, type Maths } from './maths';
 
 const markdown = new MarkdownIt({ html: false });
 // Plain text only: code keeps what was typed.
@@ -12,20 +14,61 @@ markdown.renderer.rules['text'] = (tokens, i) => markdown.utils.escapeHtml(dateW
 // A picture becomes its description: nothing is ever fetched.
 markdown.renderer.rules['image'] = (tokens, i) => markdown.utils.escapeHtml(tokens[i]?.content ?? '');
 
+// Where maths was, while Markdown reads the rest: characters no note needs.
+const PLACE = /\uE000(\d+)\uE001/;
+
+function setAside(text: string): { words: string; maths: Maths[] } {
+  const clean = text.replace(/[\uE000\uE001]/g, '');
+  const maths = findMaths(clean);
+  let words = '';
+  let at = 0;
+  maths.forEach((m, i) => {
+    words += `${clean.slice(at, m.from)}\uE000${i}\uE001`;
+    at = m.to;
+  });
+  return { words: words + clean.slice(at), maths };
+}
+
+/** Put the maths where it was, drawn. In code it stays as typed. */
+function putBack(root: HTMLElement, maths: Maths[]) {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const holding: Text[] = [];
+  while (walker.nextNode()) {
+    const node = walker.currentNode as Text;
+    if (PLACE.test(node.data)) holding.push(node);
+  }
+  for (const node of holding) {
+    const code = !!node.parentElement?.closest('code');
+    // Every second part is the number of a piece of maths.
+    const parts = node.data.split(new RegExp(PLACE, 'g')).map((part, i) => {
+      if (!(i % 2)) return part;
+      const found = maths[Number(part)]!;
+      return code ? found.source : mathsSpan(found);
+    });
+    node.replaceWith(...parts);
+  }
+}
+
 export function NoteText({ text }: { text: string }) {
   const { shell } = useApp();
-  const html = useMemo(
-    () =>
-      DOMPurify.sanitize(markdown.render(text), {
-        USE_PROFILES: { html: true },
-        FORBID_TAGS: ['img', 'style', 'form', 'input', 'button', 'textarea', 'select'],
-        FORBID_ATTR: ['style'],
-      })
-        // Task lines: a box to look at, not a mark to read.
-        .replace(/<li>(\s*<p>)?\[ \] /g, '<li>$1☐ ')
-        .replace(/<li>(\s*<p>)?\[[xX]\] /g, '<li>$1☑ '),
-    [text],
-  );
+  const holder = useRef<HTMLDivElement>(null);
+  const { html, maths } = useMemo(() => {
+    const { words, maths } = setAside(text);
+    const html = DOMPurify.sanitize(markdown.render(words), {
+      USE_PROFILES: { html: true },
+      FORBID_TAGS: ['img', 'style', 'form', 'input', 'button', 'textarea', 'select'],
+      FORBID_ATTR: ['style'],
+    })
+      // Task lines: a box to look at, not a mark to read.
+      .replace(/<li>(\s*<p>)?\[ \] /g, '<li>$1☐ ')
+      .replace(/<li>(\s*<p>)?\[[xX]\] /g, '<li>$1☑ ');
+    return { html, maths };
+  }, [text]);
+  // Filled by hand, so that drawing again never wipes the maths.
+  useLayoutEffect(() => {
+    holder.current!.innerHTML = html;
+    putBack(holder.current!, maths);
+  }, [html, maths]);
   const open = (event: MouseEvent) => {
     const link = (event.target as HTMLElement).closest('a');
     if (!link) return;
@@ -35,6 +78,6 @@ export function NoteText({ text }: { text: string }) {
   // The links inside are what is clicked and reached by keyboard.
   return (
     // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
-    <div className="note-text" onClick={open} onAuxClick={open} dangerouslySetInnerHTML={{ __html: html }} />
+    <div ref={holder} className="note-text" onClick={open} onAuxClick={open} />
   );
 }

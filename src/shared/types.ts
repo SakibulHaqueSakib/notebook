@@ -351,7 +351,7 @@ export interface ZoteroCollection {
   parentKey: string | null;
   name: string;
   libraryName: string;
-  /** Papers directly in this collection. */
+  /** Papers in this collection and in those below it, each once. */
   count: number;
   link: string;
 }

@@ -8,6 +8,7 @@ import type { Range } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { changeTask } from '../../core/tasks';
 import { DATE_MARK, dateWords, today } from './format';
+import { inMaths } from './mathsEditor';
 
 class Tick extends WidgetType {
   constructor(
@@ -62,7 +63,22 @@ class Bullet extends WidgetType {
   }
 }
 
+class Rule extends WidgetType {
+  override eq() {
+    return true;
+  }
+  toDOM() {
+    const line = document.createElement('span');
+    line.className = 'cm-rule';
+    return line;
+  }
+  override ignoreEvent() {
+    return false;
+  }
+}
+
 const hidden = Decoration.replace({});
+const rule = Decoration.replace({ widget: new Rule() });
 const bullet = Decoration.replace({ widget: new Bullet() });
 
 function marks(view: EditorView): DecorationSet {
@@ -76,7 +92,7 @@ function marks(view: EditorView): DecorationSet {
   }
   const editing = (pos: number) => active.has(doc.lineAt(pos).number);
   const hide = (from: number, to: number, look = hidden) => {
-    if (from < to && !editing(from) && doc.lineAt(from).to >= to) found.push(look.range(from, to));
+    if (from < to && !editing(from) && !inMaths(view.state, from) && doc.lineAt(from).to >= to) found.push(look.range(from, to));
   };
 
   for (const { from, to } of view.visibleRanges) {
@@ -91,11 +107,14 @@ function marks(view: EditorView): DecorationSet {
       to,
       enter: ({ name, node }) => {
         const heading = /^(?:ATX|Setext)Heading(\d)$/.exec(name);
-        if (heading) {
+        if (heading && !inMaths(view.state, node.from)) {
           found.push(Decoration.line({ class: `cm-heading cm-h${heading[1]}` }).range(doc.lineAt(node.from).from));
         } else if (name === 'HeaderMark' && node.parent?.name.startsWith('ATX')) {
           const space = doc.sliceString(node.to, node.to + 1) === ' ' ? 1 : 0;
           hide(node.from, node.to + space);
+        } else if (name === 'HorizontalRule' || (name === 'HeaderMark' && node.parent?.name === 'SetextHeading2')) {
+          // A line of dashes, also where Markdown takes it to make the line above a heading.
+          hide(node.from, node.to, rule);
         } else if (name === 'QuoteMark') {
           found.push(Decoration.line({ class: 'cm-quote' }).range(doc.lineAt(node.from).from));
           hide(node.from, node.to + (doc.sliceString(node.to, node.to + 1) === ' ' ? 1 : 0));
