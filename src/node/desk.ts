@@ -142,7 +142,9 @@ export function createDesk({ who, oneDrive, googleDrive }: { who: 'user' | 'agen
       return await withLock(ctx.deskId, async () => {
         const active = await context();
         if (active?.deskId !== ctx.deskId || active.root !== ctx.root) return changed();
+        owners = null;
         const result = await fn(who === 'agent' ? { ...ctx, why: 'agent' } : ctx, await indexWorkspace(ctx));
+        owners = null;
         if (result.ok) { notify(); sync?.localChanged(); }
         return result;
       });
@@ -254,18 +256,34 @@ export function createDesk({ who, oneDrive, googleDrive }: { who: 'user' | 'agen
     }
     catch { return null; }
   }
+  /** Which file holds which paper's highlights. One reading of the folder serves a whole list of papers. */
+  let owners: { root: string; until: number; paths: Promise<Map<string, string>> } | null = null;
+  function highlightOwners(ctx: FileContext): Promise<Map<string, string>> {
+    if (owners?.root === ctx.root && Date.now() < owners.until) return owners.paths;
+    const read = async () => {
+      const found = new Map<string, string>();
+      const names = await readdir(await safePath(ctx.root, 'Highlights')).catch(() => []);
+      for (const name of names.sort()) {
+        if (!name.endsWith('.json') || name.includes('(conflict ') || name === 'legend.json') continue;
+        try {
+          const data = await readBytes(ctx.root, 'Highlights/' + name);
+          const id = data && (JSON.parse(data.bytes.toString()) as Partial<ImportedNote>).paperId;
+          if (id && !found.has(id)) found.set(id, 'Highlights/' + name);
+        } catch { /* A broken file belongs to no paper. */ }
+      }
+      return found;
+    };
+    owners = { root: ctx.root, until: Date.now() + 1000, paths: read() };
+    return owners.paths;
+  }
+  /** Under the paper's own file name, or wherever a renamed file left them. */
   async function ownedHighlights(ctx: FileContext, n: ParsedNote) {
     const preferred = highlightsPath(n.path);
     const first = await readBytes(ctx.root, preferred).catch(() => null);
     if (first && importedData(first.bytes, n.id)) return { ...first, path: preferred };
-    const paths = (await readdir(await safePath(ctx.root, 'Highlights')).catch(() => []))
-      .filter(name => name.endsWith('.json') && !name.includes('(conflict ') && name !== 'legend.json')
-      .map(name => 'Highlights/' + name).filter(path => path !== preferred);
-    for (const path of paths) {
-      const data = await readBytes(ctx.root, path).catch(() => null);
-      if (data && importedData(data.bytes, n.id)) return { ...data, path };
-    }
-    return null;
+    const path = (await highlightOwners(ctx).catch(() => null))?.get(n.id);
+    const data = path ? await readBytes(ctx.root, path).catch(() => null) : null;
+    return path && data && importedData(data.bytes, n.id) ? { ...data, path } : null;
   }
   async function imported(ctx: FileContext, n: ParsedNote): Promise<ImportedNote | null> {
     const data = await ownedHighlights(ctx, n);
