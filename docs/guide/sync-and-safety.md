@@ -50,7 +50,7 @@ If a note changes on disk while you type, your words stay in the editor beside t
 - **Mounts without hard links**: Folder sync prefers hard links so two computers cannot overwrite each other. On mounts without hard links, it falls back to a checked rename; if two computers upload the exact same file at the exact same instant, one remote version can be overwritten (both computers still keep their own copy in local history).
 - **Hardware, OS, or mount faults**: Sudden power loss, disk corruption, a mount returning bad bytes or falsely reporting a write succeeded, or changes created and deleted completely between scans.
 - **Same-computer symlink tampering**: Paths refuse symlinks and `..` right before use, but another program on this computer with write access to your desk folder could swap a directory in between.
-- **Untested environments**: Tested on Linux with local folders and simulated delays; real slow network mounts, Windows, and macOS filesystems have not yet been tested end-to-end.
+- **Untested environments**: Tested on Linux with local folders and simulated delays, and on Windows 11 with local folders and a network share; real slow network mounts, OneDrive's own Windows folder, and macOS have not yet been tested end-to-end. Renaming a note so that only capital letters change (for example by hand in the folder) stops sync with "Names differ only by case".
 
 ## Where files live, backup, and leaving
 

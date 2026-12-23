@@ -14,7 +14,7 @@ Notebook keeps your tasks, work, meetings, thoughts, papers, and AI logs as plai
   chmod +x notebook-0.1.0-x86_64.AppImage
   ./notebook-0.1.0-x86_64.AppImage
   ```
-- **Windows (`.exe`) and macOS (`.dmg`)**: Installers are built automatically, but are not yet code-signed or tested on those systems. Your system may ask you to confirm opening an unsigned app.
+- **Windows (`.exe`) and macOS (`.dmg`)**: The installers are not yet code-signed, so your system may ask you to confirm opening an unsigned app. The Windows one installs for you alone, without administrator rights; the macOS one has not been tested yet.
 
 ## 2. First run
 
