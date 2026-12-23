@@ -1,64 +1,92 @@
-# Sync and safety
+# Sync, copies, and safety
 
-Notebook is local first. Every screen works offline; sync copies changes between your desk folder and one remote folder.
+Notebook works offline first. Every screen works without a network; sync copies changes between your desk folder and one remote folder.
+
+## Storage settings
+
+![Sync settings](img/storage-settings.png)
+
+Open **Settings → Sync** to choose how and when your desk syncs:
+
+- **When to sync** (per computer):
+  - **Automatic**: syncs at app start, shortly after local changes, every 10 minutes, and on **Sync now**. It does not run at quit; the next start sends what is left.
+  - **Only when I press Sync**: waits until you click **Sync** in the sidebar (which counts local changes waiting to go up) or **Sync now** in Settings. AI agents cannot trigger a manual sync.
+- **Storage options**:
+  - **Synced folder**: any local folder synced by another tool (a OneDrive mount, Dropbox, Nextcloud, Syncthing, or a network drive). AI agents can call `sync_now` for a synced folder.
+  - **Google Drive**: shown only when built with a Google client ID (see [Connect Google Drive](../googledrive-setup.md)). Uses the `drive.file` scope and tracks files by Drive ID. Choose an existing Notebook folder or create a new one, then review the preview.
+  - **OneDrive**: shown only when built with a Microsoft app ID (see [Connect OneDrive](../onedrive-setup.md)). Cloud sync runs in the desktop app.
+
+During a first connection or upload, you see counts first and can keep working while files sync.
+
+## Copies by hand
+
+Under **Settings → Sync → Copies by hand**:
+
+- **Save a copy** writes the whole desk to one `.zip` file (outside the desk folder; up to 512 MB and 10,000 files).
+- **Bring in a copy** previews what will come in before changing anything. It never removes files, and where a note differs on both sides, both versions are kept.
+  - On first run, you choose a new folder for the desk from the `.zip`.
+  - When a desk is already open, you can only bring in copies of that same desk.
 
 ## How sync works
 
-Connect one of two storage types in **Settings**:
-
-- **Synced folder**: Any local folder synced by another tool (a OneDrive mount, Dropbox, Nextcloud, Syncthing, or a network drive).
-- **OneDrive**: Direct sync through Microsoft Graph (shown only if your build includes a OneDrive app ID; see [Connect OneDrive](../onedrive-setup.md)). AI agents can trigger sync for a synced folder; OneDrive sync runs in the app.
-
-Sync runs at app start, ~1.5 seconds after local changes, every 10 minutes, and on **Sync now**. It does not run at quit; the next start sends what is left.
-
-Files are compared by SHA-256 byte hash against `base` (the last agreed state):
+Files are compared by SHA-256 hash against `base` (the last agreed state):
 
 1. Both sides match → nothing to do.
 2. Only one side changed → that side wins.
-3. One side changed and the other deleted the file → the existing file wins.
-4. Both sides changed differently → both are kept as a conflict. (For `Highlights/*.json`, the newer Zotero import wins and the older copy goes to local history.)
+3. One side changed and the other removed the file → the existing file wins.
+4. Both sides changed differently → both versions are kept as a conflict. (For `Highlights/*.json`, including `Highlights/legend.json`, the newer timestamp wins and the older copy goes to local history.)
 
 **Safety checks on every run**:
 
-- **Right desk**: Remote `desk.json` must be readable and carry your desk ID (catches unmounted, empty, or wrong folders).
-- **First connection**: Starts from an empty base, previews counts (send, get, differ), and never removes anything.
-- **No silent deletions**: Listing errors stop the run. Apparent remote deletions are re-checked by name before touching your local copy. Removed files go to local history and remote `.notebook-trash/`.
-- **Many removals**: If a run would remove more than `max(5, min(20, 10% of files))`, sync pauses and asks you to approve that exact list.
-- **Timestamp lies**: Automatic runs use size and modification time as hints; **Sync now** and a once-a-day scan hash every remote file's bytes.
+- **Right desk**: remote `desk.json` must be readable and carry your desk ID (catches unmounted, empty, or wrong folders).
+- **First connection**: starts from an empty base, previews counts (send, get, differ), and never removes anything.
+- **No silent deletions**: listing errors stop the run. Apparent remote deletions are re-checked by name before removing anything locally. Removed files go to local history and remote `.notebook-trash/`.
+- **Many removals**: if a run would remove more than `max(5, min(20, 10% of files))`, sync pauses and asks you to approve that exact list.
+- **Timestamp lies**: automatic runs use size and modification time as hints; **Sync now** and a once-a-day scan read and hash every remote file.
 - **Never synced**: `.git`, `node_modules`, `__pycache__`, `.trash`, `.notebook-trash`, `.notebook-tmp-*`, and `*.tmp`.
 
-## What a conflict is
+## Sync conflicts
 
 ![Sync conflicts screen](img/conflict.png)
 
-A conflict happens when the same note changes on two computers before they sync. Nothing is deleted: the remote version keeps the original name, and your local version is saved beside it as `name (conflict DEVICE YYYY-MM-DD HHMM <hash>).md` and synced too.
+A conflict happens when the same note changes on two computers before they sync. Nothing is deleted: the synced version keeps the original name, and your local version is saved beside it as `name (conflict DEVICE YYYY-MM-DD HHMM <hash>).md` and synced too.
 
-Open **Review conflict** in the banner (or **Settings → Sync conflicts**) to compare lines and pick **Keep both** (assigns a new note ID so both notes appear), **Keep the synced one**, or **Keep the one from \<device\>**. Any dropped version goes to local history.
+Click **Review conflict** in the banner (or **Settings → Sync → Review**) to compare both versions and pick **Keep both** (gives the copy a new ID so both notes appear), **Keep the synced one**, or **Keep the one from \<device\>**. Any dropped version goes to local history.
 
-If a note changes on disk while you type, your words stay in the editor beside the other version with **Keep both**, **Keep mine**, or **Use the other** (asks twice).
+If a note changes on disk while you type, your words stay in the editor beside the other version with **Keep both**, **Keep mine**, or **Use the other**.
+
+## Older versions
+
+![Older versions screen](img/older-versions.png)
+
+Every overwrite or removal keeps the previous copy on this computer for **90 days** (up to 500 MB; the latest version of a removed note stays the full 90 days). Open **More → Older versions** on any note, or **Settings → Older versions** for all notes.
+
+- Saves of one note within ten minutes group into one line (such as *3 versions*); click it to pick a time.
+- Search matches words inside kept versions, as well as titles, kinds, and reasons.
+- Preview, then click **Restore**. Restoring over an existing note keeps the current copy first. Restoring a removed paper brings back its highlights and keeps current AI summary requests.
 
 ## What can and cannot be guaranteed
 
 **Protected**:
 
-- **Interrupted saves and crashes**: Local writes stage to a temp file, `fsync` to disk, check the expected hash, and copy the old version to local history first. Sync creates a copy before replacing anything, writes `base` last, and derives trash/conflict names from content hashes so resuming after a kill converges cleanly (tested with real process kills).
-- **Slow storage**: Remote sync runs outside the local save lock, so slow storage does not block typing.
+- **Interrupted saves and crashes**: local writes go to a temp file, `fsync` to disk, check the expected hash, and copy the old version to local history first. Sync writes a copy before replacing anything, writes `base` last, and names trash/conflict files from content hashes so resuming after a kill converges cleanly.
+- **Slow storage**: remote sync runs outside the local save lock, so slow storage never blocks typing.
 
 **Cannot be guaranteed**:
 
-- **External editors**: Outside programs do not hold Notebook's lock. An edit made in the tiny gap between checking a file and replacing it can be missed.
-- **Mounts without hard links**: Folder sync prefers hard links so two computers cannot overwrite each other. On mounts without hard links, it falls back to a checked rename; if two computers upload the exact same file at the exact same instant, one remote version can be overwritten (both computers still keep their own copy in local history).
-- **Hardware, OS, or mount faults**: Sudden power loss, disk corruption, a mount returning bad bytes or falsely reporting a write succeeded, or changes created and deleted completely between scans.
-- **Same-computer symlink tampering**: Paths refuse symlinks and `..` right before use, but another program on this computer with write access to your desk folder could swap a directory in between.
-- **Untested environments**: Tested on Linux with local folders and simulated delays; real slow network mounts, Windows, and macOS filesystems have not yet been tested end-to-end.
+- **External editors**: outside programs do not hold Notebook's lock, so an edit made in the tiny gap between checking and replacing a file can be missed.
+- **Mounts without hard links**: folder sync prefers hard links. Without them, it falls back to a checked rename; simultaneous uploads to the same file can overwrite one remote copy (both computers still keep theirs in local history).
+- **Hardware, OS, or mount faults**: sudden power loss, disk corruption, bad bytes returned by a mount, or changes created and deleted between scans.
+- **Same-computer symlink tampering**: paths reject symlinks and `..` right before use, but another local program with write access to your desk folder could swap a directory in between.
+- **Untested environments**: tested on Linux with local folders and simulated delays; real slow network mounts, Windows, and macOS filesystems have not yet been tested end-to-end.
 
 ## Where files live, backup, and leaving
 
-- **Your desk folder** (synced): `desk.json`, `Thoughts/*.md`, `Meetings/*.md`, `Work/*.md`, `Papers/*.md`, `AI log/*.md`, `Tasks.md`, `Highlights/*.json`, `Highlights/pictures/*`.
-- **App state folder** (this computer only):
+- **Your desk folder** (synced): `desk.json`, `Thoughts/*.md`, `Meetings/*.md`, `Work/*.md`, `Papers/*.md`, `Summaries/*.md`, `Drafts/*.md`, `Drafts/versions/`, `AI log/*.md`, `Tasks.md`, `Highlights/*.json` (including `legend.json`), `Highlights/pictures/*`.
+- **App state folder** (this computer only — not synced):
   - Linux: `~/.local/state/notebook/` (or `$XDG_STATE_HOME/notebook`)
   - macOS: `~/Library/Application Support/Notebook/`
   - Windows: `%LOCALAPPDATA%\Notebook\`
-  - Contains `settings.json`, encrypted OneDrive tokens (if signed in), and `desks/<deskId>/` (`history/`, `history.jsonl`, `base.json`, `import.json`, `activity.jsonl`, `lock`).
-- **Back up**: Sync is not a backup. Copy your desk folder regularly to an external drive or backup tool, and back up your Zotero folder separately.
-- **Leave anytime**: Your notes are plain UTF-8 Markdown with YAML properties and `- [ ]` tasks; highlights are JSON and standard images. Open the folder in any editor—no export needed. Uninstall the app and delete the state folder above if you want a clean slate.
+  - Contains `settings.json`, encrypted sign-in tokens (if signed in), and `desks/<deskId>/` (`history/`, `history.jsonl`, `base.json`, `import.json`, `activity.jsonl`, `drafts/`, `fulltext/`, `lock`).
+- **Back up**: sync is not a backup. Copy your desk folder (or use **Save a copy**) regularly to an external drive, and back up your Zotero folder separately.
+- **Leave anytime**: notes are plain UTF-8 Markdown with YAML properties and `- [ ]` tasks; highlights are JSON and standard images. Open the folder in any editor — no export needed. Uninstall the app and delete the state folder above for a clean slate.
