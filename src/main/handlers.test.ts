@@ -48,7 +48,7 @@ it('takes only folders the user picked, or the ones already in the settings', as
   expect(await call('desk:openSyncedDesk', { kind: 'folder', path: '/invented/picked' }, '/invented/other')).toMatchObject(refused);
   // The suggested place for a new desk needs no picking.
   const suggested = await call('shell:suggestedFolder') as string;
-  expect(suggested).toBe(join('/invented/home', 'Thesis Desk'));
+  expect(suggested).toBe(join('/invented/home', 'Notebook'));
   expect(await call('desk:createDesk', suggested)).toMatchObject({ ok: true });
   // What the settings already hold stays usable.
   await desk.updateSettings({ zoteroFolder: '/invented/zotero' });

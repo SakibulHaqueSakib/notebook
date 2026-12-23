@@ -47,7 +47,7 @@ beforeEach(async () => {
   await fs.mkdir(ctx.root);
   await fs.mkdir(remoteRoot);
   await fs.writeFile(path.join(ctx.root, 'desk.json'), marker);
-  vi.stubEnv('THESIS_DESK_STATE', path.join(dir, 'state'));
+  vi.stubEnv('NOTEBOOK_STATE', path.join(dir, 'state'));
 });
 afterEach(async () => {
   vi.unstubAllEnvs();

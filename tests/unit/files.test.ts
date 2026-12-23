@@ -14,7 +14,7 @@ beforeEach(async () => {
   dir = await fs.mkdtemp(path.join(tmpdir(), 'desk-files-'));
   ctx = { root: path.join(dir, 'desk'), deskId: 'test' };
   await fs.mkdir(ctx.root);
-  vi.stubEnv('THESIS_DESK_STATE', path.join(dir, 'state'));
+  vi.stubEnv('NOTEBOOK_STATE', path.join(dir, 'state'));
 });
 afterEach(async () => {
   vi.unstubAllEnvs();
@@ -65,7 +65,7 @@ test('a crashed process releases its lock for the next caller', async () => {
       await new Promise(resolve => setInterval(resolve, 60_000));
     });`;
   const child = spawn(process.execPath, ['--input-type=module', '-e', script], {
-    env: { ...process.env, THESIS_DESK_STATE: path.join(dir, 'state') },
+    env: { ...process.env, NOTEBOOK_STATE: path.join(dir, 'state') },
     stdio: 'ignore',
   });
   const exited = once(child, 'exit');
@@ -147,11 +147,11 @@ test('create verifies an ambiguous link and drops only the first part of a faile
 
 test('Electron launcher overrides a sentinel state directory', async () => {
   const sentinel = path.join(dir, 'sentinel');
-  vi.stubEnv('THESIS_DESK_STATE', sentinel);
+  vi.stubEnv('NOTEBOOK_STATE', sentinel);
   const { _electron } = await import('@playwright/test');
   const launch = vi.spyOn(_electron, 'launch').mockImplementation(async options => {
-    expect(options?.env?.['THESIS_DESK_STATE']).not.toBe(sentinel);
-    expect(options?.env?.['THESIS_DESK_STATE']).toBe(path.join(options?.env?.['HOME'] ?? '', 'deskState'));
+    expect(options?.env?.['NOTEBOOK_STATE']).not.toBe(sentinel);
+    expect(options?.env?.['NOTEBOOK_STATE']).toBe(path.join(options?.env?.['HOME'] ?? '', 'deskState'));
     throw new Error('launch verified');
   });
   try {

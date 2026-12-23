@@ -1,7 +1,7 @@
-/** Name and ids. Working name: change it here (and in package.json, electron-builder.yml). */
-export const APP_NAME = 'Thesis Desk';
-export const APP_ID = 'app.thesisdesk';
-export const CLI_NAME = 'thesis-desk';
+/** Name and ids. To rename, see README. */
+export const APP_NAME = 'Notebook';
+export const APP_ID = 'app.notebook';
+export const CLI_NAME = 'notebook';
 
 /** Version written to `desk.json`. */
 export const DESK_VERSION = 1;

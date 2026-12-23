@@ -23,7 +23,7 @@ export const randomRounds = (start: number) => test('two computers, seeded round
   await fs.writeFile(path.join(other.root, 'desk.json'), marker);
   const contexts = [ctx, other];
   const states = [path.join(dir, 'state'), path.join(dir, 'other-state')];
-  const use = (index: number) => { vi.stubEnv('THESIS_DESK_STATE', states[index]); };
+  const use = (index: number) => { vi.stubEnv('NOTEBOOK_STATE', states[index]); };
 
   let seed = start;
   const random = (max: number) => {
@@ -105,12 +105,12 @@ export const randomRounds = (start: number) => test('two computers, seeded round
     const add = (list: string[]) => { for (const token of list) found.add(token); };
     for (const root of [...contexts.map(c => c.root), remoteRoot]) {
       for (const entry of await fs.readdir(root, { recursive: true })) {
-        if (entry.startsWith('.thesis-desk-trash')) continue;
-        expect(path.basename(entry), 'round ' + round).not.toMatch(/^\.thesis-desk-tmp-|\.tmp$/);
+        if (entry.startsWith('.notebook-trash')) continue;
+        expect(path.basename(entry), 'round ' + round).not.toMatch(/^\.notebook-tmp-|\.tmp$/);
       }
       for (const rel of await listFolder(root)) add(tokens((await readBytes(root, rel))!.bytes));
     }
-    const trash = path.join(remoteRoot, '.thesis-desk-trash');
+    const trash = path.join(remoteRoot, '.notebook-trash');
     for (const name of await fs.readdir(trash).catch(() => [])) {
       if (/^[a-f0-9]{64}$/.test(name)) add(words.get(name) ?? words.set(name, tokens(await fs.readFile(path.join(trash, name)))).get(name)!);
     }

@@ -12,8 +12,8 @@ export function syncPlan(path: string, base: Version | null, local: Version | nu
 }
 
 export function ignoredPath(rel: string): boolean {
-  return rel.split('/').some(part => ['.git', 'node_modules', '__pycache__', '.trash', '.thesis-desk-trash'].includes(part) ||
-    part.startsWith('.thesis-desk-tmp-') || part.endsWith('.tmp'));
+  return rel.split('/').some(part => ['.git', 'node_modules', '__pycache__', '.trash', '.notebook-trash'].includes(part) ||
+    part.startsWith('.notebook-tmp-') || part.endsWith('.tmp'));
 }
 
 export function removalLimit(fileCount: number): number {

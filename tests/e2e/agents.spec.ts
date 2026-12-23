@@ -11,8 +11,8 @@ import type { Result } from '../../src/shared/types';
 test('agents use stdio, share a desk and obey live access levels', async () => {
   const home = await mkdtemp(join(tmpdir(), 'desk-agents-'));
   const state = join(home, 'state');
-  const previous = process.env.THESIS_DESK_STATE;
-  process.env.THESIS_DESK_STATE = state;
+  const previous = process.env.NOTEBOOK_STATE;
+  process.env.NOTEBOOK_STATE = state;
   const clients: Client[] = [];
   try {
     const dirs = ['config', 'cache', 'data', 'runtime', 'zotero'];
@@ -21,14 +21,14 @@ test('agents use stdio, share a desk and obey live access levels', async () => {
     const desk = createDesk({ who: 'user' });
     expect((await desk.createDesk(join(home, 'desk'))).ok).toBe(true);
     expect((await desk.updateSettings({ zoteroFolder: join(home, 'zotero') })).ok).toBe(true);
-    const env = { HOME: home, USERPROFILE: home, THESIS_DESK_STATE: state,
+    const env = { HOME: home, USERPROFILE: home, NOTEBOOK_STATE: state,
       XDG_CONFIG_HOME: join(home, 'config'), XDG_CACHE_HOME: join(home, 'cache'),
       XDG_DATA_HOME: join(home, 'data'), XDG_STATE_HOME: state, XDG_RUNTIME_DIR: join(home, 'runtime'),
       ELECTRON_DISABLE_SANDBOX: '1' };
     async function connect() {
       const client = new Client({ name: 'invented-test', version: '1' });
       clients.push(client);
-      const packaged = process.env.THESIS_DESK_TEST_BINARY;
+      const packaged = process.env.NOTEBOOK_TEST_BINARY;
       await client.connect(new StdioClientTransport({
         command: packaged || resolve('node_modules/electron/dist/electron'),
         args: packaged ? ['mcp'] : [resolve('.'), 'mcp'],
@@ -83,8 +83,8 @@ test('agents use stdio, share a desk and obey live access levels', async () => {
     expect(await call('list_tasks', {}, b)).toMatchObject({ ok: false, problem: { code: 'notAllowed' } });
   } finally {
     await Promise.all(clients.map(client => client.close()));
-    if (previous === undefined) delete process.env.THESIS_DESK_STATE;
-    else process.env.THESIS_DESK_STATE = previous;
+    if (previous === undefined) delete process.env.NOTEBOOK_STATE;
+    else process.env.NOTEBOOK_STATE = previous;
     await rm(home, { recursive: true, force: true });
   }
 });

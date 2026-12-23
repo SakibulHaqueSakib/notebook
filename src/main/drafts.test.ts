@@ -3,7 +3,7 @@ import { createFakeDesk } from './fakeDesk';
 import type { BodyEdit, Result } from '../shared/types';
 import type { DraftFinder, Saved } from '../ui/parts/drafts';
 
-const prefix = 'thesis-desk:draft:';
+const prefix = 'notebook:draft:';
 const rawKey = 'meeting:shared:title';
 const scoped = (id: string) => prefix + `desk:${id}:${rawKey}`;
 

@@ -25,7 +25,7 @@ export async function pick(app: ElectronApplication, page: Page, folder: string)
 }
 
 export async function launch(): Promise<{ app: ElectronApplication; close: () => Promise<void> }> {
-  const home = mkdtempSync(join(tmpdir(), 'thesis-desk-e2e-'));
+  const home = mkdtempSync(join(tmpdir(), 'notebook-e2e-'));
   const own = (name: string) => {
     const path = join(home, name);
     mkdirSync(path, { mode: 0o700 });
@@ -46,7 +46,7 @@ export async function launch(): Promise<{ app: ElectronApplication; close: () =>
     XDG_CACHE_HOME: own('cache'),
     XDG_STATE_HOME: own('state'),
     XDG_RUNTIME_DIR: own('runtime'),
-    THESIS_DESK_STATE: own('deskState'),
+    NOTEBOOK_STATE: own('deskState'),
   });
 
   const args = [resolve(__dirname, '../..'), `--user-data-dir=${own('userData')}`];

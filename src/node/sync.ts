@@ -132,7 +132,7 @@ export async function downloadDesk(remote: Remote, folder: string): Promise<Resu
     const marker = await readRemote(remote, 'desk.json');
     const id = deskId(marker);
     if (!marker || !id || !/^[a-zA-Z0-9_-]+$/.test(id)) return error('Storage has no valid desk.', 'invalid');
-    staging = await fs.mkdtemp(path.join(path.dirname(root), '.thesis-desk-tmp-download-'));
+    staging = await fs.mkdtemp(path.join(path.dirname(root), '.notebook-tmp-download-'));
     const ctx = { root: staging, deskId: id };
     return await withLock(id + '-sync', async () => {
       const names = await remote.list();

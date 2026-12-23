@@ -100,7 +100,7 @@ test('upload sessions, Retry-After, conditional trash and offline use fake Graph
       if (refuseMove) { res.statusCode = 412; res.end(); return; }
       const move = JSON.parse(data.toString()) as { name: string; parentReference: { id: string } };
       expect(move.name).toBe('note.md');
-      expect([...folders].find(([, id]) => id === move.parentReference.id)?.[0]).toContain('.thesis-desk-trash/');
+      expect([...folders].find(([, id]) => id === move.parentReference.id)?.[0]).toContain('.notebook-trash/');
       trash = contents; contents = null; send({});
     } else { res.statusCode = 404; res.end(); }
   };
@@ -197,7 +197,7 @@ async function withDrive(run: (fake: ReturnType<typeof fakeDrive>, remote: OneDr
   const temp = await mkdtemp(join(tmpdir(), 'desk-graph-fake-'));
   const fake = fakeDrive();
   vi.stubGlobal('fetch', fake.fetch);
-  vi.stubEnv('THESIS_DESK_STATE', join(temp, 'state'));
+  vi.stubEnv('NOTEBOOK_STATE', join(temp, 'state'));
   try { await run(fake, new OneDriveRemote('Desk', 'account', async () => 'fake', 'http://graph.test', join(temp, 'cache')), temp); }
   finally {
     vi.unstubAllGlobals();

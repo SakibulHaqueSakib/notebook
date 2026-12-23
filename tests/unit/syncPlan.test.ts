@@ -20,7 +20,7 @@ test('all 27 combinations of absent and two versions follow the ordered rules', 
   expect(removalLimit(1)).toBe(5);
   expect(removalLimit(100)).toBe(10);
   expect(removalLimit(1000)).toBe(20);
-  for (const ignored of ['.git/x', 'a/node_modules/x', '.thesis-desk-trash/x', '.trash/x', 'a/__pycache__/x', '.thesis-desk-tmp-test', 'a.tmp']) {
+  for (const ignored of ['.git/x', 'a/node_modules/x', '.notebook-trash/x', '.trash/x', 'a/__pycache__/x', '.notebook-tmp-test', 'a.tmp']) {
     expect(ignoredPath(ignored)).toBe(true);
   }
 });

@@ -1,13 +1,13 @@
 {
-  "name": "thesis-desk",
-  "productName": "Thesis Desk",
+  "name": "notebook",
+  "productName": "Notebook",
   "version": "0.1.0",
   "description": "Tasks, work, papers and AI activity for researchers, on one calm screen.",
   "private": true,
   "license": "UNLICENSED",
-  "author": "Thesis Desk",
-  "homepage": "https://example.invalid/thesis-desk",
-  "desktopName": "thesis-desk.desktop",
+  "author": "Notebook",
+  "homepage": "https://example.invalid/notebook",
+  "desktopName": "notebook.desktop",
   "main": "out/main/index.js",
   "engines": {
     "node": ">=22.12.0"

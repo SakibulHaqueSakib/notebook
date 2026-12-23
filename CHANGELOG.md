@@ -1,10 +1,10 @@
 # Changelog
 
-All notable changes to Thesis Desk are listed here.
+All notable changes to Notebook are listed here.
 
 ## 0.1.0 — Unreleased
 
-First version of Thesis Desk.
+First version of Notebook.
 
 ### Added
 
@@ -17,7 +17,7 @@ First version of Thesis Desk.
 - **Local history and Older versions**: Keeps previous copies of overwritten and removed notes for 90 days (up to 500 MB) on this computer, with preview and one-click restore in **Settings → Older versions** and each note's **More** menu.
 - **Sync**: Local-first sync via a synced folder or OneDrive (Microsoft Graph, enabled when built with a client ID). Content-hash planning, first-connection preview, conflict viewer (**Keep both** / **Keep the synced one** / **Keep the one from \<device\>**), mass-removal approval, and crash-safe write ordering.
 - **Obsidian vault import**: One-time, repeatable read-only import with preview and report. Brings in notes, tasks, paper notes, highlights, and pictures without duplicating on repeat runs.
-- **AI agents**: Bundled CLI (`thesis-desk`) and stdio MCP server (`thesis-desk mcp`) with 17 tools, **Off** / **Can read** / **Can read and change** access switch, per-change undo in **AI log**, and copyable setup snippets for Claude Code, Claude Desktop, and Codex.
+- **AI agents**: Bundled CLI (`notebook`) and stdio MCP server (`notebook mcp`) with 17 tools, **Off** / **Can read** / **Can read and change** access switch, per-change undo in **AI log**, and copyable setup snippets for Claude Code, Claude Desktop, and Codex.
 - **Packaging**: Linux `AppImage` and `deb` installers built and verified; Windows (`nsis`) and macOS (`dmg`) build targets configured in CI.
 
 ### Known limits

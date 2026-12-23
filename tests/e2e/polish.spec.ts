@@ -29,8 +29,8 @@ const answer = (channel: string, value: unknown) =>
   );
 
 test.beforeEach(async () => {
-  fake = process.env['THESIS_DESK_FAKE'];
-  process.env['THESIS_DESK_FAKE'] = '1';
+  fake = process.env['NOTEBOOK_FAKE'];
+  process.env['NOTEBOOK_FAKE'] = '1';
   ({ app, close } = await launch());
   page = await app.firstWindow();
   await page.setViewportSize({ width: 1600, height: 860 });
@@ -39,8 +39,8 @@ test.beforeEach(async () => {
 
 test.afterEach(async () => {
   await close();
-  if (fake === undefined) delete process.env['THESIS_DESK_FAKE'];
-  else process.env['THESIS_DESK_FAKE'] = fake;
+  if (fake === undefined) delete process.env['NOTEBOOK_FAKE'];
+  else process.env['NOTEBOOK_FAKE'] = fake;
 });
 
 test('Today fits one 1600x860 screen', async () => {

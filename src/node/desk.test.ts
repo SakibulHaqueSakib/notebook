@@ -13,7 +13,7 @@ import { createDesk } from './desk';
 import { indexWorkspace, openWorkspace } from './workspace';
 
 let temp: string;
-beforeEach(async () => { temp = await mkdtemp(join(tmpdir(), 'desk-test-')); vi.stubEnv('THESIS_DESK_STATE',join(temp,'state')); });
+beforeEach(async () => { temp = await mkdtemp(join(tmpdir(), 'desk-test-')); vi.stubEnv('NOTEBOOK_STATE',join(temp,'state')); });
 afterEach(async () => { vi.unstubAllEnvs(); await rm(temp,{recursive:true,force:true}); });
 it('serializes task writes, refuses stale references, watches edits, and hides broken ids', async () => {
   const desk = createDesk({who:'user'});
@@ -111,7 +111,7 @@ it('rejects reserved note names before creation or rename', async () => {
   await desk.createDesk(join(temp,'desk'));
   const added = await desk.addThought({title:'Original',body:'Keep these words'});
   if (!added.ok) throw new Error(added.problem.message);
-  for (const title of ['Example (conflict discussion)', '.thesis-desk-tmp-example']) {
+  for (const title of ['Example (conflict discussion)', '.notebook-tmp-example']) {
     expect(await desk.updateThought(added.value.id,{title})).toMatchObject({ok:false});
     expect(await desk.addThought({title,body:'New'})).toMatchObject({ok:false});
     expect(await desk.readNote(added.value.id)).toMatchObject({title:'Original',body:'Keep these words'});

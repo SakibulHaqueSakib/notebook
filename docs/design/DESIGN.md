@@ -1,4 +1,4 @@
-# Thesis Desk — Design Specification
+# Notebook — Design Specification
 
 Reference implementation: `docs/design/tokens.css`, `docs/design/mockup.html`, `docs/design/mockup.css`.
 Target feel: a calm archival paper-and-ink desktop tool. The chrome stays warm-neutral so papers, the 8 Zotero highlight colours, and task urgency carry the colour.

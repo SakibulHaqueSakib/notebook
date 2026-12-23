@@ -1,6 +1,6 @@
-# Thesis Desk: plan
+# Notebook: plan
 
-"Thesis Desk" is a working name. It lives in one constant (`src/shared/app.ts`) so it can change late.
+The name is Notebook (was "Thesis Desk" until 24 Dec 2026). Not for sale; it may become open source later.
 
 ## What it is
 A desktop app (Linux, Windows, macOS) for a researcher: tasks, work, meetings, thoughts, papers and what AI
@@ -107,7 +107,7 @@ Content is identified by the SHA-256 of its bytes. `base` is the last agreed sta
 4. Both changed and one is absent: the existing version wins.
 5. Both changed, different content: `Highlights/*.json` takes the later import (the other goes to history). Any other file keeps both: the remote version keeps the
    name, the local one becomes `name (conflict DEVICE YYYY-MM-DD HHMM <first 6 of hash>).md` and is uploaded too.
-Removing means moving to local history, or to the remote `.thesis-desk-trash/`.
+Removing means moving to local history, or to the remote `.notebook-trash/`.
 
 Safety rules, each with a test:
 - **The right place.** `base` belongs to one desk id and one remote folder. The remote `desk.json` must be readable and carry our desk id at the start of every
@@ -122,11 +122,11 @@ Safety rules, each with a test:
 - **Mounts lie about size and time.** Those are only a hint for skipping reads. "Sync now" and one run a day read every remote file. A changed revision only counts if the bytes differ.
 - One run at a time per desk. Every write goes through `src/node/files.ts` (below).
 - Names: refuse absolute paths, `..`, symlinks and special files. Report names that differ only by case or Unicode form, and names Windows does not allow.
-- Never synced: `.git`, `node_modules`, `__pycache__`, `.trash`, `.thesis-desk-trash`, temp files.
+- Never synced: `.git`, `node_modules`, `__pycache__`, `.trash`, `.notebook-trash`, temp files.
 Runs: at start, shortly after local changes, every 10 minutes, and on the Sync now button. Not at quit: the next start sends what is left.
 
 ### One way to write: `src/node/files.ts`
-App, CLI, MCP, importer and sync all use it. State lives outside the desk folder: `stateDir()` (per platform, same for app and CLI, env `THESIS_DESK_STATE` for tests) `/desks/<deskId>/`
+App, CLI, MCP, importer and sync all use it. State lives outside the desk folder: `stateDir()` (per platform, same for app and CLI, env `NOTEBOOK_STATE` for tests) `/desks/<deskId>/`
 with `lock`, `history/`, `base.json`, `import.json`, `activity.jsonl`.
 ```ts
 withLock<T>(deskId, fn: () => Promise<T>): Promise<T>      // across processes, held briefly, survives a crashed owner and a reused pid
@@ -140,7 +140,7 @@ safePath(root, rel): Promise<string>                        // throws on escape,
 Read, decide and write happen inside the same lock. Editors outside the app do not take part; the version check is what protects them.
 
 ## AI agents
-`thesis-desk <command>` and `thesis-desk mcp` (stdio) run from the installed app; no separate Node needed.
+`notebook <command>` and `notebook mcp` (stdio) run from the installed app; no separate Node needed.
 Tools: overview, search, read_note, list_tasks, add_task, complete_task, list_papers, set_paper_status, add_paper_note,
 list_work, add_work, update_work, add_thought, add_meeting, log_done, import_paper_notes, sync_now.
 - Settings has one switch: agents Off / Can read / Can read and change. Starts Off; first run asks. Checked on every call, also in a running MCP session.
@@ -166,3 +166,50 @@ Trial on real data: download only, into a new local folder, and compare every fi
 
 ## Rules for test data
 The repository may be sold or published. Fixtures are invented. Never copy the user's notes, paper list, names or paths into it.
+
+# Version 0.2
+
+Decisions for the features asked for on 24 Dec 2026. Everything above still holds unless a line here changes it.
+
+## Highlight meanings
+- What a colour means is the user's own, never Zotero's (Zotero knows only colours). A change shows at once on every paper.
+- It belongs to the desk, not to one computer: it moves from this computer's settings into a file in the desk that syncs
+  (later change wins, no conflict copies). The first run takes over the old setting.
+- Editable in Settings and directly on a paper: an **Edit meanings** button by the colour chips.
+- Highlights themselves still come only with Check Zotero and Update notes. No timer.
+
+## Graph
+- A **Graph** view inside Papers: papers and tags as dots; lines for "has this tag" and "similar paper". Similar links stand out from tag links.
+- Papers on the desk only. Tags are the user's tags plus the paper's Zotero tags (switch for the latter).
+- Drag, zoom, pan, hover lights up neighbours, click opens the paper, click a tag to filter. Search box, filter by status. "Show in graph" on a paper page.
+- Also usable without a mouse: the same links as a plain list. Reduced motion: the layout is computed first, then shown still.
+
+## Summaries by AI
+- Two tick boxes on a paper, for AI: **Summarise my notes** and **Read and summarise the full paper**. Paper properties `aiNotes`, `aiFullText`: absent or `wanted`.
+- The result is its own file, never mixed with My notes or `Highlights/`: `Summaries/<paper file name> (notes).md` and `… (full text).md`, with
+  properties `id, paper, of (notes | fullText), at, source`. `source` is the hash of what was summarised, so the page can say "Your notes changed since".
+  Saving a summary clears the tick. Ticking again asks for a new one; the old one goes to history.
+- **The agent learns what to do from the tools, not from the user's prompt.** The MCP server's instructions and `list_ai_requests` say what is waiting and give the steps.
+- Full text: the PDF from Zotero (read only, through a copy) is turned into Markdown by **docling with formula enrichment** and pictures of the figures. The agent reads that
+  Markdown and those pictures, never pages of the PDF as images. The result lives in the state folder of this computer (`desks/<id>/fulltext/<attachment>/`), is not synced and
+  can always be made again. Docling runs as a separate program in its own Python environment, installed only when the user presses a button; nothing is sent anywhere.
+
+## Drafts
+- New screen **Drafts**: the user's own papers, reports, thesis chapters. `Drafts/<name>.md`: `id, kind (paper | report | thesis | slides | other), status (writing | review | submitted | done), venue, due, work`; body has
+  `## Notes` and `## Edits`. An edit is a task line, optionally with a place: `- [ ] text at:chapters/intro.tex:120`. Edits also show under Tasks.
+- The LaTeX folder stays where it is. Its path, main `.tex` and `.pdf` are remembered per computer, in the state folder, not in the synced note.
+- The page shows the files, the PDF inside the app, the edits and the notes. **Make PDF** runs `latexmk` with `-norc -no-shell-escape`.
+- **Keep a version**: text files (`.tex .bib .sty .cls .bst`) and the PDF are copied into `Drafts/versions/<draft id>/<time> <label>/` in the desk, so they sync and can be compared.
+- Agents: list drafts, read notes, edits and files, change a file by exact replacement, tick an edit, make the PDF. Only text files inside the linked folder; no symlinks out of it, no hidden files.
+  Every change by an agent keeps the old file, shows in the activity list and can be undone.
+
+## Storage
+- **When to sync**: Automatic (as now) or **Only when I press Sync**.
+- **Google Drive**: like OneDrive: system browser, PKCE, scope `drive.file` only, hidden until built with a client id. Files are found by their Drive id, never by name alone (Drive allows two files with one name).
+- **By hand**: *Save a copy* writes the whole desk to one `.zip`; *Bring in a copy* reads one and joins it like a first connection: it never removes anything, and where both differ both are kept.
+
+## Other systems
+- **Windows**: the same app. Built and tested in a Windows virtual machine.
+- **macOS**: the same app. Apple allows macOS virtual machines only on Apple computers, so it is built and tested on GitHub's Mac machines.
+- **Android**: the same screens and the same desk service, on the phone's own copy of the desk, synced through OneDrive, Google Drive or a copy by hand. Zotero, docling, LaTeX and agents stay on the computer; the phone shows what they brought in.
+  Every screen works from 360 px wide.

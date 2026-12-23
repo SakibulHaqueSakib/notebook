@@ -69,8 +69,8 @@ describe('Zotero', () => {
     expect(first.missingPictures).toHaveLength(1);
     expect(first.added).toBe(3);
     const state = join(folder, 'state');
-    const oldState = process.env.THESIS_DESK_STATE;
-    process.env.THESIS_DESK_STATE = state;
+    const oldState = process.env.NOTEBOOK_STATE;
+    process.env.NOTEBOOK_STATE = state;
     try {
       const ctx = { root: folder, deskId: 'invented-desk' };
       const written = await withLock(ctx.deskId, () => writePreparedPaperNotes(ctx, 'Highlights/paper.json', first, null));
@@ -80,8 +80,8 @@ describe('Zotero', () => {
       expect(await withLock(ctx.deskId, () => writePreparedPaperNotes(ctx, 'Highlights/paper.json', first, null)))
         .toMatchObject({ ok: false, problem: { code: 'changed' } });
     } finally {
-      if (oldState === undefined) delete process.env.THESIS_DESK_STATE;
-      else process.env.THESIS_DESK_STATE = oldState;
+      if (oldState === undefined) delete process.env.NOTEBOOK_STATE;
+      else process.env.NOTEBOOK_STATE = oldState;
     }
     expect(first.imported.tags).toEqual(['botany']);
     expect(first.imported.annotations.map((annotation) => annotation.type)).toEqual(['ink', 'highlight', 'image']);

@@ -27,11 +27,11 @@ export const HISTORY_DAYS = 90;
 export const HISTORY_BYTES = 500 * 1024 * 1024;
 
 export function stateDir(): string {
-  return process.env.THESIS_DESK_STATE || (platform() === 'win32'
-    ? path.join(process.env.LOCALAPPDATA || homedir(), 'Thesis Desk')
+  return process.env.NOTEBOOK_STATE || (platform() === 'win32'
+    ? path.join(process.env.LOCALAPPDATA || homedir(), 'Notebook')
     : platform() === 'darwin'
-      ? path.join(homedir(), 'Library', 'Application Support', 'Thesis Desk')
-      : path.join(process.env.XDG_STATE_HOME || path.join(homedir(), '.local', 'state'), 'thesis-desk'));
+      ? path.join(homedir(), 'Library', 'Application Support', 'Notebook')
+      : path.join(process.env.XDG_STATE_HOME || path.join(homedir(), '.local', 'state'), 'notebook'));
 }
 export function deskStateDir(deskId: string): string {
   if (!/^[a-zA-Z0-9_-]+$/.test(deskId)) throw new Error('Invalid desk id');
@@ -89,7 +89,7 @@ class Overtaken extends FileChanged {
 }
 export async function atomicWrite(file: string, bytes: Buffer, guard?: () => Promise<boolean>, createOnly = false): Promise<void> {
   await fs.mkdir(path.dirname(file), { recursive: true });
-  const temp = path.join(path.dirname(file), '.thesis-desk-tmp-' + randomUUID());
+  const temp = path.join(path.dirname(file), '.notebook-tmp-' + randomUUID());
   try {
     const handle = await fs.open(temp, 'wx');
     try { await handle.writeFile(bytes); await handle.sync(); }
@@ -308,7 +308,7 @@ export async function removeFile(ctx: FileContext, rel: string, expected: Versio
     if (!old || old.version !== expected) return changed();
     await preserve(ctx, rel, old, ctx.why ?? 'removed');
     const file = await safePath(ctx.root, rel);
-    const staged = path.join(path.dirname(file), '.thesis-desk-tmp-remove-' + expected + '-' + randomUUID());
+    const staged = path.join(path.dirname(file), '.notebook-tmp-remove-' + expected + '-' + randomUUID());
     await fs.rename(file, staged);
     const moved = await readBytes(path.dirname(staged), path.basename(staged));
     if (!moved) throw new Error('Removed file is missing');

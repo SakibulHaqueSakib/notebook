@@ -11,7 +11,7 @@ let temp = '';
 afterEach(async () => { vi.unstubAllEnvs(); if (temp) await rm(temp, { recursive: true, force: true }); });
 test('copies vault once and reports changed source', async () => {
   temp = await mkdtemp(join(tmpdir(), 'desk-vault-'));
-  vi.stubEnv('THESIS_DESK_STATE', join(temp, 'state'));
+  vi.stubEnv('NOTEBOOK_STATE', join(temp, 'state'));
   const ctx = await newWorkspace(join(temp, 'desk'));
   const source = join(temp, 'vault');
   await mkdir(join(source, 'PhD/Work'), { recursive: true });
@@ -40,7 +40,7 @@ test('copies vault once and reports changed source', async () => {
 });
 test.runIf(!!process.env['VAULT_IMPORT_STAGING'])('staging counts', async () => {
   temp = await mkdtemp(join(tmpdir(), 'desk-vault-'));
-  vi.stubEnv('THESIS_DESK_STATE', join(temp, 'state'));
+  vi.stubEnv('NOTEBOOK_STATE', join(temp, 'state'));
   const ctx = await newWorkspace(join(temp, 'desk'));
   const result = await previewVaultImport(ctx, process.env['VAULT_IMPORT_STAGING']!);
   console.log(JSON.stringify({ counts: result.toAdd, problems: Object.fromEntries([...new Set(result.problems.map(p => p.message))].map(message => [message, result.problems.filter(p => p.message === message).length])) }));
@@ -48,7 +48,7 @@ test.runIf(!!process.env['VAULT_IMPORT_STAGING'])('staging counts', async () => 
 
 test('merges papers and reports skipped cards together', async () => {
   temp = await mkdtemp(join(tmpdir(), 'desk-vault-'));
-  vi.stubEnv('THESIS_DESK_STATE', join(temp, 'state'));
+  vi.stubEnv('NOTEBOOK_STATE', join(temp, 'state'));
   const ctx = await newWorkspace(join(temp, 'desk'));
   const source = join(temp, 'vault');
   await mkdir(join(source, 'PhD/Papers'), { recursive: true });
@@ -73,7 +73,7 @@ test('merges papers and reports skipped cards together', async () => {
 
 test('imports multiline highlights, comments, tags and related pictures', async () => {
   temp = await mkdtemp(join(tmpdir(), 'desk-vault-'));
-  vi.stubEnv('THESIS_DESK_STATE', join(temp, 'state'));
+  vi.stubEnv('NOTEBOOK_STATE', join(temp, 'state'));
   const ctx = await newWorkspace(join(temp, 'desk'));
   const source = join(temp, 'vault');
   await mkdir(join(source, 'literature_notes/assets'), { recursive: true });
@@ -103,7 +103,7 @@ test('imports multiline highlights, comments, tags and related pictures', async 
 
 test('keeps multi-paragraph comments and pictures without links, and drops template lines', async () => {
   temp = await mkdtemp(join(tmpdir(), 'desk-vault-'));
-  vi.stubEnv('THESIS_DESK_STATE', join(temp, 'state'));
+  vi.stubEnv('NOTEBOOK_STATE', join(temp, 'state'));
   const ctx = await newWorkspace(join(temp, 'desk'));
   const source = join(temp, 'vault');
   await mkdir(join(source, 'PhD/Papers'), { recursive: true });
@@ -169,7 +169,7 @@ test('keeps multi-paragraph comments and pictures without links, and drops templ
 
 test('names files after their title, keeps the date in its field and starts old notes quietly', async () => {
   temp = await mkdtemp(join(tmpdir(), 'desk-vault-'));
-  vi.stubEnv('THESIS_DESK_STATE', join(temp, 'state'));
+  vi.stubEnv('NOTEBOOK_STATE', join(temp, 'state'));
   const ctx = await newWorkspace(join(temp, 'desk'));
   const source = join(temp, 'vault');
   for (const folder of ['PhD/Meetings', 'PhD/Thoughts/old', 'PhD/AI log', 'PhD/Papers', 'literature_notes']) await mkdir(join(source, folder), { recursive: true });
@@ -201,7 +201,7 @@ test('names files after their title, keeps the date in its field and starts old 
 
 async function vault(files: Record<string, string>) {
   temp = await mkdtemp(join(tmpdir(), 'desk-vault-'));
-  vi.stubEnv('THESIS_DESK_STATE', join(temp, 'state'));
+  vi.stubEnv('NOTEBOOK_STATE', join(temp, 'state'));
   const ctx = await newWorkspace(join(temp, 'desk'));
   const source = join(temp, 'vault');
   for (const [path, text] of Object.entries(files)) {

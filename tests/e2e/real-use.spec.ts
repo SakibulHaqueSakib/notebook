@@ -26,14 +26,14 @@ const shot = async (name: string) => {
 };
 
 async function start(fakeDesk: boolean) {
-  process.env['THESIS_DESK_FAKE'] = fakeDesk ? '1' : '0';
+  process.env['NOTEBOOK_FAKE'] = fakeDesk ? '1' : '0';
   ({ app, close } = await launch());
   page = await app.firstWindow();
   errors = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.setViewportSize({ width: 1600, height: 860 });
-  folder = mkdtempSync(join(tmpdir(), 'thesis-desk-use-'));
+  folder = mkdtempSync(join(tmpdir(), 'notebook-use-'));
   if (!fakeDesk) {
     await pick(app, page, join(folder, 'desk'));
     await desk(async (d, path) => {
@@ -45,14 +45,14 @@ async function start(fakeDesk: boolean) {
 }
 
 test.beforeEach(() => {
-  fake = process.env['THESIS_DESK_FAKE'];
+  fake = process.env['NOTEBOOK_FAKE'];
 });
 
 test.afterEach(async () => {
   await close();
   rmSync(folder, { recursive: true, force: true });
-  if (fake === undefined) delete process.env['THESIS_DESK_FAKE'];
-  else process.env['THESIS_DESK_FAKE'] = fake;
+  if (fake === undefined) delete process.env['NOTEBOOK_FAKE'];
+  else process.env['NOTEBOOK_FAKE'] = fake;
 });
 
 const NOTE = [

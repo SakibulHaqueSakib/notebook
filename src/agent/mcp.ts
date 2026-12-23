@@ -3,7 +3,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { tools } from './tools';
 
 export async function startMcp(): Promise<void> {
-  const server = new McpServer({ name: 'thesis-desk', version: '1.0.0' });
+  const server = new McpServer({ name: 'notebook', version: '1.0.0' });
   for (const [name, tool] of Object.entries(tools)) {
     server.registerTool(name, { description: tool.description, inputSchema: tool.schema }, async (args: unknown) => {
       const result = await tool.call(args);

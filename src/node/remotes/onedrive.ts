@@ -182,7 +182,7 @@ export class OneDriveRemote implements Remote {
       if (!current) await this.upload(rel, bytes);
       else {
         // Upload beside the trash first: a slow or failed upload must leave the live file where it is.
-        const staged = '.thesis-desk-trash/upload-' + randomUUID();
+        const staged = '.notebook-trash/upload-' + randomUUID();
         await this.upload(staged, bytes);
         const item = await this.item(staged);
         const parent = await this.ensureFolder(rel.split('/').slice(0, -1).join('/'));
@@ -198,12 +198,12 @@ export class OneDriveRemote implements Remote {
     try {
       const current = await this.read(rel);
       if (!current || current.version !== expected.version || (expected.revision && current.revision !== expected.revision)) return false;
-      const trash = await this.ensureFolder('.thesis-desk-trash/' + expected.version + '/' + hashBytes(Buffer.from(rel)));
+      const trash = await this.ensureFolder('.notebook-trash/' + expected.version + '/' + hashBytes(Buffer.from(rel)));
       const name = rel.split('/').pop()!;
       const old = await this.item(rel);
       if (!old || old.eTag !== current.revision) return false;
       // A previously saved identical version may already occupy the trash name.
-      const existing = await this.item('.thesis-desk-trash/' + expected.version + '/' + hashBytes(Buffer.from(rel)) + '/' + name);
+      const existing = await this.item('.notebook-trash/' + expected.version + '/' + hashBytes(Buffer.from(rel)) + '/' + name);
       await this.request('/me/drive/items/' + encodeURIComponent(old.id), {
         method: 'PATCH', headers: { 'Content-Type': 'application/json', 'If-Match': current.revision! },
         body: JSON.stringify({ parentReference: { id: trash.id }, name: existing ? old.id + '-' + name : name }),

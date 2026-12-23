@@ -65,14 +65,14 @@ if (nodeMode) {
           app.exit(1);
           return;
         }
-        const clientId = (import.meta as ImportMeta & { env: Record<string, string | undefined> }).env.MAIN_VITE_THESIS_DESK_ONEDRIVE_CLIENT_ID;
+        const clientId = (import.meta as ImportMeta & { env: Record<string, string | undefined> }).env.MAIN_VITE_NOTEBOOK_ONEDRIVE_CLIENT_ID;
         const oneDrive = clientId ? new OneDriveAuth(clientId, {
           available: async () => await safeStorage.isAsyncEncryptionAvailable() &&
             (process.platform !== 'linux' || !['basic_text', 'unknown'].includes(safeStorage.getSelectedStorageBackend())),
           encrypt: text => safeStorage.encryptStringAsync(text),
           decrypt: async bytes => (await safeStorage.decryptStringAsync(bytes)).result,
         }, url => shell.openExternal(url)) : undefined;
-        serve(process.env.THESIS_DESK_FAKE === '1' ? createFakeDesk() : createDesk({ who: 'user', oneDrive }));
+        serve(process.env.NOTEBOOK_FAKE === '1' ? createFakeDesk() : createDesk({ who: 'user', oneDrive }));
         createWindow();
         app.on('activate', () => {
           if (BrowserWindow.getAllWindows().length === 0) createWindow();

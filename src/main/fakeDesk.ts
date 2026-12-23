@@ -299,14 +299,14 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
   const { work, meetings, thoughts, aiLog, papers, extra, collections, places, annotations, picture, tasks, myNotes, toExplore, similar, activity, conflicts } = data;
 
   let settings: WorkspaceSettings = {
-    folder: empty ? null : '/demo/Thesis Desk',
+    folder: empty ? null : '/demo/Notebook',
     setupDone: !empty,
     deviceName: 'Demo computer',
     theme: 'system',
     agentAccess: 'off',
     legend: { yellow: 'regular', orange: 'definition', gray: 'heading', red: 'contradicting', green: 'positive', blue: 'interesting', purple: 'negative/confusing', magenta: 'positive/confusing' },
     zoteroFolder: empty ? null : '/demo/Zotero',
-    storage: empty ? null : { kind: 'folder', path: '/demo/Cloud/Thesis Desk' },
+    storage: empty ? null : { kind: 'folder', path: '/demo/Cloud/Notebook' },
     oneDriveAvailable: true,
     oneDriveAccount: null,
   };
@@ -561,9 +561,9 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
     },
     // Made up: the real commands need the installed app's path.
     getAgentSetup: async () => ({
-      claudeCode: "claude mcp add --transport stdio thesis-desk -- '/demo/thesis-desk' mcp",
-      claudeDesktop: JSON.stringify({ mcpServers: { 'thesis-desk': { command: '/demo/thesis-desk', args: ['mcp'] } } }, null, 2),
-      codex: '[mcp_servers.thesis-desk]\ncommand = "/demo/thesis-desk"\nargs = ["mcp"]',
+      claudeCode: "claude mcp add --transport stdio notebook -- '/demo/notebook' mcp",
+      claudeDesktop: JSON.stringify({ mcpServers: { 'notebook': { command: '/demo/notebook', args: ['mcp'] } } }, null, 2),
+      codex: '[mcp_servers.notebook]\ncommand = "/demo/notebook"\nargs = ["mcp"]',
     }),
 
     listTasks: async ({ sources, includeDone }) =>
@@ -757,7 +757,7 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
       setSettings({ oneDriveAccount: null });
       return ok(null);
     },
-    listOneDriveFolders: async (path) => ok(path ? [] : ['Documents', 'Thesis Desk']),
+    listOneDriveFolders: async (path) => ok(path ? [] : ['Documents', 'Notebook']),
     syncNow: async () => {
       if (!settings.storage) return fail('notAllowed', 'Connect storage first.');
       lastSyncAt = new Date().toISOString();

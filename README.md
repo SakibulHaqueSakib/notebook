@@ -1,7 +1,7 @@
-# Thesis Desk
+# Notebook
 
 Tasks, work, meetings, thoughts, papers and AI activity for researchers, on one calm screen.
-"Thesis Desk" is a working name.
+Not for sale; it may become open source later.
 
 How to use it: `docs/guide/`. AI agents: `docs/agents.md`. Decisions: `docs/PLAN.md`.
 
@@ -10,14 +10,14 @@ How to use it: `docs/guide/`. AI agents: `docs/agents.md`. Decisions: `docs/PLAN
 **Ubuntu and Debian: use the `.deb`.**
 
 ```sh
-sudo apt install ./thesis-desk-<version>-amd64.deb
+sudo apt install ./notebook-<version>-amd64.deb
 ```
 
 Installing a newer version over an older one keeps your notes and settings. So does removing the app.
 
 The **AppImage** is for systems that let ordinary programs build a sandbox. Ubuntu 23.10 and later
 do not: there the AppImage says so and stops. It never switches the sandbox off to get by.
-`thesis-desk-….AppImage mcp` and `--help` still work.
+`notebook-….AppImage mcp` and `--help` still work.
 
 Windows and macOS installers are built by CI. They are unsigned and have not been run yet.
 
@@ -43,8 +43,7 @@ Also change, by hand:
 - `<title>` in `src/ui/index.html` (the window's title bar).
 - `name`, `productName`, `desktopName` and `author` in `package.json` (used when running from source).
 
-The folders that hold settings and history keep their old names on purpose (`src/node/files.ts`), so
-nothing is lost. Choose the name **before the first release** all the same: after a rename, unsaved
+Settings and history live in folders with the app's name (`src/node/files.ts`): move them too. Unsaved
 drafts and view choices stay behind, people sign in to OneDrive again, and on Linux the new package
 installs next to the old one instead of replacing it.
 

@@ -7,7 +7,7 @@ type Bridge = { desk: Desk; shell: Shell };
 
 test('the app opens and the window is locked down', async () => {
   // Sample data: a real desk would start at first run.
-  process.env['THESIS_DESK_FAKE'] = '1';
+  process.env['NOTEBOOK_FAKE'] = '1';
   const { app, close } = await launch();
   try {
     // Nothing may reach the system, even if a check were broken.
@@ -80,7 +80,7 @@ test('the app opens and the window is locked down', async () => {
 });
 
 test('a right click on a link in a note opens nothing', async () => {
-  process.env['THESIS_DESK_FAKE'] = '1';
+  process.env['NOTEBOOK_FAKE'] = '1';
   const { app, close } = await launch();
   try {
     await app.evaluate(({ shell }) => {

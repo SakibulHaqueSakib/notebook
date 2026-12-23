@@ -38,15 +38,15 @@ async function shot(name: string) {
 }
 
 test.beforeEach(async () => {
-  fake = process.env['THESIS_DESK_FAKE'];
-  process.env['THESIS_DESK_FAKE'] = '0';
+  fake = process.env['NOTEBOOK_FAKE'];
+  process.env['NOTEBOOK_FAKE'] = '0';
   ({ app, close } = await launch());
   page = await app.firstWindow();
   // What an AppImage sets: an invented program path, so no path of this computer is in a picture.
   // Only once the window is up: at start it would mean a real AppImage without its sandbox.
-  await app.evaluate(() => void (process.env['APPIMAGE'] = '/opt/thesis-desk/Thesis Desk.AppImage'));
+  await app.evaluate(() => void (process.env['APPIMAGE'] = '/opt/notebook/Notebook.AppImage'));
   await page.setViewportSize({ width: 1600, height: 860 });
-  folder = mkdtempSync(join(tmpdir(), 'thesis-desk-restore-'));
+  folder = mkdtempSync(join(tmpdir(), 'notebook-restore-'));
   await pick(app, page, join(folder, 'desk'));
   await desk(async (d, path) => {
     await d.createDesk(path);
@@ -58,8 +58,8 @@ test.beforeEach(async () => {
 test.afterEach(async () => {
   await close();
   rmSync(folder, { recursive: true, force: true });
-  if (fake === undefined) delete process.env['THESIS_DESK_FAKE'];
-  else process.env['THESIS_DESK_FAKE'] = fake;
+  if (fake === undefined) delete process.env['NOTEBOOK_FAKE'];
+  else process.env['NOTEBOOK_FAKE'] = fake;
 });
 
 test('bring back a removed meeting, then an older version of it', async () => {
@@ -151,7 +151,7 @@ test('a narrow paper page has two tabs and remembers the last', async () => {
 test('settings show the setup of this program for each client', async () => {
   await desk((d) => d.updateSettings({ agentAccess: 'read' }));
   await page.keyboard.press('Control+,');
-  const setup = mcpSetup('/opt/thesis-desk/Thesis Desk.AppImage');
+  const setup = mcpSetup('/opt/notebook/Notebook.AppImage');
   for (const [name, text] of [['Claude Code', setup.claudeCode], ['Claude Desktop', setup.claudeDesktop], ['Codex', setup.codex]] as const) {
     await app.evaluate(({ clipboard }) => clipboard.writeText(''));
     await page.getByRole('group', { name: 'Set up' }).getByRole('button', { name, exact: true }).click();

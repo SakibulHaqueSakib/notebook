@@ -101,7 +101,7 @@ export class FolderRemote implements Remote {
     validateRelative(meta.rel);
     const moved = await readBytes(this.root, staging + '/data');
     if (!moved) return false;
-    const trash = await safePath(this.root, '.thesis-desk-trash/' + moved.version);
+    const trash = await safePath(this.root, '.notebook-trash/' + moved.version);
     // Copy to the hash name before removing the pending file. Another computer
     // may finish the very same pending move; both writes hold the same bytes.
     await atomicWrite(trash, moved.bytes);
@@ -126,18 +126,18 @@ export class FolderRemote implements Remote {
     return moved.version === meta.expected;
   }
   async recover(): Promise<void> {
-    const trash = await safePath(this.root, '.thesis-desk-trash');
+    const trash = await safePath(this.root, '.notebook-trash');
     const entries = await fs.readdir(trash).catch(error => {
       if (isMissing(error)) return [];
       throw error;
     });
     for (const entry of entries) {
-      if (entry.startsWith('pending-')) await this.finishTrash('.thesis-desk-trash/' + entry);
+      if (entry.startsWith('pending-')) await this.finishTrash('.notebook-trash/' + entry);
     }
   }
   private async moveToTrash(rel: string, expected: RemoteFile): Promise<boolean> {
     const src = await safePath(this.root, rel);
-    const staging = '.thesis-desk-trash/pending-' + expected.version + '-' + randomUUID();
+    const staging = '.notebook-trash/pending-' + expected.version + '-' + randomUUID();
     const stagePath = await safePath(this.root, staging + '/data');
     await atomicWrite(await safePath(this.root, staging + '/move.json'), Buffer.from(JSON.stringify({
       rel, expected: expected.version, at: new Date().toISOString(),
@@ -157,7 +157,7 @@ export class FolderRemote implements Remote {
   async replace(rel: string, bytes: Buffer, expected: RemoteFile | null): Promise<boolean> {
     const destination = await safePath(this.root, rel);
     const hash = hashBytes(bytes);
-    const temp = path.join(path.dirname(destination), '.thesis-desk-tmp-' + randomUUID());
+    const temp = path.join(path.dirname(destination), '.notebook-tmp-' + randomUUID());
     await atomicWrite(temp, bytes);
     try {
       await this.afterStep?.('remote temp');

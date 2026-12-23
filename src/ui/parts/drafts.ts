@@ -40,7 +40,7 @@ export interface Draft {
   saving: boolean;
 }
 
-const PREFIX = 'thesis-desk:draft:';
+const PREFIX = 'notebook:draft:';
 const PAUSE = 600;
 
 let drafts: ReadonlyMap<string, Draft> = new Map();

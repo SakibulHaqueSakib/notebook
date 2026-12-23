@@ -1,6 +1,6 @@
 # Sync and safety
 
-Thesis Desk is local first. Every screen works offline; sync copies changes between your desk folder and one remote folder.
+Notebook is local first. Every screen works offline; sync copies changes between your desk folder and one remote folder.
 
 ## How sync works
 
@@ -22,10 +22,10 @@ Files are compared by SHA-256 byte hash against `base` (the last agreed state):
 
 - **Right desk**: Remote `desk.json` must be readable and carry your desk ID (catches unmounted, empty, or wrong folders).
 - **First connection**: Starts from an empty base, previews counts (send, get, differ), and never removes anything.
-- **No silent deletions**: Listing errors stop the run. Apparent remote deletions are re-checked by name before touching your local copy. Removed files go to local history and remote `.thesis-desk-trash/`.
+- **No silent deletions**: Listing errors stop the run. Apparent remote deletions are re-checked by name before touching your local copy. Removed files go to local history and remote `.notebook-trash/`.
 - **Many removals**: If a run would remove more than `max(5, min(20, 10% of files))`, sync pauses and asks you to approve that exact list.
 - **Timestamp lies**: Automatic runs use size and modification time as hints; **Sync now** and a once-a-day scan hash every remote file's bytes.
-- **Never synced**: `.git`, `node_modules`, `__pycache__`, `.trash`, `.thesis-desk-trash`, `.thesis-desk-tmp-*`, and `*.tmp`.
+- **Never synced**: `.git`, `node_modules`, `__pycache__`, `.trash`, `.notebook-trash`, `.notebook-tmp-*`, and `*.tmp`.
 
 ## What a conflict is
 
@@ -46,7 +46,7 @@ If a note changes on disk while you type, your words stay in the editor beside t
 
 **Cannot be guaranteed**:
 
-- **External editors**: Outside programs do not hold Thesis Desk's lock. An edit made in the tiny gap between checking a file and replacing it can be missed.
+- **External editors**: Outside programs do not hold Notebook's lock. An edit made in the tiny gap between checking a file and replacing it can be missed.
 - **Mounts without hard links**: Folder sync prefers hard links so two computers cannot overwrite each other. On mounts without hard links, it falls back to a checked rename; if two computers upload the exact same file at the exact same instant, one remote version can be overwritten (both computers still keep their own copy in local history).
 - **Hardware, OS, or mount faults**: Sudden power loss, disk corruption, a mount returning bad bytes or falsely reporting a write succeeded, or changes created and deleted completely between scans.
 - **Same-computer symlink tampering**: Paths refuse symlinks and `..` right before use, but another program on this computer with write access to your desk folder could swap a directory in between.
@@ -56,9 +56,9 @@ If a note changes on disk while you type, your words stay in the editor beside t
 
 - **Your desk folder** (synced): `desk.json`, `Thoughts/*.md`, `Meetings/*.md`, `Work/*.md`, `Papers/*.md`, `AI log/*.md`, `Tasks.md`, `Highlights/*.json`, `Highlights/pictures/*`.
 - **App state folder** (this computer only):
-  - Linux: `~/.local/state/thesis-desk/` (or `$XDG_STATE_HOME/thesis-desk`)
-  - macOS: `~/Library/Application Support/Thesis Desk/`
-  - Windows: `%LOCALAPPDATA%\Thesis Desk\`
+  - Linux: `~/.local/state/notebook/` (or `$XDG_STATE_HOME/notebook`)
+  - macOS: `~/Library/Application Support/Notebook/`
+  - Windows: `%LOCALAPPDATA%\Notebook\`
   - Contains `settings.json`, encrypted OneDrive tokens (if signed in), and `desks/<deskId>/` (`history/`, `history.jsonl`, `base.json`, `import.json`, `activity.jsonl`, `lock`).
 - **Back up**: Sync is not a backup. Copy your desk folder regularly to an external drive or backup tool, and back up your Zotero folder separately.
 - **Leave anytime**: Your notes are plain UTF-8 Markdown with YAML properties and `- [ ]` tasks; highlights are JSON and standard images. Open the folder in any editor—no export needed. Uninstall the app and delete the state folder above if you want a clean slate.

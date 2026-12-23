@@ -1,6 +1,6 @@
 /**
  * The main screens, in the built app. Each test adds its own data through the bridge, so it runs on
- * the fake desk (default) and on the real one (`THESIS_DESK_FAKE=0`, in a throwaway folder).
+ * the fake desk (default) and on the real one (`NOTEBOOK_FAKE=0`, in a throwaway folder).
  */
 import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -9,7 +9,7 @@ import { expect, test, type ElectronApplication, type Page } from '@playwright/t
 import type { Desk } from '../../src/shared/types';
 import { launch, pick } from './launch';
 
-process.env['THESIS_DESK_FAKE'] ??= '1';
+process.env['NOTEBOOK_FAKE'] ??= '1';
 
 let app: ElectronApplication;
 let page: Page;
@@ -23,7 +23,7 @@ const desk = <T>(run: (desk: Desk, arg: string) => Promise<T>, arg = ''): Promis
 test.beforeEach(async () => {
   ({ app, close } = await launch());
   page = await app.firstWindow();
-  folder = mkdtempSync(join(tmpdir(), 'thesis-desk-ui-'));
+  folder = mkdtempSync(join(tmpdir(), 'notebook-ui-'));
   await pick(app, page, join(folder, 'desk'));
   await desk(async (d, path) => {
     await d.createDesk(path);
@@ -50,7 +50,7 @@ const editor = () => page.getByRole('textbox', { name: 'Note text' });
 test('add a task, give it a date, tick it', async () => {
   // An empty desk shows a welcome instead of the task box.
   await expect(page.getByRole('heading', { name: 'Your desk is ready' })).toHaveCount(
-    process.env['THESIS_DESK_FAKE'] === '1' ? 0 : 1,
+    process.env['NOTEBOOK_FAKE'] === '1' ? 0 : 1,
   );
   await desk((d) => d.addThought({ body: 'Something already here' }));
   await page.getByRole('textbox', { name: 'Add a task' }).fill('Order new filter paper');

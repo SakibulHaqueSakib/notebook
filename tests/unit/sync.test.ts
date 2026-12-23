@@ -134,7 +134,7 @@ test('a changed remote version moved during replacement is retained', async () =
   const conflict = (await listFolder(remoteRoot)).find(name => name.includes('(conflict '));
   expect(conflict).toBeDefined();
   expect((await readBytes(remoteRoot, conflict!))?.bytes.toString()).toBe('racing');
-  expect(await fs.readFile(path.join(remoteRoot, '.thesis-desk-trash', hashBytes(bytes('racing'))), 'utf8')).toBe('racing');
+  expect(await fs.readFile(path.join(remoteRoot, '.notebook-trash', hashBytes(bytes('racing'))), 'utf8')).toBe('racing');
 });
 
 test('slow listing reads run six at a time and report scan progress', async () => {
@@ -288,8 +288,8 @@ test.each(['supported', 'unsupported', 'partial', 'partial-error', 'ambiguous'] 
     expect(await remote.replace('file.md', bytes('complete'), old)).toBe(!partial);
     // After a link that reported success nothing is moved away; a failed one leaves no first part behind.
     expect((await remote.read('file.md'))?.bytes.toString() ?? null).toBe(kind === 'partial' ? 'compl' : partial ? null : 'complete');
-    expect(await fs.readFile(path.join(remoteRoot, '.thesis-desk-trash', old.version), 'utf8')).toBe('old');
-    expect((await fs.readdir(remoteRoot)).sort()).toEqual(kind === 'partial-error' ? ['.thesis-desk-trash'] : ['.thesis-desk-trash', 'file.md']);
+    expect(await fs.readFile(path.join(remoteRoot, '.notebook-trash', old.version), 'utf8')).toBe('old');
+    expect((await fs.readdir(remoteRoot)).sort()).toEqual(kind === 'partial-error' ? ['.notebook-trash'] : ['.notebook-trash', 'file.md']);
   } finally { spy.mockRestore(); syncBuiltinESMExports(); }
 });
 
@@ -326,7 +326,7 @@ test('a caught interruption after moving remote bytes to trash can be retried', 
   expect((await sync.syncNow()).ok).toBe(false);
   expect((await service({ target: target() }).syncNow()).ok).toBe(true);
   expect((await readBytes(remoteRoot, 'a.md'))?.bytes.toString()).toBe('after');
-  expect(await fs.readFile(path.join(remoteRoot, '.thesis-desk-trash', hashBytes(bytes('before'))), 'utf8')).toBe('before');
+  expect(await fs.readFile(path.join(remoteRoot, '.notebook-trash', hashBytes(bytes('before'))), 'utf8')).toBe('before');
 });
 
 /** A folder remote that runs `during` in the middle of every transfer of `name`. */

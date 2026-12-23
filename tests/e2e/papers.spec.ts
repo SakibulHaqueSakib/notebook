@@ -22,8 +22,8 @@ const row = (title: string) => page.getByRole('listitem').filter({ has: page.get
 const firstPaper = () => desk((d) => d.getPaper({ id: 'paper-0' }));
 
 test.beforeEach(async () => {
-  fake = process.env['THESIS_DESK_FAKE'];
-  process.env['THESIS_DESK_FAKE'] = '1';
+  fake = process.env['NOTEBOOK_FAKE'];
+  process.env['NOTEBOOK_FAKE'] = '1';
   ({ app, close } = await launch());
   await app.evaluate(({ shell }) => {
     const links: string[] = [];
@@ -37,8 +37,8 @@ test.beforeEach(async () => {
 
 test.afterEach(async () => {
   await close();
-  if (fake === undefined) delete process.env['THESIS_DESK_FAKE'];
-  else process.env['THESIS_DESK_FAKE'] = fake;
+  if (fake === undefined) delete process.env['NOTEBOOK_FAKE'];
+  else process.env['NOTEBOOK_FAKE'] = fake;
 });
 
 test('tree: opens with the keyboard, remembers, opens in Zotero', async () => {

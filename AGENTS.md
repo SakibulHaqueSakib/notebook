@@ -1,4 +1,4 @@
-# Working on Thesis Desk
+# Working on Notebook
 
 Read `docs/PLAN.md` first; its decisions are fixed. If one looks wrong, say so in your result, don't work around it.
 

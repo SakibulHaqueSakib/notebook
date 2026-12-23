@@ -242,7 +242,7 @@ export async function checkZotero(folder: string): Promise<Result<ZoteroSnapshot
     const file = join(folder, 'zotero.sqlite');
     const wal = file + '-wal';
     if (await fingerprint(file) === null) return { ok: false, problem: { code: 'zoteroMissing', message: 'Zotero database was not found.' } };
-    temp = await mkdtemp(join(tmpdir(), 'thesis-desk-zotero-'));
+    temp = await mkdtemp(join(tmpdir(), 'notebook-zotero-'));
     const copy = join(temp, 'zotero.sqlite');
     for (let attempt = 0; attempt < 3; attempt++) {
       const before = await Promise.all([fingerprint(file), fingerprint(wal)]);

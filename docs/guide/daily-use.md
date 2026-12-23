@@ -12,7 +12,7 @@
 - **Papers**: papers marked **Reading** or **Planned**, plus **To explore** references.
 - **AI did this** and **Latest meetings & thoughts**.
 
-Long lists stay short; click **Show all** to expand one in place. If a file has broken properties or a duplicate ID, a one-line warning appears at the top with **Show details**. Thesis Desk never rewrites a broken file until you fix it.
+Long lists stay short; click **Show all** to expand one in place. If a file has broken properties or a duplicate ID, a one-line warning appears at the top with **Show details**. Notebook never rewrites a broken file until you fix it.
 
 ## Tasks
 

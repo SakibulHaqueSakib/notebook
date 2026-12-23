@@ -31,7 +31,7 @@ set -euo pipefail
 NAME=$1 CLI=$2 NEW=$3
 APP="/opt/$NAME"
 # The state folder name is fixed in src/node/files.ts.
-STATE=/home/tester/.local/state/thesis-desk
+STATE=/home/tester/.local/state/notebook
 export DEBIAN_FRONTEND=noninteractive
 step() { echo "== $*"; }
 fail() { echo "FAIL: $*"; exit 1; }

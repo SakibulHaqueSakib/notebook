@@ -7,7 +7,7 @@ This page describes what the app sends over the network and what it writes to yo
 **By default: nothing.**
 
 - No telemetry, analytics, crash reports, or usage tracking.
-- No account or Thesis Desk server.
+- No account or Notebook server.
 - No automatic update checks.
 - No remote images or external scripts in notes. The window's Content Security Policy blocks all network requests (`connect-src 'none'`, `img-src 'self' data:`).
 
@@ -15,7 +15,7 @@ Data leaves your computer only when you turn on one of the following:
 
 ### 1. Storage you connect
 
-- **Synced folder**: Thesis Desk only reads and writes files in the local folder you picked. Whatever sync tool backs that folder (OneDrive, Dropbox, Nextcloud, Syncthing, etc.) sends those files under its own rules.
+- **Synced folder**: Notebook only reads and writes files in the local folder you picked. Whatever sync tool backs that folder (OneDrive, Dropbox, Nextcloud, Syncthing, etc.) sends those files under its own rules.
 - **OneDrive** (only available when built with a OneDrive app ID):
   - Signing in opens `login.microsoftonline.com` in your system browser.
   - Syncing talks to Microsoft Graph (`graph.microsoft.com`) using delegated permissions `Files.ReadWrite` and `offline_access`.
@@ -25,7 +25,7 @@ Data leaves your computer only when you turn on one of the following:
 
 - Agent access starts **Off**.
 - If you set it to **Can read** or **Can read and change** in **Settings**, any AI client you connect (such as Claude Code, Claude Desktop, or Codex) can read your notes through the local CLI or MCP server and **send what it reads to its AI provider**.
-- Thesis Desk returns note text in separate data fields and marks it as data, but once an AI client reads a note, Thesis Desk cannot control where that client sends it.
+- Notebook returns note text in separate data fields and marks it as data, but once an AI client reads a note, Notebook cannot control where that client sends it.
 - You can turn agent access back to **Off** at any time; the switch is checked on every tool call, including during an active MCP session.
 
 ### 3. Links you click
@@ -48,6 +48,6 @@ Everything below lives on your own computer unless you sync your desk folder.
 
 App state folder paths:
 
-- **Linux**: `~/.local/state/thesis-desk/` (or `$XDG_STATE_HOME/thesis-desk`)
-- **macOS**: `~/Library/Application Support/Thesis Desk/`
-- **Windows**: `%LOCALAPPDATA%\Thesis Desk\`
+- **Linux**: `~/.local/state/notebook/` (or `$XDG_STATE_HOME/notebook`)
+- **macOS**: `~/Library/Application Support/Notebook/`
+- **Windows**: `%LOCALAPPDATA%\Notebook\`

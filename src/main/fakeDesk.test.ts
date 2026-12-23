@@ -59,7 +59,7 @@ test('changes stick, and a stale edit is refused', async () => {
 
 test('a synced desk can be previewed and opened from nothing', async () => {
   const desk = createFakeDesk({ empty: true });
-  const target = { kind: 'folder', path: '/demo/Cloud/Thesis Desk' } as const;
+  const target = { kind: 'folder', path: '/demo/Cloud/Notebook' } as const;
   expect(await desk.previewStorage(target)).toMatchObject({ ok: true, value: { upload: 0, remoteIsNew: false } });
   expect((await desk.getSettings()).storage).toBeNull();
   expect(await desk.openSyncedDesk(target, '/demo/New')).toMatchObject({ ok: true, value: { folder: '/demo/New', storage: target } });

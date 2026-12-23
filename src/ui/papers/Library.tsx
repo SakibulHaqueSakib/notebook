@@ -5,8 +5,8 @@ import { ago, Button, Empty, ErrorLine, plural, report, Screen, Segmented, Tag, 
 import { ImportButton, StatusPicker, ZoteroButton } from './bits';
 import { collectionId, Tree } from './Tree';
 
-const VIEW = 'thesis-desk:papers:view';
-const TOGGLED = 'thesis-desk:papers:tree';
+const VIEW = 'notebook:papers:view';
+const TOGGLED = 'notebook:papers:tree';
 
 const storedSet = (): ReadonlySet<string> => {
   try {

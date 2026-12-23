@@ -1,24 +1,24 @@
 # Getting started
 
-Thesis Desk keeps your tasks, work, meetings, thoughts, papers, and AI logs as plain Markdown files in a folder on your computer. No account or server is needed.
+Notebook keeps your tasks, work, meetings, thoughts, papers, and AI logs as plain Markdown files in a folder on your computer. No account or server is needed.
 
 ## 1. Install
 
 - **Linux (`.deb`)**: Open the `.deb` package with your software installer, or run:
   ```sh
-  sudo apt install ./thesis-desk-0.1.0-amd64.deb
+  sudo apt install ./notebook-0.1.0-amd64.deb
   ```
-  This installs the app and puts the `thesis-desk` command on your `PATH`.
+  This installs the app and puts the `notebook` command on your `PATH`.
 - **Linux (`.AppImage`)**: Make the file executable and run it:
   ```sh
-  chmod +x thesis-desk-0.1.0-x86_64.AppImage
-  ./thesis-desk-0.1.0-x86_64.AppImage
+  chmod +x notebook-0.1.0-x86_64.AppImage
+  ./notebook-0.1.0-x86_64.AppImage
   ```
 - **Windows (`.exe`) and macOS (`.dmg`)**: Installers are built automatically, but are not yet code-signed or tested on those systems. Your system may ask you to confirm opening an unsigned app.
 
 ## 2. First run
 
-The first time you open Thesis Desk, a four-step setup walks you through your desk, storage, Zotero, and AI agents. Every step after the first can be skipped and changed later in **Settings**.
+The first time you open Notebook, a four-step setup walks you through your desk, storage, Zotero, and AI agents. Every step after the first can be skipped and changed later in **Settings**.
 
 ### Step 1: Your desk
 
@@ -30,7 +30,7 @@ Pick one of four ways to start and click **Continue**.
 
 ![Where the new desk goes](img/first-run-new.png)
 
-The app suggests a **Thesis Desk** folder in your home folder. Click **Use this folder** and it is made for you, or click **Choose another folder** and pick an empty one. Your notes stay there as plain text files.
+The app suggests a **Notebook** folder in your home folder. Click **Use this folder** and it is made for you, or click **Choose another folder** and pick an empty one. Your notes stay there as plain text files.
 
 #### Open a desk on this computer
 
@@ -76,7 +76,7 @@ Before anything moves, you see how many files will be sent, received, or differ 
 
 Click **Find Zotero** to check your default `~/Zotero` folder, or **Choose folder myself** to pick the folder containing `zotero.sqlite`.
 
-Thesis Desk only reads Zotero through a temporary copy of its database. It never edits your Zotero library.
+Notebook only reads Zotero through a temporary copy of its database. It never edits your Zotero library.
 
 ### Step 4: AI agents (optional)
 

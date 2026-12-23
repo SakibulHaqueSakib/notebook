@@ -26,9 +26,9 @@ const openSettings = async () => {
 };
 
 async function start(fakeDesk: boolean) {
-  fake = process.env['THESIS_DESK_FAKE'];
-  process.env['THESIS_DESK_FAKE'] = fakeDesk ? '1' : '0';
-  folder = mkdtempSync(join(tmpdir(), 'thesis-desk-settings-'));
+  fake = process.env['NOTEBOOK_FAKE'];
+  process.env['NOTEBOOK_FAKE'] = fakeDesk ? '1' : '0';
+  folder = mkdtempSync(join(tmpdir(), 'notebook-settings-'));
   ({ app, close } = await launch());
   await app.evaluate(({ dialog }, picked) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [picked] });
@@ -56,8 +56,8 @@ async function axe(where: string, found: string[]) {
 test.afterEach(async () => {
   await close();
   rmSync(folder, { recursive: true, force: true });
-  if (fake === undefined) delete process.env['THESIS_DESK_FAKE'];
-  else process.env['THESIS_DESK_FAKE'] = fake;
+  if (fake === undefined) delete process.env['NOTEBOOK_FAKE'];
+  else process.env['NOTEBOOK_FAKE'] = fake;
 });
 
 test('agents, setup text, legend, theme', async () => {
@@ -140,7 +140,7 @@ test('first run with the real desk: new desk, skip, agents off', async () => {
   await expect(heading('Where should your desk go?')).toBeVisible();
   // The suggestion is the app's name in the home folder, and is not made before it is chosen.
   const suggested = await page.evaluate(() => (window as unknown as { shell: Shell }).shell.suggestedFolder());
-  expect(suggested).toBe(join(await app.evaluate(({ app }) => app.getPath('home')), 'Thesis Desk'));
+  expect(suggested).toBe(join(await app.evaluate(({ app }) => app.getPath('home')), 'Notebook'));
   await expect(page.getByText(suggested)).toBeVisible();
   expect(existsSync(suggested)).toBe(false);
   await axe('where', found);
