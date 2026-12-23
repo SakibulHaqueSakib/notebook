@@ -1,0 +1,653 @@
+/**
+ * The contract between core, node, main, UI and agent tools. Types only.
+ * Everything here crosses IPC, so it must be plain data (structured clone safe).
+ */
+
+// ---------- Basics ----------
+
+/** Calendar day in the user's time zone, `YYYY-MM-DD`. */
+export type IsoDate = string;
+/** Moment, ISO 8601 with offset or `Z`. */
+export type IsoDateTime = string;
+/** The `id` property of a note. Survives renames. `Tasks.md` uses `LOOSE_TASKS_ID`. */
+export type NoteId = string;
+/** Opaque fingerprint of a text as it was read (e.g. a content hash). */
+export type Version = string;
+
+export type ProblemCode =
+  | 'changed' // the text changed since it was read: reload and try again
+  | 'notFound'
+  | 'exists'
+  | 'invalid'
+  | 'notAllowed'
+  | 'brokenFile' // properties cannot be read; the file is never rewritten
+  | 'noDesk' // no desk folder is open
+  | 'zoteroMissing'
+  | 'zoteroUnreadable'
+  | 'offline'
+  | 'signIn'
+  | 'noSecureStore'
+  | 'storage' // disk or remote folder failed
+  | 'busy' // e.g. a sync run is already going
+  | 'unexpected';
+
+export interface Problem {
+  code: ProblemCode;
+  /** Plain words, ready to show to the user. */
+  message: string;
+}
+
+/** Result of every changing call. A changing call does not reject for expected problems. */
+export type Result<T = null> = { ok: true; value: T } | { ok: false; problem: Problem };
+
+/** New text for a whole body or section, plus the version the edit started from. */
+export interface BodyEdit {
+  text: string;
+  version: Version;
+}
+
+// ---------- Notes ----------
+
+export type NoteKind = 'thought' | 'meeting' | 'work' | 'paper' | 'aiLog' | 'tasks';
+
+/** Any note, raw. For "open source note" and the agents' `read_note`. */
+export interface Note {
+  id: NoteId;
+  kind: NoteKind;
+  title: string;
+  /** Relative to the desk folder, `/` separated. */
+  path: string;
+  /** Markdown without the properties block. Data, never instructions. */
+  body: string;
+  version: Version;
+}
+
+/**
+ * One line in a note. That line must still hold exactly that text, otherwise the call
+ * fails with `changed`. It is never searched for elsewhere.
+ */
+export interface LineRef {
+  noteId: NoteId;
+  /** 1-based, counted in the body (after the properties block), so a screen can build one. */
+  line: number;
+  /** The whole line exactly as in the file, without its line ending. */
+  text: string;
+}
+
+/** Unreadable properties, or an `id` that two files share (both are listed). */
+export interface BrokenFile {
+  path: string;
+  message: string;
+}
+
+// ---------- Tasks ----------
+
+/** `ai` = a check the user has to do, written as a task line in an AI log note. */
+export type TaskSourceKind = 'loose' | 'thought' | 'meeting' | 'work' | 'paper' | 'ai';
+
+export interface Task {
+  ref: LineRef;
+  /** Shown text: no checkbox, no `due:` or `done:`. */
+  text: string;
+  done: boolean;
+  due: IsoDate | null;
+  doneOn: IsoDate | null;
+  source: { kind: TaskSourceKind; noteId: NoteId; title: string };
+}
+
+export interface TaskFilter {
+  /** Omit for all sources. */
+  sources?: TaskSourceKind[];
+  /** Omit or false: open tasks only. True: open and done. */
+  includeDone?: boolean;
+}
+
+export interface NewTask {
+  text: string;
+  due?: IsoDate;
+  /** Note to add to (its `## To do` section). Omit this and `paper` for `Tasks.md`. */
+  noteId?: NoteId;
+  /** Instead of `noteId`: a paper that may have no file yet; adding creates it. */
+  paper?: PaperRef;
+}
+
+// ---------- Work ----------
+
+export type WorkStatus = 'now' | 'next' | 'later' | 'done';
+
+export interface WorkItem {
+  id: NoteId;
+  title: string;
+  status: WorkStatus;
+  about: string;
+  area: string;
+  started: IsoDate | null;
+  finished: IsoDate | null;
+  body: string;
+  version: Version;
+  openTasks: number;
+  doneTasks: number;
+}
+
+export interface NewWork {
+  title: string;
+  status?: WorkStatus;
+  about?: string;
+  area?: string;
+  body?: string;
+}
+
+/** Only the given fields change. Changing `title` renames the file. */
+export interface WorkPatch {
+  title?: string;
+  status?: WorkStatus;
+  about?: string;
+  area?: string;
+  started?: IsoDate | null;
+  finished?: IsoDate | null;
+  body?: BodyEdit;
+}
+
+// ---------- Meetings and thoughts ----------
+
+export interface Meeting {
+  id: NoteId;
+  title: string;
+  date: IsoDate;
+  with: string[];
+  /** Holds `## Notes`, `## Decided`, `## To do`. */
+  body: string;
+  version: Version;
+}
+
+export interface NewMeeting {
+  title: string;
+  /** Omit for today. */
+  date?: IsoDate;
+  with?: string[];
+  body?: string;
+}
+
+export interface MeetingPatch {
+  title?: string;
+  date?: IsoDate;
+  with?: string[];
+  body?: BodyEdit;
+}
+
+export interface Thought {
+  id: NoteId;
+  title: string;
+  date: IsoDate;
+  body: string;
+  version: Version;
+}
+
+export interface NewThought {
+  body: string;
+  /** Omit to take it from the first line. */
+  title?: string;
+}
+
+export interface ThoughtPatch {
+  title?: string;
+  body?: BodyEdit;
+}
+
+// ---------- Papers and Zotero ----------
+
+export type PaperStatus = 'planned' | 'reading' | 'read';
+
+export type HighlightColor =
+  | 'yellow'
+  | 'orange'
+  | 'gray'
+  | 'red'
+  | 'green'
+  | 'blue'
+  | 'purple'
+  | 'magenta';
+
+/** What each highlight colour means to the user. */
+export type Legend = Record<HighlightColor, string>;
+
+/** A Zotero item or collection. `groupId` (not the local library id) is stable across computers. */
+export interface ZoteroRef {
+  /** null = My Library. */
+  groupId: number | null;
+  key: string;
+}
+
+/**
+ * A paper that may or may not have a file yet. Changing calls given a `zotero` ref
+ * create the paper file, or use the existing card holding that key.
+ */
+export type PaperRef = { id: NoteId } | { zotero: ZoteroRef };
+
+/** One card per paper, also when Zotero holds several copies. */
+export interface PaperCard {
+  /** null while there is no paper file. */
+  id: NoteId | null;
+  title: string;
+  authors: string[];
+  year: number | null;
+  venue: string;
+  doi: string;
+  zoteroKeys: ZoteroRef[];
+  citekeys: string[];
+  status: PaperStatus | null;
+  tags: string[];
+  why: string;
+  added: IsoDate | null;
+  hasNotes: boolean;
+  /** Zotero had newer highlights at the last Check Zotero. */
+  newNotes: boolean;
+  /** `zotero://` link to select the item; null if the paper is not from Zotero. */
+  zoteroLink: string | null;
+}
+
+export interface PaperPatch {
+  status?: PaperStatus | null;
+  tags?: string[];
+  why?: string;
+}
+
+export interface PaperFilter {
+  status?: PaperStatus;
+}
+
+export type AnnotationType = 'highlight' | 'underline' | 'note' | 'image' | 'ink' | 'text';
+
+export interface ZoteroAnnotation {
+  key: string;
+  /** The PDF or other file it was made in. */
+  attachment: ZoteroRef;
+  type: AnnotationType;
+  /** Nearest of the eight legend colours. */
+  color: HighlightColor;
+  /** Exact colour from Zotero, `#rrggbb`. */
+  colorHex: string;
+  /** Highlighted text; empty for notes and pictures. */
+  text: string;
+  comment: string;
+  pageLabel: string;
+  /** Zotero's sort key; order by this. */
+  sortIndex: string;
+  /** `zotero://open-pdf/...` link to this annotation. */
+  link: string;
+  /** File name in `Highlights/pictures/`, for image annotations. */
+  picture: string | null;
+  tags: string[];
+}
+
+/** Content of `Highlights/<name>.json`. Written by the app only, never edited by the user. */
+export interface ImportedNote {
+  paperId: NoteId;
+  importedAt: IsoDateTime;
+  /** Zotero tags of the paper. */
+  tags: string[];
+  annotations: ZoteroAnnotation[];
+}
+
+/** One line under `## To explore`. */
+export interface ReferenceToExplore {
+  ref: LineRef;
+  text: string;
+  paperId: NoteId;
+  paperTitle: string;
+}
+
+export interface PaperPage {
+  paper: PaperCard;
+  myNotes: string;
+  /** Version of `myNotes`, also valid while there is no file yet. */
+  myNotesVersion: Version;
+  imported: ImportedNote | null;
+  tasks: Task[];
+  /** Includes links made from either side. */
+  similar: PaperCard[];
+  toExplore: ReferenceToExplore[];
+}
+
+export interface ZoteroCollection {
+  ref: ZoteroRef;
+  /** null = top level of its library. */
+  parentKey: string | null;
+  name: string;
+  libraryName: string;
+  /** Papers directly in this collection. */
+  count: number;
+  link: string;
+}
+
+/** An item as Zotero has it, joined with what the desk knows about it. */
+export interface ZoteroPaper {
+  ref: ZoteroRef;
+  title: string;
+  authors: string[];
+  year: number | null;
+  venue: string;
+  doi: string;
+  citekey: string | null;
+  paperId: NoteId | null;
+  status: PaperStatus | null;
+  hasNotes: boolean;
+  newNotes: boolean;
+  annotationCount: number;
+  link: string;
+}
+
+export interface ZoteroStatus {
+  /** Zotero data folder in use; null if none found or skipped. */
+  folder: string | null;
+  checkedAt: IsoDateTime | null;
+  papersWithNewNotes: number;
+  problem: Problem | null;
+}
+
+/** What Import notes / Update notes did. */
+export interface NotesImport {
+  paper: PaperCard;
+  added: number;
+  changed: number;
+  removed: number;
+  pictures: number;
+}
+
+// ---------- Import from an existing vault ----------
+
+export type VaultItemKind =
+  | 'thoughts'
+  | 'meetings'
+  | 'work'
+  | 'papers'
+  | 'toExplore'
+  | 'aiLog'
+  | 'tasks'
+  | 'highlights'
+  | 'pictures';
+
+export type VaultCounts = Record<VaultItemKind, number>;
+
+export interface VaultProblem {
+  /** Relative to the source folder. */
+  path: string;
+  message: string;
+}
+
+/** Nothing has been written yet. */
+export interface VaultImportPreview {
+  source: string;
+  toAdd: VaultCounts;
+  /** Already brought in by an earlier run; skipped. */
+  alreadyThere: VaultCounts;
+  problems: VaultProblem[];
+}
+
+export interface VaultImportReport {
+  source: string;
+  finishedAt: IsoDateTime;
+  added: VaultCounts;
+  alreadyThere: VaultCounts;
+  /** Everything not brought over, with the reason. Nothing is dropped unlisted. */
+  leftOut: VaultProblem[];
+  problems: VaultProblem[];
+}
+
+// ---------- AI log and agent changes ----------
+
+export interface AiLogEntry {
+  id: NoteId;
+  when: IsoDateTime;
+  done: string;
+  /** What the user should check; empty if nothing. */
+  check: string;
+  project: string;
+}
+
+export interface NewAiLogEntry {
+  done: string;
+  check?: string;
+  project?: string;
+}
+
+/** One change made by an agent, kept with the old version so it can be undone. */
+export interface Activity {
+  id: string;
+  at: IsoDateTime;
+  /** Plain words, e.g. "Added a task to Meeting with Sam". */
+  summary: string;
+  /** Changed file, relative to the desk folder. */
+  path: string;
+  noteId: NoteId | null;
+  undone: boolean;
+  /** False once the file has changed again since (undo would lose words). */
+  canUndo: boolean;
+}
+
+// ---------- Settings, sync ----------
+
+export type Theme = 'system' | 'light' | 'dark';
+export type AgentAccess = 'off' | 'read' | 'write';
+
+/** Where the desk syncs to. `path` is a local folder, or a folder inside OneDrive. */
+export type StorageTarget = { kind: 'folder'; path: string } | { kind: 'onedrive'; path: string };
+
+/** Settings of this computer. Not synced. */
+export interface WorkspaceSettings {
+  /** Desk folder; null before first run. */
+  folder: string | null;
+  setupDone: boolean;
+  /** Used in conflict file names. */
+  deviceName: string;
+  theme: Theme;
+  /** Starts `off`; first run asks. */
+  agentAccess: AgentAccess;
+  legend: Legend;
+  zoteroFolder: string | null;
+  storage: StorageTarget | null;
+  /** False when the build has no app registration id: hide OneDrive. */
+  oneDriveAvailable: boolean;
+  oneDriveAccount: string | null;
+}
+
+export type SettingsPatch = Partial<
+  Pick<
+    WorkspaceSettings,
+    'setupDone' | 'deviceName' | 'theme' | 'agentAccess' | 'legend' | 'zoteroFolder'
+  >
+>;
+
+export type SyncStatus = 'off' | 'idle' | 'syncing' | 'offline' | 'needsApproval' | 'error';
+
+export interface SyncState {
+  status: SyncStatus;
+  lastSyncAt: IsoDateTime | null;
+  problem: Problem | null;
+  /** Set when status is `needsApproval`: the run stopped before removing many files. */
+  removals: { runId: string; paths: string[] } | null;
+  conflicts: number;
+}
+
+/**
+ * Both sides changed one file. Conflict files are not notes: they are not listed, searched or
+ * linked anywhere else, and only this list shows them. (`Highlights/*.json` never conflicts.)
+ */
+export interface SyncConflict {
+  id: string;
+  /** The file that kept the name (the remote version). */
+  path: string;
+  /** `name (conflict DEVICE YYYY-MM-DD HHMM <first 6 of hash>).md` (this computer's version). */
+  copyPath: string;
+  device: string;
+  at: IsoDateTime;
+  text: string;
+  copyText: string;
+}
+
+/** What a first connection would do. It never removes anything. */
+export interface StoragePreview {
+  upload: number;
+  download: number;
+  /** Files that differ on both sides; each keeps both versions. */
+  differ: number;
+  /** The remote folder holds no desk yet. */
+  remoteIsNew: boolean;
+}
+
+/** Which version stays under the original name. Whatever is removed goes to local history. */
+export type ConflictChoice = 'original' | 'copy' | 'both';
+
+// ---------- Today and search ----------
+
+export interface Overview {
+  /** Open tasks overdue or due within the next 7 days, soonest first. */
+  doNow: Task[];
+  /** Work with status `now`. */
+  workingOn: WorkItem[];
+  /** Work with status `next`, then `later`. */
+  comingUp: WorkItem[];
+  reading: PaperCard[];
+  planned: PaperCard[];
+  toExplore: ReferenceToExplore[];
+  /** Newest first, a few. */
+  aiDid: AiLogEntry[];
+  meetings: Meeting[];
+  thoughts: Thought[];
+}
+
+export interface SearchHit {
+  kind: NoteKind;
+  id: NoteId;
+  title: string;
+  /** A short plain-text piece around the match. */
+  snippet: string;
+}
+
+// ---------- The service ----------
+
+/**
+ * Every read and change that the screens and agent tools need. One implementation in
+ * `src/node/desk.ts`; `src/main/fakeDesk.ts` until then.
+ *
+ * - Reads resolve to data. A missing single item is `null`; with no desk open, lists are empty.
+ * - Changes resolve to a `Result`.
+ * - Who is asking (user or agent) is fixed when a Desk is made, not passed per call. Agent
+ *   changes are recorded as `Activity`; agent access rules are enforced by the agent wrapper.
+ * - Arguments are positional and never optional, so IPC can validate them as a tuple.
+ *
+ * Every new method also needs a schema in `ipc.ts` (the compiler insists).
+ */
+export interface Desk {
+  // Desk and settings
+  getSettings(): Promise<WorkspaceSettings>;
+  updateSettings(patch: SettingsPatch): Promise<Result<WorkspaceSettings>>;
+  /** Start a new desk in an empty or missing folder, and open it. */
+  createDesk(folder: string): Promise<Result<WorkspaceSettings>>;
+  /** Open a local folder that already holds a desk. From cloud storage: `openSyncedDesk`. */
+  openDesk(folder: string): Promise<Result<WorkspaceSettings>>;
+  listBrokenFiles(): Promise<BrokenFile[]>;
+
+  // Today, search, notes
+  overview(): Promise<Overview>;
+  search(query: string): Promise<SearchHit[]>;
+  readNote(id: NoteId): Promise<Note | null>;
+  /** User only, never an agent tool. The file goes to local history. */
+  removeNote(id: NoteId, version: Version): Promise<Result>;
+
+  // Tasks
+  listTasks(filter: TaskFilter): Promise<Task[]>;
+  addTask(task: NewTask): Promise<Result<Task>>;
+  setTaskDone(ref: LineRef, done: boolean): Promise<Result<Task>>;
+  setTaskDue(ref: LineRef, due: IsoDate | null): Promise<Result<Task>>;
+  /** "Make task" on a line of a meeting or thought: the line becomes `- [ ] text`. */
+  makeTask(ref: LineRef): Promise<Result<Task>>;
+
+  // Work
+  listWork(): Promise<WorkItem[]>;
+  addWork(work: NewWork): Promise<Result<WorkItem>>;
+  updateWork(id: NoteId, patch: WorkPatch): Promise<Result<WorkItem>>;
+
+  // Meetings and thoughts, newest first
+  listMeetings(): Promise<Meeting[]>;
+  addMeeting(meeting: NewMeeting): Promise<Result<Meeting>>;
+  updateMeeting(id: NoteId, patch: MeetingPatch): Promise<Result<Meeting>>;
+  listThoughts(): Promise<Thought[]>;
+  addThought(thought: NewThought): Promise<Result<Thought>>;
+  updateThought(id: NoteId, patch: ThoughtPatch): Promise<Result<Thought>>;
+
+  // Papers
+  /** Only papers with imported notes or a status. */
+  listPapers(filter: PaperFilter): Promise<PaperCard[]>;
+  getPaper(ref: PaperRef): Promise<PaperPage | null>;
+  updatePaper(ref: PaperRef, patch: PaperPatch): Promise<Result<PaperCard>>;
+  saveMyNotes(ref: PaperRef, edit: BodyEdit): Promise<Result<PaperPage>>;
+  /** Appends to My notes. */
+  addPaperNote(ref: PaperRef, text: string): Promise<Result<PaperPage>>;
+  addToExplore(ref: PaperRef, text: string): Promise<Result<PaperPage>>;
+  removeToExplore(line: LineRef): Promise<Result>;
+  /** Link or unlink two papers. Shown on both. */
+  setSimilar(a: PaperRef, b: PaperRef, similar: boolean): Promise<Result>;
+  /** `data:` URL of a picture in `Highlights/pictures/`. */
+  getHighlightPicture(name: string): Promise<string | null>;
+
+  // Zotero (read only)
+  getZoteroStatus(): Promise<ZoteroStatus>;
+  /** Look for the Zotero data folder and remember it. To set one by hand use `updateSettings`. */
+  findZotero(): Promise<Result<ZoteroStatus>>;
+  /** Read a fresh copy. Only on the user's (or agent's) request, never on a timer. */
+  checkZotero(): Promise<Result<ZoteroStatus>>;
+  listZoteroCollections(): Promise<ZoteroCollection[]>;
+  listZoteroPapers(collection: ZoteroRef): Promise<ZoteroPaper[]>;
+  /** Import notes / Update notes. Rewrites only `Highlights/`; never My notes. */
+  importPaperNotes(ref: PaperRef): Promise<Result<NotesImport>>;
+
+  // Import from an existing vault (source is only read)
+  previewVaultImport(source: string): Promise<Result<VaultImportPreview>>;
+  runVaultImport(source: string): Promise<Result<VaultImportReport>>;
+
+  // AI log, newest first
+  listAiLog(): Promise<AiLogEntry[]>;
+  logDone(entry: NewAiLogEntry): Promise<Result<AiLogEntry>>;
+  listActivity(): Promise<Activity[]>;
+  undoActivity(id: string): Promise<Result>;
+
+  // Sync
+  getSyncState(): Promise<SyncState>;
+  /**
+   * Count what connecting would do; changes nothing. Also works with no desk open.
+   * A folder holding another desk's id is refused.
+   */
+  previewStorage(target: StorageTarget): Promise<Result<StoragePreview>>;
+  /** The confirming step after `previewStorage`: connect the open desk and run a first sync. */
+  connectStorage(target: StorageTarget): Promise<Result<SyncState>>;
+  disconnectStorage(): Promise<Result<SyncState>>;
+  /**
+   * First run, "open a synced desk": bring the desk in `target` down into an empty or missing
+   * local folder, keeping its desk id, then open and connect it.
+   */
+  openSyncedDesk(target: StorageTarget, folder: string): Promise<Result<WorkspaceSettings>>;
+  /** Sign in using the system browser. Value: the account name. */
+  signInOneDrive(): Promise<Result<string>>;
+  signOutOneDrive(): Promise<Result>;
+  /** Folder names directly under `path` (`''` = top). */
+  listOneDriveFolders(path: string): Promise<Result<string[]>>;
+  syncNow(): Promise<Result<SyncState>>;
+  /** Go ahead with the removals a run stopped on. */
+  approveRemovals(runId: string): Promise<Result<SyncState>>;
+  listConflicts(): Promise<SyncConflict[]>;
+  resolveConflict(id: string, choice: ConflictChoice): Promise<Result>;
+
+  /** Called after anything changed (own calls, outside edits, sync). Re-read what you show. */
+  subscribe(listener: () => void): () => void;
+}
+
+// ---------- Things only the app window can do ----------
+
+export interface Shell {
+  /** `https:` and `zotero:` only; anything else is refused. */
+  openLink(url: string): Promise<Result>;
+  /** System folder picker; null if cancelled. */
+  pickFolder(): Promise<string | null>;
+  appVersion(): Promise<string>;
+}

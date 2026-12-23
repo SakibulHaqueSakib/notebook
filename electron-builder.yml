@@ -1,0 +1,27 @@
+# Name and id also live in src/shared/app.ts.
+appId: app.thesisdesk
+productName: Thesis Desk
+# No native modules (node:sqlite is built in), so nothing to rebuild.
+npmRebuild: false
+artifactName: thesis-desk-${version}-${arch}.${ext}
+directories:
+  output: release
+files:
+  - out/**
+  - package.json
+linux:
+  target: [AppImage, deb]
+  category: Office
+  syncDesktopName: true
+  # Placeholder, as is `homepage` in package.json: set the publisher's before release.
+  maintainer: Thesis Desk <noreply@example.invalid>
+  synopsis: Tasks, papers and AI activity for researchers
+deb:
+  packageName: thesis-desk
+win:
+  target: [nsis]
+mac:
+  target: [dmg]
+  category: public.app-category.productivity
+  # Not signed until the owner buys certificates.
+  identity: null

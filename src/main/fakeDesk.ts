@@ -1,0 +1,709 @@
+/**
+ * An in-memory `Desk` with invented data, for building the screens. Also runs in a plain
+ * browser (`npm run dev:web`), so: no Node, no Electron. Changes last until reload.
+ * ponytail: stands in for the real desk, so no parsing or files; delete once `src/node/desk.ts` exists.
+ */
+import { LOOSE_TASKS_ID } from '../shared/app';
+import type {
+  Activity,
+  AiLogEntry,
+  Desk,
+  HighlightColor,
+  LineRef,
+  Meeting,
+  NoteKind,
+  PaperCard,
+  PaperPage,
+  PaperRef,
+  Problem,
+  ProblemCode,
+  ReferenceToExplore,
+  Result,
+  SyncConflict,
+  SyncState,
+  Task,
+  TaskSourceKind,
+  Thought,
+  VaultCounts,
+  WorkItem,
+  WorkspaceSettings,
+  ZoteroAnnotation,
+  ZoteroCollection,
+  ZoteroPaper,
+  ZoteroRef,
+  ZoteroStatus,
+} from '../shared/types';
+
+const ok = <T>(value: T): Result<T> => ({ ok: true, value });
+const fail = (code: ProblemCode, message: string): { ok: false; problem: Problem } => ({
+  ok: false,
+  problem: { code, message },
+});
+const gone = () => fail('notFound', 'That is no longer there.');
+const stale = () => fail('changed', 'This changed in the meantime. Reload and try again.');
+
+/** Day relative to today, so overdue things stay overdue. */
+function day(offset: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + offset);
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+}
+const at = (offset: number, time = '10:30') => `${day(offset)}T${time}:00Z`;
+const list = <T>(n: number, make: (i: number) => T): T[] => Array.from({ length: n }, (_, i) => make(i));
+const pick = <T>(items: readonly T[], i: number): T => items[i % items.length] as T;
+
+const LONG =
+  'A deliberately very long title about how calibration drift in low-cost soil moisture probes changes what a season of field measurements can honestly tell us';
+
+function sample() {
+  const workTitles = ['Probe calibration rig', 'Chapter 3: sampling design', 'Field season plan', LONG, 'Data cleaning scripts', 'Ethics renewal', 'Poster for the spring meeting', 'Literature map'];
+  const work: WorkItem[] = workTitles.map((title, i) => ({
+    id: `work-${i}`,
+    title,
+    status: pick(['now', 'now', 'next', 'next', 'later', 'later', 'done', 'done'] as const, i),
+    about: i === 5 ? '' : 'Invented work item used to try out the board.',
+    area: pick(['Lab', 'Writing', 'Field', ''], i),
+    started: i < 2 || i > 5 ? day(-30 - i) : null,
+    finished: i > 5 ? day(-i) : null,
+    body: i === 5 ? '' : 'Some notes.\n\n## To do\n',
+    version: '1',
+    openTasks: 0,
+    doneTasks: 0,
+  }));
+
+  const meetingTitles = ['Supervision with Dr. Rowan', 'Lab meeting', 'Stats clinic', LONG, 'Quick call (no notes yet)'];
+  const meetings: Meeting[] = meetingTitles.map((title, i) => ({
+    id: `meeting-${i}`,
+    title,
+    date: day(-2 - i * 6),
+    with: i === 4 ? [] : pick([['Dr. Rowan'], ['Kim', 'Alex', 'Noor'], ['Priya']], i),
+    body: i === 4 ? '' : '## Notes\n\nTalked about the sampling plan.\n\n## Decided\n\n- Two sites, not three.\n\n## To do\n',
+    version: '1',
+  }));
+
+  const thoughtTitles = ['Is the dry-down curve the real signal?', 'Ask about rain gauges', LONG, 'Idea for figure 2', ''];
+  const thoughts: Thought[] = thoughtTitles.map((title, i) => ({
+    id: `thought-${i}`,
+    title: title || 'Untitled',
+    date: day(-i * 3),
+    body: i === 4 ? '' : 'A passing thought, written down before it goes.\n\nMaybe worth a small test.',
+    version: '1',
+  }));
+
+  const aiLog: AiLogEntry[] = [
+    { id: 'ai-0', when: at(0, '08:12'), done: 'Sorted new highlights into the three open questions.', check: 'Check the second group: two quotes may not fit.', project: 'Literature map' },
+    { id: 'ai-1', when: at(-1), done: 'Drafted a to-do list from the supervision notes.', check: '', project: 'Chapter 3' },
+    { id: 'ai-2', when: at(-4), done: LONG, check: 'Confirm the numbers in the summary.', project: '' },
+    { id: 'ai-3', when: at(-9), done: 'Imported notes for one paper.', check: '', project: '' },
+  ];
+
+  const colors: HighlightColor[] = ['yellow', 'orange', 'gray', 'red', 'green', 'blue', 'purple', 'magenta'];
+  const hex = ['#ffd400', '#f19837', '#aaaaaa', '#ff6666', '#5fb236', '#2ea8e5', '#a28ae5', '#e56eee'];
+
+  const surnames = ['Okafor', 'Lindqvist', 'Marín', 'Tanaka', 'Haddad', 'Novak'];
+  const papers: PaperCard[] = list(16, (i) => ({
+    id: `paper-${i}`,
+    title: i === 3 ? LONG : `${pick(['Sensing', 'Modelling', 'Measuring', 'Mapping'], i)} ${pick(['soil moisture', 'canopy temperature', 'runoff', 'root growth'], i >> 1)} with ${pick(['cheap probes', 'drones', 'long records', 'mixed models'], i)} (${i + 1})`,
+    authors: i === 7 ? [] : list(1 + (i % 3), (j) => `${pick(['A.', 'B.', 'C.'], j)} ${pick(surnames, i + j)}`),
+    year: i === 7 ? null : 2012 + (i % 12),
+    venue: pick(['Journal of Invented Hydrology', 'Field Methods Letters', ''], i),
+    doi: i % 4 === 0 ? '' : `10.5555/example.${1000 + i}`,
+    zoteroKeys: i === 11 ? [] : [{ groupId: i % 5 === 4 ? 42 : null, key: `ITEM${1000 + i}` }],
+    citekeys: [`${pick(surnames, i).toLowerCase()}${2012 + (i % 12)}`],
+    // 0-11 have imported notes, 12-15 only a status.
+    status: i >= 12 ? pick(['planned', 'reading', 'read', 'planned'] as const, i) : pick(['reading', 'read', 'planned', null] as const, i),
+    tags: pick([['methods'], [], ['methods', 'key paper'], ['to cite']], i),
+    why: i % 3 === 0 ? 'Closest to the design in chapter 3.' : '',
+    added: day(-i * 5),
+    hasNotes: i < 12,
+    newNotes: i === 1 || i === 6,
+    zoteroLink: i === 11 ? null : `zotero://select/library/items/ITEM${1000 + i}`,
+  }));
+
+  /** In Zotero but not (yet) in the desk. */
+  const extra: ZoteroPaper[] = list(6, (i) => ({
+    ref: { groupId: null, key: `ITEM${2000 + i}` },
+    title: i === 2 ? LONG : `An unread paper about field sensors, part ${i + 1}`,
+    authors: [`D. ${pick(surnames, i)}`],
+    year: 2020 + (i % 5),
+    venue: 'Field Methods Letters',
+    doi: '',
+    citekey: null,
+    paperId: null,
+    status: null,
+    hasNotes: false,
+    newNotes: false,
+    annotationCount: i % 3,
+    link: `zotero://select/library/items/ITEM${2000 + i}`,
+  }));
+
+  // [name, parent index or -1, group id]. 15 nested collections; "Empty shelf" has no papers.
+  const tree: [string, number, number | null][] = [
+    ['Thesis', -1, null],
+    ['Chapter 2', 0, null],
+    ['Chapter 3', 0, null],
+    ['Sampling design', 2, null],
+    ['Spatial', 3, null],
+    ['Temporal', 3, null],
+    ['Methods', -1, null],
+    ['Sensors', 6, null],
+    ['Low-cost probes', 7, null],
+    ['Statistics', 6, null],
+    ['Empty shelf', -1, null],
+    [LONG, -1, null],
+    ['Lab reading group', -1, 42],
+    ['This term', 12, 42],
+    ['Last term', 12, 42],
+  ];
+  const collections: ZoteroCollection[] = tree.map(([name, parent, groupId], i) => ({
+    ref: { groupId, key: `COLL${i}` },
+    parentKey: parent < 0 ? null : `COLL${parent}`,
+    name,
+    libraryName: groupId === null ? 'My Library' : 'Field Lab (group)',
+    count: 0,
+    link: groupId === null ? `zotero://select/library/collections/COLL${i}` : `zotero://select/groups/${groupId}/collections/COLL${i}`,
+  }));
+
+  // Which collection each paper sits in, by key.
+  const places = new Map<string, string>();
+  const spread = (refs: ZoteroRef[], group: boolean) => {
+    const target = collections.filter((c) => (c.ref.groupId !== null) === group && c.name !== 'Empty shelf');
+    refs.forEach((ref, i) => places.set(ref.key, pick(target, i).ref.key));
+  };
+  const allRefs = [...papers.flatMap((p) => p.zoteroKeys), ...extra.map((e) => e.ref)];
+  spread(allRefs.filter((r) => r.groupId === null), false);
+  spread(allRefs.filter((r) => r.groupId !== null), true);
+  for (const c of collections) c.count = [...places.values()].filter((k) => k === c.ref.key).length;
+
+  const picture = 'figure-1.svg';
+  const annotations = new Map<string, ZoteroAnnotation[]>(
+    papers.slice(0, 12).map((p, i) => [
+      p.id as string,
+      // paper-9 was imported but has no highlights.
+      list(i === 9 ? 0 : i === 0 ? 10 : 2 + (i % 4), (j): ZoteroAnnotation => ({
+        key: `ANNO${i}-${j}`,
+        attachment: { groupId: null, key: `FILE${1000 + i}` },
+        type: j === 8 ? 'image' : j === 9 ? 'note' : 'highlight',
+        color: pick(colors, j),
+        colorHex: pick(hex, j),
+        text: j >= 8 ? '' : j === 3 ? `${LONG}. ${LONG}.` : 'Probe readings drifted by several percent over one season without recalibration.',
+        comment: j % 3 === 1 || j === 9 ? 'Compare with our rig.' : '',
+        pageLabel: String(2 + j),
+        sortIndex: String(j).padStart(5, '0'),
+        link: `zotero://open-pdf/library/items/FILE${1000 + i}?page=${2 + j}&annotation=ANNO${i}-${j}`,
+        picture: j === 8 ? picture : null,
+        tags: j === 0 ? ['definition'] : [],
+      })),
+    ]),
+  );
+
+  // [note id, how many tasks, offsets of due dates (null = none)]
+  const tasks: (Omit<Task, 'source'> & { noteId: string })[] = [];
+  const places2: [string, number][] = [
+    [LOOSE_TASKS_ID, 9],
+    ['work-0', 4],
+    ['work-1', 3],
+    ['meeting-0', 4],
+    ['meeting-1', 3],
+    ['paper-0', 3],
+    ['ai-0', 2],
+    ['ai-2', 1],
+    ['thought-1', 1],
+  ];
+  const texts = ['Email the lab about spare probes', 'Rewrite the methods paragraph', 'Check the rain gauge log', 'Book the field vehicle', 'Plot the dry-down curves'];
+  const dues = [-9, -1, 0, 2, 6, 8, 20, null, null];
+  for (const [noteId, count] of places2) {
+    for (let j = 0; j < count; j++) {
+      const n = tasks.length;
+      const done = n % 7 === 6;
+      const text = n === 4 ? LONG : pick(texts, n);
+      const offset = pick(dues, n);
+      tasks.push({
+        noteId,
+        ref: { noteId, line: 10 + j, text: `- [${done ? 'x' : ' '}] ${text}` },
+        text,
+        done,
+        due: offset === null ? null : day(offset),
+        doneOn: done ? day(-1) : null,
+      });
+    }
+  }
+
+  const myNotes = new Map<string, string>([
+    ['paper-0', 'The drift correction is the useful part. Their sites are much wetter than ours.'],
+    ['paper-3', 'Re-read section 4.'],
+  ]);
+  const toExplore: { paperId: string; line: number; text: string }[] = [
+    { paperId: 'paper-0', line: 30, text: 'The calibration method they cite on page 4' },
+    { paperId: 'paper-0', line: 31, text: LONG },
+    { paperId: 'paper-1', line: 30, text: 'Their public data set' },
+    { paperId: 'paper-12', line: 30, text: 'Follow-up study from the same group' },
+  ];
+  const similar: [string, string][] = [
+    ['paper-0', 'paper-1'],
+    ['paper-2', 'paper-0'],
+  ];
+
+  const activity: Activity[] = [
+    { id: 'act-0', at: at(0, '08:12'), summary: 'Added a task to Supervision with Dr. Rowan', path: 'Meetings/Supervision.md', noteId: 'meeting-0', undone: false, canUndo: true },
+    { id: 'act-1', at: at(-1), summary: 'Set a paper to Reading', path: 'Papers/okafor2012.md', noteId: 'paper-0', undone: false, canUndo: false },
+    { id: 'act-2', at: at(-3), summary: 'Added a thought', path: 'Thoughts/Ask about rain gauges.md', noteId: 'thought-1', undone: true, canUndo: false },
+  ];
+
+  const conflicts: SyncConflict[] = [
+    {
+      id: 'conflict-0',
+      path: 'Meetings/Lab meeting.md',
+      copyPath: `Meetings/Lab meeting (conflict Laptop ${day(-1)} 1810 3fa9c1).md`,
+      device: 'Laptop',
+      at: at(-1, '18:10'),
+      text: '## Notes\n\nWritten on the office computer.\n',
+      copyText: '## Notes\n\nWritten on the laptop, on the train.\n',
+    },
+  ];
+
+  return { work, meetings, thoughts, aiLog, papers, extra, collections, places, annotations, picture, tasks, myNotes, toExplore, similar, activity, conflicts };
+}
+
+export interface FakeDeskOptions {
+  /** A desk before first run: no folder, nothing in it. */
+  empty?: boolean;
+}
+
+export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
+  const data = sample();
+  if (empty) {
+    for (const value of Object.values(data)) {
+      if (Array.isArray(value)) value.length = 0;
+      else if (value instanceof Map) value.clear();
+    }
+  }
+  const { work, meetings, thoughts, aiLog, papers, extra, collections, places, annotations, picture, tasks, myNotes, toExplore, similar, activity, conflicts } = data;
+
+  let settings: WorkspaceSettings = {
+    folder: empty ? null : '/demo/Thesis Desk',
+    setupDone: !empty,
+    deviceName: 'Demo computer',
+    theme: 'system',
+    agentAccess: 'off',
+    legend: { yellow: 'regular', orange: 'definition', gray: 'heading', red: 'contradicting', green: 'positive', blue: 'interesting', purple: 'negative/confusing', magenta: 'positive/confusing' },
+    zoteroFolder: empty ? null : '/demo/Zotero',
+    storage: empty ? null : { kind: 'folder', path: '/demo/Cloud/Thesis Desk' },
+    oneDriveAvailable: true,
+    oneDriveAccount: null,
+  };
+  let zotero: ZoteroStatus = { folder: settings.zoteroFolder, checkedAt: empty ? null : at(0, '09:00'), papersWithNewNotes: empty ? 0 : 2, problem: null };
+  let lastSyncAt: string | null = empty ? null : at(0, '09:05');
+
+  const listeners = new Set<() => void>();
+  let counter = 100;
+  const nextId = (prefix: string) => `${prefix}-${counter++}`;
+  const bump = () => String(counter++);
+  const changed = <T>(value: T): Result<T> => {
+    listeners.forEach((listener) => listener());
+    return ok(value);
+  };
+  /** Callers get copies, as they would over IPC. */
+  const copy = <T>(value: T): T => structuredClone(value);
+
+  // ----- tasks -----
+  const sourceOf = (noteId: string): Task['source'] => {
+    const note = findNote(noteId);
+    const kinds: Record<NoteKind, TaskSourceKind> = { tasks: 'loose', thought: 'thought', meeting: 'meeting', work: 'work', paper: 'paper', aiLog: 'ai' };
+    return { kind: note ? kinds[note.kind] : 'loose', noteId, title: note?.title ?? 'Tasks' };
+  };
+  const toTask = ({ noteId, ...task }: (typeof tasks)[number]): Task => ({ ...task, source: sourceOf(noteId) });
+  const byDue = (a: Task, b: Task) => (a.due ?? '9999').localeCompare(b.due ?? '9999');
+  const openTasks = () => tasks.filter((t) => !t.done).map(toTask).sort(byDue);
+  const findTask = (ref: LineRef) => tasks.find((t) => t.noteId === ref.noteId && t.ref.line === ref.line && t.ref.text === ref.text);
+  const newTask = (noteId: string, text: string, due: string | null, line = counter++) => {
+    const task = { noteId, ref: { noteId, line, text: `- [ ] ${text}` }, text, done: false, due, doneOn: null };
+    tasks.push(task);
+    return task;
+  };
+
+  // ----- notes -----
+  function findNote(id: string) {
+    if (empty && id === LOOSE_TASKS_ID) return null;
+    const all: [NoteKind, string, { id: string | null; title: string; body?: string; version?: string }[]][] = [
+      ['work', 'Work', work],
+      ['meeting', 'Meetings', meetings],
+      ['thought', 'Thoughts', thoughts],
+      ['paper', 'Papers', papers],
+      ['aiLog', 'AI log', aiLog.map((a) => ({ id: a.id, title: a.done, body: a.done }))],
+      ['tasks', '', [{ id: LOOSE_TASKS_ID, title: 'Tasks', body: tasks.filter((t) => t.noteId === LOOSE_TASKS_ID).map((t) => t.ref.text).join('\n') }]],
+    ];
+    for (const [kind, dir, notes] of all) {
+      const note = notes.find((n) => n.id === id);
+      if (note) {
+        const path = kind === 'tasks' ? 'Tasks.md' : `${dir}/${note.title}.md`;
+        return { id, kind, title: note.title, path, body: note.body ?? myNotes.get(id) ?? '', version: note.version ?? '1' };
+      }
+    }
+    return null;
+  }
+  const withCounts = (item: WorkItem): WorkItem => {
+    const own = tasks.filter((t) => t.noteId === item.id);
+    const doneTasks = own.filter((t) => t.done).length;
+    return { ...item, openTasks: own.length - doneTasks, doneTasks };
+  };
+
+  /** Apply a patch to a meeting, thought or work item, refusing a stale body. */
+  function update<T extends { id: string; body: string; version: string }>(
+    items: T[],
+    id: string,
+    { body, ...fields }: { body?: { text: string; version: string } } & object,
+  ): Result<T> {
+    const item = items.find((i) => i.id === id);
+    if (!item) return gone();
+    if (body && body.version !== item.version) return stale();
+    Object.assign(item, fields);
+    if (body) Object.assign(item, { body: body.text, version: bump() });
+    return changed(copy(item));
+  }
+
+  // ----- papers -----
+  const sameRef = (a: ZoteroRef, b: ZoteroRef) => a.groupId === b.groupId && a.key === b.key;
+  const findPaper = (ref: PaperRef) =>
+    'id' in ref ? papers.find((p) => p.id === ref.id) : papers.find((p) => p.zoteroKeys.some((k) => sameRef(k, ref.zotero)));
+  const cardFromZotero = (z: ZoteroPaper): PaperCard => ({
+    id: null, title: z.title, authors: z.authors, year: z.year, venue: z.venue, doi: z.doi, zoteroKeys: [z.ref], citekeys: [],
+    status: null, tags: [], why: '', added: null, hasNotes: false, newNotes: false, zoteroLink: z.link,
+  });
+  const peek = (ref: PaperRef): PaperCard | null => {
+    const found = findPaper(ref);
+    if (found) return found;
+    const item = 'zotero' in ref ? extra.find((e) => sameRef(e.ref, ref.zotero)) : undefined;
+    return item ? cardFromZotero(item) : null;
+  };
+  /** The card, creating the "file" if there is none. */
+  const ensure = (ref: PaperRef): PaperCard | null => {
+    const card = peek(ref);
+    if (card && card.id === null) {
+      card.id = nextId('paper');
+      card.added = day(0);
+      papers.push(card);
+    }
+    return card;
+  };
+  const notesVersion = (id: string | null) => `v:${(id && myNotes.get(id)) || ''}`;
+  const explored = (e: (typeof toExplore)[number]): ReferenceToExplore => ({
+    ref: { noteId: e.paperId, line: e.line, text: `- ${e.text}` },
+    text: e.text,
+    paperId: e.paperId,
+    paperTitle: papers.find((p) => p.id === e.paperId)?.title ?? '',
+  });
+  const page = (card: PaperCard): PaperPage => {
+    const id = card.id;
+    const linked = similar.flatMap(([a, b]) => (a === id ? [b] : b === id ? [a] : []));
+    const found = id ? annotations.get(id) : undefined;
+    return copy({
+      paper: card,
+      myNotes: (id && myNotes.get(id)) || '',
+      myNotesVersion: notesVersion(id),
+      imported: id && found ? { paperId: id, importedAt: at(-3), tags: card.tags, annotations: found } : null,
+      tasks: tasks.filter((t) => t.noteId === id).map(toTask),
+      similar: papers.filter((p) => linked.includes(p.id as string)),
+      toExplore: toExplore.filter((e) => e.paperId === id).map(explored),
+    });
+  };
+  const zoteroPaper = (card: PaperCard, ref: ZoteroRef): ZoteroPaper => ({
+    ref,
+    title: card.title,
+    authors: card.authors,
+    year: card.year,
+    venue: card.venue,
+    doi: card.doi,
+    citekey: card.citekeys[0] ?? null,
+    paperId: card.id,
+    status: card.status,
+    hasNotes: card.hasNotes,
+    newNotes: card.newNotes,
+    annotationCount: annotations.get(card.id ?? '')?.length ?? 0,
+    link: card.zoteroLink ?? '',
+  });
+  const onDesk = () => papers.filter((p) => p.hasNotes || p.status);
+  const editPaper = (ref: PaperRef, edit: (card: PaperCard) => void): Result<PaperPage> => {
+    const card = ensure(ref);
+    if (!card) return gone();
+    edit(card);
+    return changed(page(card));
+  };
+
+  // ----- sync, import -----
+  const syncState = (): SyncState => ({
+    status: settings.storage ? 'idle' : 'off',
+    lastSyncAt,
+    problem: null,
+    removals: null,
+    conflicts: conflicts.length,
+  });
+  const counts = (n: number): VaultCounts => ({ thoughts: n * 5, meetings: n * 4, work: n * 6, papers: n * 12, toExplore: n * 3, aiLog: n * 7, tasks: n * 30, highlights: n * 140, pictures: n * 2 });
+  const problems = [{ path: 'PhD/Meetings/broken.md', message: 'The properties at the top cannot be read.' }];
+  const needDesk = () => (settings.folder ? null : fail('noDesk', 'Open or start a desk first.'));
+  const setSettings = (patch: Partial<WorkspaceSettings>) => {
+    settings = { ...settings, ...patch };
+    return changed(copy(settings));
+  };
+  const recent = <T extends { date: string }>(items: T[]) => copy([...items].sort((a, b) => b.date.localeCompare(a.date)));
+
+  const desk: Desk = {
+    getSettings: async () => copy(settings),
+    updateSettings: async (patch) => {
+      const given = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) as Partial<WorkspaceSettings>;
+      if (patch.zoteroFolder !== undefined) zotero = { ...zotero, folder: patch.zoteroFolder };
+      return setSettings(given);
+    },
+    createDesk: async (folder) => setSettings({ folder }),
+    openDesk: async (folder) => setSettings({ folder }),
+    listBrokenFiles: async () => (empty ? [] : [{ path: 'Work/Old idea.md', message: 'The properties at the top cannot be read. Fix the file to edit it here.' }]),
+
+    overview: async () => {
+      const open = openTasks();
+      return copy({
+        doNow: open.filter((t) => t.due !== null && t.due <= day(7)),
+        workingOn: work.filter((w) => w.status === 'now').map(withCounts),
+        comingUp: (['next', 'later'] as const).flatMap((s) => work.filter((w) => w.status === s).map(withCounts)),
+        reading: papers.filter((p) => p.status === 'reading'),
+        planned: papers.filter((p) => p.status === 'planned'),
+        toExplore: toExplore.map(explored),
+        aiDid: aiLog.slice(0, 3),
+        meetings: recent(meetings).slice(0, 3),
+        thoughts: recent(thoughts).slice(0, 3),
+      });
+    },
+    search: async (query) => {
+      const q = query.trim().toLowerCase();
+      if (!q) return [];
+      const ids = [...work, ...meetings, ...thoughts, ...papers, ...aiLog].map((n) => n.id as string);
+      return ids.flatMap((id) => {
+        const note = findNote(id);
+        if (!note || !`${note.title}\n${note.body}`.toLowerCase().includes(q)) return [];
+        return [{ kind: note.kind, id, title: note.title, snippet: note.body.slice(0, 120) }];
+      });
+    },
+    readNote: async (id) => findNote(id),
+    removeNote: async (id, version) => {
+      for (const items of [work, meetings, thoughts]) {
+        const index = items.findIndex((i) => i.id === id);
+        if (index < 0) continue;
+        if (items[index]?.version !== version) return stale();
+        items.splice(index, 1);
+        return changed(null);
+      }
+      return gone();
+    },
+
+    listTasks: async ({ sources, includeDone }) =>
+      tasks
+        .filter((t) => includeDone || !t.done)
+        .map(toTask)
+        .filter((t) => !sources || sources.includes(t.source.kind))
+        .sort(byDue),
+    addTask: async ({ text, due, noteId, paper }) => {
+      const refused = needDesk();
+      if (refused) return refused;
+      const target = paper ? ensure(paper)?.id : (noteId ?? LOOSE_TASKS_ID);
+      return target ? changed(toTask(newTask(target, text, due ?? null))) : gone();
+    },
+    setTaskDone: async (ref, done) => {
+      const task = findTask(ref);
+      if (!task) return stale();
+      Object.assign(task, { done, doneOn: done ? day(0) : null, ref: { ...task.ref, text: `- [${done ? 'x' : ' '}] ${task.text}` } });
+      return changed(toTask(task));
+    },
+    setTaskDue: async (ref, due) => {
+      const task = findTask(ref);
+      if (!task) return stale();
+      task.due = due;
+      return changed(toTask(task));
+    },
+    makeTask: async (ref) => {
+      const note = [...work, ...meetings, ...thoughts].find((n) => n.id === ref.noteId);
+      const lines = note?.body.split('\n');
+      if (!note || lines?.[ref.line - 1] !== ref.text) return stale();
+      const text = ref.text.replace(/^\s*(?:[-*]\s+)?/, '').trim();
+      if (!text) return fail('invalid', 'That line is empty.');
+      lines[ref.line - 1] = `- [ ] ${text}`;
+      Object.assign(note, { body: lines.join('\n'), version: bump() });
+      return changed(toTask(newTask(note.id, text, null, ref.line)));
+    },
+
+    listWork: async () => copy(work.map(withCounts)),
+    addWork: async ({ title, status = 'next', about = '', area = '', body = '' }) => {
+      const refused = needDesk();
+      if (refused) return refused;
+      const item: WorkItem = { id: nextId('work'), title, status, about, area, body, started: status === 'now' ? day(0) : null, finished: null, version: '1', openTasks: 0, doneTasks: 0 };
+      work.push(item);
+      return changed(copy(item));
+    },
+    updateWork: async (id, patch) => {
+      const result = update(work, id, patch);
+      return result.ok ? ok(withCounts(result.value)) : result;
+    },
+
+    listMeetings: async () => recent(meetings),
+    addMeeting: async ({ title, date = day(0), with: people = [], body = '## Notes\n\n## Decided\n\n## To do\n' }) => {
+      const refused = needDesk();
+      if (refused) return refused;
+      const meeting: Meeting = { id: nextId('meeting'), title, date, with: people, body, version: '1' };
+      meetings.push(meeting);
+      return changed(copy(meeting));
+    },
+    updateMeeting: async (id, patch) => update(meetings, id, patch),
+    listThoughts: async () => recent(thoughts),
+    addThought: async ({ body, title }) => {
+      const refused = needDesk();
+      if (refused) return refused;
+      const thought: Thought = { id: nextId('thought'), title: title ?? (body.split('\n')[0]?.slice(0, 60) || 'Untitled'), date: day(0), body, version: '1' };
+      thoughts.push(thought);
+      return changed(copy(thought));
+    },
+    updateThought: async (id, patch) => update(thoughts, id, patch),
+
+    listPapers: async ({ status }) => copy(onDesk().filter((p) => !status || p.status === status)),
+    getPaper: async (ref) => {
+      const card = peek(ref);
+      return card ? page(card) : null;
+    },
+    updatePaper: async (ref, { status, tags, why }) => {
+      const result = editPaper(ref, (card) => {
+        if (status !== undefined) card.status = status;
+        if (tags) card.tags = tags;
+        if (why !== undefined) card.why = why;
+      });
+      return result.ok ? ok(result.value.paper) : result;
+    },
+    saveMyNotes: async (ref, { text, version }) => {
+      if (version !== notesVersion(peek(ref)?.id ?? null)) return stale();
+      return editPaper(ref, (card) => myNotes.set(card.id as string, text));
+    },
+    addPaperNote: async (ref, text) =>
+      editPaper(ref, (card) => myNotes.set(card.id as string, [myNotes.get(card.id as string), text].filter(Boolean).join('\n\n'))),
+    addToExplore: async (ref, text) => editPaper(ref, (card) => toExplore.push({ paperId: card.id as string, line: counter++, text })),
+    removeToExplore: async (line) => {
+      const index = toExplore.findIndex((e) => e.paperId === line.noteId && e.line === line.line && `- ${e.text}` === line.text);
+      if (index < 0) return stale();
+      toExplore.splice(index, 1);
+      return changed(null);
+    },
+    setSimilar: async (a, b, linked) => {
+      const first = ensure(a)?.id;
+      const second = ensure(b)?.id;
+      if (!first || !second || first === second) return fail('invalid', 'Choose two different papers.');
+      const index = similar.findIndex((pair) => pair.includes(first) && pair.includes(second));
+      if (linked && index < 0) similar.push([first, second]);
+      if (!linked && index >= 0) similar.splice(index, 1);
+      return changed(null);
+    },
+    getHighlightPicture: async (name) =>
+      name === picture
+        ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 160"><rect width="320" height="160" fill="#fff"/><path d="M20 140 C90 130 130 40 300 30" fill="none" stroke="#2ea8e5" stroke-width="4"/><path d="M20 10 V140 H305" fill="none" stroke="#666"/></svg>')}`
+        : null,
+
+    getZoteroStatus: async () => copy(zotero),
+    findZotero: async () => {
+      zotero = { ...zotero, folder: '/demo/Zotero' };
+      setSettings({ zoteroFolder: zotero.folder });
+      return ok(copy(zotero));
+    },
+    checkZotero: async () => {
+      if (!zotero.folder) return fail('zoteroMissing', 'Zotero was not found.');
+      zotero = { ...zotero, checkedAt: new Date().toISOString(), papersWithNewNotes: papers.filter((p) => p.newNotes).length };
+      return changed(copy(zotero));
+    },
+    listZoteroCollections: async () => copy(zotero.folder ? collections : []),
+    listZoteroPapers: async (collection) => {
+      const here = (ref: ZoteroRef) => ref.groupId === collection.groupId && places.get(ref.key) === collection.key;
+      return copy([
+        ...papers.flatMap((p) => p.zoteroKeys.filter(here).map((ref) => zoteroPaper(p, ref))),
+        ...extra.filter((e) => here(e.ref) && !findPaper({ zotero: e.ref })),
+      ]);
+    },
+    importPaperNotes: async (ref) => {
+      const card = ensure(ref);
+      if (!card) return gone();
+      const before = annotations.get(card.id as string)?.length ?? 0;
+      annotations.set(card.id as string, annotations.get(card.id as string) ?? []);
+      Object.assign(card, { hasNotes: true, newNotes: false });
+      zotero.papersWithNewNotes = papers.filter((p) => p.newNotes).length;
+      return changed(copy({ paper: card, added: 0, changed: before ? 1 : 0, removed: 0, pictures: 0 }));
+    },
+
+    previewVaultImport: async (source) => ok({ source, toAdd: counts(1), alreadyThere: counts(0), problems }),
+    runVaultImport: async (source) =>
+      needDesk() ??
+      changed({
+        source,
+        finishedAt: new Date().toISOString(),
+        added: counts(1),
+        alreadyThere: counts(0),
+        leftOut: [{ path: 'PhD/Papers/Untouched card.md', message: 'No notes, status or own text.' }],
+        problems,
+      }),
+
+    listAiLog: async () => copy([...aiLog].sort((a, b) => b.when.localeCompare(a.when))),
+    logDone: async ({ done, check = '', project = '' }) => {
+      const refused = needDesk();
+      if (refused) return refused;
+      const entry: AiLogEntry = { id: nextId('ai'), when: new Date().toISOString(), done, check, project };
+      aiLog.push(entry);
+      if (check) newTask(entry.id, check, null);
+      return changed(copy(entry));
+    },
+    listActivity: async () => copy(activity),
+    undoActivity: async (id) => {
+      const entry = activity.find((a) => a.id === id);
+      if (!entry) return gone();
+      if (!entry.canUndo) return fail('changed', 'The file has changed since, so this cannot be undone.');
+      Object.assign(entry, { undone: true, canUndo: false });
+      return changed(null);
+    },
+
+    getSyncState: async () => syncState(),
+    previewStorage: async () =>
+      ok(settings.folder ? { upload: 3, download: 5, differ: 1, remoteIsNew: false } : { upload: 0, download: 42, differ: 0, remoteIsNew: false }),
+    openSyncedDesk: async (target, folder) => {
+      lastSyncAt = new Date().toISOString();
+      return setSettings({ folder, storage: target });
+    },
+    connectStorage: async (target) => {
+      lastSyncAt = new Date().toISOString();
+      setSettings({ storage: target });
+      return ok(syncState());
+    },
+    disconnectStorage: async () => {
+      setSettings({ storage: null });
+      return ok(syncState());
+    },
+    signInOneDrive: async () => {
+      setSettings({ oneDriveAccount: 'demo@university.example' });
+      return ok('demo@university.example');
+    },
+    signOutOneDrive: async () => {
+      setSettings({ oneDriveAccount: null });
+      return ok(null);
+    },
+    listOneDriveFolders: async (path) => ok(path ? [] : ['Documents', 'Thesis Desk']),
+    syncNow: async () => {
+      if (!settings.storage) return fail('notAllowed', 'Connect storage first.');
+      lastSyncAt = new Date().toISOString();
+      return changed(syncState());
+    },
+    approveRemovals: async () => fail('notFound', 'Nothing is waiting for approval.'),
+    listConflicts: async () => copy(conflicts),
+    resolveConflict: async (id) => {
+      const index = conflicts.findIndex((c) => c.id === id);
+      if (index < 0) return gone();
+      conflicts.splice(index, 1);
+      return changed(null);
+    },
+
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+  };
+  return desk;
+}

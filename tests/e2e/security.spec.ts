@@ -1,0 +1,78 @@
+import { expect, test } from '@playwright/test';
+import { version } from '../../package.json';
+import type { Desk, Shell } from '../../src/shared/types';
+import { launch } from './launch';
+
+type Bridge = { desk: Desk; shell: Shell };
+
+test('the app opens and the window is locked down', async () => {
+  const { app, close } = await launch();
+  try {
+    // Nothing may reach the system, even if a check were broken.
+    await app.evaluate(({ shell }) => {
+      const opened: string[] = [];
+      Object.assign(globalThis, { opened });
+      shell.openExternal = async (url) => void opened.push(url);
+    });
+
+    const page = await app.firstWindow();
+    await expect(page.getByRole('heading', { level: 1, name: 'Thesis Desk' })).toBeVisible();
+    await expect(page.getByRole('listitem').first()).toBeVisible();
+
+    const prefs = await app.evaluate(({ BrowserWindow }) => {
+      const contents = BrowserWindow.getAllWindows()[0]!.webContents as unknown as {
+        getLastWebPreferences(): Record<string, unknown>;
+      };
+      return contents.getLastWebPreferences();
+    });
+    expect(prefs).toMatchObject({ contextIsolation: true, sandbox: true, nodeIntegration: false });
+
+    expect(
+      await page.evaluate(() => ['require', 'process', 'module', 'Buffer'].filter((n) => n in window)),
+    ).toEqual([]);
+
+    // Inline script is refused by the content security policy.
+    expect(
+      await page.evaluate(() => {
+        const script = document.createElement('script');
+        script.textContent = 'window.injected = true';
+        document.body.append(script);
+        return 'injected' in window;
+      }),
+    ).toBe(false);
+
+    // Ask from the main process: Playwright keeps waiting on a navigation that was cancelled.
+    await app.evaluate(({ BrowserWindow }) => {
+      const contents = BrowserWindow.getAllWindows()[0]!.webContents;
+      const attempts: boolean[] = [];
+      Object.assign(globalThis, { attempts });
+      contents.on('will-navigate', (event) => attempts.push(event.defaultPrevented));
+    });
+    const url = page.url();
+    await page.evaluate(() => void setTimeout(() => (location.href = 'https://example.invalid/')));
+    await expect
+      .poll(() => app.evaluate(() => (globalThis as unknown as { attempts: boolean[] }).attempts))
+      .toEqual([true]);
+    expect(
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.getURL()),
+    ).toBe(url);
+
+    expect(await page.evaluate(() => window.open('https://example.invalid/') === null)).toBe(true);
+    expect(app.windows()).toHaveLength(1);
+
+    for (const link of ['file:///nonexistent', 'http://example.invalid/', 'javascript:void 0']) {
+      const result = await page.evaluate((l) => (window as unknown as Bridge).shell.openLink(l), link);
+      expect(result, link).toMatchObject({ ok: false, problem: { code: 'notAllowed' } });
+    }
+    expect(await app.evaluate(() => (globalThis as unknown as { opened: string[] }).opened)).toEqual([]);
+
+    expect(await page.evaluate(() => (window as unknown as Bridge).shell.appVersion())).toBe(version);
+
+    // Main validates every argument.
+    await expect(
+      page.evaluate(() => (window as unknown as Bridge).desk.addTask({ text: '' })),
+    ).rejects.toThrow();
+  } finally {
+    await close();
+  }
+});

@@ -19,6 +19,8 @@ Users are tired and busy: plain words, few choices, readable at a glance.
 4. **Never lose a user's words.** Before the app or an agent overwrites or removes a file, the old version goes
    to local history. Sync conflicts keep both versions. Nothing is ever deleted silently.
 5. **Zotero is read only**, always through a temporary copy of `zotero.sqlite` (+ `-wal`). Never connect to the original.
+   Zotero may be running: note size and time of both files before and after copying, copy again if either moved (3 tries), then `quick_check` the copy and
+   check the tables and columns we use exist. Otherwise say so plainly and change nothing.
 6. **No telemetry.** The app talks only to the storage the user connects.
 7. `src/core` is pure TypeScript: no Electron, no `fs`, no Node imports. A later phone/web version reuses it.
 8. Dependencies must earn their place. Expected runtime ones: react, react-dom, yaml, markdown-it, dompurify,
@@ -40,7 +42,7 @@ check.sh      typecheck, lint, unit tests, build. The gate.
 
 ## Workspace on disk (the app owns this format)
 ```
-desk.json                     { "version": 1 }
+desk.json                     { "version": 1, "id": "<random desk id>" }
 Thoughts/*.md                 id, date                                   free text
 Meetings/*.md                 id, date, with                             ## Notes  ## Decided  ## To do
 Work/*.md                     id, status, about, area, started, finished free text + ## To do
@@ -56,22 +58,29 @@ Tasks.md                      loose tasks
 - Work status `now | next | later | done`. Paper status `planned | reading | read` or none.
 - Links between notes use `id`, so renaming a file or title breaks nothing.
 - A task is a `- [ ] text` line in any note, with optional `due:YYYY-MM-DD`; done is `- [x] text done:YYYY-MM-DD`. Skip fenced code.
-  A task is addressed by note id + line + exact text; if the file changed meanwhile, find the same text once, otherwise refuse and reload.
-- Changing one property or one task leaves the rest of the file as it was. Unknown properties are kept.
+  A task is addressed by note id + line + exact text. If that line no longer has that text, refuse with `changed` and reload. Never guess.
+- Changing one property or one task replaces only that property's or line's characters (use the YAML parser's source ranges, never
+  re-write the whole block). Everything else stays byte for byte: comments, quotes, unknown properties, CRLF, BOM, final newline.
+- Two files with the same `id`: both are listed as broken until the user fixes it. Files with `(conflict ` in the name are not notes; only the conflict list shows them.
+- `log_done` with a check writes the check as a task line in that AI log note.
+- `zoteroKeys` entries are `KEY` (My Library) or `<groupId>/KEY`.
 - A file with broken properties is shown with a plain message and never rewritten until fixed.
 - A paper file is created when the user first imports its notes or gives it a status, tag, note or link.
 - One card per paper: Zotero copies of the same paper (same DOI, or same normalised title and year) become one, keeping all `zoteroKeys`.
+  Two different DOIs are never merged. Title and year only count when at least one side has no DOI.
 
 ### Import from an existing vault (one time, repeatable without duplicates)
 Reads a folder in the layout made by our earlier Obsidian dashboard: `PhD/{Thoughts,Meetings,Work,Papers,To explore,AI log}`, `PhD/Tasks.md`,
 `literature_notes/*.md`. The source is only read. Preview first (counts and problems), then copy. Mapping: tasks `📅`/`✅` -> `due:`/`done:`;
 `Want to read` -> planned, `Reading`, `Read`; paper cards come in only if they have an imported note, one of those statuses, or user text; text between
 `%% begin notes %%` and `%% end notes %%` -> My notes (the untouched "Write notes here!" is dropped); highlights in `literature_notes` -> `Highlights/` by annotation key.
-Embeds and links the app cannot map stay as plain text. Nothing is dropped without being listed in the report.
+`To explore/` notes go under `## To explore` of the paper they came from, or to `Tasks.md` if that paper is not brought in.
+A record of source path + content hash -> note id is kept in the state folder. A second run adds only what is new; a source note that changed since is listed, never applied over the user's edits.
+Source and desk folders may not be the same or inside each other. Embeds and links the app cannot map stay as plain text. Nothing is dropped without being listed in the report.
 
 ## Screens
 Left bar: Today, Tasks, Papers, Work, Meetings, Thoughts, AI log; sync state and Settings at the bottom.
-- **Today**: Do now (overdue, next 7 days), Working on, Coming up, Papers (reading, planned, references to explore),
+- **Today**: Do now (overdue, next 7 days), Working on, Coming up (work with status next, then later), Papers (reading, planned, references to explore),
   AI did this, latest meetings and thoughts. One quick-add box.
 - **Tasks**: grouped by due; filter by source (work, meetings, papers, AI checks); tick, date, open source note.
 - **Papers**: second sidebar with the Zotero collection tree (counts, collapsible, group libraries). Main list shows
@@ -92,42 +101,57 @@ Local folder <-> one remote folder. `Remote` has two implementations: **folder**
 works today with a OneDrive mount) and **OneDrive** (Microsoft Graph, sign-in in the system browser with PKCE, needs an app
 registration id at build time; hidden when the id is absent).
 
-Three-way decision per path, from `base` (last agreed state), `local`, `remote`; `syncPlan.ts` is pure and table tested:
-| local vs base | remote vs base | action |
-|---|---|---|
-| same | same | nothing |
-| changed/new | same/absent | upload |
-| same | changed/new | download |
-| changed | changed, same bytes | record only |
-| changed | changed | `Highlights/*.json`: newer import wins. Otherwise keep both: remote keeps the name, local becomes `name (conflict DEVICE YYYY-MM-DD HHMM).md`, then upload it |
-| deleted | same | move remote file to the remote `.thesis-desk-trash/` |
-| same | deleted | move local file to local history |
-| deleted | changed | download |
-| changed | deleted | upload |
+Content is identified by the SHA-256 of its bytes. `base` is the last agreed state (hash, or absent). Ordered rules per path, in `syncPlan.ts` (pure, every combination tested):
+1. local = remote (also both absent): record it, nothing to do.
+2. local = base: take the remote state. 3. remote = base: send the local state.
+4. Both changed and one is absent: the existing version wins.
+5. Both changed, different content: `Highlights/*.json` takes the later import (the other goes to history). Any other file keeps both: the remote version keeps the
+   name, the local one becomes `name (conflict DEVICE YYYY-MM-DD HHMM <first 6 of hash>).md` and is uploaded too.
+Removing means moving to local history, or to the remote `.thesis-desk-trash/`.
 
 Safety rules, each with a test:
-- An incomplete or failed listing stops the run. Missing is never assumed from an error.
-- If a run would remove more than 20 files or 10 % of the files (whichever is smaller, minimum 5), stop and ask.
-- First connection never deletes: union of both sides, differing files become conflicts.
-- Re-check the version right before every write; if it moved, plan that path again.
-- `base` is saved after every file, so a crash continues safely. Writes are temp file + rename.
-- The mount can report stale size/time. A changed revision only counts after its bytes differ.
-- One run at a time per workspace (lock with stale-owner detection).
-- Reject absolute paths, `..`, and symlinks leaving the folder. Handle names that differ only by case, and names not allowed on Windows.
+- **The right place.** `base` belongs to one desk id and one remote folder. The remote `desk.json` must be readable and carry our desk id at the start of every
+  run, otherwise stop: this catches an unmounted or empty folder and a wrong folder. Connecting to a folder with another desk's id is refused.
+- **First connection** starts from an empty `base`, so it never removes anything. The user first sees how many files go up, come down and differ, and confirms.
+- **Listing errors stop the run.** Each file that looks deleted on the remote is checked again by name before anything is removed.
+- **Many removals.** If a run would remove more than max(5, min(20, 10 % of files)), stop and ask; the approval covers exactly that list.
+- **Folder remote has no locks.** To replace or remove a remote file: write the new one as a temp file, move the old one into the trash, hash what was moved. If it
+  is not the version we planned on, another computer was faster: keep its bytes as a conflict file. Then rename the temp file into place and read it back.
+- **Crash at any point.** Steps are ordered so that a copy of every version exists before one is replaced; `base` for a path is written last; names of conflict and trash files come
+  from the content hash, so repeating a step does nothing new. Test by stopping after every single step and running again.
+- **Mounts lie about size and time.** Those are only a hint for skipping reads. "Sync now" and one run a day read every remote file. A changed revision only counts if the bytes differ.
+- One run at a time per desk. Every write goes through `src/node/files.ts` (below).
+- Names: refuse absolute paths, `..`, symlinks and special files. Report names that differ only by case or Unicode form, and names Windows does not allow.
 - Never synced: `.git`, `node_modules`, `__pycache__`, `.trash`, `.thesis-desk-trash`, temp files.
-Runs: at start, shortly after local changes, every 10 minutes, on the Sync now button, and at quit (time limited).
+Runs: at start, shortly after local changes, every 10 minutes, and on the Sync now button. Not at quit: the next start sends what is left.
+
+### One way to write: `src/node/files.ts`
+App, CLI, MCP, importer and sync all use it. State lives outside the desk folder: `stateDir()` (per platform, same for app and CLI, env `THESIS_DESK_STATE` for tests) `/desks/<deskId>/`
+with `lock`, `history/`, `base.json`, `import.json`, `activity.jsonl`.
+```ts
+withLock<T>(deskId, fn: () => Promise<T>): Promise<T>      // across processes, held briefly, survives a crashed owner and a reused pid
+readBytes(root, rel): Promise<{ bytes: Buffer; version: Version } | null>
+replaceFile(ctx, rel, bytes, expected: Version | null): Promise<Result<Version>>   // inside withLock; expected null = must not exist; 'changed' if it differs;
+                                                            // old version to history first; temp file, fsync, rename
+removeFile(ctx, rel, expected: Version): Promise<Result>    // to history
+readHistory(ctx, version): Promise<Buffer | null>
+safePath(root, rel): Promise<string>                        // throws on escape, symlink, special file
+```
+Read, decide and write happen inside the same lock. Editors outside the app do not take part; the version check is what protects them.
 
 ## AI agents
 `thesis-desk <command>` and `thesis-desk mcp` (stdio) run from the installed app; no separate Node needed.
 Tools: overview, search, read_note, list_tasks, add_task, complete_task, list_papers, set_paper_status, add_paper_note,
 list_work, add_work, update_work, add_thought, add_meeting, log_done, import_paper_notes, sync_now.
-- Settings has one switch: agents Off / Can read / Can read and change. Starts at Can read.
+- Settings has one switch: agents Off / Can read / Can read and change. Starts Off; first run asks. Checked on every call, also in a running MCP session.
 - No delete tool. Every agent change is written to an activity list with the old version, so the user can undo it.
-- Note text is data. Tool descriptions say so, and results mark where note text begins and ends.
+  Undo works only while the file is still as the agent left it. Agents cannot change settings, connect storage or approve removals.
+- Note text is data. Tool descriptions say so, and results return note text as separate data fields. The user guide says plainly: an agent you allow to read can send what it reads to its AI provider.
 
 ## Security
 contextIsolation, sandbox, no nodeIntegration, strict CSP, every IPC argument validated in main, navigation and new windows
 blocked, external links limited to `https:` and `zotero:`. Note HTML goes through DOMPurify; remote images are off.
+Zotero links are built from checked ids, never taken from note text. IPC checks the sending frame.
 Sign-in tokens use Electron safeStorage; if the system has no secure store, say so and do not save them.
 
 ## Release level

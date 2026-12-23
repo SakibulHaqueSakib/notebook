@@ -1,0 +1,178 @@
+/**
+ * The typed channel list. One entry per `Desk` and `Shell` method: the zod schema of its
+ * argument list. Main validates with it; preload builds the bridge from its keys.
+ * Return types come from the interfaces.
+ */
+import { z } from 'zod';
+import type { Desk, Shell } from './types';
+
+export type DeskMethod = Exclude<keyof Desk, 'subscribe'>;
+
+/** A missing, extra or wrong entry is a type error. */
+type ArgSchemas<T, K extends keyof T> = {
+  [M in K]: T[M] extends (...args: infer A) => unknown ? z.ZodType<A, A> : never;
+};
+
+export const deskChannel = (method: DeskMethod) => `desk:${method}`;
+export const shellChannel = (method: keyof Shell) => `shell:${method}`;
+export const CHANGED_CHANNEL = 'desk:changed';
+
+// strictObject everywhere: an unknown field is refused, not silently dropped.
+const str = z.string();
+const id = z.string().min(1);
+const date = z.iso.date();
+const nothing = z.tuple([]);
+
+const bodyEdit = z.strictObject({ text: str, version: str });
+const lineRef = z.strictObject({ noteId: id, line: z.int().positive(), text: str });
+const zoteroRef = z.strictObject({ groupId: z.int().nullable(), key: id });
+const paperRef = z.union([z.strictObject({ id }), z.strictObject({ zotero: zoteroRef })]);
+const workStatus = z.enum(['now', 'next', 'later', 'done']);
+const paperStatus = z.enum(['planned', 'reading', 'read']);
+const color = z.enum(['yellow', 'orange', 'gray', 'red', 'green', 'blue', 'purple', 'magenta']);
+const names = z.array(str);
+const storageTarget = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('folder'), path: id }),
+  z.strictObject({ kind: z.literal('onedrive'), path: str }),
+]);
+
+export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
+  getSettings: nothing,
+  updateSettings: z.tuple([
+    z.strictObject({
+      setupDone: z.boolean().optional(),
+      deviceName: id.optional(),
+      theme: z.enum(['system', 'light', 'dark']).optional(),
+      agentAccess: z.enum(['off', 'read', 'write']).optional(),
+      legend: z.record(color, str).optional(),
+      zoteroFolder: id.nullable().optional(),
+    }),
+  ]),
+  createDesk: z.tuple([id]),
+  openDesk: z.tuple([id]),
+  listBrokenFiles: nothing,
+
+  overview: nothing,
+  search: z.tuple([str]),
+  readNote: z.tuple([id]),
+  removeNote: z.tuple([id, str]),
+
+  listTasks: z.tuple([
+    z.strictObject({
+      sources: z
+        .array(z.enum(['loose', 'thought', 'meeting', 'work', 'paper', 'ai']))
+        .optional(),
+      includeDone: z.boolean().optional(),
+    }),
+  ]),
+  addTask: z.tuple([
+    z
+      .strictObject({ text: id, due: date.optional(), noteId: id.optional(), paper: paperRef.optional() })
+      .refine((task) => !(task.noteId && task.paper), 'Give a note or a paper, not both.'),
+  ]),
+  setTaskDone: z.tuple([lineRef, z.boolean()]),
+  setTaskDue: z.tuple([lineRef, date.nullable()]),
+  makeTask: z.tuple([lineRef]),
+
+  listWork: nothing,
+  addWork: z.tuple([
+    z.strictObject({
+      title: id,
+      status: workStatus.optional(),
+      about: str.optional(),
+      area: str.optional(),
+      body: str.optional(),
+    }),
+  ]),
+  updateWork: z.tuple([
+    id,
+    z.strictObject({
+      title: id.optional(),
+      status: workStatus.optional(),
+      about: str.optional(),
+      area: str.optional(),
+      started: date.nullable().optional(),
+      finished: date.nullable().optional(),
+      body: bodyEdit.optional(),
+    }),
+  ]),
+
+  listMeetings: nothing,
+  addMeeting: z.tuple([
+    z.strictObject({
+      title: id,
+      date: date.optional(),
+      with: names.optional(),
+      body: str.optional(),
+    }),
+  ]),
+  updateMeeting: z.tuple([
+    id,
+    z.strictObject({
+      title: id.optional(),
+      date: date.optional(),
+      with: names.optional(),
+      body: bodyEdit.optional(),
+    }),
+  ]),
+  listThoughts: nothing,
+  addThought: z.tuple([z.strictObject({ body: str, title: id.optional() })]),
+  updateThought: z.tuple([
+    id,
+    z.strictObject({ title: id.optional(), body: bodyEdit.optional() }),
+  ]),
+
+  listPapers: z.tuple([z.strictObject({ status: paperStatus.optional() })]),
+  getPaper: z.tuple([paperRef]),
+  updatePaper: z.tuple([
+    paperRef,
+    z.strictObject({
+      status: paperStatus.nullable().optional(),
+      tags: names.optional(),
+      why: str.optional(),
+    }),
+  ]),
+  saveMyNotes: z.tuple([paperRef, bodyEdit]),
+  addPaperNote: z.tuple([paperRef, id]),
+  addToExplore: z.tuple([paperRef, id]),
+  removeToExplore: z.tuple([lineRef]),
+  setSimilar: z.tuple([paperRef, paperRef, z.boolean()]),
+  // A bare file name, never a path.
+  getHighlightPicture: z.tuple([z.string().regex(/^(?!\.\.?$)[^/\\]+$/)]),
+
+  getZoteroStatus: nothing,
+  findZotero: nothing,
+  checkZotero: nothing,
+  listZoteroCollections: nothing,
+  listZoteroPapers: z.tuple([zoteroRef]),
+  importPaperNotes: z.tuple([paperRef]),
+
+  previewVaultImport: z.tuple([id]),
+  runVaultImport: z.tuple([id]),
+
+  listAiLog: nothing,
+  logDone: z.tuple([
+    z.strictObject({ done: id, check: str.optional(), project: str.optional() }),
+  ]),
+  listActivity: nothing,
+  undoActivity: z.tuple([id]),
+
+  getSyncState: nothing,
+  previewStorage: z.tuple([storageTarget]),
+  connectStorage: z.tuple([storageTarget]),
+  disconnectStorage: nothing,
+  openSyncedDesk: z.tuple([storageTarget, id]),
+  signInOneDrive: nothing,
+  signOutOneDrive: nothing,
+  listOneDriveFolders: z.tuple([str]),
+  syncNow: nothing,
+  approveRemovals: z.tuple([id]),
+  listConflicts: nothing,
+  resolveConflict: z.tuple([id, z.enum(['original', 'copy', 'both'])]),
+};
+
+export const shellArgs: ArgSchemas<Shell, keyof Shell> = {
+  openLink: z.tuple([str]),
+  pickFolder: nothing,
+  appVersion: nothing,
+};

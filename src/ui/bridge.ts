@@ -1,0 +1,21 @@
+import { isAllowedLink } from '../shared/links';
+import type { Desk, Shell } from '../shared/types';
+
+/** In the app: the preload bridge. In `npm run dev:web`: fake data (`?empty` for first run). */
+export async function connect(): Promise<{ desk: Desk; shell: Shell }> {
+  if (window.desk && window.shell) return { desk: window.desk, shell: window.shell };
+  // Dropped from production builds.
+  if (!import.meta.env.DEV) throw new Error('The app bridge is missing.');
+  const { createFakeDesk } = await import('../main/fakeDesk');
+  return {
+    desk: createFakeDesk({ empty: new URLSearchParams(location.search).has('empty') }),
+    shell: {
+      openLink: async (url) =>
+        isAllowedLink(url)
+          ? { ok: true, value: null }
+          : { ok: false, problem: { code: 'notAllowed', message: 'That link cannot be opened.' } },
+      pickFolder: async () => '/demo/Picked folder',
+      appVersion: async () => 'dev',
+    },
+  };
+}

@@ -1,0 +1,10 @@
+{
+  "//": "The pure part again, with no Node types and no DOM: it must also run on a phone or the web.",
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2023"],
+    "types": []
+  },
+  "include": ["src/core", "src/shared"],
+  "exclude": ["**/*.test.ts"]
+}

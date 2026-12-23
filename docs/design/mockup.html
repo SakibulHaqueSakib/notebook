@@ -1,0 +1,2528 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Thesis Desk — Design Mockup</title>
+  <link rel="stylesheet" href="./tokens.css">
+  <link rel="stylesheet" href="./mockup.css">
+</head>
+<body>
+
+  <!-- Reusable SVG symbols (crisp line icons & non-colour status glyphs; no emoji) -->
+  <svg class="sr-only" aria-hidden="true">
+    <defs>
+      <symbol id="i-desk" viewBox="0 0 18 18">
+        <rect x="2" y="2.5" width="14" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/>
+        <line x1="6.5" y1="2.5" x2="6.5" y2="15.5" stroke="currentColor" stroke-width="1.5"/>
+        <line x1="9.5" y1="6.5" x2="13.5" y2="6.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+        <line x1="9.5" y1="9.5" x2="12.5" y2="9.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="i-sun" viewBox="0 0 16 16">
+        <circle cx="8" cy="8" r="3" />
+        <path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1" />
+      </symbol>
+      <symbol id="i-moon" viewBox="0 0 16 16">
+        <path d="M13 9.7A5.4 5.4 0 0 1 6.3 3a5.5 5.5 0 1 0 6.7 6.7Z" />
+      </symbol>
+      <symbol id="i-today" viewBox="0 0 16 16">
+        <rect x="2.2" y="3" width="11.6" height="10.8" rx="1.6" />
+        <path d="M5 1.8v2.4M11 1.8v2.4M2.2 6.4h11.6" />
+      </symbol>
+      <symbol id="i-tasks" viewBox="0 0 16 16">
+        <path d="M2.5 4.2 4 5.7l2.5-2.7M2.5 10.7 4 12.2l2.5-2.7M8.5 4.5h5M8.5 11h5" />
+      </symbol>
+      <symbol id="i-papers" viewBox="0 0 16 16">
+        <path d="M3 2.5h7.2L13 5.3v8.2H3V2.5Z" />
+        <path d="M10 2.5v3h3M5.5 8.5h5M5.5 11h3.5" />
+      </symbol>
+      <symbol id="i-work" viewBox="0 0 16 16">
+        <rect x="2" y="2.5" width="3.3" height="11" rx="0.8" />
+        <rect x="6.4" y="2.5" width="3.3" height="7.5" rx="0.8" />
+        <rect x="10.8" y="2.5" width="3.2" height="9.2" rx="0.8" />
+      </symbol>
+      <symbol id="i-meetings" viewBox="0 0 16 16">
+        <circle cx="6" cy="5.5" r="2.2" />
+        <path d="M2.2 13a3.8 3.8 0 0 1 7.6 0" />
+        <circle cx="11.2" cy="6.2" r="1.7" />
+        <path d="M11 10a3 3 0 0 1 2.8 3" />
+      </symbol>
+      <symbol id="i-thoughts" viewBox="0 0 16 16">
+        <path d="M3 3h10v7.5H7.2L4 13v-2.5H3V3Z" />
+      </symbol>
+      <symbol id="i-ai" viewBox="0 0 16 16">
+        <path d="M8 2.2v11.6M2.2 8h11.6M4 4l8 8M12 4l-8 8" />
+      </symbol>
+      <symbol id="i-settings" viewBox="0 0 16 16">
+        <circle cx="8" cy="8" r="2.2" />
+        <path d="M8 2v1.6M8 12.4V14M2 8h1.6M12.4 8H14M3.8 3.8l1.1 1.1M11.1 11.1l1.1 1.1M12.2 3.8l-1.1 1.1M4.9 11.1l-1.1 1.1" />
+      </symbol>
+      <symbol id="i-search" viewBox="0 0 16 16">
+        <circle cx="7.2" cy="7.2" r="4.5" />
+        <path d="m10.7 10.7 3 3" />
+      </symbol>
+      <symbol id="i-plus" viewBox="0 0 16 16">
+        <path d="M8 3v10M3 8h10" />
+      </symbol>
+      <symbol id="i-external" viewBox="0 0 16 16">
+        <path d="M9.5 2.5h4v4M13.3 2.7 7.5 8.5M12 9.5v4H2.5V4h4" />
+      </symbol>
+      <symbol id="i-folder" viewBox="0 0 16 16">
+        <path d="M2 4.2h4.2l1.4 1.5H14v7.5H2V4.2Z" />
+      </symbol>
+      <symbol id="i-chevron" viewBox="0 0 16 16">
+        <path d="m5.5 6.2 2.5 2.8 2.5-2.8" />
+      </symbol>
+      <symbol id="i-back" viewBox="0 0 16 16">
+        <path d="M9.8 3.5 5.2 8l4.6 4.5" />
+      </symbol>
+      <symbol id="i-refresh" viewBox="0 0 16 16">
+        <path d="M13 8a5 5 0 1 1-1.3-3.4M13 2.5v2.8h-2.8" />
+      </symbol>
+      <symbol id="i-lock" viewBox="0 0 16 16">
+        <rect x="3.5" y="7" width="9" height="6.5" rx="1.2" />
+        <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" />
+      </symbol>
+      <symbol id="i-alert" viewBox="0 0 16 16">
+        <path d="M8 2.2 14 13H2L8 2.2Z" />
+        <path d="M8 6.4v3.1M8 11.4h.01" />
+      </symbol>
+      <symbol id="i-sliders" viewBox="0 0 16 16">
+        <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11" />
+        <circle cx="5.5" cy="4.5" r="1.3" fill="var(--bg-rail)"/>
+        <circle cx="10.5" cy="8" r="1.3" fill="var(--bg-rail)"/>
+        <circle cx="6.5" cy="11.5" r="1.3" fill="var(--bg-rail)"/>
+      </symbol>
+
+      <!-- Paper Status Non-Colour Geometric Glyphs -->
+      <symbol id="s-planned" viewBox="0 0 14 14">
+        <circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2.4 1.8"/>
+      </symbol>
+      <symbol id="s-reading" viewBox="0 0 14 14">
+        <circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="1.5"/>
+        <path d="M7 2a5 5 0 0 0 0 10V2Z" fill="currentColor"/>
+      </symbol>
+      <symbol id="s-read" viewBox="0 0 14 14">
+        <circle cx="7" cy="7" r="5.5" fill="currentColor"/>
+        <path d="M4.6 7.1 6.3 8.8 9.6 5.3" fill="none" stroke="var(--bg-surface)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <!-- ========================================================================
+       APP SHELL
+       ======================================================================== -->
+  <div class="app-shell" id="appShell">
+
+    <!-- Left Navigation Rail -->
+    <aside class="rail" aria-label="Primary navigation">
+      <div class="rail-brand">
+        <span class="brand-mark">
+          <svg class="brand-glyph" aria-hidden="true"><use href="#i-desk"/></svg>
+          Thesis Desk
+        </span>
+      </div>
+
+      <div class="rail-actions">
+        <button type="button" class="rail-search-btn" id="openCmdkBtn" aria-label="Search and commands">
+          <span class="rail-search-label">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="#i-search"/></svg>
+            Search
+          </span>
+          <span class="kbd">Ctrl+K</span>
+        </button>
+        <button type="button" class="rail-add-btn" id="openQuickAddBtn" title="Quick add (Ctrl+N)" aria-label="Quick add">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="#i-plus"/></svg>
+        </button>
+      </div>
+
+      <nav class="rail-nav">
+        <button type="button" class="nav-item" data-nav="today">
+          <svg class="icon" aria-hidden="true"><use href="#i-today"/></svg>
+          Today
+          <span class="nav-count" id="navTodayCount">5</span>
+        </button>
+        <button type="button" class="nav-item" data-nav="tasks">
+          <svg class="icon" aria-hidden="true"><use href="#i-tasks"/></svg>
+          Tasks
+          <span class="nav-count" id="navTasksCount">11</span>
+        </button>
+        <button type="button" class="nav-item" data-nav="papers">
+          <svg class="icon" aria-hidden="true"><use href="#i-papers"/></svg>
+          Papers
+          <span class="nav-count" id="navPapersCount">6</span>
+        </button>
+        <button type="button" class="nav-item" data-nav="work">
+          <svg class="icon" aria-hidden="true"><use href="#i-work"/></svg>
+          Work
+          <span class="nav-count" id="navWorkCount">2</span>
+        </button>
+        <button type="button" class="nav-item" data-nav="meetings">
+          <svg class="icon" aria-hidden="true"><use href="#i-meetings"/></svg>
+          Meetings
+        </button>
+        <button type="button" class="nav-item" data-nav="thoughts">
+          <svg class="icon" aria-hidden="true"><use href="#i-thoughts"/></svg>
+          Thoughts
+        </button>
+        <button type="button" class="nav-item" data-nav="ai">
+          <svg class="icon" aria-hidden="true"><use href="#i-ai"/></svg>
+          AI log
+          <span class="nav-dot" id="navAiDot" title="3 items to check"></span>
+        </button>
+      </nav>
+
+      <div class="rail-footer">
+        <button type="button" class="sync-pill" id="syncPill" data-sync="ok" title="Sync status">
+          <span class="sync-dot" aria-hidden="true"></span>
+          <span id="syncPillLabel">Synced · 2m ago</span>
+        </button>
+
+        <button type="button" class="nav-item" data-nav="settings">
+          <svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>
+          Settings
+        </button>
+
+        <div class="rail-utility">
+          <button type="button" class="utility-btn" id="themeToggleBtn" aria-label="Toggle colour theme">
+            <svg class="icon icon-sm" id="themeIcon" aria-hidden="true"><use href="#i-moon"/></svg>
+            <span id="themeToggleLabel">Dark</span>
+          </button>
+          <button type="button" class="utility-btn" popovertarget="statesPopover" aria-label="Preview application states">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="#i-sliders"/></svg>
+            States
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace Area -->
+    <main class="workspace-area">
+
+      <!-- Global State Banners (toggled by state mode) -->
+      <div class="status-banner status-banner--offline is-hidden" id="offlineBanner" role="status">
+        <div class="status-banner-left">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="#i-alert"/></svg>
+          <span>Offline. All local notes, search, and Zotero imports work normally; sync resumes when storage reconnects.</span>
+        </div>
+        <div class="status-banner-actions">
+          <button type="button" class="btn btn-sm" id="retrySyncBtn">Retry sync</button>
+        </div>
+      </div>
+
+      <div class="status-banner status-banner--error is-hidden" id="errorBanner" role="alert">
+        <div class="status-banner-left">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="#i-alert"/></svg>
+          <span>Sync stopped: storage folder returned an incomplete listing. Nothing was deleted or overwritten.</span>
+        </div>
+        <div class="status-banner-actions">
+          <button type="button" class="btn btn-sm" data-goto="settings">Open sync settings</button>
+        </div>
+      </div>
+
+      <div class="status-banner status-banner--conflict is-hidden" id="conflictBanner" role="status">
+        <div class="status-banner-left">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="#i-alert"/></svg>
+          <span>1 sync conflict in <span class="mono">Work/Calibrate rain-barrel silt rig.md</span>. Both copies were saved.</span>
+        </div>
+        <div class="status-banner-actions">
+          <button type="button" class="btn btn-sm" data-goto="conflict">Review conflict</button>
+        </div>
+      </div>
+
+      <!-- ====================================================================
+           SCREEN: TODAY
+           ==================================================================== -->
+      <section class="screen is-active" id="screen-today" aria-label="Today">
+        <header class="screen-topbar">
+          <div class="screen-title-group">
+            <h1 class="screen-title">Today</h1>
+            <span class="screen-subtitle">Saturday, 14 March 2026</span>
+          </div>
+          <div class="topbar-actions">
+            <button type="button" class="btn" data-goto="papers">Check Zotero</button>
+            <button type="button" class="btn btn-primary" data-open-modal="quickadd">
+              <svg class="icon icon-sm" aria-hidden="true"><use href="#i-plus"/></svg>
+              Quick add
+            </button>
+          </div>
+        </header>
+
+        <div class="screen-scroll">
+          <div class="content-wrap">
+
+            <!-- Error state callout for broken frontmatter (shown in error state) -->
+            <div class="broken-file-box is-hidden" id="brokenFileBox">
+              <h2 class="broken-file-title">Could not read file properties</h2>
+              <p class="broken-file-desc">
+                <span class="mono">Meetings/2026-03-11 Lab check-in.md</span> has invalid properties on line 3 (unclosed quote in <span class="mono">with:</span>).
+                The file was left untouched and will not be rewritten until you fix it.
+              </p>
+              <div class="empty-actions">
+                <button type="button" class="btn btn-sm btn-danger" data-toast="Opened raw file in plain text editor">Open raw file</button>
+                <button type="button" class="btn btn-sm" data-toast="Local history has 3 previous versions">View local history</button>
+              </div>
+            </div>
+
+            <!-- Empty desk view (shown in empty state) -->
+            <div class="empty-state is-hidden" id="todayEmpty">
+              <h2 class="empty-title">Your desk is ready</h2>
+              <p class="empty-desc">
+                Add a task, write a quick thought, or connect Zotero to start bringing in paper highlights. Everything stays as plain Markdown in your folder.
+              </p>
+              <div class="empty-actions">
+                <button type="button" class="btn btn-primary" data-open-modal="quickadd">Add first task</button>
+                <button type="button" class="btn" data-goto="settings">Connect Zotero</button>
+                <button type="button" class="btn" data-goto="firstrun">Import Obsidian vault</button>
+              </div>
+            </div>
+
+            <!-- Populated Today content -->
+            <div id="todayPopulated">
+              <form class="quick-capture-bar" id="todayQuickForm">
+                <svg class="icon icon-sm" aria-hidden="true"><use href="#i-plus"/></svg>
+                <input type="text" class="quick-capture-input" id="todayQuickInput"
+                  placeholder="Quick add to Tasks.md — e.g. Email lab tech about sieve trays due:2026-03-17" aria-label="Quick add task">
+                <span class="kbd">Enter</span>
+              </form>
+
+              <div class="today-grid">
+                <!-- Left Column: Do now, Working on, Coming up -->
+                <div class="today-col">
+                  <div>
+                    <div class="section-head">
+                      <h2 class="section-label">Do now</h2>
+                      <span class="section-meta">Overdue &amp; next 7 days · <span id="doNowCount">5</span></span>
+                    </div>
+                    <div id="todayDoNowList">
+                      <div class="task-row">
+                        <input type="checkbox" class="task-check" aria-label="Finish Table 3.2 conductivity summary">
+                        <span class="task-text">Finish Table 3.2 conductivity summary for Maren</span>
+                        <span class="task-meta">
+                          <button type="button" class="source-link" data-goto="work">Work</button>
+                          <span class="due-badge due-badge--overdue">Mar 12</span>
+                        </span>
+                      </div>
+                      <div class="task-row">
+                        <input type="checkbox" class="task-check" aria-label="Check transducer zero-offset drift on rig B">
+                        <span class="task-text">Check transducer zero-offset drift on rig B before run 4</span>
+                        <span class="task-meta">
+                          <button type="button" class="source-link" data-goto="work">Work</button>
+                          <span class="due-badge due-badge--today">Today</span>
+                        </span>
+                      </div>
+                      <div class="task-row">
+                        <input type="checkbox" class="task-check" aria-label="Verify figure caption on p. 9">
+                        <span class="task-text">Verify figure caption on p. 9 of Lindholm (2024)</span>
+                        <span class="task-meta">
+                          <button type="button" class="source-link" data-goto="ai">AI check</button>
+                          <span class="due-badge">Mar 15</span>
+                        </span>
+                      </div>
+                      <div class="task-row">
+                        <input type="checkbox" class="task-check" aria-label="Send revised sieve protocol">
+                        <span class="task-text">Send revised sieve protocol to Tariq before Tuesday lab</span>
+                        <span class="task-meta">
+                          <button type="button" class="source-link" data-goto="meetings">Meeting</button>
+                          <span class="due-badge">Mar 16</span>
+                        </span>
+                      </div>
+                      <div class="task-row">
+                        <input type="checkbox" class="task-check" aria-label="Compare Kowalski pore depth assumption">
+                        <span class="task-text">Compare Kowalski (2022) crusting depth assumption with rig data</span>
+                        <span class="task-meta">
+                          <button type="button" class="source-link" data-goto="paper">Paper</button>
+                          <span class="due-badge">Mar 19</span>
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div>
+                    <div class="section-head">
+                      <h2 class="section-label">Working on</h2>
+                      <span class="section-meta">2 active</span>
+                    </div>
+                    <div class="list-row" data-goto="work">
+                      <div class="list-row-main">
+                        <div class="list-row-title">Draft Ch. 3 infiltration comparison</div>
+                        <div class="list-row-sub">Thesis · started Mar 2</div>
+                      </div>
+                      <div class="list-row-right num">2 / 5 tasks</div>
+                    </div>
+                    <div class="list-row" data-goto="work">
+                      <div class="list-row-main">
+                        <div class="list-row-title">Calibrate rain-barrel silt rig</div>
+                        <div class="list-row-sub">Lab · started Mar 8</div>
+                      </div>
+                      <div class="list-row-right num">3 / 4 tasks</div>
+                    </div>
+                  </div>
+
+                  <div>
+                    <div class="section-head">
+                      <h2 class="section-label">Coming up</h2>
+                      <span class="section-meta">Next week</span>
+                    </div>
+                    <div class="list-row" data-goto="work">
+                      <div class="list-row-main">
+                        <div class="list-row-title">Clean February logger CSVs</div>
+                        <div class="list-row-sub">Work · Next</div>
+                      </div>
+                      <div class="list-row-right num">0 / 3 tasks</div>
+                    </div>
+                    <div class="list-row" data-goto="work">
+                      <div class="list-row-main">
+                        <div class="list-row-title">Prepare seminar slides on clogging</div>
+                        <div class="list-row-sub">Group · Next</div>
+                      </div>
+                      <div class="list-row-right num">Mar 20</div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Right Column: Papers, AI did this, Latest meetings & thoughts -->
+                <div class="today-col today-col--side">
+                  <div>
+                    <div class="section-head">
+                      <h2 class="section-label">Papers</h2>
+                      <span class="section-meta">2 reading · 2 planned</span>
+                    </div>
+                    <div class="list-row" data-goto="paper">
+                      <div class="list-row-main">
+                        <div class="list-row-title">Long-term clogging rates in urban permeable concrete</div>
+                        <div class="list-row-sub">Lindholm &amp; Osei · 2024 · 14 highlights</div>
+                      </div>
+                      <div class="list-row-right">
+                        <span class="status-pill status-pill--reading">
+                          <svg class="status-glyph" aria-hidden="true"><use href="#s-reading"/></svg>
+                          Reading
+                        </span>
+                      </div>
+                    </div>
+                    <div class="list-row" data-goto="papers">
+                      <div class="list-row-main">
+                        <div class="list-row-title">Low-cost ultrasonic level gauges for storm drains</div>
+                        <div class="list-row-sub">Nair &amp; Benali · 2025 · 6 highlights</div>
+                      </div>
+                      <div class="list-row-right">
+                        <span class="status-pill status-pill--reading">
+                          <svg class="status-glyph" aria-hidden="true"><use href="#s-reading"/></svg>
+                          Reading
+                        </span>
+                      </div>
+                    </div>
+                    <div class="list-row" data-goto="papers">
+                      <div class="list-row-main">
+                        <div class="list-row-title">X-ray microtomography of fine silt intrusion</div>
+                        <div class="list-row-sub">Kowalski · 2022 · no notes yet</div>
+                      </div>
+                      <div class="list-row-right">
+                        <span class="status-pill status-pill--planned">
+                          <svg class="status-glyph" aria-hidden="true"><use href="#s-planned"/></svg>
+                          Planned
+                        </span>
+                      </div>
+                    </div>
+                    <div class="list-row" data-goto="paper">
+                      <div class="list-row-main">
+                        <div class="list-row-title">To explore: Morris et al. (2019) surface cake model</div>
+                        <div class="list-row-sub">From Lindholm 2024, p. 6</div>
+                      </div>
+                      <div class="list-row-right"><span class="tag">Explore</span></div>
+                    </div>
+                  </div>
+
+                  <div>
+                    <div class="section-head">
+                      <h2 class="section-label">AI did this</h2>
+                      <a href="#ai" data-goto="ai" class="section-meta">View log</a>
+                    </div>
+                    <div class="ai-mini-row">
+                      <div>
+                        <div class="list-row-title">Imported 14 highlights for <span class="mono">lindholm2024clogging</span></div>
+                        <div class="ai-mini-check">Check: Confirm figure caption on p. 9</div>
+                      </div>
+                      <button type="button" class="btn btn-sm btn-ghost" data-goto="ai">Review</button>
+                    </div>
+                    <div class="ai-mini-row">
+                      <div>
+                        <div class="list-row-title">Added 2 tasks from Weekly check-in with Maren</div>
+                        <div class="ai-mini-check">Check: Confirm due date for Table 3.2</div>
+                      </div>
+                      <button type="button" class="btn btn-sm btn-ghost" data-goto="ai">Review</button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <div class="section-head">
+                      <h2 class="section-label">Latest meetings &amp; thoughts</h2>
+                    </div>
+                    <div class="list-row" data-goto="meetings">
+                      <div class="list-row-main">
+                        <div class="list-row-title">Weekly check-in with Maren</div>
+                        <div class="list-row-sub">Meeting · with Maren Lindholm</div>
+                      </div>
+                      <div class="list-row-right num">Mar 13</div>
+                    </div>
+                    <div class="list-row" data-goto="thoughts">
+                      <div class="list-row-main">
+                        <div class="list-row-title">Why surface crusting plateaus after storm 6</div>
+                        <div class="list-row-sub">Thought</div>
+                      </div>
+                      <div class="list-row-right num">Mar 14</div>
+                    </div>
+                    <div class="list-row" data-goto="meetings">
+                      <div class="list-row-main">
+                        <div class="list-row-title">Sensor board debugging</div>
+                        <div class="list-row-sub">Meeting · with Tariq Haddad, Priya Nair</div>
+                      </div>
+                      <div class="list-row-right num">Mar 10</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           SCREEN: TASKS
+           ==================================================================== -->
+      <section class="screen" id="screen-tasks" aria-label="Tasks">
+        <header class="screen-topbar">
+          <div class="screen-title-group">
+            <h1 class="screen-title">Tasks</h1>
+            <span class="screen-subtitle num" id="tasksHeaderCount">11 open</span>
+          </div>
+          <div class="topbar-actions">
+            <button type="button" class="btn btn-primary" data-open-modal="quickadd">
+              <svg class="icon icon-sm" aria-hidden="true"><use href="#i-plus"/></svg>
+              Add task
+            </button>
+          </div>
+        </header>
+
+        <div class="filter-strip">
+          <div class="segmented" role="group" aria-label="Filter tasks by source" id="taskSourceFilter">
+            <button type="button" class="seg-btn is-active" data-source="all">All</button>
+            <button type="button" class="seg-btn" data-source="work">Work</button>
+            <button type="button" class="seg-btn" data-source="meetings">Meetings</button>
+            <button type="button" class="seg-btn" data-source="papers">Papers</button>
+            <button type="button" class="seg-btn" data-source="ai">AI checks</button>
+            <button type="button" class="seg-btn" data-source="loose">Tasks.md</button>
+          </div>
+          <label class="ai-check-item">
+            <input type="checkbox" class="task-check" id="toggleDoneTasks">
+            Show completed (2)
+          </label>
+        </div>
+
+        <div class="screen-scroll">
+          <div class="content-wrap">
+            <div class="task-group" data-group="overdue">
+              <div class="task-group-head">
+                <h2 class="task-group-title task-group-title--overdue">Overdue</h2>
+                <span class="section-meta">1</span>
+              </div>
+              <div class="task-row" data-source="work">
+                <input type="checkbox" class="task-check" aria-label="Finish Table 3.2 conductivity summary">
+                <span class="task-text">Finish Table 3.2 conductivity summary for Maren</span>
+                <span class="task-meta">
+                  <button type="button" class="source-link" data-goto="work">Ch. 3 comparison ↗</button>
+                  <input type="date" class="input-date" value="2026-03-12" aria-label="Due date">
+                </span>
+              </div>
+            </div>
+
+            <div class="task-group" data-group="today">
+              <div class="task-group-head">
+                <h2 class="task-group-title">Today</h2>
+                <span class="section-meta">1</span>
+              </div>
+              <div class="task-row" data-source="work">
+                <input type="checkbox" class="task-check" aria-label="Check transducer zero-offset drift">
+                <span class="task-text">Check transducer zero-offset drift on rig B before run 4</span>
+                <span class="task-meta">
+                  <button type="button" class="source-link" data-goto="work">Calibrate silt rig ↗</button>
+                  <input type="date" class="input-date" value="2026-03-14" aria-label="Due date">
+                </span>
+              </div>
+            </div>
+
+            <div class="task-group" data-group="week">
+              <div class="task-group-head">
+                <h2 class="task-group-title">Next 7 days</h2>
+                <span class="section-meta">4</span>
+              </div>
+              <div class="task-row" data-source="ai">
+                <input type="checkbox" class="task-check" aria-label="Verify figure caption on p. 9">
+                <span class="task-text">Verify figure caption on p. 9 of Lindholm (2024)</span>
+                <span class="task-meta">
+                  <button type="button" class="source-link" data-goto="ai">AI log ↗</button>
+                  <input type="date" class="input-date" value="2026-03-15" aria-label="Due date">
+                </span>
+              </div>
+              <div class="task-row" data-source="meetings">
+                <input type="checkbox" class="task-check" aria-label="Send revised sieve protocol">
+                <span class="task-text">Send revised sieve protocol to Tariq before Tuesday lab</span>
+                <span class="task-meta">
+                  <button type="button" class="source-link" data-goto="meetings">Weekly check-in ↗</button>
+                  <input type="date" class="input-date" value="2026-03-16" aria-label="Due date">
+                </span>
+              </div>
+              <div class="task-row" data-source="papers">
+                <input type="checkbox" class="task-check" aria-label="Compare Kowalski crusting depth">
+                <span class="task-text">Compare Kowalski (2022) crusting depth assumption with rig data</span>
+                <span class="task-meta">
+                  <button type="button" class="source-link" data-goto="paper">lindholm2024clogging ↗</button>
+                  <input type="date" class="input-date" value="2026-03-19" aria-label="Due date">
+                </span>
+              </div>
+              <div class="task-row" data-source="loose">
+                <input type="checkbox" class="task-check" aria-label="Book cold-room bench">
+                <span class="task-text">Book cold-room bench for freeze-thaw core test</span>
+                <span class="task-meta">
+                  <button type="button" class="source-link" data-toast="Located in Tasks.md line 8">Tasks.md</button>
+                  <input type="date" class="input-date" value="2026-03-20" aria-label="Due date">
+                </span>
+              </div>
+            </div>
+
+            <div class="task-group" data-group="later">
+              <div class="task-group-head">
+                <h2 class="task-group-title">Later &amp; No date</h2>
+                <span class="section-meta">5</span>
+              </div>
+              <div class="task-row" data-source="meetings">
+                <input type="checkbox" class="task-check" aria-label="Confirm voltage threshold">
+                <span class="task-text">Confirm 3.3V cutoff threshold on ultrasonic board</span>
+                <span class="task-meta">
+                  <button type="button" class="source-link" data-goto="meetings">Sensor debugging ↗</button>
+                  <input type="date" class="input-date" value="2026-03-24" aria-label="Due date">
+                </span>
+              </div>
+              <div class="task-row" data-source="papers">
+                <input type="checkbox" class="task-check" aria-label="Re-run Green-Ampt fit">
+                <span class="task-text">Re-run Green-Ampt fit with two-layer surface crust</span>
+                <span class="task-meta">
+                  <button type="button" class="source-link" data-goto="paper">lindholm2024clogging ↗</button>
+                  <input type="date" class="input-date" value="" aria-label="Due date">
+                </span>
+              </div>
+              <div class="task-row" data-source="work">
+                <input type="checkbox" class="task-check" aria-label="Check missing timestamps in February logger CSVs">
+                <span class="task-text">Check missing timestamps in February logger CSVs</span>
+                <span class="task-meta">
+                  <button type="button" class="source-link" data-goto="work">February CSVs ↗</button>
+                  <input type="date" class="input-date" value="" aria-label="Due date">
+                </span>
+              </div>
+              <div class="task-row" data-source="ai">
+                <input type="checkbox" class="task-check" aria-label="Confirm voltage threshold figure in draft meeting note">
+                <span class="task-text">Confirm voltage threshold figure in draft meeting note</span>
+                <span class="task-meta">
+                  <button type="button" class="source-link" data-goto="ai">AI log ↗</button>
+                  <input type="date" class="input-date" value="" aria-label="Due date">
+                </span>
+              </div>
+              <div class="task-row" data-source="loose">
+                <input type="checkbox" class="task-check" aria-label="Renew field site keycard">
+                <span class="task-text">Renew field site gate keycard before April sampling</span>
+                <span class="task-meta">
+                  <button type="button" class="source-link" data-toast="Located in Tasks.md line 12">Tasks.md</button>
+                  <input type="date" class="input-date" value="2026-03-28" aria-label="Due date">
+                </span>
+              </div>
+            </div>
+
+            <div class="task-group is-hidden" id="completedTasksGroup">
+              <div class="task-group-head">
+                <h2 class="task-group-title">Completed</h2>
+                <span class="section-meta">2</span>
+              </div>
+              <div class="task-row is-done" data-source="work">
+                <input type="checkbox" class="task-check" checked aria-label="Generate synthetic storm table">
+                <span class="task-text">Generate synthetic 10-year storm hydrograph table</span>
+                <span class="task-meta">
+                  <button type="button" class="source-link" data-goto="work">Hydrograph table ↗</button>
+                  <span class="due-badge">done:2026-03-09</span>
+                </span>
+              </div>
+              <div class="task-row is-done" data-source="meetings">
+                <input type="checkbox" class="task-check" checked aria-label="Share gravel sieve sheet">
+                <span class="task-text">Share washed gravel sieve sheet with lab group</span>
+                <span class="task-meta">
+                  <button type="button" class="source-link" data-goto="meetings">Weekly check-in ↗</button>
+                  <span class="due-badge">done:2026-03-11</span>
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           SCREEN: PAPERS (with Zotero Collection Tree)
+           ==================================================================== -->
+      <section class="screen" id="screen-papers" aria-label="Papers">
+        <header class="screen-topbar">
+          <div class="screen-title-group">
+            <h1 class="screen-title" id="papersViewTitle">Desk papers</h1>
+            <span class="screen-subtitle" id="papersViewSub">Papers with imported notes or a status</span>
+          </div>
+          <div class="topbar-actions">
+            <span class="screen-subtitle">Checked 18m ago</span>
+            <button type="button" class="btn" id="checkZoteroBtn">
+              <svg class="icon icon-sm" aria-hidden="true"><use href="#i-refresh"/></svg>
+              Check Zotero
+            </button>
+            <button type="button" class="btn btn-ghost is-hidden" id="openCollectionZoteroBtn" data-toast="Opens this collection in Zotero (disabled in mockup)">
+              Open in Zotero
+              <svg class="icon icon-sm" aria-hidden="true"><use href="#i-external"/></svg>
+            </button>
+          </div>
+        </header>
+
+        <div class="papers-split">
+          <!-- Second Sidebar: Zotero Collection Tree -->
+          <aside class="collection-tree" aria-label="Zotero collections">
+            <div>
+              <div class="tree-section-label">On your desk</div>
+              <div class="tree-item-wrap is-active" data-collection="desk">
+                <button type="button" class="tree-btn" data-select-col="desk">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="#i-papers"/></svg>
+                  <span class="tree-name">Desk papers</span>
+                  <span class="tree-count">6</span>
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <div class="tree-section-label">My Library</div>
+              <div class="tree-item-wrap" data-collection="my-lib">
+                <button type="button" class="tree-btn" data-select-col="my-lib">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron"/></svg>
+                  <span class="tree-name">All items</span>
+                  <span class="tree-count">48</span>
+                </button>
+                <button type="button" class="tree-zotero-btn" title="Open in Zotero" aria-label="Open My Library in Zotero" data-toast="Opens My Library in Zotero">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="#i-external"/></svg>
+                </button>
+              </div>
+
+              <div class="tree-item-wrap" data-collection="clogging">
+                <button type="button" class="tree-btn tree-btn-indent" data-select-col="clogging">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="#i-folder"/></svg>
+                  <span class="tree-name">Clogging &amp; maintenance</span>
+                  <span class="tree-count">8</span>
+                </button>
+                <button type="button" class="tree-zotero-btn" title="Open in Zotero" aria-label="Open Clogging & maintenance in Zotero" data-toast="Opens collection in Zotero">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="#i-external"/></svg>
+                </button>
+              </div>
+
+              <div class="tree-item-wrap" data-collection="infiltration">
+                <button type="button" class="tree-btn tree-btn-indent" data-select-col="infiltration">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="#i-folder"/></svg>
+                  <span class="tree-name">Infiltration models</span>
+                  <span class="tree-count">14</span>
+                </button>
+                <button type="button" class="tree-zotero-btn" title="Open in Zotero" aria-label="Open Infiltration models in Zotero" data-toast="Opens collection in Zotero">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="#i-external"/></svg>
+                </button>
+              </div>
+
+              <div class="tree-item-wrap" data-collection="concrete">
+                <button type="button" class="tree-btn tree-btn-indent" data-select-col="concrete">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="#i-folder"/></svg>
+                  <span class="tree-name">Permeable concrete</span>
+                  <span class="tree-count">11</span>
+                </button>
+                <button type="button" class="tree-zotero-btn" title="Open in Zotero" aria-label="Open Permeable concrete in Zotero" data-toast="Opens collection in Zotero">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="#i-external"/></svg>
+                </button>
+              </div>
+
+              <div class="tree-item-wrap" data-collection="sensors">
+                <button type="button" class="tree-btn tree-btn-indent" data-select-col="sensors">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="#i-folder"/></svg>
+                  <span class="tree-name">Field sensors</span>
+                  <span class="tree-count">9</span>
+                </button>
+                <button type="button" class="tree-zotero-btn" title="Open in Zotero" aria-label="Open Field sensors in Zotero" data-toast="Opens collection in Zotero">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="#i-external"/></svg>
+                </button>
+              </div>
+
+              <div class="tree-item-wrap" data-collection="methods">
+                <button type="button" class="tree-btn tree-btn-indent" data-select-col="methods">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="#i-folder"/></svg>
+                  <span class="tree-name">Methods &amp; stats</span>
+                  <span class="tree-count">6</span>
+                </button>
+                <button type="button" class="tree-zotero-btn" title="Open in Zotero" aria-label="Open Methods & stats in Zotero" data-toast="Opens collection in Zotero">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="#i-external"/></svg>
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <div class="tree-section-label">Group: Hydrology Reading</div>
+              <div class="tree-item-wrap" data-collection="group-seminar">
+                <button type="button" class="tree-btn tree-btn-indent" data-select-col="group-seminar">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="#i-folder"/></svg>
+                  <span class="tree-name">Spring seminar</span>
+                  <span class="tree-count">7</span>
+                </button>
+                <button type="button" class="tree-zotero-btn" title="Open in Zotero" aria-label="Open Spring seminar in Zotero" data-toast="Opens group collection in Zotero">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="#i-external"/></svg>
+                </button>
+              </div>
+              <div class="tree-item-wrap" data-collection="group-bench">
+                <button type="button" class="tree-btn tree-btn-indent" data-select-col="group-bench">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="#i-folder"/></svg>
+                  <span class="tree-name">Benchmarks</span>
+                  <span class="tree-count">12</span>
+                </button>
+                <button type="button" class="tree-zotero-btn" title="Open in Zotero" aria-label="Open Benchmarks in Zotero" data-toast="Opens group collection in Zotero">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="#i-external"/></svg>
+                </button>
+              </div>
+            </div>
+          </aside>
+
+          <!-- Papers Main List -->
+          <div class="papers-main">
+            <div class="papers-toolbar">
+              <div class="segmented" role="group" aria-label="Filter papers by status" id="paperStatusFilter">
+                <button type="button" class="seg-btn is-active" data-pstatus="all">All</button>
+                <button type="button" class="seg-btn" data-pstatus="reading">Reading</button>
+                <button type="button" class="seg-btn" data-pstatus="planned">Planned</button>
+                <button type="button" class="seg-btn" data-pstatus="read">Read</button>
+              </div>
+              <input type="search" class="input papers-search" id="papersSearchInput" placeholder="Filter by title, author, tag…">
+            </div>
+
+            <div class="papers-list-scroll">
+              <!-- Empty Papers state -->
+              <div class="empty-state is-hidden" id="papersEmpty">
+                <h2 class="empty-title">No papers on your desk yet</h2>
+                <p class="empty-desc">
+                  Papers appear here once you import notes from Zotero or mark one as Planned, Reading, or Read. Pick a Zotero collection on the left to browse.
+                </p>
+                <div class="empty-actions">
+                  <button type="button" class="btn btn-primary" data-toast="Checked local Zotero copy">Check Zotero</button>
+                  <button type="button" class="btn" data-select-col="clogging">Browse Clogging &amp; maintenance</button>
+                </div>
+              </div>
+
+              <div id="papersList">
+                <!-- Populated by JS so collection & status filtering stay crisp -->
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           SCREEN: PAPER PAGE (with all 8 highlight colours + My Notes)
+           ==================================================================== -->
+      <section class="screen" id="screen-paper" aria-label="Paper detail">
+        <header class="screen-topbar">
+          <div class="screen-title-group">
+            <button type="button" class="btn btn-ghost btn-sm" data-goto="papers">
+              <svg class="icon icon-sm" aria-hidden="true"><use href="#i-back"/></svg>
+              Papers
+            </button>
+            <span class="mono">lindholm2024clogging</span>
+          </div>
+          <div class="topbar-actions">
+            <span class="screen-subtitle">Updated today 09:18</span>
+            <button type="button" class="btn" data-toast="Updated Highlights/lindholm2024clogging.json — My notes untouched">
+              <svg class="icon icon-sm" aria-hidden="true"><use href="#i-refresh"/></svg>
+              Update notes
+            </button>
+            <button type="button" class="btn btn-ghost" data-toast="Opens paper in Zotero (disabled in mockup)">
+              Open in Zotero
+              <svg class="icon icon-sm" aria-hidden="true"><use href="#i-external"/></svg>
+            </button>
+          </div>
+        </header>
+
+        <div class="screen-scroll" style="padding: 0;">
+          <div class="paper-header">
+            <h1 class="paper-title-serif">Long-term clogging rates in urban permeable concrete pavements under seasonal sediment loads</h1>
+            <div class="paper-bib-line">
+              <span>Maren Lindholm, David Osei</span>
+              <span class="num">2024</span>
+              <span>Journal of Urban Hydrology</span>
+              <span class="mono">doi:10.5555/juh.2024.0184</span>
+            </div>
+            <div class="paper-controls-row">
+              <div class="segmented" role="group" aria-label="Paper reading status" id="paperDetailStatus">
+                <button type="button" class="seg-btn" data-set-status="planned" aria-pressed="false">
+                  <svg class="status-glyph" aria-hidden="true"><use href="#s-planned"/></svg>
+                  Planned
+                </button>
+                <button type="button" class="seg-btn is-active" data-set-status="reading" aria-pressed="true">
+                  <svg class="status-glyph" aria-hidden="true"><use href="#s-reading"/></svg>
+                  Reading
+                </button>
+                <button type="button" class="seg-btn" data-set-status="read" aria-pressed="false">
+                  <svg class="status-glyph" aria-hidden="true"><use href="#s-read"/></svg>
+                  Read
+                </button>
+              </div>
+              <span class="tag">clogging</span>
+              <span class="tag">field-data</span>
+              <span class="tag">ch-3</span>
+              <button type="button" class="btn btn-ghost btn-sm" data-toast="Add tag input opens inline">+ Tag</button>
+            </div>
+          </div>
+
+          <div class="paper-body-grid">
+            <!-- Left/Primary: Imported Zotero Highlights -->
+            <div>
+              <div class="section-head">
+                <h2 class="section-label">Imported notes</h2>
+                <span class="section-meta num">8 highlights (1 picture)</span>
+              </div>
+
+              <div class="readonly-strip">
+                <span style="display:inline-flex;align-items:center;gap:6px;">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="#i-lock"/></svg>
+                  <span>Read-only import from Zotero (<span class="mono">Highlights/lindholm2024clogging.json</span>). Updating never touches My notes.</span>
+                </span>
+              </div>
+
+              <!-- 8-Colour Legend Filter Bar -->
+              <div class="legend-bar" id="hlLegendBar" role="group" aria-label="Filter highlights by colour">
+                <button type="button" class="legend-chip is-active" data-hl-filter="all">All (8)</button>
+                <button type="button" class="legend-chip" data-hl-filter="yellow"><span class="legend-swatch" style="background:var(--hl-yellow-bar)"></span>Regular</button>
+                <button type="button" class="legend-chip" data-hl-filter="orange"><span class="legend-swatch" style="background:var(--hl-orange-bar)"></span>Definition</button>
+                <button type="button" class="legend-chip" data-hl-filter="gray"><span class="legend-swatch" style="background:var(--hl-gray-bar)"></span>Heading</button>
+                <button type="button" class="legend-chip" data-hl-filter="red"><span class="legend-swatch" style="background:var(--hl-red-bar)"></span>Contradicting</button>
+                <button type="button" class="legend-chip" data-hl-filter="green"><span class="legend-swatch" style="background:var(--hl-green-bar)"></span>Positive</button>
+                <button type="button" class="legend-chip" data-hl-filter="blue"><span class="legend-swatch" style="background:var(--hl-blue-bar)"></span>Interesting</button>
+                <button type="button" class="legend-chip" data-hl-filter="purple"><span class="legend-swatch" style="background:var(--hl-purple-bar)"></span>Negative / confusing</button>
+                <button type="button" class="legend-chip" data-hl-filter="magenta"><span class="legend-swatch" style="background:var(--hl-magenta-bar)"></span>Positive / confusing</button>
+              </div>
+
+              <div class="highlight-list" id="highlightList">
+                <!-- Gray: Heading -->
+                <article class="hl-item" data-color="gray">
+                  <div class="hl-top">
+                    <span class="hl-kind">Heading</span>
+                    <a href="#zotero-p3" class="hl-page-link" data-toast="Opens p. 3 in Zotero">p. 3 ↗</a>
+                  </div>
+                  <p class="hl-quote">3.2 Vertical distribution of trapped fines across four storm seasons</p>
+                </article>
+
+                <!-- Orange: Definition -->
+                <article class="hl-item" data-color="orange">
+                  <div class="hl-top">
+                    <span class="hl-kind">Definition</span>
+                    <a href="#zotero-p4" class="hl-page-link" data-toast="Opens p. 4 in Zotero">p. 4 ↗</a>
+                  </div>
+                  <p class="hl-quote">Effective surface cake thickness (d_c) is defined as the upper zone in which trapped silt under 63 µm exceeds 18% of open void volume.</p>
+                  <div class="hl-actions">
+                    <button type="button" class="hl-action-btn" data-make-paper-task="Use Lindholm d_c threshold (18% void volume) in Ch. 3 glossary">Make task</button>
+                    <button type="button" class="hl-action-btn" data-toast="Added to References to explore">Add to explore</button>
+                  </div>
+                </article>
+
+                <!-- Yellow: Regular -->
+                <article class="hl-item" data-color="yellow">
+                  <div class="hl-top">
+                    <span class="hl-kind">Regular</span>
+                    <a href="#zotero-p5" class="hl-page-link" data-toast="Opens p. 5 in Zotero">p. 5 ↗</a>
+                  </div>
+                  <p class="hl-quote">Across all 18 street bays, saturated hydraulic conductivity dropped by 54% during the first autumn leaf-fall before stabilising near 42 mm/h.</p>
+                  <p class="hl-comment">Note: matches our rain-barrel plateau after storm 6 almost to the same ratio.</p>
+                  <div class="hl-actions">
+                    <button type="button" class="hl-action-btn" data-make-paper-task="Plot 54% initial conductivity drop alongside rig B runs">Make task</button>
+                    <button type="button" class="hl-action-btn" data-toast="Added to References to explore">Add to explore</button>
+                  </div>
+                </article>
+
+                <!-- Green: Positive -->
+                <article class="hl-item" data-color="green">
+                  <div class="hl-top">
+                    <span class="hl-kind">Positive</span>
+                    <a href="#zotero-p6" class="hl-page-link" data-toast="Opens p. 6 in Zotero">p. 6 ↗</a>
+                  </div>
+                  <p class="hl-quote">Vacuum sweeping once per spring recovered 78% of initial infiltration capacity whenever fine silt remained within the top 15 mm.</p>
+                  <div class="hl-actions">
+                    <button type="button" class="hl-action-btn" data-make-paper-task="Cite 78% vacuum sweeping recovery in discussion">Make task</button>
+                    <button type="button" class="hl-action-btn" data-toast="Added to References to explore">Add to explore</button>
+                  </div>
+                </article>
+
+                <!-- Red: Contradicting -->
+                <article class="hl-item" data-color="red">
+                  <div class="hl-top">
+                    <span class="hl-kind">Contradicting</span>
+                    <a href="#zotero-p7" class="hl-page-link" data-toast="Opens p. 7 in Zotero">p. 7 ↗</a>
+                  </div>
+                  <p class="hl-quote">Contrary to Morris et al. (2019), deeper gravel sub-bases showed negligible fine-particle accumulation even after 36 months of unmaintained traffic.</p>
+                  <p class="hl-comment">Check Morris et al. (2019) — did they use coarser crushed granite or finer sand?</p>
+                  <div class="hl-actions">
+                    <button type="button" class="hl-action-btn" data-make-paper-task="Check sub-base grain size in Morris et al. (2019)">Make task</button>
+                    <button type="button" class="hl-action-btn" data-toast="Added Morris et al. (2019) to References to explore">Add to explore</button>
+                  </div>
+                </article>
+
+                <!-- Blue: Interesting (with picture highlight) -->
+                <article class="hl-item" data-color="blue">
+                  <div class="hl-top">
+                    <span class="hl-kind">Interesting · Picture highlight</span>
+                    <a href="#zotero-p9" class="hl-page-link" data-toast="Opens p. 9 in Zotero">p. 9 ↗</a>
+                  </div>
+                  <figure class="hl-figure">
+                    <svg viewBox="0 0 420 132" role="img" aria-label="Diagram of silt fraction by pavement depth showing peak concentration in top 15 mm">
+                      <rect x="0" y="0" width="420" height="132" fill="none"/>
+                      <line x1="56" y1="22" x2="56" y2="106" stroke="var(--border-strong)" stroke-width="1.2"/>
+                      <line x1="56" y1="106" x2="396" y2="106" stroke="var(--border-strong)" stroke-width="1.2"/>
+                      <rect x="56" y="22" width="94" height="84" fill="var(--hl-blue-bg)"/>
+                      <text x="62" y="15" font-size="10.5" font-weight="600" fill="var(--hl-blue-text)" font-family="var(--font-sans)">Top 15 mm cake zone</text>
+                      <polyline points="56,34 102,42 150,68 214,91 296,99 384,102" fill="none" stroke="var(--hl-blue-bar)" stroke-width="2.2"/>
+                      <circle cx="56" cy="34" r="3" fill="var(--hl-blue-bar)"/>
+                      <circle cx="102" cy="42" r="3" fill="var(--hl-blue-bar)"/>
+                      <circle cx="150" cy="68" r="3" fill="var(--hl-blue-bar)"/>
+                      <circle cx="214" cy="91" r="3" fill="var(--hl-blue-bar)"/>
+                      <circle cx="296" cy="99" r="3" fill="var(--hl-blue-bar)"/>
+                      <text x="56" y="122" font-size="10" fill="var(--text-muted)" font-family="var(--font-mono)">0 mm</text>
+                      <text x="136" y="122" font-size="10" fill="var(--text-muted)" font-family="var(--font-mono)">15 mm</text>
+                      <text x="278" y="122" font-size="10" fill="var(--text-muted)" font-family="var(--font-mono)">45 mm</text>
+                      <text x="366" y="122" font-size="10" fill="var(--text-muted)" font-family="var(--font-mono)">60 mm</text>
+                      <text x="12" y="38" font-size="10" fill="var(--text-muted)" font-family="var(--font-mono)">24%</text>
+                      <text x="18" y="106" font-size="10" fill="var(--text-muted)" font-family="var(--font-mono)">0%</text>
+                    </svg>
+                    <figcaption>Fig. 4 (imported image): Trapped silt mass fraction by depth below surface after 12 storm cycles.</figcaption>
+                  </figure>
+                  <div class="hl-actions">
+                    <button type="button" class="hl-action-btn" data-make-paper-task="Reproduce depth profile plot style for Ch. 3 Fig. 5">Make task</button>
+                  </div>
+                </article>
+
+                <!-- Purple: Negative / confusing -->
+                <article class="hl-item" data-color="purple">
+                  <div class="hl-top">
+                    <span class="hl-kind">Negative / confusing</span>
+                    <a href="#zotero-p10" class="hl-page-link" data-toast="Opens p. 10 in Zotero">p. 10 ↗</a>
+                  </div>
+                  <p class="hl-quote">The temperature correction factor k_T was calibrated on two winter cores only and extrapolated linearly to sub-zero melt events.</p>
+                  <p class="hl-comment">Sample size n = 2 is weak — do not reuse their k_T slope directly.</p>
+                </article>
+
+                <!-- Magenta: Positive / confusing -->
+                <article class="hl-item" data-color="magenta">
+                  <div class="hl-top">
+                    <span class="hl-kind">Positive / confusing</span>
+                    <a href="#zotero-p11" class="hl-page-link" data-toast="Opens p. 11 in Zotero">p. 11 ↗</a>
+                  </div>
+                  <p class="hl-quote">A simple two-layer Green-Ampt model matched measured runoff peaks within 8%, though the fitted lower-layer suction head exceeded standard clay bounds.</p>
+                  <p class="hl-comment">Great fit with a simple model, but need to check why fitted suction head is so high.</p>
+                </article>
+              </div>
+            </div>
+
+            <!-- Right/Secondary: My notes, To do, Similar papers, References to explore -->
+            <div class="paper-side-col">
+              <div>
+                <div class="section-head">
+                  <h2 class="section-label">My notes</h2>
+                  <span class="section-meta">Saved in Papers/lindholm2024clogging.md</span>
+                </div>
+                <textarea class="textarea my-notes-editor" aria-label="My notes on this paper">Strongest field evidence so far that clogging stays in the top 15 mm rather than washing into the gravel sub-base.
+
+Key takeaway for Ch. 3:
+- Use their 18% void threshold for surface cake definition.
+- Pair with Alvarez & Dupont (2021) two-layer formulation, but re-fit suction head on our washed gravel cores instead of copying their parameter.</textarea>
+              </div>
+
+              <div>
+                <div class="section-head">
+                  <h2 class="section-label">To do</h2>
+                  <span class="section-meta num" id="paperTodoCount">2</span>
+                </div>
+                <div id="paperTodoList">
+                  <div class="task-row">
+                    <input type="checkbox" class="task-check" aria-label="Compare Kowalski crusting depth">
+                    <span class="task-text">Compare Kowalski (2022) crusting depth assumption with rig data</span>
+                    <span class="task-meta"><span class="due-badge">Mar 19</span></span>
+                  </div>
+                  <div class="task-row">
+                    <input type="checkbox" class="task-check" aria-label="Re-run Green-Ampt fit">
+                    <span class="task-text">Re-run Green-Ampt fit with two-layer surface crust</span>
+                    <span class="task-meta"></span>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <div class="section-head">
+                  <h2 class="section-label">Similar papers</h2>
+                  <span class="section-meta">Linked on both sides</span>
+                </div>
+                <div class="list-row" data-goto="papers">
+                  <div class="list-row-main">
+                    <div class="list-row-title">X-ray microtomography of fine silt intrusion</div>
+                    <div class="list-row-sub">Kowalski · 2022 · pore depth comparison</div>
+                  </div>
+                  <div class="list-row-right">
+                    <span class="status-pill status-pill--planned">
+                      <svg class="status-glyph" aria-hidden="true"><use href="#s-planned"/></svg>
+                      Planned
+                    </span>
+                  </div>
+                </div>
+                <div class="list-row" data-goto="papers">
+                  <div class="list-row-main">
+                    <div class="list-row-title">Comparing Green-Ampt and Richards formulations</div>
+                    <div class="list-row-sub">Alvarez &amp; Dupont · 2021 · two-layer model</div>
+                  </div>
+                  <div class="list-row-right">
+                    <span class="status-pill status-pill--read">
+                      <svg class="status-glyph" aria-hidden="true"><use href="#s-read"/></svg>
+                      Read
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <div class="section-head">
+                  <h2 class="section-label">References to explore</h2>
+                  <span class="section-meta">2</span>
+                </div>
+                <div class="list-row">
+                  <div class="list-row-main">
+                    <div class="list-row-title">Morris et al. (2019) — Surface cake growth in porous asphalt</div>
+                    <div class="list-row-sub">Cited p. 7 (contradicting sub-base claim)</div>
+                  </div>
+                  <button type="button" class="btn btn-sm" data-toast="Marked as Planned in Papers">Plan</button>
+                </div>
+                <div class="list-row">
+                  <div class="list-row-main">
+                    <div class="list-row-title">Bauer &amp; Novak (2020) — Vacuum sweeping frequency trials</div>
+                    <div class="list-row-sub">Cited p. 6</div>
+                  </div>
+                  <button type="button" class="btn btn-sm" data-toast="Marked as Planned in Papers">Plan</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           SCREEN: WORK BOARD
+           ==================================================================== -->
+      <section class="screen" id="screen-work" aria-label="Work board">
+        <header class="screen-topbar">
+          <div class="screen-title-group">
+            <h1 class="screen-title">Work</h1>
+            <span class="screen-subtitle">Drag or use ← / → on an item to move columns</span>
+          </div>
+          <div class="topbar-actions">
+            <button type="button" class="btn btn-primary" data-open-modal="quickadd">
+              <svg class="icon icon-sm" aria-hidden="true"><use href="#i-plus"/></svg>
+              New work
+            </button>
+          </div>
+        </header>
+
+        <div class="board-wrap">
+          <div class="board-grid" id="workBoard">
+            <!-- Populated & interactive via JS -->
+          </div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           SCREEN: MEETINGS (Split List + Editor)
+           ==================================================================== -->
+      <section class="screen" id="screen-meetings" aria-label="Meetings">
+        <header class="screen-topbar">
+          <div class="screen-title-group">
+            <h1 class="screen-title">Meetings</h1>
+            <span class="mono">Meetings/2026-03-13 Weekly check-in with Maren.md</span>
+          </div>
+          <div class="topbar-actions">
+            <button type="button" class="btn" id="makeTaskFromSelBtn">Make task from selection</button>
+            <button type="button" class="btn btn-primary" data-open-modal="quickadd">
+              <svg class="icon icon-sm" aria-hidden="true"><use href="#i-plus"/></svg>
+              New meeting
+            </button>
+          </div>
+        </header>
+
+        <div class="split-editor">
+          <div class="note-list-pane" aria-label="Meeting notes list">
+            <button type="button" class="note-list-item is-active">
+              <span class="note-list-title">Weekly check-in with Maren</span>
+              <span class="note-list-meta num">2026-03-13 · Maren Lindholm</span>
+            </button>
+            <button type="button" class="note-list-item" data-toast="Previewing active meeting note">
+              <span class="note-list-title">Sensor board debugging</span>
+              <span class="note-list-meta num">2026-03-10 · Tariq Haddad, Priya Nair</span>
+            </button>
+            <button type="button" class="note-list-item" data-toast="Previewing active meeting note">
+              <span class="note-list-title">Hydrology reading group</span>
+              <span class="note-list-meta num">2026-03-05 · Reading group</span>
+            </button>
+            <button type="button" class="note-list-item" data-toast="Previewing active meeting note">
+              <span class="note-list-title">Field site access walkthrough</span>
+              <span class="note-list-meta num">2026-02-27 · Facilities team</span>
+            </button>
+          </div>
+
+          <div class="editor-pane">
+            <div class="editor-inner">
+              <input type="text" class="editor-title-input" value="Weekly check-in with Maren" aria-label="Meeting title">
+
+              <div class="props-strip">
+                <div class="prop-field">
+                  <label class="prop-label" for="meetingDate">Date</label>
+                  <input id="meetingDate" type="date" class="input-date" style="border-color:var(--border-default);background:var(--bg-surface);" value="2026-03-13">
+                </div>
+                <div class="prop-field">
+                  <span class="prop-label">With</span>
+                  <span class="prop-value">Maren Lindholm</span>
+                </div>
+                <div class="prop-field">
+                  <span class="prop-label">Linked work</span>
+                  <a href="#work" class="prop-value" data-goto="work">Draft Ch. 3 infiltration comparison</a>
+                </div>
+              </div>
+
+              <div class="md-section">
+                <h2 class="md-heading"><span class="md-hash">##</span> Notes</h2>
+                <div class="md-body">
+                  <p>Walked through runs 1–3 from the rain-barrel rig. The permeability drop matches Lindholm &amp; Osei (2024) once we normalize for dry-mass silt dose per square metre.</p>
+                  <p>Maren suggested keeping the Richards formulation in Appendix B and focusing Chapter 3 on the two-layer Green-Ampt comparison. <span class="selected-line" id="selectedMeetingLine">Draft a one-page sensitivity check on surface cake porosity before Friday</span> so we can decide whether to run a fourth core.</p>
+                  <div class="selection-bar" id="selectionActionBar">
+                    <span>Selected line</span>
+                    <button type="button" class="btn btn-sm btn-primary" id="inlineMakeTaskBtn">Make task</button>
+                    <span class="kbd">Ctrl+Shift+T</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="md-section">
+                <h2 class="md-heading"><span class="md-hash">##</span> Decided</h2>
+                <div class="md-body">
+                  <ul>
+                    <li>Use 15 mm as the primary surface cake cutoff in Table 3.2.</li>
+                    <li>Drop the uncalibrated winter temperature term until cold-room runs finish.</li>
+                  </ul>
+                </div>
+              </div>
+
+              <div class="md-section">
+                <h2 class="md-heading"><span class="md-hash">##</span> To do</h2>
+                <div id="meetingTodoList">
+                  <div class="task-row">
+                    <input type="checkbox" class="task-check" aria-label="Send revised sieve protocol">
+                    <span class="task-text">Send revised sieve protocol to Tariq before Tuesday lab</span>
+                    <span class="task-meta"><span class="due-badge">due:2026-03-16</span></span>
+                  </div>
+                  <div class="task-row is-done">
+                    <input type="checkbox" class="task-check" checked aria-label="Share gravel sieve sheet">
+                    <span class="task-text">Share washed gravel sieve sheet with lab group</span>
+                    <span class="task-meta"><span class="due-badge">done:2026-03-11</span></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           SCREEN: THOUGHTS (Split List + Plain Markdown Editor)
+           ==================================================================== -->
+      <section class="screen" id="screen-thoughts" aria-label="Thoughts">
+        <header class="screen-topbar">
+          <div class="screen-title-group">
+            <h1 class="screen-title">Thoughts</h1>
+            <span class="mono">Thoughts/2026-03-14 Why surface crusting plateaus.md</span>
+          </div>
+          <div class="topbar-actions">
+            <button type="button" class="btn btn-primary" data-open-modal="quickadd">
+              <svg class="icon icon-sm" aria-hidden="true"><use href="#i-plus"/></svg>
+              New thought
+            </button>
+          </div>
+        </header>
+
+        <div class="split-editor">
+          <div class="note-list-pane" aria-label="Thoughts list">
+            <button type="button" class="note-list-item is-active">
+              <span class="note-list-title">Why surface crusting plateaus after storm 6</span>
+              <span class="note-list-meta num">2026-03-14</span>
+            </button>
+            <button type="button" class="note-list-item" data-toast="Previewing active thought">
+              <span class="note-list-title">Simple rule for splitting sensor drift from silt buildup</span>
+              <span class="note-list-meta num">2026-03-11</span>
+            </button>
+            <button type="button" class="note-list-item" data-toast="Previewing active thought">
+              <span class="note-list-title">Two-layer vs uniform conductivity in Ch. 3</span>
+              <span class="note-list-meta num">2026-03-06</span>
+            </button>
+          </div>
+
+          <div class="editor-pane">
+            <div class="editor-inner">
+              <input type="text" class="editor-title-input" value="Why surface crusting plateaus after storm 6" aria-label="Thought title">
+              <div class="props-strip">
+                <div class="prop-field">
+                  <label class="prop-label" for="thoughtDate">Date</label>
+                  <input id="thoughtDate" type="date" class="input-date" style="border-color:var(--border-default);background:var(--bg-surface);" value="2026-03-14">
+                </div>
+                <div class="prop-field">
+                  <span class="prop-label">Links</span>
+                  <a href="#paper" class="prop-value" data-goto="paper">lindholm2024clogging</a>
+                </div>
+              </div>
+              <div class="md-body">
+                <p>Once fines bridge the narrowest pore throats in the top 15 mm, incoming storm water either ponds or sheds laterally rather than pushing new silt deeper. That would explain both our steady 40 mm/h tail and why spring vacuuming works so well in Lindholm &amp; Osei (2024).</p>
+                <p>Worth testing on rig B by staining the final silt batch with iron oxide tracer and slicing a dry core.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           SCREEN: AI LOG
+           ==================================================================== -->
+      <section class="screen" id="screen-ai" aria-label="AI log">
+        <header class="screen-topbar">
+          <div class="screen-title-group">
+            <h1 class="screen-title">AI log</h1>
+            <span class="screen-subtitle">What agents changed on your desk</span>
+          </div>
+          <div class="topbar-actions">
+            <button type="button" class="btn" data-goto="settings">Agents: Can read and change</button>
+          </div>
+        </header>
+
+        <div class="screen-scroll">
+          <div class="content-wrap">
+            <div class="ai-notice">
+              <span>Agents have no delete tool. Every edit saves the previous file in local history so you can undo it in one click.</span>
+              <a href="#settings" data-goto="settings">Change access</a>
+            </div>
+
+            <div id="aiLogList">
+              <div class="ai-log-row">
+                <div class="ai-log-time">Today, 09:18</div>
+                <div>
+                  <span class="tag mono">import_paper_notes</span>
+                  <p class="ai-log-summary">Imported 14 highlights and 1 picture for <a href="#paper" data-goto="paper">lindholm2024clogging</a>. My notes were not changed.</p>
+                  <label class="ai-check-item">
+                    <input type="checkbox" class="task-check">
+                    To check: Verify figure caption on p. 9
+                  </label>
+                </div>
+                <button type="button" class="btn btn-sm" data-undo-row>Undo</button>
+              </div>
+
+              <div class="ai-log-row">
+                <div class="ai-log-time">Yesterday, 17:40</div>
+                <div>
+                  <span class="tag mono">add_task</span>
+                  <p class="ai-log-summary">Added 2 tasks to <a href="#work" data-goto="work">Work/Draft Ch. 3 infiltration comparison.md</a> from meeting notes.</p>
+                  <label class="ai-check-item">
+                    <input type="checkbox" class="task-check">
+                    To check: Confirm due date for Table 3.2
+                  </label>
+                </div>
+                <button type="button" class="btn btn-sm" data-undo-row>Undo</button>
+              </div>
+
+              <div class="ai-log-row">
+                <div class="ai-log-time">Mar 12, 14:05</div>
+                <div>
+                  <span class="tag mono">update_work</span>
+                  <p class="ai-log-summary">Moved <a href="#work" data-goto="work">Build synthetic storm hydrograph table</a> to Done and set finished date to 2026-03-09.</p>
+                  <label class="ai-check-item">
+                    <input type="checkbox" class="task-check" checked>
+                    Checked: dates match lab notebook
+                  </label>
+                </div>
+                <button type="button" class="btn btn-sm" data-undo-row>Undo</button>
+              </div>
+
+              <div class="ai-log-row">
+                <div class="ai-log-time">Mar 11, 10:22</div>
+                <div>
+                  <span class="tag mono">add_meeting</span>
+                  <p class="ai-log-summary">Created <a href="#meetings" data-goto="meetings">Meetings/2026-03-10 Sensor board debugging.md</a> with 3 action items.</p>
+                  <label class="ai-check-item">
+                    <input type="checkbox" class="task-check">
+                    To check: Confirm 3.3V cutoff threshold figure
+                  </label>
+                </div>
+                <button type="button" class="btn btn-sm" data-undo-row>Undo</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           SCREEN: SETTINGS (Sync + Agents + Zotero Legend + Appearance)
+           ==================================================================== -->
+      <section class="screen" id="screen-settings" aria-label="Settings">
+        <header class="screen-topbar">
+          <div class="screen-title-group">
+            <h1 class="screen-title">Settings</h1>
+            <span class="screen-subtitle">Local folder: <span class="mono">/home/alex/Desk</span></span>
+          </div>
+          <div class="topbar-actions">
+            <button type="button" class="btn" data-goto="firstrun">Open first-run setup</button>
+          </div>
+        </header>
+
+        <div class="screen-scroll">
+          <div class="settings-wrap">
+
+            <!-- Sync -->
+            <section class="settings-section">
+              <h2 class="settings-heading">Sync</h2>
+              <p class="settings-desc">Your desk works offline first. Sync copies changes between this folder and your connected storage.</p>
+
+              <div class="setting-row">
+                <div>
+                  <div class="setting-label">Storage connection</div>
+                  <div class="setting-help">Synced folder: <span class="mono">/home/alex/Cloud/ThesisDesk</span> · Last synced 2 minutes ago</div>
+                </div>
+                <div class="topbar-actions">
+                  <button type="button" class="btn" data-goto="conflict">Preview conflict</button>
+                  <button type="button" class="btn btn-primary" data-toast="Synced — everything up to date">Sync now</button>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div>
+                  <div class="setting-label">Sync method</div>
+                  <div class="setting-help">Use any mounted cloud folder today, or sign in to OneDrive when enabled.</div>
+                </div>
+                <div class="segmented" role="group" aria-label="Sync method">
+                  <button type="button" class="seg-btn is-active" aria-pressed="true">Folder</button>
+                  <button type="button" class="seg-btn" aria-pressed="false" data-toast="OneDrive sign-in opens in your browser when configured">OneDrive</button>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div>
+                  <div class="setting-label">Local history</div>
+                  <div class="setting-help">Old versions are saved automatically before any overwrite or sync removal.</div>
+                </div>
+                <button type="button" class="btn btn-sm" data-toast="Opens local history folder">Open history</button>
+              </div>
+            </section>
+
+            <!-- AI Agents -->
+            <section class="settings-section">
+              <h2 class="settings-heading">AI agents</h2>
+              <p class="settings-desc">Control what CLI tools and MCP clients can do with your desk. Default is Can read. Agents can never delete files.</p>
+
+              <div class="setting-row">
+                <div>
+                  <div class="setting-label">Agent access</div>
+                  <div class="setting-help" id="agentAccessHelp">Agents can read notes and make undoable changes logged in AI log.</div>
+                </div>
+                <div class="segmented" role="group" aria-label="Agent access level" id="agentModeSwitch">
+                  <button type="button" class="seg-btn" data-agent-mode="off" aria-pressed="false">Off</button>
+                  <button type="button" class="seg-btn" data-agent-mode="read" aria-pressed="false">Can read</button>
+                  <button type="button" class="seg-btn is-active" data-agent-mode="write" aria-pressed="true">Can read and change</button>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div>
+                  <div class="setting-label">MCP server command</div>
+                  <div class="setting-help">Run over stdio from the installed app; no separate Node needed.</div>
+                </div>
+                <span class="tag mono">thesis-desk mcp</span>
+              </div>
+            </section>
+
+            <!-- Zotero & Highlight Legend -->
+            <section class="settings-section">
+              <h2 class="settings-heading">Zotero &amp; highlight legend</h2>
+              <p class="settings-desc">Thesis Desk reads a temporary copy of <span class="mono">zotero.sqlite</span> and never modifies Zotero. Rename highlight meanings below.</p>
+
+              <div class="setting-row">
+                <div>
+                  <div class="setting-label">Zotero data folder</div>
+                  <div class="setting-help"><span class="mono">/home/alex/Zotero</span> · Read only</div>
+                </div>
+                <button type="button" class="btn btn-sm" data-toast="Checked Zotero copy: 48 items, 2 new highlights">Check Zotero</button>
+              </div>
+
+              <div class="legend-editor-grid">
+                <label class="legend-editor-row">
+                  <span class="legend-editor-swatch" style="background:var(--hl-yellow-bar)"></span>
+                  <span class="legend-editor-name">Yellow</span>
+                  <input type="text" class="input" value="Regular">
+                </label>
+                <label class="legend-editor-row">
+                  <span class="legend-editor-swatch" style="background:var(--hl-orange-bar)"></span>
+                  <span class="legend-editor-name">Orange</span>
+                  <input type="text" class="input" value="Definition">
+                </label>
+                <label class="legend-editor-row">
+                  <span class="legend-editor-swatch" style="background:var(--hl-gray-bar)"></span>
+                  <span class="legend-editor-name">Gray</span>
+                  <input type="text" class="input" value="Heading">
+                </label>
+                <label class="legend-editor-row">
+                  <span class="legend-editor-swatch" style="background:var(--hl-red-bar)"></span>
+                  <span class="legend-editor-name">Red</span>
+                  <input type="text" class="input" value="Contradicting">
+                </label>
+                <label class="legend-editor-row">
+                  <span class="legend-editor-swatch" style="background:var(--hl-green-bar)"></span>
+                  <span class="legend-editor-name">Green</span>
+                  <input type="text" class="input" value="Positive">
+                </label>
+                <label class="legend-editor-row">
+                  <span class="legend-editor-swatch" style="background:var(--hl-blue-bar)"></span>
+                  <span class="legend-editor-name">Blue</span>
+                  <input type="text" class="input" value="Interesting">
+                </label>
+                <label class="legend-editor-row">
+                  <span class="legend-editor-swatch" style="background:var(--hl-purple-bar)"></span>
+                  <span class="legend-editor-name">Purple</span>
+                  <input type="text" class="input" value="Negative / confusing">
+                </label>
+                <label class="legend-editor-row">
+                  <span class="legend-editor-swatch" style="background:var(--hl-magenta-bar)"></span>
+                  <span class="legend-editor-name">Magenta</span>
+                  <input type="text" class="input" value="Positive / confusing">
+                </label>
+              </div>
+            </section>
+
+            <!-- Appearance & Import -->
+            <section class="settings-section">
+              <h2 class="settings-heading">Appearance &amp; import</h2>
+              <div class="setting-row">
+                <div>
+                  <div class="setting-label">Theme</div>
+                  <div class="setting-help">Switch between light archival paper and warm dark mode.</div>
+                </div>
+                <div class="segmented" role="group" aria-label="Theme preference" id="settingsThemeSwitch">
+                  <button type="button" class="seg-btn is-active" data-set-theme="light">Light</button>
+                  <button type="button" class="seg-btn" data-set-theme="dark">Dark</button>
+                </div>
+              </div>
+              <div class="setting-row">
+                <div>
+                  <div class="setting-label">Import from Obsidian vault</div>
+                  <div class="setting-help">One-time read-only copy with a preview report before anything is written.</div>
+                </div>
+                <button type="button" class="btn btn-sm" data-goto="firstrun">Preview import</button>
+              </div>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           SCREEN: SYNC CONFLICT RESOLUTION
+           ==================================================================== -->
+      <section class="screen" id="screen-conflict" aria-label="Sync conflict">
+        <header class="screen-topbar">
+          <div class="screen-title-group">
+            <h1 class="screen-title">Sync conflict</h1>
+            <span class="screen-subtitle">1 file changed on two devices</span>
+          </div>
+          <div class="topbar-actions">
+            <button type="button" class="btn btn-ghost" data-goto="today">Back to Today</button>
+          </div>
+        </header>
+
+        <div class="screen-scroll">
+          <div class="content-wrap">
+            <div class="conflict-banner-box">
+              <strong>Nothing was deleted.</strong> The remote copy kept the original filename, and your local copy was saved beside it so both versions stay intact until you choose.
+            </div>
+
+            <div class="diff-grid">
+              <div class="diff-pane">
+                <div class="diff-pane-head">
+                  <div class="diff-pane-title">Remote version (kept original name)</div>
+                  <div class="diff-pane-meta mono">Work/Calibrate rain-barrel silt rig.md</div>
+                  <div class="diff-pane-meta">Modified 2026-03-14 09:38 on LAB-DESKTOP</div>
+                </div>
+                <div class="diff-body">
+                  <div class="diff-line">status: now</div>
+                  <div class="diff-line">area: Lab</div>
+                  <div class="diff-line">## To do</div>
+                  <div class="diff-line">- [x] Flush intake nozzle with clean water done:2026-03-12</div>
+                  <div class="diff-line diff-line--changed">- [ ] Check transducer zero-offset drift on rig B due:2026-03-14</div>
+                  <div class="diff-line diff-line--added">- [ ] Record baseline head at 20 cm and 40 cm</div>
+                </div>
+              </div>
+
+              <div class="diff-pane">
+                <div class="diff-pane-head">
+                  <div class="diff-pane-title">Local version (saved as conflict copy)</div>
+                  <div class="diff-pane-meta mono">Work/Calibrate rain-barrel silt rig (conflict DESK-LAPTOP 2026-03-14 0942).md</div>
+                  <div class="diff-pane-meta">Modified 2026-03-14 09:42 on this computer</div>
+                </div>
+                <div class="diff-body">
+                  <div class="diff-line">status: now</div>
+                  <div class="diff-line">area: Lab</div>
+                  <div class="diff-line">## To do</div>
+                  <div class="diff-line">- [x] Flush intake nozzle with clean water done:2026-03-12</div>
+                  <div class="diff-line diff-line--changed">- [ ] Check transducer zero-offset drift on rig B before run 4 due:2026-03-14</div>
+                  <div class="diff-line diff-line--added">Note: nozzle seal leaked slightly during dry check; replace O-ring first.</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="conflict-actions">
+              <button type="button" class="btn btn-primary" data-resolve-conflict="Keep both files — conflict marked reviewed">Keep both files</button>
+              <button type="button" class="btn" data-resolve-conflict="Kept remote version — local copy moved to local history">Use remote version</button>
+              <button type="button" class="btn" data-resolve-conflict="Kept local version — remote copy moved to local history">Use local version</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- ========================================================================
+       FIRST RUN (Full-window calm onboarding)
+       ======================================================================== -->
+  <section class="firstrun-shell" id="firstRunShell" aria-label="First run setup">
+    <div class="firstrun-box">
+      <div class="firstrun-head">
+        <span class="brand-mark">
+          <svg class="brand-glyph" aria-hidden="true"><use href="#i-desk"/></svg>
+          Thesis Desk
+        </span>
+        <button type="button" class="utility-btn" id="firstRunThemeBtn">Switch theme</button>
+      </div>
+
+      <div class="step-bar" role="tablist" aria-label="Setup steps">
+        <button type="button" class="step-btn is-active" data-step="1">1. Your desk</button>
+        <button type="button" class="step-btn" data-step="2">2. Storage</button>
+        <button type="button" class="step-btn" data-step="3">3. Zotero</button>
+      </div>
+
+      <!-- Step 1 -->
+      <div class="firstrun-step" data-step-panel="1">
+        <h1 class="screen-title" style="margin-bottom:6px;">Choose how to start</h1>
+        <p class="settings-desc">Your notes live as plain Markdown files in a folder you own.</p>
+
+        <div class="choice-list" id="firstRunChoices">
+          <label class="choice-item">
+            <input type="radio" name="startMode" value="new" class="choice-radio">
+            <span>
+              <span class="choice-title" style="display:block;">Start a new desk</span>
+              <span class="choice-desc">Create a clean local folder with Thoughts, Meetings, Work, and Papers.</span>
+            </span>
+          </label>
+          <label class="choice-item">
+            <input type="radio" name="startMode" value="synced" class="choice-radio">
+            <span>
+              <span class="choice-title" style="display:block;">Open a synced desk</span>
+              <span class="choice-desc">Connect an existing Thesis Desk folder on this computer or a cloud mount.</span>
+            </span>
+          </label>
+          <label class="choice-item is-selected">
+            <input type="radio" name="startMode" value="obsidian" class="choice-radio" checked>
+            <span>
+              <span class="choice-title" style="display:block;">Bring in an Obsidian vault</span>
+              <span class="choice-desc">One-time read-only copy. Your original vault is never modified.</span>
+            </span>
+          </label>
+        </div>
+
+        <div class="import-preview" id="obsidianPreviewBox">
+          <strong>Preview: /home/alex/OldVault (read-only scan)</strong>
+          <div class="import-counts num">
+            <div>18 Thoughts</div>
+            <div>24 Meetings</div>
+            <div>11 Work items</div>
+            <div>31 Paper cards</div>
+            <div>26 Highlight files</div>
+            <div>14 Loose tasks</div>
+          </div>
+          <div>2 unmapped Obsidian embeds will stay as plain text; nothing is dropped silently.</div>
+        </div>
+
+        <div class="firstrun-foot">
+          <button type="button" class="btn btn-ghost" data-exit-firstrun>Back to mockup</button>
+          <button type="button" class="btn btn-primary" data-next-step="2">Continue</button>
+        </div>
+      </div>
+
+      <!-- Step 2 -->
+      <div class="firstrun-step is-hidden" data-step-panel="2">
+        <h1 class="screen-title" style="margin-bottom:6px;">Connect storage</h1>
+        <p class="settings-desc">Optional. Everything works offline; sync runs in the background when connected.</p>
+
+        <div class="choice-list">
+          <label class="choice-item is-selected">
+            <input type="radio" name="syncChoice" checked class="choice-radio">
+            <span>
+              <span class="choice-title" style="display:block;">Synced folder</span>
+              <span class="choice-desc">Pick a folder synced by OneDrive, Nextcloud, Syncthing, or a local drive.</span>
+            </span>
+          </label>
+          <label class="choice-item">
+            <input type="radio" name="syncChoice" class="choice-radio">
+            <span>
+              <span class="choice-title" style="display:block;">OneDrive account</span>
+              <span class="choice-desc">Sign in via your system browser. Tokens stay in the system keychain.</span>
+            </span>
+          </label>
+        </div>
+
+        <div class="firstrun-foot">
+          <button type="button" class="btn btn-ghost" data-next-step="3">Skip for now</button>
+          <button type="button" class="btn btn-primary" data-next-step="3">Continue</button>
+        </div>
+      </div>
+
+      <!-- Step 3 -->
+      <div class="firstrun-step is-hidden" data-step-panel="3">
+        <h1 class="screen-title" style="margin-bottom:6px;">Find Zotero</h1>
+        <p class="settings-desc">Optional. Thesis Desk only reads a temporary copy of Zotero and never edits your library.</p>
+
+        <div class="import-preview">
+          <strong>Found Zotero library</strong>
+          <div class="mono" style="margin-top:4px;">/home/alex/Zotero/zotero.sqlite</div>
+          <div style="margin-top:4px;">48 items across 2 libraries · ready to browse collections.</div>
+        </div>
+
+        <div class="firstrun-foot">
+          <button type="button" class="btn btn-ghost" data-exit-firstrun>Skip for now</button>
+          <button type="button" class="btn btn-primary" data-exit-firstrun>Open Thesis Desk</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================================
+       NATIVE <dialog>: CTRL+K SEARCH & COMMANDS
+       ======================================================================== -->
+  <dialog class="modal-dialog" id="cmdkDialog" aria-label="Search and commands">
+    <div class="cmdk-head">
+      <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+      <input type="text" class="cmdk-input" id="cmdkInput" placeholder="Search notes, papers, tasks, or run a command…">
+      <span class="kbd">Esc</span>
+    </div>
+    <div class="cmdk-body" id="cmdkResults">
+      <div class="cmdk-group-label">Papers &amp; notes</div>
+      <button type="button" class="cmdk-item is-active" data-cmd-goto="paper">
+        <span class="cmdk-item-left">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="#i-papers"/></svg>
+          Long-term clogging rates in urban permeable concrete
+        </span>
+        <span class="cmdk-item-meta mono">lindholm2024clogging</span>
+      </button>
+      <button type="button" class="cmdk-item" data-cmd-goto="meetings">
+        <span class="cmdk-item-left">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="#i-meetings"/></svg>
+          Weekly check-in with Maren
+        </span>
+        <span class="cmdk-item-meta">Meeting · Mar 13</span>
+      </button>
+      <button type="button" class="cmdk-item" data-cmd-goto="work">
+        <span class="cmdk-item-left">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="#i-work"/></svg>
+          Draft Ch. 3 infiltration comparison
+        </span>
+        <span class="cmdk-item-meta">Work · Now</span>
+      </button>
+      <button type="button" class="cmdk-item" data-cmd-goto="thoughts">
+        <span class="cmdk-item-left">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="#i-thoughts"/></svg>
+          Why surface crusting plateaus after storm 6
+        </span>
+        <span class="cmdk-item-meta">Thought · Mar 14</span>
+      </button>
+
+      <div class="cmdk-group-label">Commands</div>
+      <button type="button" class="cmdk-item" data-cmd-action="quickadd">
+        <span class="cmdk-item-left">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="#i-plus"/></svg>
+          Quick add task, thought, or meeting
+        </span>
+        <span class="kbd">Ctrl+N</span>
+      </button>
+      <button type="button" class="cmdk-item" data-cmd-action="zotero">
+        <span class="cmdk-item-left">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="#i-refresh"/></svg>
+          Check Zotero for updated highlights
+        </span>
+        <span class="cmdk-item-meta">Papers</span>
+      </button>
+      <button type="button" class="cmdk-item" data-cmd-action="sync">
+        <span class="cmdk-item-left">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="#i-refresh"/></svg>
+          Sync now
+        </span>
+        <span class="cmdk-item-meta">Storage</span>
+      </button>
+      <button type="button" class="cmdk-item" data-cmd-action="theme">
+        <span class="cmdk-item-left">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="#i-moon"/></svg>
+          Toggle light / dark theme
+        </span>
+        <span class="cmdk-item-meta">Appearance</span>
+      </button>
+    </div>
+    <div class="cmdk-foot">
+      <span>↑↓ move · Enter open</span>
+      <span>Ctrl+K</span>
+    </div>
+  </dialog>
+
+  <!-- ========================================================================
+       NATIVE <dialog>: QUICK ADD (CTRL+N)
+       ======================================================================== -->
+  <dialog class="modal-dialog" id="quickAddDialog" aria-label="Quick add">
+    <form method="dialog" id="quickAddForm">
+      <div class="modal-header">
+        <h2 class="modal-title">Quick add</h2>
+        <div class="segmented" role="group" aria-label="Item type" id="quickAddType">
+          <button type="button" class="seg-btn is-active" data-qa-type="task">Task</button>
+          <button type="button" class="seg-btn" data-qa-type="thought">Thought</button>
+          <button type="button" class="seg-btn" data-qa-type="meeting">Meeting</button>
+          <button type="button" class="seg-btn" data-qa-type="work">Work</button>
+        </div>
+      </div>
+
+      <div class="modal-body">
+        <div>
+          <label class="field-label" for="qaTitle">Text or title</label>
+          <input type="text" class="input" id="qaTitle" placeholder="e.g. Check filter paper mass before drying oven run" required>
+        </div>
+
+        <div class="form-grid-2">
+          <div>
+            <label class="field-label" for="qaDue">Due date (optional)</label>
+            <input type="date" class="input" id="qaDue" value="2026-03-17">
+          </div>
+          <div>
+            <label class="field-label" for="qaDest">Save in</label>
+            <select class="select" id="qaDest">
+              <option value="Tasks.md">Tasks.md (loose tasks)</option>
+              <option value="Work">Work / Draft Ch. 3 infiltration comparison</option>
+              <option value="Paper">Papers / lindholm2024clogging</option>
+              <option value="Meeting">Meetings / Weekly check-in with Maren</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <span class="screen-subtitle">Saved directly as Markdown</span>
+        <div class="topbar-actions">
+          <button type="button" class="btn btn-ghost" id="cancelQuickAddBtn">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ========================================================================
+       NATIVE POPOVER: PREVIEW STATES (Empty / Offline / Error / Conflict / First Run)
+       ======================================================================== -->
+  <div id="statesPopover" popover class="states-popover" role="menu" aria-label="Preview states">
+    <div class="popover-title">Preview states</div>
+    <button type="button" class="popover-item" data-set-state="normal" aria-checked="true">Normal desk</button>
+    <button type="button" class="popover-item" data-set-state="offline" aria-checked="false">Offline mode</button>
+    <button type="button" class="popover-item" data-set-state="error" aria-checked="false">Broken file &amp; sync error</button>
+    <button type="button" class="popover-item" data-set-state="empty" aria-checked="false">Empty desk</button>
+    <button type="button" class="popover-item" data-set-state="conflict" aria-checked="false">Sync conflict</button>
+    <button type="button" class="popover-item" data-goto="firstrun">First-run setup</button>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      const root = document.documentElement;
+      const appShell = document.getElementById('appShell');
+      const firstRunShell = document.getElementById('firstRunShell');
+      const cmdkDialog = document.getElementById('cmdkDialog');
+      const quickAddDialog = document.getElementById('quickAddDialog');
+      const statesPopover = document.getElementById('statesPopover');
+      const toastEl = document.getElementById('toast');
+
+      let toastTimer = null;
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('is-shown');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove('is-shown'), 2400);
+      }
+
+      /* ---------------- Theme ---------------- */
+      function setTheme(theme) {
+        root.setAttribute('data-theme', theme);
+        const isDark = theme === 'dark';
+        document.getElementById('themeToggleLabel').textContent = isDark ? 'Light' : 'Dark';
+        document.querySelector('#themeIcon use').setAttribute('href', isDark ? '#i-sun' : '#i-moon');
+        document.querySelectorAll('#settingsThemeSwitch .seg-btn').forEach((b) => {
+          b.classList.toggle('is-active', b.dataset.setTheme === theme);
+        });
+      }
+
+      document.getElementById('themeToggleBtn').addEventListener('click', () => {
+        setTheme(root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+      });
+      document.getElementById('firstRunThemeBtn').addEventListener('click', () => {
+        setTheme(root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+      });
+      document.querySelectorAll('#settingsThemeSwitch .seg-btn').forEach((btn) => {
+        btn.addEventListener('click', () => setTheme(btn.dataset.setTheme));
+      });
+
+      /* ---------------- Navigation ---------------- */
+      const screens = document.querySelectorAll('.screen');
+      const navItems = document.querySelectorAll('[data-nav]');
+      let currentScreen = 'today';
+      let currentState = 'normal';
+
+      function syncConflictBannerVisibility() {
+        const conflictBanner = document.getElementById('conflictBanner');
+        conflictBanner.classList.toggle('is-hidden', currentState !== 'conflict' || currentScreen === 'conflict');
+      }
+
+      function showScreen(name) {
+        currentScreen = name;
+        if (name === 'firstrun') {
+          appShell.classList.add('is-hidden');
+          firstRunShell.classList.add('is-active');
+          if (statesPopover.matches(':popover-open')) statesPopover.hidePopover();
+          return;
+        }
+        firstRunShell.classList.remove('is-active');
+        appShell.classList.remove('is-hidden');
+        screens.forEach((s) => s.classList.toggle('is-active', s.id === 'screen-' + name));
+        const navKey = name === 'paper' ? 'papers' : name;
+        navItems.forEach((b) => {
+          if (b.dataset.nav === navKey) b.setAttribute('aria-current', 'page');
+          else b.removeAttribute('aria-current');
+        });
+        syncConflictBannerVisibility();
+        if (statesPopover.matches(':popover-open')) statesPopover.hidePopover();
+      }
+
+      navItems.forEach((btn) => btn.addEventListener('click', () => showScreen(btn.dataset.nav)));
+      document.addEventListener('click', (e) => {
+        const gotoEl = e.target.closest('[data-goto]');
+        if (gotoEl) {
+          e.preventDefault();
+          showScreen(gotoEl.dataset.goto);
+          return;
+        }
+        const modalEl = e.target.closest('[data-open-modal]');
+        if (modalEl) {
+          if (modalEl.dataset.openModal === 'quickadd') openQuickAdd();
+          if (modalEl.dataset.openModal === 'cmdk') openCmdk();
+          return;
+        }
+        const toastTrigger = e.target.closest('[data-toast]');
+        if (toastTrigger) {
+          e.preventDefault();
+          showToast(toastTrigger.dataset.toast);
+        }
+      });
+
+      /* ---------------- Preview States ---------------- */
+      function setAppState(state) {
+        currentState = state;
+        const syncPill = document.getElementById('syncPill');
+        const syncLabel = document.getElementById('syncPillLabel');
+        const offlineBanner = document.getElementById('offlineBanner');
+        const errorBanner = document.getElementById('errorBanner');
+        const brokenBox = document.getElementById('brokenFileBox');
+        const todayEmpty = document.getElementById('todayEmpty');
+        const todayPop = document.getElementById('todayPopulated');
+        const papersEmpty = document.getElementById('papersEmpty');
+        const papersList = document.getElementById('papersList');
+        const isEmpty = state === 'empty';
+
+        offlineBanner.classList.toggle('is-hidden', state !== 'offline');
+        errorBanner.classList.toggle('is-hidden', state !== 'error');
+        brokenBox.classList.toggle('is-hidden', state !== 'error');
+        todayEmpty.classList.toggle('is-hidden', !isEmpty);
+        todayPop.classList.toggle('is-hidden', isEmpty);
+        papersEmpty.classList.toggle('is-hidden', !isEmpty);
+        papersList.classList.toggle('is-hidden', isEmpty);
+
+        document.getElementById('navTodayCount').classList.toggle('is-hidden', isEmpty);
+        document.getElementById('navTasksCount').classList.toggle('is-hidden', isEmpty);
+        document.getElementById('navPapersCount').classList.toggle('is-hidden', isEmpty);
+        document.getElementById('navWorkCount').classList.toggle('is-hidden', isEmpty);
+        document.getElementById('navAiDot').classList.toggle('is-hidden', isEmpty);
+        syncConflictBannerVisibility();
+
+        if (state === 'offline') {
+          syncPill.dataset.sync = 'offline';
+          syncLabel.textContent = 'Offline · local only';
+        } else if (state === 'error') {
+          syncPill.dataset.sync = 'error';
+          syncLabel.textContent = 'Sync stopped · error';
+        } else if (state === 'conflict') {
+          syncPill.dataset.sync = 'conflict';
+          syncLabel.textContent = '1 sync conflict';
+        } else {
+          syncPill.dataset.sync = 'ok';
+          syncLabel.textContent = 'Synced · 2m ago';
+        }
+
+        document.querySelectorAll('[data-set-state]').forEach((item) => {
+          item.setAttribute('aria-checked', item.dataset.setState === state ? 'true' : 'false');
+        });
+        if (statesPopover.matches(':popover-open')) statesPopover.hidePopover();
+      }
+
+      document.querySelectorAll('[data-set-state]').forEach((item) => {
+        item.addEventListener('click', () => {
+          const st = item.dataset.setState;
+          setAppState(st);
+          if (st === 'conflict') showScreen('conflict');
+          else if (st === 'error' || st === 'empty' || st === 'offline') showScreen('today');
+        });
+      });
+
+      document.getElementById('syncPill').addEventListener('click', () => {
+        const mode = document.getElementById('syncPill').dataset.sync;
+        if (mode === 'conflict') showScreen('conflict');
+        else showScreen('settings');
+      });
+
+      document.getElementById('retrySyncBtn').addEventListener('click', () => {
+        setAppState('normal');
+        showToast('Reconnected and synced');
+      });
+
+      document.querySelectorAll('[data-resolve-conflict]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          setAppState('normal');
+          showScreen('today');
+          showToast(btn.dataset.resolveConflict);
+        });
+      });
+
+      /* ---------------- Papers Data & Tree ---------------- */
+      const PAPERS = [
+        {
+          id: 'lindholm2024clogging',
+          title: 'Long-term clogging rates in urban permeable concrete pavements under seasonal sediment loads',
+          authors: 'Maren Lindholm, David Osei',
+          year: 2024,
+          venue: 'Journal of Urban Hydrology',
+          status: 'reading',
+          hasNotes: true,
+          noteCount: 14,
+          tags: ['clogging', 'field-data'],
+          collections: ['desk', 'my-lib', 'clogging', 'concrete', 'group-seminar']
+        },
+        {
+          id: 'sato2023bioswale',
+          title: 'Subsurface moisture retention in layered gravel bioswales',
+          authors: 'Kenji Sato, Elena Ruiz',
+          year: 2023,
+          venue: 'Water Systems Letters',
+          status: 'read',
+          hasNotes: true,
+          noteCount: 9,
+          tags: ['bioswales', 'sensors'],
+          collections: ['desk', 'my-lib', 'infiltration', 'sensors']
+        },
+        {
+          id: 'nair2025acoustic',
+          title: 'Low-cost ultrasonic level gauges for roadside storm drains',
+          authors: 'Priya Nair, Samira Benali',
+          year: 2025,
+          venue: 'Environmental Instrumentation',
+          status: 'reading',
+          hasNotes: true,
+          noteCount: 6,
+          tags: ['sensors', 'hardware'],
+          collections: ['desk', 'my-lib', 'sensors', 'methods']
+        },
+        {
+          id: 'kowalski2022pore',
+          title: 'X-ray microtomography of fine silt intrusion in open-graded asphalt',
+          authors: 'Hannah Kowalski',
+          year: 2022,
+          venue: 'Transport & Porous Media',
+          status: 'planned',
+          hasNotes: false,
+          noteCount: 0,
+          tags: ['clogging', 'imaging'],
+          collections: ['desk', 'my-lib', 'clogging', 'concrete', 'group-bench']
+        },
+        {
+          id: 'alvarez2021runoff',
+          title: 'Comparing Green-Ampt and Richards formulations in short intense storms',
+          authors: 'Mateo Alvarez, Claire Dupont',
+          year: 2021,
+          venue: 'Hydrology & Earth Models',
+          status: 'read',
+          hasNotes: true,
+          noteCount: 11,
+          tags: ['models'],
+          collections: ['desk', 'my-lib', 'infiltration', 'group-bench']
+        },
+        {
+          id: 'chen2024winter',
+          title: 'Freeze-thaw permeability decay in cold-climate porous pavers',
+          authors: 'Wei-Lin Chen, Jonas Berg',
+          year: 2024,
+          venue: 'Cold Regions Engineering',
+          status: 'planned',
+          hasNotes: false,
+          noteCount: 0,
+          tags: ['clogging'],
+          collections: ['desk', 'my-lib', 'clogging', 'concrete']
+        },
+        {
+          id: 'morris2019cake',
+          title: 'Surface cake growth in unmaintained porous asphalt parking lots',
+          authors: 'T. Morris, L. Patel, R. Vogt',
+          year: 2019,
+          venue: 'Urban Water Practice',
+          status: 'none',
+          hasNotes: false,
+          noteCount: 0,
+          tags: [],
+          collections: ['my-lib', 'clogging', 'group-seminar']
+        },
+        {
+          id: 'bauer2020vacuum',
+          title: 'Vacuum sweeping intervals and infiltration recovery in permeable blocks',
+          authors: 'S. Bauer, M. Novak',
+          year: 2020,
+          venue: 'Municipal Infrastructure Review',
+          status: 'none',
+          hasNotes: false,
+          noteCount: 0,
+          tags: [],
+          collections: ['my-lib', 'clogging', 'concrete']
+        }
+      ];
+
+      const COLLECTION_NAMES = {
+        desk: ['Desk papers', 'Papers with imported notes or a status'],
+        'my-lib': ['My Library', 'All items in your Zotero library (read-only copy)'],
+        clogging: ['Clogging & maintenance', 'Zotero collection · 8 items'],
+        infiltration: ['Infiltration models', 'Zotero collection · 14 items'],
+        concrete: ['Permeable concrete', 'Zotero collection · 11 items'],
+        sensors: ['Field sensors', 'Zotero collection · 9 items'],
+        methods: ['Methods & stats', 'Zotero collection · 6 items'],
+        'group-seminar': ['Spring seminar', 'Group: Hydrology Reading · 7 items'],
+        'group-bench': ['Benchmarks', 'Group: Hydrology Reading · 12 items']
+      };
+
+      let activeCollection = 'desk';
+      let activePaperStatus = 'all';
+      let paperQuery = '';
+
+      function statusPillHtml(status) {
+        if (status === 'reading') {
+          return '<span class="status-pill status-pill--reading"><svg class="status-glyph" aria-hidden="true"><use href="#s-reading"/></svg>Reading</span>';
+        }
+        if (status === 'planned') {
+          return '<span class="status-pill status-pill--planned"><svg class="status-glyph" aria-hidden="true"><use href="#s-planned"/></svg>Planned</span>';
+        }
+        if (status === 'read') {
+          return '<span class="status-pill status-pill--read"><svg class="status-glyph" aria-hidden="true"><use href="#s-read"/></svg>Read</span>';
+        }
+        return '<span class="notes-indicator notes-indicator--none">No status</span>';
+      }
+
+      function renderPapers() {
+        const listEl = document.getElementById('papersList');
+        const filtered = PAPERS.filter((p) => {
+          if (!p.collections.includes(activeCollection)) return false;
+          if (activeCollection === 'desk' && !p.hasNotes && p.status === 'none') return false;
+          if (activePaperStatus !== 'all' && p.status !== activePaperStatus) return false;
+          if (paperQuery) {
+            const hay = (p.title + ' ' + p.authors + ' ' + p.id + ' ' + p.tags.join(' ')).toLowerCase();
+            if (!hay.includes(paperQuery)) return false;
+          }
+          return true;
+        });
+
+        listEl.innerHTML = filtered.map((p) => `
+          <div class="paper-row">
+            <div>
+              <h3 class="paper-row-title"><button type="button" data-goto="paper">${p.title}</button></h3>
+              <div class="paper-row-meta">
+                <span>${p.authors}</span>
+                <span class="num">${p.year}</span>
+                <span>${p.venue}</span>
+                <span class="mono">${p.id}</span>
+                ${p.tags.map((t) => `<span class="tag">${t}</span>`).join('')}
+              </div>
+            </div>
+            <div class="paper-row-actions">
+              <span class="notes-indicator ${p.hasNotes ? '' : 'notes-indicator--none'} num">
+                ${p.hasNotes ? `Has notes (${p.noteCount})` : 'No notes'}
+              </span>
+              ${statusPillHtml(p.status)}
+              <button type="button" class="btn btn-sm" data-toast="${p.hasNotes ? 'Updated highlights from Zotero' : 'Imported highlights into Highlights/'}">
+                ${p.hasNotes ? 'Update notes' : 'Import notes'}
+              </button>
+              <button type="button" class="btn btn-ghost btn-sm" title="Open in Zotero" aria-label="Open ${p.id} in Zotero" data-toast="Opens ${p.id} in Zotero">
+                <svg class="icon icon-sm" aria-hidden="true"><use href="#i-external"/></svg>
+              </button>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      document.querySelectorAll('[data-select-col]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeCollection = btn.dataset.selectCol;
+          document.querySelectorAll('.tree-item-wrap').forEach((w) => {
+            w.classList.toggle('is-active', w.dataset.collection === activeCollection);
+          });
+          const [title, sub] = COLLECTION_NAMES[activeCollection] || ['Papers', ''];
+          document.getElementById('papersViewTitle').textContent = title;
+          document.getElementById('papersViewSub').textContent = sub;
+          document.getElementById('openCollectionZoteroBtn').classList.toggle('is-hidden', activeCollection === 'desk');
+          renderPapers();
+        });
+      });
+
+      document.querySelectorAll('#paperStatusFilter .seg-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activePaperStatus = btn.dataset.pstatus;
+          document.querySelectorAll('#paperStatusFilter .seg-btn').forEach((b) => b.classList.toggle('is-active', b === btn));
+          renderPapers();
+        });
+      });
+
+      document.getElementById('papersSearchInput').addEventListener('input', (e) => {
+        paperQuery = e.target.value.trim().toLowerCase();
+        renderPapers();
+      });
+
+      document.getElementById('checkZoteroBtn').addEventListener('click', () => {
+        showToast('Checked Zotero copy · 2 papers have new highlights');
+      });
+
+      renderPapers();
+
+      /* ---------------- Paper Detail Interactions ---------------- */
+      document.querySelectorAll('#paperDetailStatus .seg-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('#paperDetailStatus .seg-btn').forEach((b) => {
+            const on = b === btn;
+            b.classList.toggle('is-active', on);
+            b.setAttribute('aria-pressed', on ? 'true' : 'false');
+          });
+          showToast('Paper status set to ' + btn.textContent.trim());
+        });
+      });
+
+      document.querySelectorAll('#hlLegendBar .legend-chip').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          const color = chip.dataset.hlFilter;
+          document.querySelectorAll('#hlLegendBar .legend-chip').forEach((c) => c.classList.toggle('is-active', c === chip));
+          document.querySelectorAll('#highlightList .hl-item').forEach((item) => {
+            item.style.display = (color === 'all' || item.dataset.color === color) ? '' : 'none';
+          });
+        });
+      });
+
+      document.querySelectorAll('[data-make-paper-task]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const list = document.getElementById('paperTodoList');
+          const row = document.createElement('div');
+          row.className = 'task-row';
+          row.innerHTML = `<input type="checkbox" class="task-check"><span class="task-text">${btn.dataset.makePaperTask}</span><span class="task-meta"><span class="due-badge">New</span></span>`;
+          list.appendChild(row);
+          document.getElementById('paperTodoCount').textContent = String(list.children.length);
+          showToast('Added to paper To do');
+        });
+      });
+
+      /* ---------------- Work Board ---------------- */
+      const COLS = [
+        { key: 'now', label: 'Now' },
+        { key: 'next', label: 'Next' },
+        { key: 'later', label: 'Later' },
+        { key: 'done', label: 'Done' }
+      ];
+
+      const WORK_ITEMS = [
+        { id: 'w1', col: 'now', title: 'Draft Ch. 3 infiltration comparison', area: 'Thesis', tasks: '2 / 5 tasks', date: 'Started Mar 2' },
+        { id: 'w2', col: 'now', title: 'Calibrate rain-barrel silt rig', area: 'Lab', tasks: '3 / 4 tasks', date: 'Started Mar 8' },
+        { id: 'w3', col: 'next', title: 'Clean February logger CSVs', area: 'Data', tasks: '0 / 3 tasks', date: 'Planned' },
+        { id: 'w4', col: 'next', title: 'Write methods note on sieve curves', area: 'Thesis', tasks: '1 / 4 tasks', date: 'Planned' },
+        { id: 'w5', col: 'next', title: 'Prepare seminar slides on clogging', area: 'Group', tasks: '0 / 2 tasks', date: 'Due Mar 20' },
+        { id: 'w6', col: 'later', title: 'Test dual-ring infiltrometer protocol', area: 'Field', tasks: '0 / 2 tasks', date: 'April' },
+        { id: 'w7', col: 'later', title: 'Archive 2025 autumn site photos', area: 'Admin', tasks: '0 / 1 tasks', date: 'Anytime' },
+        { id: 'w8', col: 'done', title: 'Build synthetic storm hydrograph table', area: 'Data', tasks: '4 / 4 tasks', date: 'Finished Mar 9' },
+        { id: 'w9', col: 'done', title: 'Order replacement pressure transducers', area: 'Lab', tasks: '2 / 2 tasks', date: 'Finished Mar 4' }
+      ];
+
+      function renderBoard() {
+        const board = document.getElementById('workBoard');
+        board.innerHTML = COLS.map((c, idx) => {
+          const items = WORK_ITEMS.filter((w) => w.col === c.key);
+          return `
+            <div class="board-col" data-col="${c.key}">
+              <div class="board-col-head">
+                <h2 class="board-col-title">${c.label}</h2>
+                <span class="section-meta num">${items.length}</span>
+              </div>
+              ${items.map((w) => `
+                <article class="work-slip" tabindex="0" data-work-id="${w.id}">
+                  <h3 class="work-slip-title">${w.title}</h3>
+                  <div class="work-slip-meta">
+                    <span class="tag">${w.area}</span>
+                    <span class="num">${w.tasks}</span>
+                  </div>
+                  <div class="work-slip-foot">
+                    <span class="num">${w.date}</span>
+                    <span class="move-btns">
+                      <button type="button" class="move-btn" data-move="${w.id}" data-dir="-1" ${idx === 0 ? 'disabled' : ''} aria-label="Move left">←</button>
+                      <button type="button" class="move-btn" data-move="${w.id}" data-dir="1" ${idx === COLS.length - 1 ? 'disabled' : ''} aria-label="Move right">→</button>
+                    </span>
+                  </div>
+                </article>
+              `).join('')}
+            </div>
+          `;
+        }).join('');
+      }
+
+      function moveWork(id, dir) {
+        const item = WORK_ITEMS.find((w) => w.id === id);
+        if (!item) return;
+        const idx = COLS.findIndex((c) => c.key === item.col);
+        const next = idx + dir;
+        if (next < 0 || next >= COLS.length) return;
+        item.col = COLS[next].key;
+        renderBoard();
+        showToast(`Moved "${item.title}" to ${COLS[next].label}`);
+      }
+
+      document.getElementById('workBoard').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-move]');
+        if (btn) moveWork(btn.dataset.move, Number(btn.dataset.dir));
+      });
+      document.getElementById('workBoard').addEventListener('keydown', (e) => {
+        const slip = e.target.closest('[data-work-id]');
+        if (!slip) return;
+        if (e.key === 'ArrowLeft') { e.preventDefault(); moveWork(slip.dataset.workId, -1); }
+        if (e.key === 'ArrowRight') { e.preventDefault(); moveWork(slip.dataset.workId, 1); }
+      });
+
+      renderBoard();
+
+      /* ---------------- Tasks Filtering & Checkboxes ---------------- */
+      document.addEventListener('change', (e) => {
+        if (e.target.matches('.task-row .task-check')) {
+          e.target.closest('.task-row').classList.toggle('is-done', e.target.checked);
+        }
+      });
+
+      document.querySelectorAll('#taskSourceFilter .seg-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const src = btn.dataset.source;
+          document.querySelectorAll('#taskSourceFilter .seg-btn').forEach((b) => b.classList.toggle('is-active', b === btn));
+          document.querySelectorAll('#screen-tasks .task-row').forEach((row) => {
+            row.style.display = (src === 'all' || row.dataset.source === src) ? '' : 'none';
+          });
+        });
+      });
+
+      document.getElementById('toggleDoneTasks').addEventListener('change', (e) => {
+        document.getElementById('completedTasksGroup').classList.toggle('is-hidden', !e.target.checked);
+      });
+
+      /* ---------------- Today Quick Add ---------------- */
+      document.getElementById('todayQuickForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const input = document.getElementById('todayQuickInput');
+        const val = input.value.trim();
+        if (!val) return;
+        const row = document.createElement('div');
+        row.className = 'task-row';
+        row.innerHTML = `<input type="checkbox" class="task-check"><span class="task-text">${val}</span><span class="task-meta"><span class="source-link">Tasks.md</span><span class="due-badge due-badge--today">Today</span></span>`;
+        document.getElementById('todayDoNowList').prepend(row);
+        input.value = '';
+        showToast('Saved to Tasks.md');
+      });
+
+      /* ---------------- Meeting Make Task ---------------- */
+      function makeTaskFromMeeting() {
+        const line = document.getElementById('selectedMeetingLine').textContent.trim();
+        const list = document.getElementById('meetingTodoList');
+        const row = document.createElement('div');
+        row.className = 'task-row';
+        row.innerHTML = `<input type="checkbox" class="task-check"><span class="task-text">${line}</span><span class="task-meta"><span class="due-badge">New</span></span>`;
+        list.appendChild(row);
+        showToast('Added task to ## To do');
+      }
+      document.getElementById('makeTaskFromSelBtn').addEventListener('click', makeTaskFromMeeting);
+      document.getElementById('inlineMakeTaskBtn').addEventListener('click', makeTaskFromMeeting);
+
+      /* ---------------- AI Log Undo ---------------- */
+      document.querySelectorAll('[data-undo-row]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const row = btn.closest('.ai-log-row');
+          row.classList.add('is-undone');
+          btn.disabled = true;
+          btn.textContent = 'Undone';
+          showToast('Restored previous version from local history');
+        });
+      });
+
+      /* ---------------- Settings Agent Mode ---------------- */
+      const AGENT_HELP = {
+        off: 'Agents are blocked from reading or changing your desk.',
+        read: 'Default. Agents can read notes and search, but cannot edit files.',
+        write: 'Agents can read notes and make undoable changes logged in AI log.'
+      };
+      document.querySelectorAll('#agentModeSwitch .seg-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const mode = btn.dataset.agentMode;
+          document.querySelectorAll('#agentModeSwitch .seg-btn').forEach((b) => {
+            const on = b === btn;
+            b.classList.toggle('is-active', on);
+            b.setAttribute('aria-pressed', on ? 'true' : 'false');
+          });
+          document.getElementById('agentAccessHelp').textContent = AGENT_HELP[mode];
+        });
+      });
+
+      /* ---------------- First Run Steps ---------------- */
+      function setFirstRunStep(stepNum) {
+        document.querySelectorAll('.step-btn').forEach((b) => b.classList.toggle('is-active', b.dataset.step === String(stepNum)));
+        document.querySelectorAll('.firstrun-step').forEach((p) => p.classList.toggle('is-hidden', p.dataset.stepPanel !== String(stepNum)));
+      }
+      document.querySelectorAll('.step-btn').forEach((b) => b.addEventListener('click', () => setFirstRunStep(b.dataset.step)));
+      document.querySelectorAll('[data-next-step]').forEach((b) => b.addEventListener('click', () => setFirstRunStep(b.dataset.nextStep)));
+      document.querySelectorAll('[data-exit-firstrun]').forEach((b) => b.addEventListener('click', () => showScreen('today')));
+      document.querySelectorAll('#firstRunChoices input[type="radio"]').forEach((r) => {
+        r.addEventListener('change', () => {
+          document.querySelectorAll('#firstRunChoices .choice-item').forEach((ci) => ci.classList.toggle('is-selected', ci.contains(r)));
+          document.getElementById('obsidianPreviewBox').classList.toggle('is-hidden', r.value !== 'obsidian');
+        });
+      });
+
+      /* ---------------- Native <dialog>: Ctrl+K & Quick Add ---------------- */
+      function openCmdk() {
+        if (!cmdkDialog.open) cmdkDialog.showModal();
+        const inp = document.getElementById('cmdkInput');
+        inp.value = '';
+        filterCmdk('');
+        inp.focus();
+      }
+      function openQuickAdd() {
+        if (!quickAddDialog.open) quickAddDialog.showModal();
+        document.getElementById('qaTitle').focus();
+      }
+
+      document.getElementById('openCmdkBtn').addEventListener('click', openCmdk);
+      document.getElementById('openQuickAddBtn').addEventListener('click', openQuickAdd);
+      document.getElementById('cancelQuickAddBtn').addEventListener('click', () => quickAddDialog.close());
+
+      function filterCmdk(q) {
+        const items = cmdkDialog.querySelectorAll('.cmdk-item');
+        items.forEach((it) => {
+          it.style.display = (!q || it.textContent.toLowerCase().includes(q)) ? '' : 'none';
+        });
+      }
+      document.getElementById('cmdkInput').addEventListener('input', (e) => filterCmdk(e.target.value.trim().toLowerCase()));
+
+      cmdkDialog.addEventListener('click', (e) => {
+        if (e.target === cmdkDialog) { cmdkDialog.close(); return; }
+        const item = e.target.closest('.cmdk-item');
+        if (!item) return;
+        cmdkDialog.close();
+        if (item.dataset.cmdGoto) showScreen(item.dataset.cmdGoto);
+        if (item.dataset.cmdAction === 'quickadd') openQuickAdd();
+        if (item.dataset.cmdAction === 'zotero') showToast('Checked Zotero copy');
+        if (item.dataset.cmdAction === 'sync') showToast('Synced · up to date');
+        if (item.dataset.cmdAction === 'theme') setTheme(root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+      });
+
+      quickAddDialog.addEventListener('click', (e) => {
+        if (e.target === quickAddDialog) quickAddDialog.close();
+      });
+
+      document.querySelectorAll('#quickAddType .seg-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('#quickAddType .seg-btn').forEach((b) => b.classList.toggle('is-active', b === btn));
+        });
+      });
+
+      document.getElementById('quickAddForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const title = document.getElementById('qaTitle').value.trim();
+        if (title) showToast('Saved: ' + title);
+        document.getElementById('qaTitle').value = '';
+        quickAddDialog.close();
+      });
+
+      /* ---------------- Keyboard Map ---------------- */
+      document.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+          e.preventDefault();
+          openCmdk();
+        } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') {
+          e.preventDefault();
+          openQuickAdd();
+        } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 't') {
+          e.preventDefault();
+          makeTaskFromMeeting();
+        } else if ((e.ctrlKey || e.metaKey) && e.key >= '1' && e.key <= '7') {
+          e.preventDefault();
+          const order = ['today', 'tasks', 'papers', 'work', 'meetings', 'thoughts', 'ai'];
+          showScreen(order[Number(e.key) - 1]);
+        } else if ((e.ctrlKey || e.metaKey) && e.key === ',') {
+          e.preventDefault();
+          showScreen('settings');
+        }
+      });
+
+      /* ---------------- URL Query Init (for deterministic review & screenshots) ---------------- */
+      const params = new URLSearchParams(location.search);
+      if (params.get('theme') === 'dark' || params.get('theme') === 'light') {
+        setTheme(params.get('theme'));
+      }
+      setAppState(params.get('state') || 'normal');
+      showScreen(params.get('screen') || 'today');
+      if (params.get('collection')) {
+        const colBtn = document.querySelector(`[data-select-col="${params.get('collection')}"]`);
+        if (colBtn) colBtn.click();
+      }
+      if (params.get('step')) {
+        setFirstRunStep(params.get('step'));
+      }
+      if (params.get('modal') === 'cmdk') {
+        openCmdk();
+      } else if (params.get('modal') === 'quickadd') {
+        openQuickAdd();
+      }
+    })();
+  </script>
+</body>
+</html>
