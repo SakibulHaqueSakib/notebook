@@ -20,6 +20,8 @@ if (nodeMode) {
   // The AppImage launcher puts --no-sandbox first when the system blocks the sandbox.
   const args = process.argv.slice(firstArg).filter(arg => arg !== '--no-sandbox');
   if (args.length && (['--help', '-h'].includes(args[0]!) || !args[0]?.startsWith('-'))) {
+    // On a Mac the waiting program would sit in the Dock for as long as an MCP client runs.
+    if (process.platform === 'darwin') (createRequire(__filename)('electron') as typeof import('electron')).app.dock?.hide();
     // Block Chromium startup while the bundled Node handles the command over stdio.
     const result = spawnSync(process.execPath, [__filename, ...args], {
       env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: 'inherit',

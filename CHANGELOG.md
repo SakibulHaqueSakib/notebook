@@ -4,7 +4,7 @@ All notable changes to Notebook are listed here.
 
 ## 0.1.0 — Unreleased
 
-First version of Notebook.
+First version of Notebook. Runs on Linux and macOS; on a Mac the shortcuts use `⌘`. The Windows build is untested.
 
 ### Added
 

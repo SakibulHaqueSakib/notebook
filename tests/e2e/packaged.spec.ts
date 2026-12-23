@@ -125,12 +125,15 @@ test('first run makes a desk, finds Zotero, and a task is still there after quit
   await page.keyboard.press('Enter');
   await expect.poll(tasks).toEqual(['Order new filter paper']);
 
-  // Quit as the menu does.
+  // Quit: Cmd+Q on a Mac, where the menu's own Quit cannot be clicked from code.
   const closed = app!.waitForEvent('close');
-  await app!.evaluate(({ Menu }) => void setTimeout(() => {
-    const items = Menu.getApplicationMenu()!.items.flatMap((i) => i.submenu?.items ?? []);
-    (items.find((i) => i.role?.toLowerCase() === 'quit') as unknown as { click(): void }).click();
-  }, 100));
+  if (mac) command('q');
+  else {
+    await app!.evaluate(({ Menu }) => void setTimeout(() => {
+      const items = Menu.getApplicationMenu()!.items.flatMap((i) => i.submenu?.items ?? []);
+      (items.find((i) => i.role?.toLowerCase() === 'quit') as unknown as { click(): void }).click();
+    }, 100));
+  }
   await closed;
   app = undefined;
 
@@ -157,8 +160,10 @@ test('the command line and two processes at once', async () => {
     const all = execFileSync('ps', ['-axo', 'pid,ppid,lstart,command'], { encoding: 'utf8' });
     console.log(all.split('\n').filter((line) => line.includes(binary) || line.includes('app.asar')).join('\n'));
     if (mac) {
-      // Does the MCP server put an icon in the Dock? "Foreground" would.
-      console.log('mcp parent in LaunchServices:', execFileSync('lsappinfo', ['info', '-only', 'ApplicationType', String(server.pid)], { encoding: 'utf8' }).trim() || '(not listed)');
+      // The MCP server must not sit in the Dock, as a "Foreground" program does.
+      const kind = execFileSync('lsappinfo', ['info', '-only', 'ApplicationType', String(server.pid)], { encoding: 'utf8' }).trim();
+      console.log('mcp parent in LaunchServices:', kind || '(not listed)');
+      expect(kind).not.toContain('Foreground');
     }
   } finally {
     server.kill();
@@ -251,7 +256,7 @@ test('a closed window comes back from the Dock', async () => {
   expect(await tasks()).toContain('Order new filter paper');
   // The new window still hears about outside changes.
   const folder = await deskFolder();
-  writeFileSync(join(folder, 'Tasks.md'), readFileSync(join(folder, 'Tasks.md'), 'utf8') + '- [ ] Added by hand\n');
+  writeFileSync(join(folder, 'Tasks.md'), readFileSync(join(folder, 'Tasks.md'), 'utf8') + '- [ ] Added by hand due:2020-01-01\n');
   await expect(page.getByRole('main')).toContainText('Added by hand');
   await shot('from-dock');
 });
