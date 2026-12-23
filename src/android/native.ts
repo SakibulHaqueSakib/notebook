@@ -2,7 +2,7 @@
 export interface Phone {
   stat(path: string): string;
   list(path: string): string;
-  read(path: string): string;
+  read(path: string, from: number, length: number): string;
   write(path: string, content: string, how: 'x' | 'w' | 'a'): string;
   keep(path: string, content: string): string;
   sync(path: string): string;
@@ -12,8 +12,14 @@ export interface Phone {
   device(): string;
   version(): string;
   open(url: string): boolean;
+  pick(save: boolean): void;
+  came(): string;
+  send(whole: boolean): void;
   look(top: number, bottom: number, dark: boolean): void;
 }
+
+/** Large files cross in pieces: a string of the whole would be in memory several times over. */
+export const PIECE = 4 * 1024 * 1024;
 
 export const phone = (): Phone => (globalThis as unknown as { phone: Phone }).phone;
 

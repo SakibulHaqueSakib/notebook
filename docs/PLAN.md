@@ -206,7 +206,7 @@ Decisions for the features asked for on 24 Dec 2026. Everything above still hold
 ## Storage
 - **When to sync**: Automatic (as now) or **Only when I press Sync**.
 - **Google Drive**: like OneDrive: system browser, PKCE, scope `drive.file` only, hidden until built with a client id. Files are found by their Drive id, never by name alone (Drive allows two files with one name).
-- **By hand**: *Save a copy* writes the whole desk to one `.zip`; *Bring in a copy* reads one and joins it like a first connection: it never removes anything, and where both differ both are kept.
+- **By hand**: *Save a copy* writes the whole desk to one `.zip`; *Bring in a copy* reads one and joins it. It never removes anything. Each file carries a count of the changes every device made, so an older version never replaces a newer one and a note removed here stays removed; where both changed, both are kept and ours keeps the name.
 
 ## Other systems
 - **Windows**: the same app. Built and tested in a Windows virtual machine.

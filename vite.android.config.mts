@@ -4,20 +4,26 @@ import { defineConfig, type Plugin } from 'vite';
 import ui from './vite.web.config.mts';
 
 const here = (path: string) => resolve(import.meta.dirname, path);
-/** What stands in for each Node module. One that is not here stops the build. */
+/**
+ * What stands in for each Node module. One that is not here stops the build: add what the phone needs of
+ * it, or, if only a computer can do that, the file that asks for it to `computerOnly`.
+ */
 export const phoneModules: Record<string, string> = {
   'node:fs': here('src/android/fs.ts'),
   'node:fs/promises': here('src/android/fs.ts'),
   'node:path': here('src/android/path.ts'),
   ...Object.fromEntries(
-    ['crypto', 'os', 'util', 'timers/promises', 'child_process', 'sqlite'].map((name) => [`node:${name}`, here('src/android/node.ts')]),
+    ['crypto', 'os', 'util', 'timers/promises', 'child_process', 'zlib'].map((name) => [`node:${name}`, here('src/android/node.ts')]),
   ),
 };
+/** Parts of the desk service that are not in the app: Zotero, docling, LaTeX, the vault import. */
+const computerOnly = /^\.\/(zotero|fulltext|latex|vaultImport)$/;
 
 const phone: Plugin = {
   name: 'phone',
   enforce: 'pre',
   resolveId(id, importer) {
+    if (computerOnly.test(id) && /\/src\/node\/[^/]+$/.test(importer ?? '')) return here('src/android/computerOnly.ts');
     if (!id.startsWith('node:')) return;
     if (!phoneModules[id]) this.error(`${importer} needs ${id}, which src/android does not have yet.`);
     return phoneModules[id];

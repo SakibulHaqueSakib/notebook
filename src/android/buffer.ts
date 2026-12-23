@@ -11,6 +11,15 @@ export class PhoneBuffer extends Uint8Array<ArrayBuffer> {
   static alloc(size: number): PhoneBuffer {
     return new PhoneBuffer(size as unknown as ArrayBuffer);
   }
+  static concat(parts: readonly Uint8Array[]): PhoneBuffer {
+    const all = PhoneBuffer.alloc(parts.reduce((sum, part) => sum + part.length, 0));
+    let at = 0;
+    for (const part of parts) {
+      all.set(part, at);
+      at += part.length;
+    }
+    return all;
+  }
   equals(other: Uint8Array): boolean {
     return this.length === other.length && this.every((byte, i) => byte === other[i]);
   }

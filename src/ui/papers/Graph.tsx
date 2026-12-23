@@ -2,7 +2,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { buildGraph, neighbours, searchNodes, tagId, visibleNodes, type Graph, type GraphNode } from '../../core/graph';
 import type { Desk, PaperStatus } from '../../shared/types';
-import { Button, Empty, ErrorLine, plural, Screen, Segmented, StatusMark, useApp, useData } from '../parts';
+import { Button, Empty, ErrorLine, onPhone, plural, Screen, Segmented, StatusMark, useApp, useData } from '../parts';
 import { GraphCanvas } from './GraphCanvas';
 import './graph.css';
 
@@ -18,7 +18,7 @@ const FILTERS = [
 ] as const;
 
 /** Kept while the window lives, so coming back from a paper finds the graph as it was. */
-const kept: { status: Status; tag: string | null; words: string; list: boolean } = { status: 'all', tag: null, words: '', list: false };
+const kept: { status: Status; tag: string | null; words: string; list: boolean; picked: string | null } = { status: 'all', tag: null, words: '', list: false, picked: null };
 function useKept<K extends keyof typeof kept>(key: K) {
   const [value, setValue] = useState(kept[key]);
   const set = (next: (typeof kept)[K]) => {
@@ -93,16 +93,46 @@ function GraphList({ graph, shown, found, open }: { graph: Graph; shown: Set<str
   );
 }
 
+/** What was tapped, in words: a finger has no hover, and a name on the canvas may be cut or left out. */
+function Picked({ node, graph, shown, open, pick, close }: { node: GraphNode; graph: Graph; shown: Set<string>; open: string; pick: (node: GraphNode, look?: boolean) => void; close: () => void }) {
+  const ids = neighbours(graph.links).get(node.id);
+  const near = graph.nodes.filter((n) => ids?.has(n.id) && shown.has(n.id));
+  return (
+    <section className="graph-picked" aria-label="Picked">
+      <div className="graph-row-head">
+        <h2 className="graph-picked-name">{node.label}</h2>
+        <Button small variant="primary" onClick={() => pick(node)}>
+          {open}
+        </Button>
+        <Button small variant="ghost" data-back aria-label="Close" onClick={close}>
+          ×
+        </Button>
+      </div>
+      {near.length > 0 && (
+        <div className="graph-picked-links">
+          {near.map((n) => (
+            <Button key={n.id} small onClick={() => pick(n, true)}>
+              {n.label}
+            </Button>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
 export function GraphScreen({ switcher }: { switcher: ReactNode }) {
   const { route, go } = useApp();
   const { data, failed } = useData(loadGraph);
   const focus = route.graph ?? null;
   // "Show in graph" asks for one paper: no filter may hide it. Once, before the filters are read.
-  useState(() => focus && Object.assign(kept, { status: 'all', tag: null, words: '', list: false }));
+  useState(() => focus && Object.assign(kept, { status: 'all', tag: null, words: '', list: false, picked: null }));
   const [status, setStatus] = useKept('status');
   const [tag, setTag] = useKept('tag');
   const [words, setWords] = useKept('words');
   const [list, setList] = useKept('list');
+  const [picked, setPicked] = useKept('picked');
+  const [look, setLook] = useState<string | null>(null);
   const [zoteroTags, setZoteroTags] = useState(() => localStorage.getItem(ZOTERO_TAGS) !== 'off');
 
   const graph = useMemo(() => data && buildGraph(data, zoteroTags), [data, zoteroTags]);
@@ -114,6 +144,13 @@ export function GraphScreen({ switcher }: { switcher: ReactNode }) {
   const open = (node: GraphNode) => {
     if (node.paper) go({ screen: 'papers', paper: { id: node.id } });
     else setTag(chosen === node.label ? null : node.label);
+  };
+
+  // "Show in graph" picks its paper too, where there is no pointer to hold over it.
+  const chosenNode = graph?.nodes.find((n) => n.id === (picked ?? (onPhone ? focus : null)) && shown?.has(n.id));
+  const letGo = () => {
+    setPicked(null);
+    if (focus) go({ screen: 'papers' });
   };
 
   const papers = data?.papers.length ?? 0;
@@ -131,23 +168,25 @@ export function GraphScreen({ switcher }: { switcher: ReactNode }) {
       {graph && shown && papers > 0 && (
         <div className="graph-main">
           <div className="papers-toolbar graph-toolbar">
-            <Segmented label="Show by status" options={FILTERS} value={status} onChange={setStatus} />
-            {chosen !== null && (
-              <Button small onClick={() => setTag(null)} aria-label={`Show all tags, not only ${chosen}`}>
-                Tag: {chosen} ×
-              </Button>
-            )}
-            <label className="graph-switch">
-              <input
-                type="checkbox"
-                checked={zoteroTags}
-                onChange={(e) => {
-                  localStorage.setItem(ZOTERO_TAGS, e.target.checked ? 'on' : 'off');
-                  setZoteroTags(e.target.checked);
-                }}
-              />
-              Zotero tags
-            </label>
+            <div className="graph-filters">
+              <Segmented label="Show by status" options={FILTERS} value={status} onChange={setStatus} />
+              {chosen !== null && (
+                <Button small onClick={() => setTag(null)} aria-label={`Show all tags, not only ${chosen}`}>
+                  Tag: {chosen} ×
+                </Button>
+              )}
+              <label className="graph-switch">
+                <input
+                  type="checkbox"
+                  checked={zoteroTags}
+                  onChange={(e) => {
+                    localStorage.setItem(ZOTERO_TAGS, e.target.checked ? 'on' : 'off');
+                    setZoteroTags(e.target.checked);
+                  }}
+                />
+                Zotero tags
+              </label>
+            </div>
             <input
               type="search"
               className="input papers-search"
@@ -169,7 +208,21 @@ export function GraphScreen({ switcher }: { switcher: ReactNode }) {
             <GraphList graph={graph} shown={shown} found={found} open={open} />
           ) : (
             <>
-              <GraphCanvas graph={graph} shown={shown} found={found} focus={focus} onOpen={open} onAway={() => focus && go({ screen: 'papers' })} />
+              <GraphCanvas graph={graph} shown={shown} found={found} focus={look ?? focus} picked={chosenNode?.id ?? null} onPick={(node) => setPicked(node.id)} onOpen={open} onAway={letGo} />
+              {chosenNode && (
+                <Picked
+                  node={chosenNode}
+                  graph={graph}
+                  shown={shown}
+                  open={chosenNode.paper ? 'Open' : chosen === chosenNode.label ? 'All tags' : 'Only this tag'}
+                  pick={(node, next) => {
+                    if (!next) return open(node);
+                    setPicked(node.id);
+                    setLook(node.id);
+                  }}
+                  close={letGo}
+                />
+              )}
               <div className="graph-key">
                 <StatusMark status="planned" />
                 <StatusMark status="reading" />

@@ -71,6 +71,10 @@ export function fakeDrafts({ empty, tasksOf, addEdit, changed, nextId }: FakeToo
       versions.unshift(version);
       return changed(version);
     },
+    removeDraftVersion: async (_id, name) => {
+      versions.splice(versions.findIndex(v => v.name === name), 1);
+      return changed({ removed: true });
+    },
     compareDraftVersions: async () => ({ ok: true, value: [] }),
   };
   const findDraft = (id: string) => drafts.find(d => d.id === id);

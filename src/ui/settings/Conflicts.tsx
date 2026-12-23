@@ -29,20 +29,23 @@ function Pane({ title, meta, text, other }: { title: string; meta: string; text:
 
 function Conflict({ c }: { c: SyncConflict }) {
   const { desk } = useApp();
+  // A copy by hand: nothing was synced, and yours kept the name.
+  const byHand = c.device === 'copy';
+  const other = byHand ? 'the copy' : c.device;
   const keep = (choice: ConflictChoice) => void desk.resolveConflict(c.id, choice, c.version, c.copyVersion).then(report);
   return (
     <li className="conflict">
       <h2 className="settings-heading">{friendlyName(c.path)}</h2>
       <div className="diff-grid">
-        <Pane title="Synced version" meta="Kept under the first name" text={c.text} other={c.copyText} />
-        <Pane title={`Version from ${c.device}`} meta={`Saved as a copy ${ago(c.at)}`} text={c.copyText} other={c.text} />
+        <Pane title={byHand ? 'Your version' : 'Synced version'} meta="Kept under the first name" text={c.text} other={c.copyText} />
+        <Pane title={`Version from ${other}`} meta={`Saved as a copy ${ago(c.at)}`} text={c.copyText} other={c.text} />
       </div>
       <div className="conflict-actions">
         <Button variant="primary" onClick={() => keep('both')}>
           Keep both
         </Button>
-        <Button onClick={() => keep('original')}>Keep the synced one</Button>
-        <Button onClick={() => keep('copy')}>Keep the one from {c.device}</Button>
+        <Button onClick={() => keep('original')}>{byHand ? 'Keep yours' : 'Keep the synced one'}</Button>
+        <Button onClick={() => keep('copy')}>Keep the one from {other}</Button>
       </div>
     </li>
   );

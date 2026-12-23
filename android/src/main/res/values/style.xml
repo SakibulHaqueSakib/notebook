@@ -8,5 +8,6 @@
     <item name="android:windowActionBar">false</item>
     <item name="android:windowBackground">@color/surface</item>
   </style>
+  <string name="bring_in">Bring into Notebook</string>
   <string name="old_webview">Please update “Android System WebView” in the Play Store, then open the app again. Your notes stay as they are.</string>
 </resources>

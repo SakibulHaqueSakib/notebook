@@ -9,7 +9,7 @@ import { NewerDeskError, openWorkspace } from '../node/workspace';
 import { APP_NAME } from '../shared/app';
 import { isAllowedLink } from '../shared/links';
 import type { Desk, Problem, Result, Shell } from '../shared/types';
-import { readdir } from './fs';
+import { readdir, rm } from './fs';
 import { phone } from './native';
 import { fileStorage } from './storage';
 import '../ui/phone.css';
@@ -19,26 +19,81 @@ Object.defineProperty(window, 'localStorage', { value: fileStorage() });
 
 const problem = (code: Problem['code'], message: string): Result<never> => ({ ok: false, problem: { code, message } });
 
+/**
+ * Copies of the desk (Copies.java). The picker's answer goes to who waits for it; a copy that came
+ * without being asked for was shared by another app.
+ */
+let waiting: ((answer: string) => void) | null = null;
+function came(): void {
+  const answer = phone().came();
+  if (waiting) return waiting(answer);
+  if (!answer) return;
+  window.sharedCopy = answer.startsWith('=') ? { file: answer.slice(1) } : { problem: answer.slice(1) };
+  dispatchEvent(new Event('sharedcopy'));
+}
+(window as { phoneDone?: (what: 'in' | 'out' | 'sent', answer: string) => void }).phoneDone = (what, answer) => {
+  if (what === 'in') came();
+  else waiting?.(answer);
+};
+came();
+
+const service = createDesk({ who: 'user' });
+const desk: Desk = {
+  ...service,
+  /** Made in the app's own folder, then handed to the place the user chose. */
+  async saveCopy(file) {
+    const made = await service.saveCopy(file);
+    const answer = await new Promise<string>((done) => {
+      waiting = done;
+      phone().send(made.ok);
+    });
+    waiting = null;
+    return made.ok && answer.startsWith('!') ? problem('storage', answer.slice(1)) : made;
+  },
+  async bringCopy(file, folder) {
+    const brought = await service.bringCopy(file, folder);
+    if (brought.ok) await rm(file, { force: true });
+    return brought;
+  },
+};
+
+const place = (n: number) => (n === 1 ? '/desk' : `/desk ${n}`);
 const shell: Shell = {
   async openLink(url) {
     if (!isAllowedLink(url)) return problem('notAllowed', 'That link cannot be opened.');
     return phone().open(url) ? { ok: true, value: null } : problem('notFound', 'No app on this phone opens that link.');
   },
-  // A phone's desk is always in the app's own folder.
-  pickFolder: async () => null,
-  pickCopy: async () => null,
+  /** Only asked for a new desk's folder, which is always in the app's own: the next free one. */
+  async pickFolder() {
+    for (let n = 1; ; n++) if (!(await readdir(place(n)).catch((): string[] => [])).length) return place(n);
+  },
+  async pickCopy(save) {
+    // Android stopped the last one without an answer.
+    waiting?.('');
+    const answer = await new Promise<string>((done) => {
+      waiting = done;
+      phone().pick(save);
+    });
+    waiting = null;
+    if (answer.startsWith('!')) throw new Error(answer.slice(1));
+    return answer.slice(1) || null;
+  },
   openDraftFolder: async () => ({ ok: false, problem: { code: 'notAllowed', message: 'Draft folders are on the computer.' } }),
   /** A free place, or a desk that a first run cut short had already made. */
   async suggestedFolder() {
     for (let n = 1; ; n++) {
-      const folder = n === 1 ? '/desk' : `/desk ${n}`;
-      const names = await readdir(folder).catch((): string[] => []);
-      if (!names.length || names.includes('desk.json')) return folder;
+      const names = await readdir(place(n)).catch((): string[] => []);
+      if (!names.length || names.includes('desk.json')) return place(n);
     }
   },
   appVersion: async () => phone().version(),
 };
-Object.assign(window as { desk?: Desk; shell?: Shell }, { desk: createDesk({ who: 'user' }), shell });
+Object.assign(window as { desk?: Desk; shell?: Shell }, { desk, shell });
+
+/** What a copy left behind when Android stopped the app in the middle of it. */
+void readdir('/').then(async (names) => {
+  for (const name of names) if (name.startsWith('.notebook-tmp-')) await rm('/' + name, { recursive: true, force: true });
+});
 
 /** As on the computer: a desk of a later version is left alone, and the app says so. */
 void readSettings()

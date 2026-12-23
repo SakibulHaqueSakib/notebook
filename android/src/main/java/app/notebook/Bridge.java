@@ -1,6 +1,5 @@
 package app.notebook;
 
-import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -25,14 +24,13 @@ import java.nio.charset.StandardCharsets;
 final class Bridge {
   private interface Work { String run() throws ErrnoException, InterruptedIOException; }
 
-  private final Activity activity;
+  private final MainActivity activity;
   /** What the page calls `/`. Nothing outside it can be named. */
   private final File root;
 
-  Bridge(Activity activity) {
+  Bridge(MainActivity activity) {
     this.activity = activity;
-    root = new File(activity.getFilesDir(), "notebook");
-    root.mkdirs();
+    root = activity.files();
   }
 
   private String file(String path) throws ErrnoException {
@@ -85,17 +83,18 @@ final class Bridge {
     });
   }
 
+  /** A piece of a file: less than `length` at its end. */
   @JavascriptInterface
-  public String read(String path) {
+  public String read(String path, double from, int length) {
     return answer(() -> {
       FileDescriptor fd = Os.open(file(path), OsConstants.O_RDONLY | OsConstants.O_NOFOLLOW, 0);
       try {
         StructStat s = Os.fstat(fd);
         if (!OsConstants.S_ISREG(s.st_mode)) throw new ErrnoException("read", OsConstants.EISDIR);
-        byte[] bytes = new byte[(int) s.st_size];
+        byte[] bytes = new byte[(int) Math.max(0, Math.min(length, s.st_size - (long) from))];
         int done = 0;
         while (done < bytes.length) {
-          int n = Os.read(fd, bytes, done, bytes.length - done);
+          int n = Os.pread(fd, bytes, done, bytes.length - done, (long) from + done);
           if (n <= 0) break;
           done += n;
         }
@@ -183,6 +182,16 @@ final class Bridge {
   /** Colours beside the page: behind the status bar, and behind the navigation bar. */
   @JavascriptInterface
   public void look(int top, int bottom, boolean dark) {
-    activity.runOnUiThread(() -> ((MainActivity) activity).look(top, bottom, dark));
+    activity.runOnUiThread(() -> activity.look(top, bottom, dark));
   }
+
+  /** Copies of the desk: see Copies. The answers come later, to `phoneDone` in src/android/main.ts. */
+  @JavascriptInterface
+  public void pick(boolean save) { activity.runOnUiThread(() -> activity.copies.pick(save)); }
+
+  @JavascriptInterface
+  public String came() { return activity.copies.came(); }
+
+  @JavascriptInterface
+  public void send(boolean whole) { activity.runOnUiThread(() -> activity.copies.send(whole)); }
 }

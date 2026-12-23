@@ -775,6 +775,7 @@ export interface Shell {
   openLink(url: string): Promise<Result>;
   /** System folder picker; null if cancelled. */
   pickFolder(): Promise<string | null>;
+  /** Where a copy (.zip) is or shall be; null when the user went back. */
   pickCopy(save: boolean): Promise<string | null>;
   /** Where a new desk can go without being picked: a folder with the app's name in the home folder. */
   suggestedFolder(): Promise<string>;
@@ -925,5 +926,7 @@ export interface DraftDesk {
   /** `kept` and `file` null: the draft's PDF. */
   getDraftPdf(id: NoteId, kept: string | null, file: string | null): Promise<Uint8Array | null>;
   keepDraftVersion(id: NoteId, label: string): Promise<Result<KeptVersion>>;
+  /** Into local history. Where that has no room, nothing happens and `removed` is false, unless `forGood`. */
+  removeDraftVersion(id: NoteId, name: string, forGood: boolean): Promise<Result<{ removed: boolean }>>;
   compareDraftVersions(id: NoteId, from: string, to: string): Promise<Result<FileDiff[]>>;
 }

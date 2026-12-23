@@ -10,6 +10,7 @@ import {
   flushAll,
   noteDraftFor,
   notify,
+  onPhone,
   useApp,
   useData,
   useNotice,
@@ -20,6 +21,7 @@ import {
 } from './parts';
 import { START, step } from './parts/route';
 import { goBack } from './frame/back';
+import { SharedCopy } from './settings/SharedCopy';
 import { Meetings } from './screens/Meetings';
 import { Tasks } from './screens/Tasks';
 import { Thoughts } from './screens/Thoughts';
@@ -109,6 +111,7 @@ function Frame() {
         <Suspense>
           <Setup />
         </Suspense>
+        {onPhone && <SharedCopy firstRun />}
       </Guard>
     );
   }
@@ -125,6 +128,7 @@ function Frame() {
         </Guard>
       </main>
       {palette && <Palette onClose={() => setPalette(false)} />}
+      {onPhone && <SharedCopy firstRun={false} />}
     </div>
   );
 }

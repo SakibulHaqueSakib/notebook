@@ -3,7 +3,7 @@
  * and Android may stop the app before that: the words just typed would be gone (parts/drafts.ts).
  */
 import { PhoneBuffer } from './buffer';
-import { phone, result } from './native';
+import { PIECE, phone, result } from './native';
 
 const FOLDER = '/state/page';
 
@@ -17,7 +17,7 @@ export function fileStorage(): Storage {
     // A write that was cut short: the file it was to replace is still whole.
     if (name.endsWith('~')) phone().remove(`${FOLDER}/${name}`);
     else {
-      const answer = phone().read(`${FOLDER}/${name}`);
+      const answer = phone().read(`${FOLDER}/${name}`, 0, PIECE);
       if (answer.startsWith('=')) kept.set(decodeURIComponent(name), PhoneBuffer.fromLatin1(answer.slice(1)).toString());
     }
   }

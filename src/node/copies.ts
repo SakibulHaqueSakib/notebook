@@ -1,14 +1,105 @@
+/**
+ * The desk as one ZIP, to carry by hand between a computer and a phone. It is read and written one
+ * file at a time: pictures make a desk large, and a phone has little memory.
+ *
+ * So that an old copy never undoes newer words, and one going back and forth makes conflicts only
+ * where both sides changed a note, each file has a count of the changes each device made to it
+ * (`Clock`). It travels as the file's comment in the ZIP; what this device knows is in `copies.json` in
+ * its state folder. Where the counts do not tell (a copy made without them), local history does: what
+ * is in there for a file is older than the file. Neither knows: both changed it, and both are kept.
+ */
 import * as fs from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { randomUUID } from 'node:crypto';
 import { join, resolve, sep } from 'node:path';
-import { inflateRawSync, crc32 } from 'node:zlib';
-import { zipSync } from 'fflate';
+import { crc32, deflateRawSync, inflateRawSync } from 'node:zlib';
+import { originalPath, parseNote } from '../core/notes';
 import { ignoredPath } from '../core/syncPlan';
-import { readBytes, replaceFile, withLock, type FileContext } from './files';
-import { checkFileNames, FolderRemote, listFolder } from './remotes/folder';
+import { atomicWrite, deskStateDir, hashBytes, historyEntries, isMissing, readBytes, removeFile, replaceFile, withLock, type FileContext } from './files';
+import { checkFileNames, listFolder, type Remote, type RemoteFile } from './remotes/folder';
+import { conflictInfo, downloadDesk, keepBeside, SyncService, type Snapshot } from './sync';
+import { refuseNewer } from './workspace';
+import type { Result, StoragePreview, Version } from '../shared/types';
 
-const limit = 512 * 1024 * 1024;
-const countLimit = 10000;
+/** A ZIP of this kind counts in 32 bits; room for the names is left. */
+const LIMIT = 4000 * 1024 * 1024;
+const COUNT_LIMIT = 10000;
+/** Packed already: pressing them again takes time and saves nothing. */
+const PACKED = /\.(png|jpe?g|webp|pdf|zip|gz)$/i;
+
+// ---------- Who changed what ----------
+
+/** Changes of one file by each device. */
+type Clock = Record<string, number>;
+interface Known {
+  hash: Version;
+  clock: Clock;
+  /** The note in it, to recognise it under another name. */
+  id?: string;
+}
+interface Records { me: string; files: Map<string, Known> }
+
+const recordsFile = (deskId: string) => join(deskStateDir(deskId), 'copies.json');
+async function readRecords(deskId: string): Promise<Records> {
+  try {
+    const { me, files } = JSON.parse(await fs.readFile(recordsFile(deskId), 'utf8')) as { me: string; files: Record<string, Known> };
+    return { me, files: new Map(Object.entries(files)) };
+  } catch (error) {
+    if (isMissing(error)) return { me: randomUUID(), files: new Map() };
+    throw error;
+  }
+}
+const saveRecords = (deskId: string, { me, files }: Records) =>
+  atomicWrite(recordsFile(deskId), Buffer.from(JSON.stringify({ me, files: Object.fromEntries(files) })));
+
+function readClock(comment: string): Clock | undefined {
+  try {
+    const entries = Object.entries(JSON.parse(comment) as Clock);
+    return entries.length && entries.every(([who, n]) => /^[a-f0-9-]{36}$/.test(who) && Number.isSafeInteger(n) && n > 0) ? Object.fromEntries(entries) : undefined;
+  } catch { return undefined; }
+}
+/** Does `a` count a change that `b` has not seen? */
+const ahead = (a: Clock, b: Clock) => Object.keys(a).some(who => a[who]! > (b[who] ?? 0));
+/** Whose version has seen the other. null: neither, so both changed it, or it is not known. */
+function later(mine: Clock | undefined, theirs: Clock | undefined): 'mine' | 'theirs' | null {
+  if (!mine || !theirs) return null;
+  const here = ahead(mine, theirs), there = ahead(theirs, mine);
+  return here === there ? null : here ? 'mine' : 'theirs';
+}
+function merged(a: Clock = {}, b: Clock = {}): Clock {
+  return Object.fromEntries(Object.keys({ ...a, ...b }).map(who => [who, Math.max(a[who] ?? 0, b[who] ?? 0)]));
+}
+const counted = (clock: Clock | undefined, me: string): Clock => ({ ...clock, [me]: (clock?.[me] ?? 0) + 1 });
+/** Was this once the content of that file here, or a conflict copy of it? */
+async function history(ctx: FileContext): Promise<(rel: string, version: Version) => boolean> {
+  const seen = new Set((await historyEntries(ctx)).map(e => originalPath(e.path) + '\n' + e.version));
+  return (rel, version) => seen.has(originalPath(rel) + '\n' + version);
+}
+async function noteId(rel: string, read: (rel: string) => Promise<{ bytes: Buffer } | null>): Promise<string | undefined> {
+  const file = rel.endsWith('.md') ? await read(rel) : null;
+  return file ? parseNote(rel, file.bytes.toString('utf8'), '')?.id : undefined;
+}
+
+/** Count what changed here since the last copy. A note under a new name goes on where the old one was. */
+async function recount(ctx: FileContext, { me, files }: Records, present: ReadonlySet<string>, rel: string, version: Version): Promise<Known> {
+  let old = files.get(rel);
+  if (old?.hash === version) return old;
+  const id = await noteId(rel, name => readBytes(ctx.root, name));
+  if (!old && id) {
+    const before = [...files].find(([path, known]) => known.id === id && !present.has(path));
+    if (before) {
+      old = before[1];
+      files.delete(before[0]);
+    }
+  }
+  const now = { hash: version, clock: counted(old?.clock, me), id };
+  files.set(rel, now);
+  return now;
+}
+
+// ---------- The ZIP ----------
+
+const view = (bytes: Uint8Array) => new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+const invalid = () => new Error('The copy is damaged or has unsupported files.');
 
 export async function saveCopy(ctx: FileContext, destination: string): Promise<void> {
   const target = resolve(destination);
@@ -16,73 +107,322 @@ export async function saveCopy(ctx: FileContext, destination: string): Promise<v
   if (parent === root || parent.startsWith(root + sep)) throw new Error('Save the copy outside the desk.');
   await withLock(ctx.deskId, async () => {
     const names = await listFolder(ctx.root);
-    if (names.length > countLimit) throw new Error('Too many files.');
-    const files = Object.create(null) as Record<string, Uint8Array>;
-    let total = 0;
-    for (const name of names) {
-      const file = await readBytes(ctx.root, name);
-      if (!file) throw new Error('A file changed. Try again.');
-      total += file.bytes.length;
-      if (total > limit) throw new Error('The desk is too large for a copy.');
-      files[name] = file.bytes;
+    if (names.length > COUNT_LIMIT) throw new Error('Too many files.');
+    const records = await readRecords(ctx.deskId), present = new Set(names);
+    const now = new Date();
+    const time = now.getHours() << 11 | now.getMinutes() << 5 | now.getSeconds() >> 1;
+    const date = (now.getFullYear() - 1980) << 9 | (now.getMonth() + 1) << 5 | now.getDate();
+    // Beside it first: a copy that is to be replaced stays until the new one is whole.
+    const temp = join(parent, '.notebook-tmp-' + randomUUID());
+    const out = await fs.open(temp, 'wx');
+    try {
+      const directory: Uint8Array[] = [];
+      let at = 0, total = 0;
+      for (const name of names) {
+        const file = await readBytes(ctx.root, name);
+        if (!file) throw new Error('A file changed. Try again.');
+        total += file.bytes.length;
+        if (total > LIMIT) throw new Error('The desk is too large for a copy.');
+        const { clock } = await recount(ctx, records, present, name, file.version);
+        const packed = PACKED.test(name) ? file.bytes : deflateRawSync(file.bytes);
+        const stored = packed.length >= file.bytes.length;
+        const data = stored ? file.bytes : packed;
+        const rawName = Buffer.from(name), comment = Buffer.from(JSON.stringify(clock));
+        // The directory's entry; bytes 6 to 32 of it are also the head before the file itself.
+        const entry = new Uint8Array(46), e = view(entry);
+        e.setUint32(0, 0x02014b50, true);
+        e.setUint16(4, 20, true);
+        e.setUint16(6, 20, true);
+        e.setUint16(8, 0x800, true);
+        e.setUint16(10, stored ? 0 : 8, true);
+        e.setUint16(12, time, true);
+        e.setUint16(14, date, true);
+        e.setUint32(16, crc32(file.bytes), true);
+        e.setUint32(20, data.length, true);
+        e.setUint32(24, file.bytes.length, true);
+        e.setUint16(28, rawName.length, true);
+        e.setUint16(32, comment.length, true);
+        e.setUint32(42, at, true);
+        directory.push(entry, rawName, comment);
+        const head = new Uint8Array(30);
+        view(head).setUint32(0, 0x04034b50, true);
+        head.set(entry.subarray(6, 32), 4);
+        for (const part of [head, rawName, data]) {
+          await out.writeFile(part);
+          at += part.length;
+        }
+      }
+      // Before the copy is whole: a copy that is out there never knows more than we remember.
+      await saveRecords(ctx.deskId, records);
+      const end = new Uint8Array(22), e = view(end);
+      e.setUint32(0, 0x06054b50, true);
+      e.setUint16(8, names.length, true);
+      e.setUint16(10, names.length, true);
+      e.setUint32(12, directory.reduce((sum, part) => sum + part.length, 0), true);
+      e.setUint32(16, at, true);
+      await out.writeFile(Buffer.concat([...directory, end]));
+      await out.sync();
+      await out.close();
+      await fs.rename(temp, target);
+    } catch (error) {
+      await out.close().catch(() => undefined);
+      await fs.rm(temp, { force: true });
+      throw error;
     }
-    await fs.writeFile(target, zipSync(files), { flag: 'wx' });
   });
 }
 
-/** Validate the directory and local records before publishing any bytes. */
-export function decodeCopy(zip: Buffer): Map<string, Buffer> {
-  const invalid = () => new Error('The copy is damaged or has unsupported files.');
-  const end = zip.length - 22;
-  if (end < 0 || zip.readUInt32LE(end) !== 0x06054b50 || zip.readUInt32LE(end + 4) !== 0 || zip.readUInt16LE(end + 20)) throw invalid();
-  const count = zip.readUInt16LE(end + 10);
-  const start = zip.readUInt32LE(end + 16);
-  if (count > countLimit || count !== zip.readUInt16LE(end + 8) || start + zip.readUInt32LE(end + 12) !== end) throw invalid();
-  const files = new Map<string, Buffer>();
-  let at = start, total = 0;
-  for (let i = 0; i < count; i++) {
-    if (at + 46 > end || zip.readUInt32LE(at) !== 0x02014b50) throw invalid();
-    const flags = zip.readUInt16LE(at + 8), method = zip.readUInt16LE(at + 10);
-    const crc = zip.readUInt32LE(at + 16), compressed = zip.readUInt32LE(at + 20), size = zip.readUInt32LE(at + 24);
-    const length = zip.readUInt16LE(at + 28), extra = zip.readUInt16LE(at + 30), comment = zip.readUInt16LE(at + 32);
-    const mode = zip.readUInt32LE(at + 38) >>> 16;
-    const offset = zip.readUInt32LE(at + 42);
-    const rawName = zip.subarray(at + 46, at + 46 + length);
-    const name = rawName.toString('utf8');
-    at += 46 + length + extra + comment;
-    total += size;
-    if (at > end || total > limit || files.has(name) || ignoredPath(name) ||
-      !Buffer.from(name).equals(rawName) || (mode & 0xf000) && (mode & 0xf000) !== 0x8000 ||
-      flags & ~0x800 || ![0, 8].includes(method) || offset + 30 > start || zip.readUInt32LE(offset) !== 0x04034b50) throw invalid();
-    if (zip.readUInt16LE(offset + 6) !== flags || zip.readUInt16LE(offset + 8) !== method ||
-      zip.readUInt32LE(offset + 14) !== crc || zip.readUInt32LE(offset + 18) !== compressed ||
-      zip.readUInt32LE(offset + 22) !== size || zip.readUInt16LE(offset + 26) !== length ||
-      !zip.subarray(offset + 30, offset + 30 + length).equals(rawName)) throw invalid();
-    const data = offset + 30 + length + zip.readUInt16LE(offset + 28);
-    if (data + compressed > start) throw invalid();
-    const bytes = method === 0 ? zip.subarray(data, data + compressed) :
-      inflateRawSync(zip.subarray(data, data + compressed), { maxOutputLength: Math.max(1, size) });
-    if (bytes.length !== size || crc32(bytes) !== crc) throw invalid();
-    files.set(name, bytes);
+interface Entry { rawName: Buffer; flags: number; method: number; crc: number; compressed: number; size: number; offset: number; clock?: Clock }
+
+/** A copy, as the storage that a first connection reads. It never changes. */
+export class Copy implements Remote {
+  readonly id = 'copy';
+  /** What sync puts back beside it (conflict copies, newer highlights): forgotten with the copy. */
+  private readonly added = new Map<string, RemoteFile>();
+  private constructor(
+    private readonly handle: Awaited<ReturnType<typeof fs.open>>,
+    private readonly start: number,
+    readonly entries: ReadonlyMap<string, Entry>,
+    readonly deskId: string,
+  ) {}
+
+  private static async piece(handle: Copy['handle'], at: number, length: number): Promise<Buffer> {
+    const bytes = Buffer.alloc(length);
+    for (let done = 0; done < length;) {
+      const { bytesRead } = await handle.read(bytes, done, length - done, at + done);
+      if (!bytesRead) throw invalid();
+      done += bytesRead;
+    }
+    return bytes;
   }
-  if (at !== end || !files.has('desk.json')) throw invalid();
-  checkFileNames([...files.keys()]);
-  return files;
+
+  /** Checks the whole directory before anything is read, let alone written. */
+  static async open(file: string): Promise<Copy> {
+    const stat = await fs.lstat(file);
+    if (!stat.isFile() || stat.size >= 2 ** 32) throw new Error('Invalid copy file.');
+    const handle = await fs.open(file, 'r');
+    try {
+      const end = stat.size - 22;
+      if (end < 0) throw invalid();
+      const e = view(await Copy.piece(handle, end, 22));
+      const count = e.getUint16(10, true), start = e.getUint32(16, true);
+      if (e.getUint32(0, true) !== 0x06054b50 || e.getUint32(4, true) || e.getUint16(20, true) ||
+        count > COUNT_LIMIT || count !== e.getUint16(8, true) || start + e.getUint32(12, true) !== end) throw invalid();
+      const directory = await Copy.piece(handle, start, end - start), d = view(directory);
+      const entries = new Map<string, Entry>();
+      let at = 0, total = 0;
+      for (let i = 0; i < count; i++) {
+        if (at + 46 > directory.length || d.getUint32(at, true) !== 0x02014b50) throw invalid();
+        const nameEnd = at + 46 + d.getUint16(at + 28, true), commentAt = nameEnd + d.getUint16(at + 30, true);
+        const next = commentAt + d.getUint16(at + 32, true);
+        if (next > directory.length) throw invalid();
+        const rawName = directory.subarray(at + 46, nameEnd), name = rawName.toString('utf8');
+        const kind = d.getUint32(at + 38, true) >>> 16 & 0xf000;
+        const entry: Entry = {
+          rawName, flags: d.getUint16(at + 8, true), method: d.getUint16(at + 10, true), crc: d.getUint32(at + 16, true),
+          compressed: d.getUint32(at + 20, true), size: d.getUint32(at + 24, true), offset: d.getUint32(at + 42, true),
+          clock: readClock(directory.subarray(commentAt, next).toString('utf8')),
+        };
+        total += entry.size;
+        if (total > LIMIT || entries.has(name) || ignoredPath(name) || !Buffer.from(name).equals(rawName) || kind && kind !== 0x8000 ||
+          entry.flags & ~0x800 || ![0, 8].includes(entry.method) || entry.offset + 30 + entry.compressed > start) throw invalid();
+        entries.set(name, entry);
+        at = next;
+      }
+      if (at !== directory.length || !entries.has('desk.json')) throw invalid();
+      checkFileNames([...entries.keys()]);
+      const marker = JSON.parse((await new Copy(handle, start, entries, '').read('desk.json'))!.bytes.toString('utf8')) as { id?: unknown; version?: unknown } | null;
+      refuseNewer(marker?.version);
+      if (marker?.version !== 1 || typeof marker.id !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(marker.id)) throw new Error('The copy has no valid desk.');
+      return new Copy(handle, start, entries, marker.id);
+    } catch (error) {
+      await handle.close();
+      throw error;
+    }
+  }
+  async close(): Promise<void> { await this.handle.close(); }
+
+  async list(): Promise<string[]> { return [...new Set([...this.entries.keys(), ...this.added.keys()])].sort(); }
+  async read(rel: string): Promise<RemoteFile | null> {
+    const added = this.added.get(rel), entry = this.entries.get(rel);
+    if (added) return added;
+    if (!entry) return null;
+    const { rawName, flags, method, crc, compressed, size, offset } = entry;
+    const head = await Copy.piece(this.handle, offset, 30 + rawName.length), h = view(head);
+    if (h.getUint32(0, true) !== 0x04034b50 || h.getUint16(6, true) !== flags || h.getUint16(8, true) !== method || h.getUint32(14, true) !== crc ||
+      h.getUint32(18, true) !== compressed || h.getUint32(22, true) !== size || h.getUint16(26, true) !== rawName.length ||
+      !head.subarray(30).equals(rawName)) throw invalid();
+    const at = offset + head.length + h.getUint16(28, true);
+    if (at + compressed > this.start) throw invalid();
+    const data = await Copy.piece(this.handle, at, compressed);
+    const bytes = method === 0 ? data : inflateRawSync(data, { maxOutputLength: Math.max(1, size) });
+    if (bytes.length !== size || crc32(bytes) !== crc) throw invalid();
+    return { bytes, version: hashBytes(bytes) };
+  }
+  async replace(rel: string, bytes: Buffer): Promise<boolean> {
+    this.added.set(rel, { bytes, version: hashBytes(bytes) });
+    return true;
+  }
+  /** Never asked: a copy removes nothing. */
+  async remove(): Promise<boolean> { return false; }
 }
 
-export async function withCopy<T>(source: string, use: (remote: FolderRemote) => Promise<T>): Promise<T> {
-  const stat = await fs.lstat(source);
-  if (!stat.isFile() || stat.size > limit + 16 * 1024 * 1024) throw new Error('Invalid copy file.');
-  const files = decodeCopy(await fs.readFile(source));
-  const marker = JSON.parse(files.get('desk.json')!.toString()) as { id: string; version: number };
-  if (marker.version !== 1 || !/^[a-zA-Z0-9_-]+$/.test(marker.id)) throw new Error('The copy has no valid desk.');
-  const root = await fs.mkdtemp(join(tmpdir(), 'notebook-copy-'));
-  try {
-    const ctx = { root, deskId: marker.id };
-    for (const [rel, bytes] of files) {
-      const result = await replaceFile(ctx, rel, bytes, null);
-      if (!result.ok) throw new Error(result.problem.message);
+// ---------- Bringing one in ----------
+
+const ok = <T>(value: T): Result<T> => ({ ok: true, value });
+const otherDesk: Result<never> = { ok: false, problem: { code: 'invalid', message: 'This is a copy of another desk.' } };
+
+export async function withCopy<T>(file: string, use: (copy: Copy) => Promise<T>): Promise<T> {
+  const copy = await Copy.open(file);
+  try { return await use(copy); }
+  finally { await copy.close(); }
+}
+
+/** Is this version there already, or coming, as a conflict copy of that file? */
+const besideOf = (files: Iterable<readonly [string, { version: Version }]>) => {
+  const seen = new Set([...files].flatMap(([rel, { version }]) => { const info = conflictInfo(rel); return info ? [info.path + '\n' + version] : []; }));
+  return (rel: string, version: Version) => seen.has(rel + '\n' + version);
+};
+interface Rename { from: string; to: string; last: 'mine' | 'theirs' | null }
+/** Notes that have one name here and another in the copy. */
+async function renamed(ctx: FileContext, copy: Copy, records: Records): Promise<Rename[]> {
+  const here = new Set(await listFolder(ctx.root)), old = await history(ctx);
+  const mine = new Map<string, { rel: string; known: Known }>();
+  for (const rel of here) {
+    if (copy.entries.has(rel) || !rel.endsWith('.md')) continue;
+    const known = await recount(ctx, records, here, rel, (await readBytes(ctx.root, rel))!.version);
+    if (known.id) mine.set(known.id, { rel, known });
+  }
+  const copies: [string, RemoteFile][] = [];
+  for (const rel of here) if (conflictInfo(rel)) copies.push([rel, (await readBytes(ctx.root, rel))!]);
+  for (const rel of copy.entries.keys()) if (conflictInfo(rel)) copies.push([rel, (await copy.read(rel))!]);
+  const beside = besideOf(copies);
+  const pairs: Rename[] = [];
+  for (const [rel, { clock }] of mine.size ? copy.entries : []) {
+    if (here.has(rel) || !rel.endsWith('.md')) continue;
+    const file = (await copy.read(rel))!;
+    const own = mine.get(await noteId(rel, async () => file) ?? '');
+    if (!own) continue;
+    let last = later(own.known.clock, clock);
+    // Only the names differ, or their words are older or beside ours already: ours stays.
+    if (!last && (own.known.hash === file.version || old(rel, file.version) || beside(own.rel, file.version) || beside(rel, file.version))) {
+      records.files.set(own.rel, { ...own.known, clock: counted(merged(own.known.clock, clock), records.me) });
+      last = 'mine';
     }
-    return await use(new FolderRemote(root));
-  } finally { await fs.rm(root, { recursive: true, force: true }); }
+    pairs.push({ from: own.rel, to: rel, last });
+  }
+  return pairs;
+}
+
+/**
+ * Joins like a first connection, without removing anything. What is known to be older gives way.
+ * `kept`: where this desk's state is the later one, so the copy's is left out.
+ * `chosen`: where the counts could not tell, and this desk's version stays: that counts as a change.
+ */
+function joining(ctx: FileContext | null, copy: Copy, records: Records, renames: Rename[]) {
+  const kept = new Set<string>(), chosen = new Set<string>();
+  const service = new SyncService(ctx, {
+    deviceName: 'copy',
+    manual: true,
+    remote: () => copy,
+    async agreed(local: Snapshot, remote: Snapshot) {
+      const base: Record<string, Version> = Object.create(null) as Record<string, Version>;
+      if (!ctx) return base;
+      const seen = await history(ctx), beside = besideOf([...local, ...remote]), present = new Set(local.keys());
+      // What gives way to a new name is in history by the time it is brought in; a preview must know.
+      const old = (rel: string, version: Version) => seen(rel, version) ||
+        renames.some(r => r.last === 'theirs' && r.from === originalPath(rel) && local.get(r.from)?.version === version);
+      for (const [rel, file] of local) await recount(ctx, records, present, rel, file.version);
+      for (const { from, to, last } of renames) {
+        if (last === 'mine') kept.add(to);
+        // Only in a preview: when it is brought in, this is settled before.
+        if (last === null) local.set(to, local.get(from)!);
+      }
+      for (const [rel, theirs] of remote) {
+        const mine = local.get(rel), known = records.files.get(rel)?.clock, clock = copy.entries.get(rel)?.clock;
+        if (mine && mine.version !== theirs.version) {
+          const last = later(known, clock);
+          if (last === 'theirs') base[rel] = mine.version;
+          if (last === 'mine' || !last && (old(rel, theirs.version) || beside(rel, theirs.version))) kept.add(rel);
+          if (!last && !/^Highlights\/[^/]+\.json$/.test(rel)) chosen.add(rel);
+        // Removed here after that version, or a conflict that was settled: it does not come back.
+        } else if (!mine && !renames.some(r => r.to === rel) && (known && clock ? !ahead(clock, known) : old(rel, theirs.version))) kept.add(rel);
+        if (kept.has(rel)) base[rel] = theirs.version;
+      }
+      // A paper removed here but changed there comes back, and what belongs to it with it.
+      for (const rel of remote.keys()) {
+        const paper = /^Papers\/([^/]+)\.md$/.exec(rel)?.[1];
+        if (!paper || local.has(rel) || kept.has(rel)) continue;
+        for (const part of [`Highlights/${paper}.json`, `Summaries/${paper} (notes).md`, `Summaries/${paper} (full text).md`]) {
+          if (!local.has(part) && kept.delete(part)) delete base[part];
+        }
+      }
+      return base;
+    },
+  });
+  return { service, kept, chosen };
+}
+const target = { kind: 'folder' as const, path: 'copy' };
+
+export async function previewCopy(ctx: FileContext | null, file: string): Promise<Result<StoragePreview>> {
+  return withCopy(file, async copy => {
+    if (ctx && ctx.deskId !== copy.deskId) return otherDesk;
+    const records = await readRecords(copy.deskId);
+    return joining(ctx, copy, records, ctx ? await renamed(ctx, copy, records) : []).service.previewStorage(target);
+  });
+}
+
+/** Into the desk that is open, or (`ctx` null) into a new folder. Gives the desk's folder. */
+export async function bringCopy(ctx: FileContext | null, file: string, folder: string | null): Promise<Result<string>> {
+  return withCopy(file, async copy => {
+    if (ctx && ctx.deskId !== copy.deskId) return otherDesk;
+    const records = await readRecords(copy.deskId), { me, files } = records;
+    const read = (rel: string) => copy.read(rel);
+    if (!ctx) {
+      if (!folder) return { ok: false, problem: { code: 'invalid', message: 'Choose where to keep the desk.' } };
+      const versions: Record<string, Version> = {};
+      const result = await downloadDesk(copy, folder, versions);
+      if (!result.ok) return result;
+      files.clear();
+      for (const [rel, hash] of Object.entries(versions)) files.set(rel, { hash, clock: copy.entries.get(rel)?.clock ?? { [me]: 1 }, id: await noteId(rel, read) });
+      await withLock(copy.deskId, () => saveRecords(copy.deskId, records));
+      return ok(result.value.root);
+    }
+    const renames = await renamed(ctx, copy, records);
+    for (const rename of renames) {
+      const { from, to, last } = rename, known = files.get(from)!, clock = copy.entries.get(to)!.clock;
+      if (last === 'mine') continue;
+      const done = await withLock(ctx.deskId, async (): Promise<Result<unknown>> => {
+        if (last === null) {
+          await keepBeside(ctx, from, (await copy.read(to))!);
+          files.set(from, { ...known, clock: counted(merged(known.clock, clock), me) });
+          rename.last = 'mine';
+          return ok(null);
+        }
+        // Named and perhaps changed there since: the new name first, so that the two texts meet.
+        const old = (await readBytes(ctx.root, from))!;
+        const added = await replaceFile(ctx, to, old.bytes, null);
+        if (!added.ok) return added;
+        files.set(to, known);
+        files.delete(from);
+        return removeFile({ ...ctx, why: 'changed' }, from, old.version);
+      });
+      if (!done.ok) return done;
+    }
+    const { service, kept, chosen } = joining(ctx, copy, records, renames);
+    const result = await service.connectStorage(target);
+    if (!result.ok) return result;
+    // Remember what the copy's device had, so that its next copy is compared with that.
+    const agreed = service.copyAgreed();
+    let complete = true;
+    for (const [rel, { clock }] of copy.entries) {
+      if (rel === 'desk.json') continue;
+      const known = files.get(rel), seen = merged(known?.clock, clock);
+      if (!agreed[rel]) complete = false;
+      else if (known) files.set(rel, { hash: kept.has(rel) ? known.hash : agreed[rel], clock: chosen.has(rel) ? counted(seen, me) : seen, id: known.id });
+      else if (!kept.has(rel)) files.set(rel, { hash: agreed[rel], clock: clock ?? { [me]: 1 }, id: await noteId(rel, read) });
+    }
+    await withLock(ctx.deskId, () => saveRecords(ctx.deskId, records));
+    return complete ? ok(ctx.root) : { ok: false, problem: { code: 'changed', message: 'A note changed meanwhile. Bring in the copy again.' } };
+  });
 }

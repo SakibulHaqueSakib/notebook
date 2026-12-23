@@ -95,7 +95,7 @@ One set of screens for both. `src/ui/phone.css` holds only what differs, each ru
 - **One thing at a time.** A list and what is opened from it are two views. Put what is open in the route (`go({ screen, id })`), not in local state: Back then works by itself. Do not open the first item unasked (`onPhone`).
 - **Back** closes the open `<dialog>`, then the open `popover`, then clicks the `[data-back]` button, then goes one route back. Use those and there is nothing to write. A way back in the top bar is a button with `icon="back"`; it becomes the arrow before the title.
 - **Touch targets are 48 px** (`--touch`). `.btn`, `.input`, `.select`, `.seg-btn`, `.nav-item` and `button.link` already are. Something drawn smaller gets the room around it, as `.task-check` does.
-- **Nothing may depend on hover, on dragging or on keys.** Show it, or give it a button. Leave shortcuts out of the text.
+- **Nothing may depend on hover, on dragging or on keys.** Show it, or give it a button. Leave shortcuts out of the text. In the graph a tap shows what hovering shows, and a second tap opens.
 - **Top bar**: 56 px, title on the left, at most one filled button and one quiet one.
 - **The rail**: the first four items are in the bar, the rest behind **More**. A new item needs nothing; order decides.
 - **Bars, cut-outs and the keyboard** are kept free by the app's window (`MainActivity.java`). No `env(safe-area-inset-*)`, and nothing `fixed` to the bottom but the bar, sheets and toasts.

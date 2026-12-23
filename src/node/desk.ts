@@ -24,7 +24,7 @@ import type { OneDriveAuth } from './onedriveAuth';
 import type { GoogleDriveAuth } from './googledriveAuth';
 import { FolderRemote } from './remotes/folder';
 import * as fulltext from './fulltext';
-import { saveCopy, withCopy } from './copies';
+import { bringCopy, previewCopy, saveCopy } from './copies';
 import * as zotero from './zotero';
 import * as vaultImport from './vaultImport';
 import type { ZoteroSnapshot } from './zotero';
@@ -866,28 +866,18 @@ export function createDesk({ who, oneDrive, googleDrive }: { who: 'user' | 'agen
       } catch (error) { return fail('storage', reason(error)); }
     },
     async previewCopy(file) {
-      try {
-        const ctx = await context();
-        return await withCopy(file, remote => new SyncService(ctx, { deviceName: 'Copy', temporaryBase: true }).previewStorage({ kind: 'folder', path: remote.root }));
-      } catch (error) { return fail('storage', reason(error)); }
+      try { return await previewCopy(await context(), file); }
+      catch (error) { return fail('storage', reason(error)); }
     },
     async bringCopy(file, folder) {
       try {
         const ctx = await context();
-        return await withCopy(file, async remote => {
-          if (ctx) {
-            const service = new SyncService(ctx, { deviceName: (await readSettings()).deviceName, temporaryBase: true, manual: true });
-            const result = await service.connectStorage({ kind: 'folder', path: remote.root });
-            if (!result.ok) return result;
-            notify(); sync?.localChanged();
-            return ok(null);
-          }
-          if (!folder) return fail('invalid', 'Choose where to keep the desk.');
-          const result = await downloadDesk(remote, folder, true);
-          if (!result.ok) return result;
-          const opened = await open(result.value.root);
-          return opened.ok ? ok(null) : opened;
-        });
+        const brought = await bringCopy(ctx, file, folder);
+        // Also when not all of it could be brought in.
+        if (ctx) { notify(); sync?.localChanged(); }
+        if (!brought.ok) return brought;
+        const opened = ctx ? null : await open(brought.value);
+        return opened && !opened.ok ? opened : ok(null);
       } catch (error) { return fail('storage', reason(error)); }
     },
     async syncNow() {

@@ -1,7 +1,8 @@
-import { mkdtempSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
+import { unzipSync, zipSync } from 'fflate';
 import type { Desk } from '../../src/shared/types';
 import { launch, pick } from './launch';
 
@@ -43,10 +44,20 @@ test('manual sync and ZIP copy preview, then bring in', async () => {
     await desk(d => d.addTask({ text: 'New words' }));
     await app.evaluate(({ dialog }, file) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] }); }, copy);
     await button('Bring in a copy').click();
-    await expect(page.getByText('0 files to bring in, 1 different.')).toBeVisible();
+    // An old copy: the newer words here stay.
+    await expect(page.getByText('Nothing new in this copy.')).toBeVisible();
+    await button('Close').click();
+    // Over the file of before, and with something this desk does not have.
+    await button('Save a copy').click();
+    const files = () => unzipSync(readFileSync(copy));
+    await expect.poll(() => Buffer.from(files()['Tasks.md']!).toString()).toContain('New words');
+    writeFileSync(copy, zipSync({ ...files(), 'Thoughts/Other.md': Buffer.from('---\nid: other\ndate: 2026-01-01\n---\nInvented\n') }));
+    await button('Bring in a copy').click();
+    await expect(page.getByText('1 file to bring in.')).toBeVisible();
     await button('Bring in').click();
     await expect(page.getByText('Copy brought in.')).toBeVisible();
-    expect((await desk(d => d.listConflicts())).length).toBe(1);
+    expect((await desk(d => d.listThoughts())).length).toBe(1);
+    expect((await desk(d => d.listConflicts())).length).toBe(0);
     for (const width of [1280, 900]) for (const theme of ['light', 'dark'] as const) {
       await page.setViewportSize({ width, height: 900 });
       await desk(d => d.updateSettings({ theme: 'light' }));

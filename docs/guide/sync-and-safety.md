@@ -60,5 +60,5 @@ If a note changes on disk while you type, your words stay in the editor beside t
   - macOS: `~/Library/Application Support/Notebook/`
   - Windows: `%LOCALAPPDATA%\Notebook\`
   - Contains `settings.json`, encrypted OneDrive tokens (if signed in), and `desks/<deskId>/` (`history/`, `history.jsonl`, `base.json`, `import.json`, `activity.jsonl`, `lock`).
-- **Back up**: Sync is not a backup. Copy your desk folder regularly to an external drive or backup tool, and back up your Zotero folder separately.
+- **Back up**: Sync is not a backup. Copy your desk folder regularly to an external drive or backup tool, or use **Settings → Save a copy**, and back up your Zotero folder separately.
 - **Leave anytime**: Your notes are plain UTF-8 Markdown with YAML properties and `- [ ]` tasks; highlights are JSON and standard images. Open the folder in any editor—no export needed. Uninstall the app and delete the state folder above if you want a clean slate.

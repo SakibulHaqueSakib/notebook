@@ -62,7 +62,7 @@ For the papers and reports you write in LaTeX. **Drafts** lists them by status; 
 - **Folder:** press **Choose folder** and pick the folder with the LaTeX files. Your files stay there; you write in your own editor, and **Open folder** takes you to them. The folder is remembered on this computer only. On another computer the page says **Not on this computer**; notes, edits and kept versions still work.
 - **Edits:** type what needs changing, and pick a file and line if you like. In **Files**, press a line number to write an edit about that line. Edits are tasks, so they also show under **Tasks**, with the place as a link.
 - **Make PDF** needs `latexmk` (it comes with TeX Live, MacTeX and MiKTeX). Your own build files are not touched. Problems are listed with file and line.
-- **Keep a version** copies the LaTeX files and the PDF into your desk, at most 50 MB. Kept versions never change. Open one, or compare the text of two.
+- **Keep a version** copies the LaTeX files and the PDF into your desk, at most 50 MB. Kept versions never change. Open one, or compare the text of two. **Remove** takes one off your desk; its files stay in the app's history folder for 90 days. If it is too large for that, you are asked again first. **Older versions** lists notes only, not these files.
 
 On Linux with `bubblewrap` installed, LaTeX is walled off: it can read only your draft's folder and the TeX installation. Elsewhere the page warns you, because a LaTeX file you did not write could read your files; there, only you can press **Make PDF**, not an AI agent.
 
@@ -93,11 +93,15 @@ Every overwrite or removal keeps the previous copy on this computer for **90 day
 
 The phone app is a first version: a file (`.apk`) you install by hand, for Android 11 or later.
 
-- **Start a new desk** makes an empty desk on the phone. It works without a network. It does **not** sync yet, and this desk cannot be joined with a desk on your computer later. Use it to try the app.
+- **Bring in a copy** puts the desk from your computer on the phone. On the computer: **Settings → Save a copy**. Send the ZIP to the phone (OneDrive, Google Drive, mail, a cable), then choose it here, or share it to Notebook from the other app.
+- **Start a new desk** makes an empty desk on the phone. Two desks cannot be joined later: if you have one on your computer, bring in a copy of that.
+- The phone does **not** sync yet. Carry changes over with a copy, in both directions, as often as you like: see [Storage and copies](#storage-and-copies).
 - The bar at the bottom has Today, Tasks, Papers and Work. **More** has the rest, with search and Settings.
 - Android's Back button closes what is open, then goes back the way you came.
-- What needs a computer is not there: checking Zotero, importing notes, agents and the Obsidian import. Highlights and pictures are shown.
-- **There is no backup.** The notes are inside the app, where other apps cannot read them. They do not go into Google's backup of your phone. If you remove the app, clear its data or lose the phone, they are gone. When you set up a new phone directly from the old one, Android may copy them over.
+- **Graph:** drag to move, two fingers to zoom. Tap a dot to see its name and links, tap it again to open it.
+- **Drafts** shows edits, notes and kept versions with their PDF. The LaTeX files and **Make PDF** are on the computer.
+- What needs a computer is not there: checking Zotero, importing notes, agents, Docling and the Obsidian import. Highlights and pictures are shown.
+- **There is no backup** unless you make one: **Settings → Save a copy**. The notes are inside the app, where other apps cannot read them. They do not go into Google's backup of your phone. If you remove the app, clear its data or lose the phone, they are gone. When you set up a new phone directly from the old one, Android may copy them over.
 
 ## Keyboard shortcuts
 
@@ -122,4 +126,12 @@ In Settings, choose **When to sync**. Automatic sends changes as you work. **Onl
 
 If enabled in your build, sign in to Google Drive, choose a Notebook folder or make a new one, and review the preview before connecting.
 
-**Save a copy** creates a ZIP containing the desk files. **Bring in a copy** previews what will be brought in, keeps both versions of different notes, and never removes files. Choose a new location for a ZIP during first run. If you already have a desk open, only copies of that desk can be brought in.
+**Save a copy** writes the whole desk to one ZIP file. **Bring in a copy** first shows what will come in, then joins it with your desk:
+
+- Changed only in the copy: the copy's words come in. The old ones go to **Older versions**.
+- Changed only here, or the copy is an old one: nothing happens to your note.
+- Changed on both sides: your note keeps its name, and the one from the copy is saved beside it as a conflict.
+- Removed here: it stays removed, unless it was changed on the other side since.
+- Removed in the copy: it stays here. Remove it here too if you want it gone.
+
+Choose a new location for a ZIP during first run. If you already have a desk open, only copies of that desk can be brought in.

@@ -62,10 +62,13 @@ function Storage({ settings, sync }: { settings: WorkspaceSettings; sync: SyncSt
   const { storage } = settings;
   const { removals } = sync;
   return (
-    <Section title="Sync" about="Your desk works offline. Sync copies changes to and from your storage.">
-      <Row label="When to sync">
+    <Section
+      title={onPhone ? 'Your desk on the computer' : 'Sync'}
+      about={onPhone ? 'This version cannot sync a phone yet. Carry changes over as one .zip file: save a copy here and bring it in there, or the other way round. A saved copy is also your backup.' : 'Your desk works offline. Sync copies changes to and from your storage.'}
+    >
+      {!onPhone && <Row label="When to sync">
         <Segmented label="When to sync" options={[['automatic', 'Automatic'], ['manual', 'Only when I press Sync']]} value={settings.syncMode ?? 'automatic'} onChange={(syncMode) => void desk.updateSettings({ syncMode }).then(report)} />
-      </Row>
+      </Row>}
       {sync.problem && <ErrorLine>{sync.problem.message}</ErrorLine>}
       {removals && (
         <div className="conflict-box" role="alert">
@@ -101,7 +104,7 @@ function Storage({ settings, sync }: { settings: WorkspaceSettings; sync: SyncSt
           </Button>
         </Row>
       ) : (
-        onPhone ? <p className="setting-help">Not connected. This version cannot sync a phone yet. Your notes are on this phone only.</p> : <>
+        !onPhone && <>
           <p className="setting-help">Not connected. First you see what would be copied, then you confirm.</p>
           <StoragePicker settings={settings} mode="connect" />
         </>
@@ -238,7 +241,7 @@ export default function Settings() {
             <VaultImport />
           </Section>}
           <Section title="About">
-            <Row label={APP_NAME} help={`Version ${data.version}. No tracking. It talks only to the storage you connect.`} />
+            <Row label={APP_NAME} help={`Version ${data.version}. No tracking. ${onPhone ? 'It never uses the network.' : 'It talks only to the storage you connect.'}`} />
           </Section>
         </div>
       )}

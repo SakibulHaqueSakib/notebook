@@ -23,6 +23,22 @@
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
       </intent-filter>
+      <!-- A copy of the desk, shared from OneDrive, Google Drive or mail. Some of them do not say it is a ZIP. -->
+      <intent-filter android:label="@string/bring_in">
+        <action android:name="android.intent.action.SEND" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="application/zip" />
+        <data android:mimeType="application/x-zip-compressed" />
+        <data android:mimeType="application/x-zip" />
+        <data android:mimeType="application/octet-stream" />
+      </intent-filter>
+      <intent-filter android:label="@string/bring_in">
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:scheme="content" />
+        <data android:mimeType="application/zip" />
+        <data android:mimeType="application/x-zip-compressed" />
+      </intent-filter>
     </activity>
   </application>
 </manifest>

@@ -1,17 +1,19 @@
 /** The main path on a phone: start, write, tick, be stopped by Android at the worst moment, and find everything again. */
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { _android, expect, test, type AndroidDevice, type Page } from '@playwright/test';
 import { APP_ID } from '../../src/shared/app';
-import type { Desk, Shell } from '../../src/shared/types';
+import { createDesk } from '../../src/node/desk';
+import type { Desk, Result, Shell } from '../../src/shared/types';
 import { writeDesk } from './seed';
 
 type AppWindow = typeof globalThis & { desk: Desk; shell: Shell; goBack: () => boolean };
 const serial = process.env['ANDROID_SERIAL']!;
 const adb = (command: string) =>
   execFileSync(`${process.env['ANDROID_HOME']}/platform-tools/adb`, ['-s', serial, 'shell', command], { encoding: 'utf8' });
+const files = (...command: string[]) => execFileSync(`${process.env['ANDROID_HOME']}/platform-tools/adb`, ['-s', serial, ...command]);
 const inApp = (command: string) => adb(`run-as ${APP_ID} sh -c '${command}'`);
 
 let device: AndroidDevice | undefined;
@@ -118,10 +120,10 @@ test('a desk on the phone keeps everything, also when the app is killed', async 
     const outcome = await page.evaluate(async () => {
       const { shell } = window as unknown as AppWindow;
       const open = async (url: string) => (await shell.openLink(url)).ok;
-      const native = (window as unknown as { phone: { open(url: string): boolean; read(path: string): string } }).phone;
+      const native = (window as unknown as { phone: { open(url: string): boolean; read(path: string, from: number, length: number): string } }).phone;
       return {
         links: [await open('http://example.com'), await open('file:///sdcard/x'), await open('javascript:1'), native.open('http://example.com'), native.open('intent:#Intent;end')],
-        outside: native.read('/../../shared_prefs/x').slice(0, 1),
+        outside: native.read('/../../shared_prefs/x', 0, 10).slice(0, 1),
         network: await fetch('https://example.com').then((r) => r.ok, () => false),
       };
     });
@@ -138,7 +140,7 @@ test('a desk of 100 papers opens, with its highlights and pictures', async () =>
   try {
     writeDesk(join(folder, 'desk'), 100);
     adb(`pm clear ${APP_ID}; rm -rf ${there}`);
-    execFileSync(`${process.env['ANDROID_HOME']}/platform-tools/adb`, ['-s', serial, 'push', folder, there]);
+    files('push', folder, there);
     inApp(`mkdir -p files/notebook && cp -r ${there}/desk files/notebook/desk`);
     adb(`rm -rf ${there}`);
   } finally {
@@ -151,7 +153,165 @@ test('a desk of 100 papers opens, with its highlights and pictures', async () =>
   await page.getByRole('button', { name: /^Paper 0:/ }).click();
   await expect(page.locator('.hl-item')).toHaveCount(10);
   const picture = page.locator('.hl-picture');
-  await picture.scrollIntoViewIfNeeded();
-  await expect(picture.locator('img')).toBeAttached();
+  // Rows get their real height as they come into view, so the first scroll can stop short.
+  await expect(async () => {
+    await picture.scrollIntoViewIfNeeded();
+    await expect(picture.locator('img')).toBeAttached({ timeout: 500 });
+  }).toPass({ timeout: 10_000 });
   expect(await picture.locator('img').evaluate((img: HTMLImageElement) => img.decode().then(() => img.naturalWidth))).toBe(1);
+});
+
+/** Press something in one of Android's own screens, such as the file picker. */
+async function press(words: string): Promise<void> {
+  await expect(async () => {
+    const seen = adb('uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; cat /sdcard/ui.xml').split('<node ');
+    const found = seen.find((node) => new RegExp(`(text|content-desc)="${words}"`).test(node) && node.includes('enabled="true"'));
+    const [left, top, right, bottom] = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(found ?? '')!.slice(1).map(Number) as [number, number, number, number];
+    adb(`input tap ${(left + right) / 2} ${(top + bottom) / 2}`);
+  }).toPass({ timeout: 20_000, intervals: [300] });
+}
+const onPhone = <T, A>(run: (desk: Desk, arg: A) => Promise<T>, arg: A): Promise<T> =>
+  page.evaluate(`(${run.toString()})(window.desk, ${JSON.stringify(arg)})`);
+const value = <T>(result: Result<T>): T => {
+  if (!result.ok) throw new Error(result.problem.message);
+  return result.value;
+};
+
+/** A PDF of one empty page. */
+const PDF = '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]>>endobj\ntrailer<</Size 4/Root 1 0 R>>\n%%EOF';
+
+test('the computer\'s desk comes over as a copy, is used by touch, and changes go both ways', async () => {
+  test.setTimeout(240_000);
+  const dir = mkdtempSync(join(tmpdir(), 'phone-copy-'));
+  const copy = join(dir, 'Notebook.zip');
+  const there = '/sdcard/Download/Notebook.zip';
+  process.env['NOTEBOOK_STATE'] = join(dir, 'state');
+  const computer = createDesk({ who: 'user' });
+  const thought = async (id: string) => (await computer.listThoughts()).find((t) => t.id === id)!;
+  const write = async (id: string, text: string) => {
+    const { version } = await thought(id);
+    value(await computer.updateThought(id, { body: { text, version } }));
+  };
+  const give = async () => {
+    value(await computer.saveCopy(copy));
+    adb(`rm -f /sdcard/Download/Notebook*.zip`);
+    files('push', copy, there);
+  };
+  try {
+    writeDesk(join(dir, 'desk'), 40);
+    mkdirSync(join(dir, 'tex'));
+    writeFileSync(join(dir, 'tex', 'main.tex'), '\\documentclass{article}\n\\begin{document}Invented\\end{document}');
+    writeFileSync(join(dir, 'tex', 'main.pdf'), PDF);
+    value(await computer.openDesk(join(dir, 'desk')));
+    const draft = value(await computer.addDraft({ title: 'Invented paper' })).id;
+    value(await computer.linkDraftFolder(draft, join(dir, 'tex')));
+    value(await computer.keepDraftVersion(draft, 'Sent to Sam'));
+    await give();
+    // The picker too: it opens where it was used last.
+    adb(`pm clear ${APP_ID}; for app in $(pm list packages documentsui | cut -d: -f2); do pm clear $app; done`);
+    await start();
+
+    await test.step('first run: bring in the copy', async () => {
+      await page.getByRole('button', { name: 'Bring in a copy' }).click();
+      await press('Show roots');
+      await press('Downloads');
+      await press('Notebook.zip');
+      await expect(page.getByText(/^\d+ files to bring in\.$/)).toBeVisible();
+      await page.getByRole('button', { name: 'Bring in', exact: true }).click();
+      await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible({ timeout: 30_000 });
+      expect(await onPhone(async (d) => [(await d.listThoughts()).length, (await d.listPapers({})).length], null)).toEqual([14, 40]);
+    });
+
+    await test.step('graph: tap picks, a second tap opens, two fingers zoom', async () => {
+      await bar('Papers');
+      await page.getByRole('button', { name: 'Graph', exact: true }).click();
+      const box = (await page.locator('.graph-canvas').boundingBox())!;
+      const touch = await page.context().newCDPSession(page);
+      const send = (type: string, ...points: [number, number][]) =>
+        touch.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints: points.map(([x, y], id) => ({ x: box.x + x, y: box.y + y, id })) });
+      const tap = async (x: number, y: number) => { await send('touchStart', [x, y]); await send('touchEnd'); };
+      const look = () => page.locator('.graph-canvas').evaluate((el: HTMLCanvasElement) => el.toDataURL());
+      const picked = page.getByRole('region', { name: 'Picked' });
+      let spot: [number, number] | null = null;
+      for (let y = 60; !spot && y < box.height - 60; y += 25) {
+        for (let x = 40; !spot && x < box.width - 40; x += 25) {
+          await tap(x, y);
+          if (await picked.getByRole('button', { name: 'Open', exact: true }).isVisible()) spot = [x, y];
+          else if (await picked.isVisible()) await picked.getByRole('button', { name: 'Close' }).click();
+        }
+      }
+      expect(spot).not.toBeNull();
+      const name = await picked.getByRole('heading').innerText();
+      const before = await look();
+      const [cx, cy] = [box.width / 2, 120];
+      await send('touchStart', [cx - 30, cy], [cx + 30, cy]);
+      for (let by = 40; by <= 90; by += 10) await send('touchMove', [cx - by, cy], [cx + by, cy]);
+      await send('touchEnd');
+      await expect.poll(look).not.toBe(before);
+      await expect(picked.getByRole('heading')).toHaveText(name);
+      for (let by = 90; by >= 30; by -= 10) await send(by === 90 ? 'touchStart' : 'touchMove', [cx - by, cy], [cx + by, cy]);
+      await send('touchEnd');
+      await tap(...spot!);
+      await expect(page.getByRole('heading', { name })).toBeVisible();
+    });
+
+    await test.step('a kept version of a draft opens as a PDF', async () => {
+      await menu('Drafts');
+      await page.getByRole('button', { name: /Invented paper/ }).click();
+      await expect(page.getByText('Make PDF')).toBeHidden();
+      await page.getByRole('button', { name: 'PDF of Sent to Sam' }).click();
+      await expect(page.locator('.pdf-page-box canvas')).toBeVisible();
+      back();
+      await expect(page.getByRole('heading', { name: 'Kept versions' })).toBeVisible();
+    });
+
+    const change = async (d: Desk, [id, text]: string[]) => {
+      const { version } = (await d.listThoughts()).find((t) => t.id === id)!;
+      return (await d.updateThought(id!, { body: { text: text!, version } })).ok;
+    };
+    await test.step('both change: the phone\'s copy joins on the computer', async () => {
+      expect(await onPhone(change, ['thought-1', 'From the phone'])).toBe(true);
+      expect(await onPhone(change, ['thought-2', 'Phone words'])).toBe(true);
+      await write('thought-2', 'Computer words');
+      await write('thought-3', 'From the computer');
+      adb('rm -f /sdcard/Download/Notebook*.zip');
+      await menu('Settings');
+      await page.getByRole('button', { name: 'Save a copy' }).click();
+      await press('(SAVE|Save)');
+      await expect(page.getByText('Copy saved.')).toBeVisible({ timeout: 30_000 });
+      files('pull', there, copy);
+      expect(value(await computer.previewCopy(copy))).toMatchObject({ download: 1, differ: 1 });
+      value(await computer.bringCopy(copy, null));
+      expect((await thought('thought-1')).body.trim()).toBe('From the phone');
+      expect((await thought('thought-2')).body.trim()).toBe('Computer words');
+      expect((await thought('thought-3')).body.trim()).toBe('From the computer');
+      expect((await computer.listConflicts()).map((c) => c.copyText)).toEqual([expect.stringContaining('Phone words')]);
+    });
+
+    await test.step('and back, shared from another app: nothing lost, and no new conflict', async () => {
+      await give();
+      const share = () => {
+        adb(`content call --method scan_file --uri content://media --arg ${there} >/dev/null 2>&1; true`);
+        const id = /_id=(\d+), _display_name=Notebook\.zip/.exec(adb('content query --uri content://media/external/downloads --projection _id:_display_name'))![1];
+        const uri = `content://media/external/downloads/${id}`;
+        // Between apps Android passes the right to read along by itself; from here only for the data.
+        adb(`am start -a android.intent.action.SEND -d ${uri} -t application/zip --eu android.intent.extra.STREAM ${uri} --grant-read-uri-permission -n ${APP_ID}/.MainActivity`);
+      };
+      share();
+      const dialog = page.getByRole('dialog', { name: 'Bring in a copy' });
+      await expect(dialog.getByText('3 files to bring in.')).toBeVisible();
+      await dialog.getByRole('button', { name: 'Bring in', exact: true }).click();
+      await expect(dialog).toBeHidden({ timeout: 30_000 });
+      const all = await onPhone(async (d) => ({ thoughts: (await d.listThoughts()).map((t) => t.body.trim()), conflicts: (await d.listConflicts()).length }), null);
+      expect(all.thoughts).toEqual(expect.arrayContaining(['From the phone', 'Computer words', 'From the computer']));
+      expect(all.conflicts).toBe(1);
+      share();
+      await expect(dialog.getByText('Nothing new in this copy.')).toBeVisible();
+      back();
+      await expect(dialog).toBeHidden();
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    adb('rm -f /sdcard/Download/Notebook*.zip /sdcard/ui.xml');
+  }
 });

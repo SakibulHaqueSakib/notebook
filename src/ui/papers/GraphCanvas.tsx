@@ -1,12 +1,13 @@
 /**
- * The graph, drawn on a canvas so hundreds of papers stay smooth. Pointer and wheel only:
- * the keyboard and screen reader way is the list beside it (`GraphList`).
+ * The graph, drawn on a canvas so hundreds of papers stay smooth. Mouse: point, drag, wheel, click.
+ * Fingers: drag to move, two to zoom, tap to pick, tap again to open. The keyboard and screen reader
+ * way is the list beside it (`GraphList`).
  */
 import { useEffect, useRef } from 'react';
 import { neighbours, type Graph, type GraphNode } from '../../core/graph';
 import type { PaperStatus } from '../../shared/types';
-import { Button } from '../parts';
-import { layout, type Place } from './layout';
+import { Button, onPhone } from '../parts';
+import { fitting, layout, type Place } from './layout';
 
 /** Kept while the window lives: places by node id, and where the user was looking. */
 const places = new Map<string, Place>();
@@ -19,6 +20,7 @@ const MAX = 4;
 /** Paper names show from this zoom on, or when this few papers are shown. */
 const NAMES_AT = 1.4;
 const FEW = 30;
+const TEXT = onPhone ? 13 : 12;
 
 export interface GraphCanvasProps {
   graph: Graph;
@@ -27,6 +29,9 @@ export interface GraphCanvasProps {
   found: Set<string> | null;
   /** "Show in graph": the paper to put in the middle. */
   focus: string | null;
+  /** Tapped: its names and lines stand out until something else is tapped. */
+  picked: string | null;
+  onPick: (node: GraphNode) => void;
   onOpen: (node: GraphNode) => void;
   /** A click beside every dot. */
   onAway: () => void;
@@ -37,6 +42,8 @@ interface Actions {
   zoom: (by: number) => void;
   fit: () => void;
   sync: (focus: string | null) => void;
+  /** Bring what was tapped out from under its own names. */
+  uncover: () => void;
 }
 
 const radius = (node: GraphNode, links: number, k: number) =>
@@ -48,7 +55,7 @@ export function GraphCanvas(props: GraphCanvasProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const latest = useRef(props);
   const actions = useRef<Actions | null>(null);
-  const { graph, shown, found, focus } = props;
+  const { graph, shown, found, focus, picked } = props;
 
   useEffect(() => {
     latest.current = props;
@@ -64,6 +71,7 @@ export function GraphCanvas(props: GraphCanvasProps) {
     let centred: string | null = null;
     let frame = 0;
     let press: { x: number; y: number; node: GraphNode | null; moved: boolean } | null = null;
+    const fingers = new Map<number, { x: number; y: number }>();
 
     const size = () => ({ width: el.clientWidth, height: el.clientHeight });
     const toScreen = (p: Place) => ({ x: p.x * camera!.k + camera!.x, y: p.y * camera!.k + camera!.y });
@@ -76,13 +84,13 @@ export function GraphCanvas(props: GraphCanvasProps) {
       const ys = spots.map((p) => p.y);
       const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
       // Room for names at the sides.
-      const k = Math.min(1.6, Math.max(MIN, Math.min((width - 220) / (right - left || 1), (height - 80) / (bottom - top || 1))));
+      const k = Math.min(1.6, Math.max(MIN, Math.min((width - (onPhone ? 90 : 220)) / (right - left || 1), (height - 80) / (bottom - top || 1))));
       camera = { k, x: width / 2 - ((left + right) / 2) * k, y: height / 2 - ((top + bottom) / 2) * k };
     };
 
     const draw = () => {
       const { width, height } = size();
-      const { graph, shown, found } = latest.current;
+      const { graph, shown, found, picked: tapped } = latest.current;
       if (!width || !camera) return;
       const ratio = window.devicePixelRatio || 1;
       if (el.width !== Math.round(width * ratio) || el.height !== Math.round(height * ratio)) {
@@ -103,8 +111,8 @@ export function GraphCanvas(props: GraphCanvasProps) {
 
       // What the pointer, the search or "Show in graph" picks out; the rest steps back.
       const around = (id: string) => new Set([id, ...(near.get(id) ?? [])]);
-      const lit = hover ? around(hover) : (found ?? (focused ? around(focused) : null));
-      const main = hover ?? (found ? null : focused);
+      const main = hover ?? tapped ?? (found ? null : focused);
+      const lit = main ? around(main) : found;
 
       for (const similar of [false, true]) {
         ctx.strokeStyle = colour(similar ? '--accent' : '--border-default');
@@ -128,13 +136,14 @@ export function GraphCanvas(props: GraphCanvasProps) {
       let papers = 0;
       for (const n of graph.nodes) if (n.paper && shown.has(n.id)) papers++;
       const names = camera.k >= NAMES_AT || papers <= FEW;
-      const labels: { text: string; x: number; y: number; tag: boolean; on: boolean; picked: boolean }[] = [];
+      const labels: { text: string; x: number; y: number; tag: boolean; on: boolean; rank: number; links: number }[] = [];
       for (const node of graph.nodes) {
         if (!shown.has(node.id)) continue;
         const { x, y } = toScreen(places.get(node.id)!);
         if (x < -200 || x > width + 200 || y < -40 || y > height + 40) continue;
         const on = !lit || lit.has(node.id);
-        const r = radius(node, near.get(node.id)?.size ?? 0, camera.k);
+        const links = near.get(node.id)?.size ?? 0;
+        const r = radius(node, links, camera.k);
         ctx.globalAlpha = on ? 1 : 0.2;
         ctx.lineWidth = 1.5;
         if (!node.paper) {
@@ -162,7 +171,7 @@ export function GraphCanvas(props: GraphCanvasProps) {
             ctx.fill();
           }
         }
-        if (node.id === focused) {
+        if (node.id === (tapped ?? focused)) {
           ctx.strokeStyle = colour('--focus-ring');
           ctx.lineWidth = 2;
           ctx.beginPath();
@@ -170,7 +179,9 @@ export function GraphCanvas(props: GraphCanvasProps) {
           ctx.stroke();
         }
         const picked = node.id === main || (!!lit && on && (!!main || lit.size <= FEW));
-        if (!node.paper || names || picked) labels.push({ text: short(node.label), x, y: y + r + 12, tag: !node.paper, on, picked });
+        if (!node.paper || names || picked) {
+          labels.push({ text: short(node.label), x, y: y + r + TEXT, tag: !node.paper, on, rank: node.id === main ? 0 : picked ? 1 : node.paper ? 3 : 2, links });
+        }
       }
 
       // Names last, over every line, with a rim of the background so they stay readable.
@@ -179,15 +190,15 @@ export function GraphCanvas(props: GraphCanvasProps) {
       ctx.lineWidth = 3;
       ctx.strokeStyle = surface;
       const family = colour('--font-sans');
-      // What is picked out and every tag always; another paper's name only where it covers none.
-      const rank = (l: (typeof labels)[number]) => (l.picked ? 0 : l.tag ? 1 : 2);
-      const taken: { left: number; right: number; y: number }[] = [];
-      for (const label of labels.sort((a, b) => rank(a) - rank(b))) {
-        ctx.font = `${label.tag ? 600 : 400} 12px ${family}`;
+      // The one picked always; another name only where it covers none: neighbours, then tags, the most used first.
+      const font = (tag: boolean) => `${tag ? 600 : 400} ${TEXT}px ${family}`;
+      const boxes = labels.map((label) => {
+        ctx.font = font(label.tag);
         const half = ctx.measureText(label.text).width / 2;
-        const box = { left: label.x - half, right: label.x + half, y: label.y };
-        if (rank(label) === 2 && taken.some((t) => Math.abs(t.y - box.y) < 14 && t.left < box.right && box.left < t.right)) continue;
-        taken.push(box);
+        return { ...label, left: label.x - half, right: label.x + half };
+      });
+      for (const label of fitting(boxes, TEXT + 2)) {
+        ctx.font = font(label.tag);
         ctx.globalAlpha = label.on ? 1 : 0.2;
         ctx.fillStyle = colour(label.tag ? '--text-primary' : '--text-secondary');
         ctx.strokeText(label.text, label.x, label.y);
@@ -214,7 +225,7 @@ export function GraphCanvas(props: GraphCanvasProps) {
       if (linked !== now) {
         linked = now;
         near = neighbours(now.links);
-        layout(now.nodes, now.links, places);
+        layout(now.nodes, now.links, places, onPhone && size().height > size().width);
       }
       focused = focus;
       const { width, height } = size();
@@ -232,18 +243,28 @@ export function GraphCanvas(props: GraphCanvasProps) {
       redraw();
     };
 
+    const uncover = () => {
+      const spot = latest.current.picked && places.get(latest.current.picked);
+      const names = el.closest('.graph-main')?.querySelector('.graph-picked');
+      if (spot && names && camera) {
+        const over = toScreen(spot).y + 40 - (names.getBoundingClientRect().top - el.getBoundingClientRect().top);
+        if (over > 0) camera = { ...camera, y: camera.y - over };
+      }
+      redraw();
+    };
+
     const point = (event: MouseEvent) => {
       const box = el.getBoundingClientRect();
       return { x: event.clientX - box.left, y: event.clientY - box.top };
     };
-    const under = ({ x, y }: { x: number; y: number }): GraphNode | null => {
+    const under = ({ x, y }: { x: number; y: number }, reach = 5): GraphNode | null => {
       let best: GraphNode | null = null;
       let closest = Infinity;
       for (const node of latest.current.graph.nodes) {
         if (!latest.current.shown.has(node.id) || !camera) continue;
         const spot = toScreen(places.get(node.id)!);
         const distance = Math.hypot(spot.x - x, spot.y - y);
-        if (distance < closest && distance <= radius(node, near.get(node.id)?.size ?? 0, camera.k) + 5) {
+        if (distance < closest && distance <= radius(node, near.get(node.id)?.size ?? 0, camera.k) + reach) {
           best = node;
           closest = distance;
         }
@@ -255,9 +276,33 @@ export function GraphCanvas(props: GraphCanvasProps) {
       if (event.button !== 0) return;
       el.setPointerCapture(event.pointerId);
       const at = point(event);
-      press = { ...at, node: under(at), moved: false };
+      if (event.pointerType === 'mouse') press = { ...at, node: under(at), moved: false };
+      else {
+        fingers.set(event.pointerId, at);
+        // A second finger: neither of them is a tap any more.
+        press = { ...at, node: under(at, 18), moved: fingers.size > 1 };
+      }
+    };
+    /** One finger moves the graph, two also zoom it. */
+    const drag = (event: PointerEvent) => {
+      const from = fingers.get(event.pointerId);
+      if (!from || !press || !camera) return;
+      const at = point(event);
+      if (!press.moved && Math.hypot(at.x - press.x, at.y - press.y) < 10) return;
+      press.moved = true;
+      const other = [...fingers].find(([id]) => id !== event.pointerId)?.[1];
+      fingers.set(event.pointerId, at);
+      // Of two fingers each moves the middle by half.
+      const part = other ? 2 : 1;
+      camera = { ...camera, x: camera.x + (at.x - from.x) / part, y: camera.y + (at.y - from.y) / part };
+      if (other) {
+        const apart = (p: typeof at) => Math.max(20, Math.hypot(p.x - other.x, p.y - other.y));
+        zoom(apart(at) / apart(from), { x: (at.x + other.x) / 2, y: (at.y + other.y) / 2 });
+      }
+      redraw();
     };
     const move = (event: PointerEvent) => {
+      if (event.pointerType !== 'mouse') return drag(event);
       const at = point(event);
       if (!press) {
         const node = under(at);
@@ -282,12 +327,15 @@ export function GraphCanvas(props: GraphCanvasProps) {
       }
       redraw();
     };
-    const up = () => {
+    const up = (event: PointerEvent) => {
+      const finger = fingers.delete(event.pointerId);
+      if (fingers.size) return;
       const was = press;
       press = null;
       el.style.cursor = 'grab';
       if (!was || was.moved) return;
-      if (was.node) latest.current.onOpen(was.node);
+      if (was.node && finger && was.node.id !== (latest.current.picked ?? focused)) latest.current.onPick(was.node);
+      else if (was.node) latest.current.onOpen(was.node);
       else latest.current.onAway();
     };
     const leave = () => {
@@ -295,7 +343,8 @@ export function GraphCanvas(props: GraphCanvasProps) {
       hover = null;
       redraw();
     };
-    const cancel = () => {
+    const cancel = (event: PointerEvent) => {
+      fingers.delete(event.pointerId);
       press = null;
     };
     const wheel = (event: WheelEvent) => {
@@ -320,6 +369,7 @@ export function GraphCanvas(props: GraphCanvasProps) {
     actions.current = {
       redraw,
       sync,
+      uncover,
       zoom,
       fit: () => {
         fit();
@@ -347,6 +397,10 @@ export function GraphCanvas(props: GraphCanvasProps) {
   useEffect(() => {
     actions.current!.redraw();
   }, [shown, found]);
+
+  useEffect(() => {
+    actions.current!.uncover();
+  }, [picked]);
 
   return (
     <div className="graph-stage">

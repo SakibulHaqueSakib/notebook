@@ -147,6 +147,27 @@ test('a kept version never changes, opens again and can be compared', async () =
   expect((await user.getDraft(id))!.versions).toHaveLength(2);
 });
 
+test('a kept version can be removed: into history, or for good only when asked again', async () => {
+  const kept = value(await user.keepDraftVersion(id, 'to remove'));
+  expect(await agent.removeDraftVersion(id, kept.name, false)).toMatchObject({ ok: false, problem: { code: 'notAllowed' } });
+  expect(await user.removeDraftVersion(id, '..', true)).toMatchObject({ ok: false });
+  expect(value(await user.removeDraftVersion(id, kept.name, false))).toEqual({ removed: true });
+  expect((await user.getDraft(id))!.versions.map(v => v.name)).not.toContain(kept.name);
+  const ctx = { root: deskRoot, deskId: (JSON.parse(await fs.readFile(path.join(deskRoot, 'desk.json'), 'utf8')) as { id: string }).id };
+  expect((await historyEntries(ctx)).filter(e => e.path.includes(kept.name)).length).toBe(kept.files.length + 1);
+
+  // History is full: nothing happens without another word.
+  const big = value(await user.keepDraftVersion(id, 'too large'));
+  const filler = path.join(dir, 'state', 'desks', ctx.deskId, 'history', 'filler');
+  await fs.writeFile(filler, '');
+  await fs.truncate(filler, 500 * 1024 * 1024);
+  expect(value(await user.removeDraftVersion(id, big.name, false))).toEqual({ removed: false });
+  expect((await user.getDraft(id))!.versions.map(v => v.name)).toContain(big.name);
+  expect(value(await user.removeDraftVersion(id, big.name, true))).toEqual({ removed: true });
+  expect((await user.getDraft(id))!.versions.map(v => v.name)).not.toContain(big.name);
+  await fs.rm(filler);
+});
+
 test('a folder that is not here leaves notes, edits and kept versions working', async () => {
   await fs.rename(paper, paper + '-moved');
   const page = (await user.getDraft(id))!;

@@ -7,9 +7,9 @@ import { draftNotes, setDraftNotes } from '../core/drafts';
 import { setBody, type ParsedNote, type Properties } from '../core/notes';
 import { tasksIn } from '../core/tasks';
 import { buildDir, draftsStateDir, editable, findMain, hiddenPath, isFolder, KEPT, listProject, MAX_FILES, readLinks, readProjectText, Unreadable, writeLinks, type Link } from './draftFiles';
-import { atomicWrite, readBytes, replaceFile, safePath, stateDir, validateRelative, withLock, type FileContext } from './files';
+import { atomicWrite, historyRoom, readBytes, removeFile, replaceFile, safePath, stateDir, validateRelative, withLock, type FileContext } from './files';
 import { CannotBuild, makePdf, sandbox } from './latex';
-import { checkNames } from './remotes/folder';
+import { checkNames, listFolder } from './remotes/folder';
 import { readSettings } from './settings';
 import { watchWorkspace, type WorkspaceIndex } from './workspace';
 import type { BodyEdit, DraftBuild, DraftDesk, DraftNote, DraftPage, FileDiff, KeptVersion, NoteId, ProblemCode, PropertyEdit, Result } from '../shared/types';
@@ -330,6 +330,26 @@ export function draftService(deps: DraftDeps) {
         }
         return ok(version);
       }, ctx.deskId);
+    },
+    async removeDraftVersion(id, name, forGood) {
+      if (who === 'agent') return userOnly();
+      return mutate<{ removed: boolean }>(async ctx => {
+        if (!await manifest(ctx, id, name)) return fail('notFound', 'That version is no longer there.');
+        const folder = versionsPath(id) + '/' + name + '/';
+        const files = (await listFolder(ctx.root)).filter(rel => rel.startsWith(folder));
+        const sizes = await Promise.all(files.map(async rel => (await fs.lstat(await safePath(ctx.root, rel))).size));
+        const fits = sizes.reduce((sum, size) => sum + size, 0) <= await historyRoom(ctx);
+        if (!fits && !forGood) return ok({ removed: false });
+        // The list goes last: until then the version is shown, and can be removed again.
+        const list = folder + 'version.json';
+        for (const rel of [...files.filter(f => f !== list), list]) {
+          if (!fits) { await fs.rm(await safePath(ctx.root, rel)); continue; }
+          const data = await readBytes(ctx.root, rel);
+          const result = data && await removeFile(ctx, rel, data.version);
+          if (result && !result.ok) return result;
+        }
+        return ok({ removed: true });
+      });
     },
     async compareDraftVersions(id, from, to) {
       if (who === 'agent') return userOnly();
