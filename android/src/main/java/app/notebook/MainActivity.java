@@ -1,0 +1,163 @@
+package app.notebook;
+
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.graphics.Insets;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.webkit.MimeTypeMap;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.widget.TextView;
+import android.window.OnBackInvokedDispatcher;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+
+/** The window: the app's own page, and nothing else. */
+public final class MainActivity extends Activity {
+  /** `.invalid` can never be a real site. The page's storage hangs on this name: do not change it. */
+  private static final String HOST = "notebook.invalid";
+  /** The first WebView with what the screens need (popover). It is updated through the Play Store. */
+  private static final int OLDEST_WEBVIEW = 114;
+
+  private FrameLayout frame;
+  private View bottom;
+  private WebView web;
+
+  @Override
+  protected void onCreate(Bundle state) {
+    super.onCreate(state);
+    frame = new FrameLayout(this);
+    bottom = new View(this);
+    frame.addView(bottom, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 0, Gravity.BOTTOM));
+    setContentView(frame);
+    // Bars, cut-outs and the keyboard take their room from the page, so it never lies under them.
+    frame.setOnApplyWindowInsetsListener((view, insets) -> {
+      Insets room = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+      if (web != null) {
+        FrameLayout.LayoutParams page = (FrameLayout.LayoutParams) web.getLayoutParams();
+        page.setMargins(room.left, room.top, room.right, room.bottom);
+        web.setLayoutParams(page);
+      }
+      bottom.getLayoutParams().height = room.bottom;
+      bottom.requestLayout();
+      return WindowInsets.CONSUMED;
+    });
+    if (Build.VERSION.SDK_INT >= 33) {
+      getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
+    }
+    if (webViewVersion() < OLDEST_WEBVIEW) {
+      TextView words = new TextView(this);
+      words.setText(R.string.old_webview);
+      words.setPadding(64, 256, 64, 64);
+      frame.addView(words);
+      return;
+    }
+    openPage();
+  }
+
+  private static int webViewVersion() {
+    PackageInfo info = WebView.getCurrentWebViewPackage();
+    try { return info == null ? 0 : Integer.parseInt(info.versionName.split("\\.")[0]); }
+    catch (NumberFormatException error) { return OLDEST_WEBVIEW; }
+  }
+
+  // The page is ours, and shouldInterceptRequest lets no other in.
+  @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
+  private void openPage() {
+    WebView.setWebContentsDebuggingEnabled((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0);
+    web = new WebView(this);
+    web.setBackgroundColor(getColor(R.color.surface));
+    WebSettings settings = web.getSettings();
+    settings.setJavaScriptEnabled(true);
+    settings.setDomStorageEnabled(true);
+    settings.setAllowFileAccess(false);
+    settings.setAllowContentAccess(false);
+    settings.setGeolocationEnabled(false);
+    web.setWebViewClient(new WebViewClient() {
+      @Override
+      public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) { return true; }
+
+      @Override
+      public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+        return serve(request.getUrl());
+      }
+
+      @Override
+      public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+        // The page's process was stopped, mostly to free memory. Start it again.
+        frame.removeView(web);
+        web.destroy();
+        openPage();
+        return true;
+      }
+    });
+    web.addJavascriptInterface(new Bridge(this), "phone");
+    frame.addView(web, 0);
+    frame.requestApplyInsets();
+    web.loadUrl("https://" + HOST + "/");
+  }
+
+  /** The app's own files; every other address is refused. */
+  private WebResourceResponse serve(Uri url) {
+    if ("data".equals(url.getScheme())) return null;
+    String path = "/".equals(url.getPath()) ? "/index.html" : url.getPath();
+    if ("https".equals(url.getScheme()) && HOST.equals(url.getAuthority()) && path != null) {
+      String ending = path.substring(path.lastIndexOf('.') + 1);
+      String type = ending.equals("js") ? "text/javascript" : MimeTypeMap.getSingleton().getMimeTypeFromExtension(ending);
+      try { return new WebResourceResponse(type, "utf-8", getAssets().open("web" + path)); }
+      catch (IOException error) { /* Not one of ours. */ }
+    }
+    return new WebResourceResponse("text/plain", "utf-8", 404, "Not found", null, new ByteArrayInputStream(new byte[0]));
+  }
+
+  void look(int top, int below, boolean dark) {
+    frame.setBackgroundColor(top);
+    bottom.setBackgroundColor(below);
+    if (web != null) web.setBackgroundColor(top);
+    int light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+    getWindow().getInsetsController().setSystemBarsAppearance(dark ? 0 : light, light);
+    getWindow().setNavigationBarContrastEnforced(false);
+    getWindow().setStatusBarColor(Color.TRANSPARENT);
+    getWindow().setNavigationBarColor(Color.TRANSPARENT);
+  }
+
+  /** Light or dark: the page reads it from this window's theme, which does not follow by itself. */
+  @Override
+  public void onConfigurationChanged(Configuration now) {
+    super.onConfigurationChanged(now);
+    getTheme().rebase();
+  }
+
+  /** The page goes one step back, or says it has nowhere to go: then the app steps aside. */
+  private void back() {
+    if (web == null) finish();
+    else web.evaluateJavascript("window.goBack?.()", gone -> { if (!"true".equals(gone)) moveTaskToBack(true); });
+  }
+
+  /** Android 11 and 12. */
+  @Override
+  @SuppressWarnings("deprecation")
+  @SuppressLint("GestureBackNavigation")
+  public void onBackPressed() { back(); }
+
+  @Override
+  protected void onDestroy() {
+    if (web != null) web.destroy();
+    super.onDestroy();
+  }
+}

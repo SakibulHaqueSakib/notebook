@@ -15,6 +15,7 @@ All notable changes to Notebook are listed here.
 - **Save a copy** and **Bring in a copy**: the whole desk as one ZIP file.
 - **Drafts**: track the papers and reports you write in LaTeX. Link a folder, keep edits (with file and line) and notes, read the files, make the PDF and see it inside the app, keep versions and compare them.
 - **Drafts for AI agents**: six new tools to read a draft, change its files, make its PDF and tick its edits, with undo.
+- **Android app** (first version, a test build): the same screens on a phone, with a desk of its own that works without a network. Read and change tasks, thoughts, meetings, work and papers; highlights and pictures are shown. A bar at the bottom for the main screens, one thing at a time, Android's Back button, light and dark. Words are kept as you type them, also when Android stops the app. It cannot sync yet, and Zotero, agents and the vault import stay on the computer.
 
 ### Changed
 

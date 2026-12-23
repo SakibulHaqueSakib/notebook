@@ -1,0 +1,25 @@
+/** The other side of android/src/main/java/app/notebook/Bridge.java, which says what each call does. */
+export interface Phone {
+  stat(path: string): string;
+  list(path: string): string;
+  read(path: string): string;
+  write(path: string, content: string, how: 'x' | 'w' | 'a'): string;
+  keep(path: string, content: string): string;
+  sync(path: string): string;
+  rename(from: string, to: string): string;
+  mkdir(path: string): string;
+  remove(path: string): string;
+  device(): string;
+  version(): string;
+  open(url: string): boolean;
+  look(top: number, bottom: number, dark: boolean): void;
+}
+
+export const phone = (): Phone => (globalThis as unknown as { phone: Phone }).phone;
+
+/** The result, or an error with the `code` Node would give it. */
+export function result(answer: string, call: string, path: string): string {
+  if (answer.startsWith('=')) return answer.slice(1);
+  const code = answer.slice(1);
+  throw Object.assign(new Error(`${code}: ${call} '${path}'`), { code, path });
+}

@@ -2,11 +2,12 @@
 import { useState, type ReactNode } from 'react';
 import { APP_NAME } from '../../shared/app';
 import type { AgentAccess, Desk, WorkspaceSettings } from '../../shared/types';
-import { Button, ErrorLine, Icon, report, useApp, useData } from '../parts';
+import { Button, ErrorLine, Icon, onPhone, report, useApp, useData } from '../parts';
 import { Place, StoragePicker } from '../settings/StoragePicker';
 import { CopyPicker } from '../settings/CopyPicker';
 import { VaultImport } from '../settings/VaultImport';
 import { AGENT_CHOICES } from '../settings/words';
+import { PhoneSetup } from './Phone';
 import '../settings/settings.css';
 
 const loadSettings = async (desk: Desk) => {
@@ -304,5 +305,6 @@ function Steps({ settings, zoteroFolder }: { settings: WorkspaceSettings; zotero
 
 export default function Setup() {
   const { data } = useData(loadSettings);
+  if (onPhone) return <PhoneSetup />;
   return data ? <Steps settings={data.settings} zoteroFolder={data.zotero.folder} /> : null;
 }

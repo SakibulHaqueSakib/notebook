@@ -1,6 +1,7 @@
+import { useState } from 'react';
 import { APP_NAME } from '../../shared/app';
 import type { Desk, SyncState } from '../../shared/types';
-import { ago, Button, Icon, plural, report, useApp, useData, type IconName, type ScreenName } from '../parts';
+import { ago, Button, Icon, onPhone, plural, report, useApp, useData, type IconName, type ScreenName } from '../parts';
 
 const loadCounts = async (desk: Desk) => {
   const [overview, tasks, papers, sync] = await Promise.all([
@@ -34,6 +35,13 @@ export function Rail({ onSearch }: { onSearch: () => void }) {
   const { route, go, quickAdd, desk } = useApp();
   const { data } = useData(loadCounts);
   const [look, label] = data ? syncLabel(data.sync) : ['ok', ''];
+  // A phone shows the first four screens in a bar at the bottom, and all of them when this is open.
+  const [open, setOpen] = useState(false);
+  const [shown, setShown] = useState(route);
+  if (shown !== route) {
+    setShown(route);
+    setOpen(false);
+  }
 
   const item = (screen: ScreenName, icon: IconName, text: string, count?: number, dot?: string) => (
     <button
@@ -54,7 +62,8 @@ export function Rail({ onSearch }: { onSearch: () => void }) {
   );
 
   return (
-    <aside className="rail" aria-label="Main menu">
+    <aside className={open ? 'rail is-open' : 'rail'} aria-label="Main menu">
+      {open && <button type="button" className="rail-scrim" data-back aria-label="Close menu" onClick={() => setOpen(false)} />}
       <div className="rail-brand">
         <span className="brand-mark">
           <span className="brand-glyph">
@@ -64,7 +73,7 @@ export function Rail({ onSearch }: { onSearch: () => void }) {
         </span>
       </div>
       <div className="rail-actions">
-        <button type="button" className="rail-search-btn" onClick={onSearch} title="Search and commands">
+        <button type="button" className="rail-search-btn" onClick={() => (setOpen(false), onSearch())} title="Search and commands">
           <span className="rail-search-label">
             <Icon name="search" small />
             Search
@@ -85,6 +94,12 @@ export function Rail({ onSearch }: { onSearch: () => void }) {
         {item('thoughts', 'thoughts', 'Thoughts')}
         {item('ailog', 'ailog', 'AI log', undefined, data?.aiChecks ? `${data.aiChecks} to check` : undefined)}
       </nav>
+      {onPhone && (
+        <button type="button" className="nav-item rail-more" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <Icon name="more" />
+          More
+        </button>
+      )}
       <div className="rail-footer">
         <button type="button" className="sync-pill" data-sync={look} onClick={() => go({ screen: 'settings', section: 'sync' })}>
           <span className="sync-dot" aria-hidden="true" />

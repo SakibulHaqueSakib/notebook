@@ -1,7 +1,7 @@
 /** Notes as they were before a change or removal: find one, read it, put it back. */
 import { useCallback, useState } from 'react';
 import type { Desk, NoteId, NoteKind, OldVersion } from '../../shared/types';
-import { Button, Empty, ErrorLine, flushAll, moment, noteRoute, notify, report, Screen, useApp, useData } from '../parts';
+import { Button, Empty, ErrorLine, flushAll, moment, noteRoute, notify, report, Screen, THIS_DEVICE, useApp, useData } from '../parts';
 import { NoteText } from '../parts/NoteText';
 
 const KIND: Record<NoteKind, string> = {
@@ -102,7 +102,7 @@ export function History({ noteId }: { noteId: NoteId | null }) {
   return (
     <Screen
       title="Older versions"
-      subtitle="Kept for 90 days on this computer"
+      subtitle={`Kept for 90 days on ${THIS_DEVICE}`}
       actions={
         <>
           {noteId && <Button onClick={() => go({ screen: 'settings', section: 'history' })}>All notes</Button>}

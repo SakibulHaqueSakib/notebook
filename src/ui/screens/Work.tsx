@@ -7,6 +7,7 @@ import {
   Field,
   List,
   noteDraft,
+  onPhone,
   report,
   Screen,
   shortDate,
@@ -122,7 +123,7 @@ function Board({ items }: { items: WorkItem[] }) {
                   <li
                     key={item.id}
                     className={dragging === item.id ? 'work-slip is-dragging' : 'work-slip'}
-                    draggable
+                    draggable={!onPhone}
                     onDragStart={(e) => {
                       e.dataTransfer.setData('text/plain', item.title);
                       setDragging(item.id);
@@ -223,7 +224,7 @@ export function Work() {
     <Screen
       title="Work"
       bare
-      subtitle={!route.id && 'Drag, or use ← → on an item to move it'}
+      subtitle={!onPhone && !route.id && 'Drag, or use ← → on an item to move it'}
       actions={
         <>
           {route.id && (

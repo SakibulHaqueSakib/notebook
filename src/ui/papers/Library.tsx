@@ -1,7 +1,7 @@
 /** The tree, and next to it the papers on your desk or in one collection. */
 import { useCallback, useState, type ReactNode } from 'react';
 import type { Desk, PaperCard, PaperRef, PaperStatus, ZoteroPaper, ZoteroRef } from '../../shared/types';
-import { Button, Empty, ErrorLine, plural, Screen, Segmented, Tag, useApp, useData } from '../parts';
+import { Button, Empty, ErrorLine, onPhone, plural, Screen, Segmented, Tag, useApp, useData } from '../parts';
 import { CheckZotero, ImportButton, StatusPicker, ZoteroButton } from './bits';
 import { collectionId, Tree } from './Tree';
 
@@ -210,23 +210,24 @@ export function Library({ switcher }: { switcher?: ReactNode }) {
       subtitle={
         collection ? `Zotero collection · ${collection.count} items` : 'Papers with imported notes or a status'
       }
-      actions={
+      actions={!onPhone && (
         <>
           {switcher}
           <CheckZotero />
           {collection && <ZoteroButton text link={collection.link} />}
         </>
-      }
+      )}
     >
       <div className="papers-split">
-        <Tree
+        {/* The collections are in Zotero, on the computer. */}
+        {!onPhone && <Tree
           collections={data?.collections ?? []}
           chosen={chosen}
           toggled={toggled}
           toggle={toggle}
           choose={choose}
           deskCount={cards.length}
-        />
+        />}
         <div className="papers-main">
           <div className="papers-toolbar">
             <Segmented label="Show by status" options={FILTERS} value={filter} onChange={setFilter} />
@@ -254,7 +255,7 @@ export function Library({ switcher }: { switcher?: ReactNode }) {
           <div className="papers-list-scroll" tabIndex={0}>
             {failed && <ErrorLine>The papers could not be read.</ErrorLine>}
             {zotero?.problem && <ErrorLine>{zotero.problem.message}</ErrorLine>}
-            {zotero && !zotero.folder && (
+            {!onPhone && zotero && !zotero.folder && (
               <p className="empty-line">
                 Zotero is not connected.{' '}
                 <Button small onClick={() => go({ screen: 'settings' })}>
@@ -273,7 +274,9 @@ export function Library({ switcher }: { switcher?: ReactNode }) {
                   ? 'No paper matches.'
                   : collection
                     ? 'No papers in this collection.'
-                    : 'No papers on your desk yet. Choose a collection, then set a status or import notes.'}
+                    : onPhone
+                      ? 'No papers on this desk yet. They come from Zotero on your computer.'
+                      : 'No papers on your desk yet. Choose a collection, then set a status or import notes.'}
               </Empty>
             )}
           </div>

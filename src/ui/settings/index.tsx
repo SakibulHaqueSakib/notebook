@@ -2,7 +2,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { APP_NAME } from '../../shared/app';
 import type { AgentSetup, Desk, SyncState, Theme, WorkspaceSettings } from '../../shared/types';
-import { ago, Button, copyText, ErrorLine, Field, notify, plural, report, Screen, Segmented, useApp, useData } from '../parts';
+import { ago, Button, copyText, ErrorLine, Field, notify, onPhone, plural, report, Screen, Segmented, THIS_DEVICE, useApp, useData } from '../parts';
 import { Meanings } from '../papers/Meanings';
 import { Conflicts } from './Conflicts';
 import { History } from './History';
@@ -101,7 +101,7 @@ function Storage({ settings, sync }: { settings: WorkspaceSettings; sync: SyncSt
           </Button>
         </Row>
       ) : (
-        <>
+        onPhone ? <p className="setting-help">Not connected. This version cannot sync a phone yet. Your notes are on this phone only.</p> : <>
           <p className="setting-help">Not connected. First you see what would be copied, then you confirm.</p>
           <StoragePicker settings={settings} mode="connect" />
         </>
@@ -200,11 +200,11 @@ export default function Settings() {
       {data && settings && (
         <div className="settings-wrap">
           <Storage settings={settings} sync={data.sync} />
-          <Agents settings={settings} setup={data.setup} />
-          <FullPaperReading settings={settings} />
-          <Section title="Zotero and highlight colours" about="Zotero is only read, never changed.">
+          {!onPhone && <Agents settings={settings} setup={data.setup} />}
+          {!onPhone && <FullPaperReading settings={settings} />}
+          <Section title={onPhone ? 'Highlight colours' : 'Zotero and highlight colours'} about={onPhone ? undefined : 'Zotero is only read, never changed.'}>
             {data.zotero.problem && <ErrorLine>{data.zotero.problem.message}</ErrorLine>}
-            <Row
+            {!onPhone && <Row
               label="Zotero folder"
               help={data.zotero.folder ? <span className="mono">{data.zotero.folder}</span> : 'Not set.'}
             >
@@ -216,11 +216,11 @@ export default function Settings() {
               ) : (
                 <Button onClick={() => void desk.findZotero().then(report)}>Find Zotero</Button>
               )}
-            </Row>
+            </Row>}
             <Meanings legend={settings.legend} />
           </Section>
           <Section title="Older versions">
-            <Row label="Changed and removed notes" help="Kept for 90 days on this computer.">
+            <Row label="Changed and removed notes" help={`Kept for 90 days on ${THIS_DEVICE}.`}>
               <Button onClick={() => go({ screen: 'settings', section: 'history' })}>Older versions</Button>
             </Row>
           </Section>
@@ -234,9 +234,9 @@ export default function Settings() {
               />
             </Row>
           </Section>
-          <Section title="Import from an Obsidian vault" about="The vault is only read. You see what would come in first.">
+          {!onPhone && <Section title="Import from an Obsidian vault" about="The vault is only read. You see what would come in first.">
             <VaultImport />
-          </Section>
+          </Section>}
           <Section title="About">
             <Row label={APP_NAME} help={`Version ${data.version}. No tracking. It talks only to the storage you connect.`} />
           </Section>

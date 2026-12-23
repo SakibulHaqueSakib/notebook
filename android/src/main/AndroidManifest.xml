@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  No permissions, not even INTERNET: nothing in this app can reach the network.
+  allowBackup: notes do not go into Google's backup of the phone.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application
+      android:label="@string/app_name"
+      android:icon="@mipmap/icon"
+      android:theme="@style/App"
+      android:allowBackup="false"
+      android:fullBackupContent="false"
+      android:dataExtractionRules="@xml/no_cloud_backup"
+      android:supportsRtl="false">
+    <!-- The page stays loaded when the phone turns, folds, changes theme or gets a keyboard. -->
+    <activity
+        android:name=".MainActivity"
+        android:exported="true"
+        android:launchMode="singleTask"
+        android:windowSoftInputMode="adjustResize"
+        android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection|colorMode">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

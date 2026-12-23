@@ -6,6 +6,7 @@ directories:
   output: release
 files:
   - out/**
+  - '!out/android'
   - package.json
 extraResources:
   - LICENSE

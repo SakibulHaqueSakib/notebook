@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react';
 import type { Desk, Shell } from '../shared/types';
 import { Banners } from './frame/Banners';
 import { Palette } from './frame/Palette';
@@ -18,6 +18,8 @@ import {
   type Route,
   type ScreenName,
 } from './parts';
+import { START, step } from './parts/route';
+import { goBack } from './frame/back';
 import { Meetings } from './screens/Meetings';
 import { Tasks } from './screens/Tasks';
 import { Thoughts } from './screens/Thoughts';
@@ -137,10 +139,12 @@ function Toast() {
 }
 
 export function App({ desk, shell }: { desk: Desk; shell: Shell }) {
-  const [route, go] = useState<Route>({ screen: 'today' });
+  const [way, setWay] = useState<Route[]>([START]);
+  const route = way.at(-1)!;
+  const go = useCallback((to: Route) => setWay((now) => step(now, to)), []);
   const [adding, setAdding] = useState<{ kind?: QuickKind } | null>(null);
   const [quickAdd] = useState(() => (kind?: QuickKind) => setAdding({ kind }));
-  const value = useMemo<AppValue>(() => ({ desk, shell, route, go, quickAdd }), [desk, shell, route, quickAdd]);
+  const value = useMemo<AppValue>(() => ({ desk, shell, route, go, quickAdd }), [desk, shell, route, go, quickAdd]);
 
   useEffect(() => {
     connectDrafts(noteDraftFor(desk));
@@ -148,12 +152,21 @@ export function App({ desk, shell }: { desk: Desk; shell: Shell }) {
     const failed = () => notify('Something went wrong. Please try again.');
     // Closing the window or the app: send what is still waiting.
     window.addEventListener('beforeunload', save);
+    // A phone stops an app that is out of sight without a word.
+    const hidden = () => document.hidden && save();
+    document.addEventListener('visibilitychange', hidden);
     window.addEventListener('unhandledrejection', failed);
     return () => {
       window.removeEventListener('beforeunload', save);
+      document.removeEventListener('visibilitychange', hidden);
       window.removeEventListener('unhandledrejection', failed);
     };
   }, [desk]);
+
+  // The phone's Back button asks this (MainActivity.java).
+  useEffect(() => {
+    window.goBack = () => goBack() || (way.length > 1 && (setWay(way.slice(0, -1)), true));
+  }, [way]);
 
   return (
     <AppContext.Provider value={value}>

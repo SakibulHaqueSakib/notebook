@@ -8,7 +8,7 @@ import tseslint from 'typescript-eslint';
 const PURE = 'src/core must stay pure: no Node, Electron or src/node imports.';
 
 export default tseslint.config(
-  { ignores: ['out/', 'dist/', 'release/', 'coverage/', 'test-results/', 'playwright-report/', 'docs/', '.agents/', '.worktrees/'] },
+  { ignores: ['out/', 'dist/', 'release/', 'coverage/', 'test-results/', 'playwright-report/', 'docs/', '.agents/', '.worktrees/', 'android/'] },
   js.configs.recommended,
   {
     files: ['**/*.{ts,tsx}'],

@@ -9,6 +9,7 @@ import {
   Icon,
   plural,
   report,
+  THIS_DEVICE,
   useApp,
   useData,
   useStuckDrafts,
@@ -97,7 +98,7 @@ export function Banners() {
             </Button>
           }
         >
-          Some words are not saved yet. They are kept on this computer.
+          Some words are not saved yet. They are kept on {THIS_DEVICE}.
         </Banner>
       )}
       {showStuck && <Stuck drafts={stuck} onClose={() => setShowStuck(false)} />}

@@ -89,6 +89,16 @@ Every overwrite or removal keeps the previous copy on this computer for **90 day
 - Preview, then click **Restore**. Restoring over an existing note keeps the current copy first.
 - A removed meeting, thought, work item or paper comes back this way; a paper brings its highlights.
 
+## On an Android phone
+
+The phone app is a first version: a file (`.apk`) you install by hand, for Android 11 or later.
+
+- **Start a new desk** makes an empty desk on the phone. It works without a network. It does **not** sync yet, and this desk cannot be joined with a desk on your computer later. Use it to try the app.
+- The bar at the bottom has Today, Tasks, Papers and Work. **More** has the rest, with search and Settings.
+- Android's Back button closes what is open, then goes back the way you came.
+- What needs a computer is not there: checking Zotero, importing notes, agents and the Obsidian import. Highlights and pictures are shown.
+- **There is no backup.** The notes are inside the app, where other apps cannot read them. They do not go into Google's backup of your phone. If you remove the app, clear its data or lose the phone, they are gone. When you set up a new phone directly from the old one, Android may copy them over.
+
 ## Keyboard shortcuts
 
 | Keys (macOS: `Cmd`) | Action |

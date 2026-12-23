@@ -10,6 +10,7 @@ import {
   Empty,
   ErrorLine,
   Icon,
+  onPhone,
   plural,
   report,
   SectionHead,
@@ -217,7 +218,7 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
               Show in graph
             </Button>
           )}
-          {fromZotero && <CheckZotero quiet />}
+          {fromZotero && !onPhone && <CheckZotero quiet />}
           {fromZotero && <ImportButton paperRef={paperRef} hasNotes={paper.hasNotes} small={false} />}
           <ZoteroButton text link={paper.zoteroLink} />
           {paper.id && <NoteMenu kind="paper" note={{ id: paper.id, title: paper.title }} drafts={[currentDraftKey(draftId)]} />}
@@ -279,7 +280,7 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
               </>
             ) : (
               <Empty>
-                {fromZotero ? 'Nothing imported yet. Use Import notes above.' : 'This paper is not from Zotero.'}
+                {fromZotero ? (onPhone ? 'Nothing imported yet. Import notes on your computer.' : 'Nothing imported yet. Use Import notes above.') : 'This paper is not from Zotero.'}
               </Empty>
             )}
           </section>

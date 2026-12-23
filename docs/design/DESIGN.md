@@ -81,3 +81,24 @@ Users are tired and busy. Use short, plain words in **sentence case** everywhere
 - **What animates**: background/border colour transitions on interactive controls, subtle opacity on hover-revealed tree actions (`Open in Zotero`), and toast fade.
 - **What never animates**: no spring/bounce physics, no staggered list entrances, no spinning chrome, no layout-shifting transforms on content rows.
 - **Reduced motion**: `@media (prefers-reduced-motion: reduce)` sets `--duration-fast` and `--duration-normal` to `0ms` globally.
+
+---
+
+## 6. On a phone
+
+One set of screens for both. `src/ui/phone.css` holds only what differs, each rule under `html.phone`, so it can never reach the desktop. Work on it without a phone: `npm run dev:web`, then open the page with `?phone` in the address at 360 × 730 px.
+
+**When you make or change a screen**
+
+- **It must work at 360 px wide**, without sideways scrolling of the page. Side by side becomes one below the other. A row of choices that does not fit scrolls inside itself; add its class to that rule.
+- **Two widths.** Below 900 px: one thing at a time and the bar at the bottom. From 900 px (tablets): the desktop layout, with touch sizes.
+- **One thing at a time.** A list and what is opened from it are two views. Put what is open in the route (`go({ screen, id })`), not in local state: Back then works by itself. Do not open the first item unasked (`onPhone`).
+- **Back** closes the open `<dialog>`, then the open `popover`, then clicks the `[data-back]` button, then goes one route back. Use those and there is nothing to write. A way back in the top bar is a button with `icon="back"`; it becomes the arrow before the title.
+- **Touch targets are 48 px** (`--touch`). `.btn`, `.input`, `.select`, `.seg-btn`, `.nav-item` and `button.link` already are. Something drawn smaller gets the room around it, as `.task-check` does.
+- **Nothing may depend on hover, on dragging or on keys.** Show it, or give it a button. Leave shortcuts out of the text.
+- **Top bar**: 56 px, title on the left, at most one filled button and one quiet one.
+- **The rail**: the first four items are in the bar, the rest behind **More**. A new item needs nothing; order decides.
+- **Bars, cut-outs and the keyboard** are kept free by the app's window (`MainActivity.java`). No `env(safe-area-inset-*)`, and nothing `fixed` to the bottom but the bar, sheets and toasts.
+- **Writing fields** have 16 px text. While typing, the bar makes room.
+- **Hide what needs a computer** (`!onPhone`): Zotero, importing, agents, choosing folders, starting programs. Show what they brought in. Say `THIS_DEVICE`, not "this computer".
+- **Look at it** at 360 px, in light and dark, with the keyboard open.
