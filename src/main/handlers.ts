@@ -27,6 +27,8 @@ export function serve(desk: Desk): void {
   // The page may name only folders the user chose, or ones the settings already hold.
   const chosen = new Set<string>();
   const copies = new Map<string, boolean>();
+  // The app runs this one, so the page may only name what came from the file dialog.
+  const programs = new Set<string>();
   const approve = (folder: string) => { chosen.add(resolve(folder)); return folder; };
   async function approved(folder: string): Promise<boolean> {
     if (chosen.has(resolve(folder))) return true;
@@ -55,6 +57,13 @@ export function serve(desk: Desk): void {
       const file = save ? (await dialog.showSaveDialog(window, { defaultPath: 'Notebook.zip', filters })).filePath :
         (await dialog.showOpenDialog(window, { properties: ['openFile'], filters })).filePaths[0];
       if (file) copies.set(file, save);
+      return file ?? null;
+    },
+    pickProgram: async () => {
+      const window = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+      if (!window) return null;
+      const file = (await dialog.showOpenDialog(window, { properties: ['openFile', 'showHiddenFiles'] })).filePaths[0];
+      if (file) programs.add(file);
       return file ?? null;
     },
     suggestedFolder: async () => approve(join(app.getPath('home'), APP_NAME)),
@@ -86,6 +95,9 @@ export function serve(desk: Desk): void {
       }
       if (['saveCopy', 'previewCopy', 'bringCopy'].includes(name) && copies.get(args[0] as string) !== (name === 'saveCopy'))
         return { ok: false, problem: { code: 'notAllowed', message: 'Choose the copy with the button.' } };
+      const program = name === 'updateSettings' ? (args[0] as { doclingPath?: string | null }).doclingPath : null;
+      if (program && !programs.has(program) && program !== (await desk.getSettings()).doclingPath)
+        return { ok: false, problem: { code: 'notAllowed', message: 'Choose the program with the button.' } };
       const result = await method(...args);
       // The preview gives the folder back with links resolved; that is the one brought in next.
       if (name === 'previewVaultImport') {

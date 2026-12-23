@@ -1,5 +1,5 @@
 /** One paper: what came from Zotero on the left, the user's own words and links beside it. */
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { Desk, PaperCard as Card, PaperPage as Page, PaperRef } from '../../shared/types';
 import {
   ago,
@@ -178,6 +178,11 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
   const { data, failed } = useData(load);
   const { data: settings } = useData(loadSettings);
   const [tab, setTab] = useState<Tab>(() => (localStorage.getItem('paperTab') === 'notes' ? 'notes' : 'highlights'));
+  const [noDocling, setNoDocling] = useState(false);
+  const wantsFullText = !onPhone && data?.page?.paper.aiFullText === 'wanted';
+  useEffect(() => {
+    if (wantsFullText) void desk.doclingStatus().then((status) => setNoDocling(!status.installed));
+  }, [desk, wantsFullText]);
   const back = (
     <Button variant="ghost" small icon="back" onClick={() => go({ screen: 'papers' })}>
       Papers
@@ -249,6 +254,7 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
             return <div key={of} className="ai-summary">
               <label><input type="checkbox" checked={waiting} onChange={e => void desk.updatePaper(paperRef, { [key]: e.target.checked ? 'wanted' : null, expected: waiting ? 'wanted' : '' }).then(report)} /> {of === 'notes' ? 'Summarise my notes' : 'Read and summarise the full paper'}</label>
               {waiting && <Tag accent>Waiting</Tag>}
+              {waiting && of === 'fullText' && noDocling && <p className="section-meta">Docling is not installed. Press Install Docling in Settings.</p>}
               {summary && <><p className="section-meta">Done {new Date(summary.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}{summary.outOfDate && (of === 'notes' ? ' · Your notes changed since' : ' · Full paper changed since')}</p><NoteText text={summary.text} /></>}
             </div>;
           })}

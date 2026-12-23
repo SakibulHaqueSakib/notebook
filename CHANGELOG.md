@@ -25,6 +25,14 @@ All notable changes to Notebook are listed here.
 
 ### Fixed
 
+- AI summaries are written with the desk’s own colour meanings.
+- A summary is no longer marked “changed since” when **Update notes** found nothing new.
+- Without Docling, an AI agent is told to ask you to install it, and the paper says so too.
+- **Install Docling** works again after a failed, cancelled or interrupted install, and finds `uv` outside `PATH` (macOS).
+- Scanned PDFs are read with OCR. A scan that cannot be read is not counted as read, and the request stays.
+- Zotero trouble while saving a summary is reported as such, and a full paper summary clears its tick.
+- AI agents can see the figures of a paper without opening files, and wait for a paper that is still being converted.
+- Settings shows whether Docling is installed and its version, and can remove it. A Docling of your own is now chosen with the system’s file dialog.
 - West of Greenwich, **New highlights** could stay after an update: Zotero’s times are now read as UTC.
 
 - Paper highlights and summaries follow the paper when its file is renamed. Restoring paper words keeps current AI requests.

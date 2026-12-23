@@ -18,7 +18,7 @@ import { draftService, replaceLinked } from './drafts';
 import { indexWorkspace, newWorkspace, openWorkspace, watchWorkspace } from './workspace';
 import type { WorkspaceIndex } from './workspace';
 import { readSettings, saveSettings } from './settings';
-import { readLegend, writeLegend } from './legend';
+import { currentLegend, readLegend, writeLegend } from './legend';
 import { downloadDesk, SyncService } from './sync';
 import type { OneDriveAuth } from './onedriveAuth';
 import type { GoogleDriveAuth } from './googledriveAuth';
@@ -237,9 +237,11 @@ export function createDesk({ who, oneDrive, googleDrive }: { who: 'user' | 'agen
     const target = paperSection(n.body, 'My notes');
     const myNotes = target ? n.body.slice(target.start, target.end) : '';
     const importedNote = await imported(ctx, n);
-    const legend = (await readSettings()).legend;
+    const legend = await currentLegend(ctx, (await readSettings()).legend);
     const data = { myNotes, imported: importedNote, legend };
-    return { ...data, source: createHash('sha256').update(JSON.stringify(data)).digest('hex') };
+    // Not the time of the import: Update notes with nothing new must not make a summary old.
+    const hashed = [myNotes, importedNote?.annotations ?? [], importedNote?.tags ?? [], legend];
+    return { ...data, source: createHash('sha256').update(JSON.stringify(hashed)).digest('hex') };
   }
   const highlightsPath = (path: string) => 'Highlights/' + path.split('/').at(-1)!.replace(/\.md$/, '.json');
   function importedData(bytes: Buffer, id: string): ImportedNote | null {
@@ -324,7 +326,7 @@ export function createDesk({ who, oneDrive, googleDrive }: { who: 'user' | 'agen
     if (!snapshot && !check) return [];
     if (check) {
       const checked = await zotero.checkZotero(settings.zoteroFolder);
-      if (!checked.ok) return [];
+      if (!checked.ok) throw new Error(checked.problem.message);
       snapshot = checked.value;
     }
     return snapshot ? zotero.paperPdfs(snapshot, (await card(ctx, n)).zoteroKeys, settings.linkedPdfFolder) : [];
@@ -639,10 +641,14 @@ export function createDesk({ who, oneDrive, googleDrive }: { who: 'user' | 'agen
       const cards = await Promise.all(idx.notes.filter(n => n.kind === 'paper').map(n => card(ctx, n)));
       return mergePapers(cards).filter(p => (p.hasNotes || p.status || p.aiNotes || p.aiFullText || idx.notes.some(n => n.kind === 'summary' && n.properties['paper'] === p.id)) && (!filter.status || p.status === filter.status));
     },
-    async doclingStatus() { return fulltext.fullTextStatus(); },
+    async doclingStatus() { return fulltext.fullTextStatus((await readSettings()).doclingPath); },
     async installDocling() {
       if (who === 'agent') return fail('notAllowed', 'Only the user can install Docling.');
       try { await fulltext.installDocling(); return ok(null); } catch (error) { return fail('storage', reason(error)); }
+    },
+    async removeDocling() {
+      if (who === 'agent') return fail('notAllowed', 'Only the user can remove Docling.');
+      try { await fulltext.removeDocling(); return ok(null); } catch (error) { return fail('storage', reason(error)); }
     },
     async cancelDocling() { if (who === 'agent') return fail('notAllowed', 'Only the user can cancel.'); await fulltext.cancelFullText(); return ok(null); },
     async getPaperText(ref, attachment, offset) {
@@ -663,10 +669,15 @@ export function createDesk({ who, oneDrive, googleDrive }: { who: 'user' | 'agen
       if (!ctx) return [];
       const cards = await Promise.all((await indexWorkspace(ctx)).notes.filter(n => n.kind === 'paper').map(n => card(ctx, n)));
       return cards.flatMap(paper => summaryKinds.filter(of => paper[requestKey(of)] === 'wanted').map(of => ({
-        paper, of, steps: [
-          of === 'notes' ? 'Read get_paper_notes for this paper.' : 'Read every part from get_paper_text and examine the figures. Also read get_paper_notes.',
+        paper, of, steps: of === 'notes' ? [
+          'Call get_paper_notes with paper {"id":"' + paper.id + '"}.',
+          'Summarise what the user’s own notes and highlights say, using the meanings of the colours: main points, definitions, numbers, equations in LaTeX, disagreements and open questions. Add nothing that is not in them.',
+          'Call save_paper_summary with of "notes", the source that get_paper_notes returned and your Markdown summary.'
+        ] : [
+          'Call get_paper_text with paper {"id":"' + paper.id + '"}. Read every part: call it again with offset set to nextOffset until that is null.',
+          'Look at the pictures with get_paper_figure. Call get_paper_notes to see what the user marked.',
           'Summarise the question, method, key equations in LaTeX with symbol meanings, numerical results, limits and relevance to the user’s notes. Say what is missing; never fill gaps.',
-          'Call save_paper_summary with the source hash returned by the reading tool and the Markdown summary.'
+          'Call save_paper_summary with of "fullText", the source that get_paper_text returned (not the one from get_paper_notes) and your Markdown summary.'
         ]
       })));
     },
@@ -681,10 +692,13 @@ export function createDesk({ who, oneDrive, googleDrive }: { who: 'user' | 'agen
         const old = paperSummary(idx, n, of);
         const path = old?.path ?? summaryPath(n.path, of);
         if (!old && await readBytes(ctx.root, path)) return fail('brokenFile', 'Cannot read the existing summary.');
+        if (of === 'fullText' && source === (await notesSource(ctx, n)).source) return fail('invalid', 'That source is from get_paper_notes. For a full paper summary use the source that get_paper_text returned.');
+        // Before anything is written: a Zotero that cannot be read is its own problem, not a changed paper.
+        const fullMatches = of === 'fullText' && await fullSourceMatches(ctx, n, source);
         const raw = createNote({ id: old?.id ?? randomUUID(), paper: n.id, of, at: new Date().toISOString(), source }, text);
         const saved = await write(ctx, path, raw, old ?? null); if (!saved.ok) return saved;
         const current = paperNote(await indexWorkspace(ctx), ref);
-        const waiting = !current || (of === 'notes' ? (await notesSource(ctx, current)).source !== source : !await fullSourceMatches(ctx, current, source));
+        const waiting = !current || (of === 'notes' ? (await notesSource(ctx, current)).source !== source : !fullMatches);
         if (current && !waiting && current.properties[requestKey(of)] === 'wanted') {
           const cleared = await patch(ctx, current, { [requestKey(of)]: null }); if (!cleared.ok) return cleared;
         }

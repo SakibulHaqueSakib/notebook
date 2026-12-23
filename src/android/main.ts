@@ -27,6 +27,7 @@ const shell: Shell = {
   // A phone's desk is always in the app's own folder.
   pickFolder: async () => null,
   pickCopy: async () => null,
+  pickProgram: async () => null,
   openDraftFolder: async () => ({ ok: false, problem: { code: 'notAllowed', message: 'Draft folders are on the computer.' } }),
   /** A free place, or a desk that a first run cut short had already made. */
   async suggestedFolder() {

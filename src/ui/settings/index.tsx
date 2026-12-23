@@ -1,8 +1,8 @@
 /** Settings. The conflict screen lives under it (`route.section === 'conflicts'`). */
 import { useEffect, useState, type ReactNode } from 'react';
 import { APP_NAME } from '../../shared/app';
-import type { AgentSetup, Desk, SyncState, Theme, WorkspaceSettings } from '../../shared/types';
-import { ago, Button, copyText, ErrorLine, Field, notify, onPhone, plural, report, Screen, Segmented, THIS_DEVICE, useApp, useData } from '../parts';
+import type { AgentSetup, Desk, DoclingStatus, SyncState, Theme, WorkspaceSettings } from '../../shared/types';
+import { ago, Button, copyText, ErrorLine, notify, onPhone, plural, report, Screen, Segmented, THIS_DEVICE, useApp, useData } from '../parts';
 import { Meanings } from '../papers/Meanings';
 import { Conflicts } from './Conflicts';
 import { History } from './History';
@@ -144,7 +144,7 @@ function Agents({ settings, setup }: { settings: WorkspaceSettings; setup: Agent
 function FullPaperReading({ settings }: { settings: WorkspaceSettings }) {
   const { desk, shell } = useApp();
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState({ installing: false, working: false, progress: '' });
+  const [status, setStatus] = useState<DoclingStatus | null>(null);
   useEffect(() => {
     const refresh = () => void desk.doclingStatus().then(setStatus);
     refresh();
@@ -156,19 +156,21 @@ function FullPaperReading({ settings }: { settings: WorkspaceSettings }) {
     try { report(await desk.installDocling()); }
     finally { setBusy(false); }
   }
+  const running = busy || !!status?.installing;
+  const reading = !!status?.working;
+  const own = settings.doclingPath;
+  const state = !status ? '' : running ? 'Installing…' : reading ? 'Reading a paper…'
+    : status.installed ? `Installed${status.version ? ', version ' + status.version : ''}.` : own ? 'Not found.' : 'Not installed. Install it once to read full papers.';
   return <Section title="Full paper reading" about="Docling reads PDFs locally. Downloads about 4 GB and uses about 8 GB.">
-    <Row label="Docling" help={busy || status.installing ? 'Installing…' : status.working ? 'Reading a paper…' : 'Install once to read full papers.'}>
-      <Button disabled={busy || status.working} onClick={() => void install()}>Install Docling</Button>
-      {(busy || status.working) && <Button onClick={() => void desk.cancelDocling().then(report)}>Cancel</Button>}
+    <Row label="Docling" help={state}>
+      {status && !own && !status.installed && <Button disabled={running || reading} onClick={() => void install()}>Install Docling</Button>}
+      {(running || reading) && <Button onClick={() => void desk.cancelDocling().then(report)}>Cancel</Button>}
+      {status?.own && !running && !reading && <Button onClick={() => void desk.removeDocling().then(report)}>Remove Docling</Button>}
     </Row>
-    {(busy || status.working) && <pre className="section-meta" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{status.progress}</pre>}
-    <Row label="Custom Docling path" help="Optional executable path.">
-      <Field className="input" label="Docling path" value={settings.doclingPath ?? ''} draftId="docling-path" title="Docling path" route={{ screen: 'settings' }}
-        load={async () => ({ text: (await desk.getSettings()).doclingPath ?? '', version: '' })}
-        save={async ({ text }) => {
-          const result = await desk.updateSettings({ doclingPath: text.trim() || null });
-          return result.ok ? { ok: true, value: { text: result.value.doclingPath ?? '', version: '' } } : result;
-        }} />
+    {(running || reading) && <pre className="section-meta" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{status?.progress}</pre>}
+    <Row label="Your own Docling" help={own ? <span className="mono">{own}</span> : 'Optional. Use a Docling you installed yourself.'}>
+      <Button onClick={() => void shell.pickProgram().then(async file => { if (file) report(await desk.updateSettings({ doclingPath: file })); })}>Choose program</Button>
+      {own && <Button onClick={() => void desk.updateSettings({ doclingPath: null }).then(report)}>Stop using it</Button>}
     </Row>
     <Row label="Linked PDF folder" help={settings.linkedPdfFolder || 'Optional Zotero linked attachment base folder.'}>
       <Button onClick={() => void shell.pickFolder().then(async folder => { if (folder) report(await desk.updateSettings({ linkedPdfFolder: folder })); })}>Choose folder</Button>
