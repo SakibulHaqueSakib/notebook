@@ -1,7 +1,7 @@
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { atomicWrite, deskStateDir, hashBytes, isMissing, readBytes, replaceFile, removeFile, withLock } from './files';
+import { atomicWrite, deskStateDir, emptyFolder, hashBytes, isMissing, readBytes, replaceFile, removeFile, withLock } from './files';
 import type { FileContext } from './files';
 import { checkFileNames, checkNames, conflictPath, FolderRemote, listFolder } from './remotes/folder';
 import type { Remote, RemoteFile } from './remotes/folder';
@@ -122,7 +122,7 @@ export async function downloadDesk(remote: Remote, folder: string): Promise<Resu
   try {
     const root = path.resolve(folder);
     await fs.mkdir(root, { recursive: true });
-    if ((await fs.readdir(root)).length) return error('Choose an empty folder.', 'invalid');
+    if (!await emptyFolder(root)) return error('Choose an empty folder.', 'invalid');
     if (remote instanceof FolderRemote) {
       const other = await fs.realpath(remote.root);
       const local = await fs.realpath(root);
@@ -147,7 +147,7 @@ export async function downloadDesk(remote: Remote, folder: string): Promise<Resu
           version(await readRemote(remote, 'desk.json')) !== marker.version) return error('Storage changed during download.', 'changed');
       const finalCtx = { root, deskId: id };
       const base: Base = { deskId: id, remoteId: remote.id, files: Object.fromEntries([...files].filter(([rel]) => rel !== 'desk.json').map(([rel, file]) => [rel, file.version])), lastFull: Date.now() };
-      if ((await fs.readdir(root)).length) return error('Choose an empty folder.', 'invalid');
+      if (!await emptyFolder(root)) return error('Choose an empty folder.', 'invalid');
       await fs.rmdir(root);
       await fs.rename(ctx.root, root);
       await atomicWrite(path.join(deskStateDir(id), 'base.json'), Buffer.from(JSON.stringify(base)));

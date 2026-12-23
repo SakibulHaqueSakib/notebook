@@ -169,7 +169,7 @@ test('saves close together are one older version, and each can be restored', asy
       await d.updateThought(note!.id, { body: { text, version: note!.version } });
     }
   });
-  await page.keyboard.press('Control+,');
+  await page.keyboard.press('ControlOrMeta+,');
   await button('Older versions').click();
   const rows = page.getByRole('list', { name: 'Versions', exact: true }).getByRole('button', { name: /^Drift/ });
   await expect(rows).toHaveCount(1);
@@ -217,7 +217,7 @@ test('a date half typed never lands on another task', async () => {
 
 test('a picked date clears a mistyped one, and a correction stays in its year', async () => {
   await start(false);
-  await page.keyboard.press('Control+n');
+  await page.keyboard.press('ControlOrMeta+n');
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('textbox').first().fill('Order seals');
   const date = dialog.getByRole('textbox', { name: /date/i });

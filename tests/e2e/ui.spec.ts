@@ -58,7 +58,7 @@ test('add a task, give it a date, tick it', async () => {
   await expect.poll(() => taskNamed('Order new filter paper')).toBeTruthy();
   await expect(page.getByRole('textbox', { name: 'Add a task' })).toHaveValue('');
 
-  await page.keyboard.press('Control+2');
+  await page.keyboard.press('ControlOrMeta+2');
   await expect(page.getByRole('heading', { level: 1, name: 'Tasks' })).toBeVisible();
   // What the system picker would set.
   const row = page.getByRole('listitem').filter({ hasText: 'Order new filter paper' });
@@ -104,7 +104,7 @@ test('edit a meeting: typed words are saved, also when the window goes', async (
   await page.getByRole('button', { name: /Rig review/ }).click();
 
   await editor().click();
-  await page.keyboard.press('Control+End');
+  await page.keyboard.press('ControlOrMeta+End');
   await page.keyboard.type('Pump leaks at the second joint.');
   await expect.poll(async () => (await meetingNamed('Rig review'))?.body).toContain('second joint.');
 
@@ -114,15 +114,15 @@ test('edit a meeting: typed words are saved, also when the window goes', async (
 
   // Leave at once, before the pause that saves.
   await editor().click();
-  await page.keyboard.press('Control+End');
+  await page.keyboard.press('ControlOrMeta+End');
   await page.keyboard.type(' Order a seal.');
-  await page.keyboard.press('Control+1');
+  await page.keyboard.press('ControlOrMeta+1');
   await expect.poll(async () => (await meetingNamed('Rig review'))?.body).toContain('Order a seal.');
 
   // Reload at once: the same road a closing window takes.
   await goTo('Meetings');
   await editor().click();
-  await page.keyboard.press('Control+End');
+  await page.keyboard.press('ControlOrMeta+End');
   await page.keyboard.type(' Ask Sam.');
   await page.reload();
   await expect.poll(async () => (await meetingNamed('Rig review'))?.body).toContain('Ask Sam.');
@@ -157,7 +157,7 @@ test('a change from elsewhere never drops typed words', async () => {
   await goTo('Meetings');
   await page.getByRole('button', { name: /Two places/ }).click();
   await editor().click();
-  await page.keyboard.press('Control+End');
+  await page.keyboard.press('ControlOrMeta+End');
   await page.keyboard.type(' Mine.');
   await desk(async (d) => {
     const meeting = (await d.listMeetings()).find((m) => m.title === 'Two places')!;
@@ -174,7 +174,7 @@ test('Windows line endings stay as they were', async () => {
   await goTo('Meetings');
   await page.getByRole('button', { name: /From Windows/ }).click();
   await editor().click();
-  await page.keyboard.press('Control+End');
+  await page.keyboard.press('ControlOrMeta+End');
   await page.keyboard.press('Enter');
   await page.keyboard.type('Three');
   await expect.poll(async () => (await meetingNamed('From Windows'))?.body).toContain('One\r\nTwo\r\nThree');
@@ -185,35 +185,35 @@ test('make a task from the current line', async () => {
   await goTo('Meetings');
   await page.getByRole('button', { name: /Line to task/ }).click();
   await editor().getByText('Send the drawings').click();
-  await page.keyboard.press('Control+Shift+T');
+  await page.keyboard.press('ControlOrMeta+Shift+T');
   await expect.poll(() => taskNamed('Send the drawings')).toBeTruthy();
   await expect.poll(async () => (await meetingNamed('Line to task'))?.body).toContain('- [ ] Send the drawings');
   await expect(page.getByRole('checkbox', { name: 'Send the drawings', exact: true })).toBeVisible();
 });
 
 test('quick add keeps what was typed until it is saved', async () => {
-  await page.keyboard.press('Control+n');
+  await page.keyboard.press('ControlOrMeta+n');
   const box = page.getByRole('dialog', { name: 'Quick add' });
   await box.getByRole('textbox', { name: 'Task' }).fill('Water the reference plants');
   await page.keyboard.press('Escape');
   await expect(box).toBeHidden();
-  await page.keyboard.press('Control+n');
+  await page.keyboard.press('ControlOrMeta+n');
   await expect(box.getByRole('textbox', { name: 'Task' })).toHaveValue('Water the reference plants');
   await page.keyboard.press('Enter');
   await expect(box).toBeHidden();
   await expect.poll(() => taskNamed('Water the reference plants')).toBeTruthy();
 
-  await page.keyboard.press('Control+n');
+  await page.keyboard.press('ControlOrMeta+n');
   await box.getByRole('button', { name: 'Thought' }).click();
   await box.getByRole('textbox', { name: 'Thought' }).fill('Maybe the sensor warms itself');
-  await page.keyboard.press('Control+Enter');
+  await page.keyboard.press('ControlOrMeta+Enter');
   await expect(page.getByRole('heading', { level: 1, name: 'Thoughts' })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Maybe the sensor warms itself');
 });
 
 test('search and commands', async () => {
   await desk((d) => d.addWork({ title: 'Zebra calibration run', status: 'next' }));
-  await page.keyboard.press('Control+k');
+  await page.keyboard.press('ControlOrMeta+k');
   const search = page.getByRole('combobox', { name: /Search notes/ });
   await search.fill('zebra');
   await expect(page.getByRole('option', { name: /Zebra calibration run/ })).toBeVisible();
@@ -221,7 +221,7 @@ test('search and commands', async () => {
   await expect(page.getByRole('heading', { level: 1, name: 'Work' })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Zebra calibration run');
 
-  await page.keyboard.press('Control+k');
+  await page.keyboard.press('ControlOrMeta+k');
   await search.fill('go to tasks');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: 'Tasks' })).toBeVisible();
@@ -282,10 +282,10 @@ test('axe finds nothing on each screen, in both themes', async () => {
     await goTo('Work');
     await page.getByRole('button', { name: 'Checked item' }).click();
     await check(`${theme} work item`);
-    await page.keyboard.press('Control+n');
+    await page.keyboard.press('ControlOrMeta+n');
     await check(`${theme} quick add`);
     await page.keyboard.press('Escape');
-    await page.keyboard.press('Control+k');
+    await page.keyboard.press('ControlOrMeta+k');
     await page.getByRole('combobox', { name: /Search notes/ }).fill('checked');
     await expect(page.getByRole('option', { name: /Checked item/ })).toBeVisible();
     await check(`${theme} search`);

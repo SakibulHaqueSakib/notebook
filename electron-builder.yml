@@ -40,10 +40,13 @@ deb:
 win:
   target: [nsis]
 mac:
-  target: [dmg]
+  target:
+    - { target: dmg, arch: [arm64, x64] }
   category: public.app-category.productivity
-  # Not signed until the owner buys certificates.
-  identity: null
+  # An ad-hoc signature only, until the owner buys certificates: Apple silicon runs no unsigned
+  # program. The hardened runtime would refuse Electron's own libraries without a real certificate.
+  identity: '-'
+  hardenedRuntime: false
   # On the other systems electron-builder keeps these next to the program; on macOS it does not.
   extraResources:
     - { from: node_modules/electron/dist/LICENSE, to: LICENSE.electron.txt }

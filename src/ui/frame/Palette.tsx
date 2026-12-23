@@ -1,7 +1,7 @@
 /** Ctrl+K: search the desk, or run a command. */
 import { useCallback, useState, type KeyboardEvent } from 'react';
 import type { Desk, NoteKind } from '../../shared/types';
-import { Dialog, Icon, noteRoute, notify, report, useApp, useData, type IconName } from '../parts';
+import { Dialog, Icon, MOD, noteRoute, notify, report, useApp, useData, type IconName } from '../parts';
 
 const KINDS: Record<NoteKind, [IconName, string]> = {
   thought: ['thoughts', 'Thought'],
@@ -34,15 +34,15 @@ export function Palette({ onClose }: { onClose: () => void }) {
     run,
   });
   const commands = [
-    command('plus', 'Quick add', 'Ctrl+N', () => quickAdd()),
-    command('today', 'Go to Today', 'Ctrl+1', () => go({ screen: 'today' })),
-    command('tasks', 'Go to Tasks', 'Ctrl+2', () => go({ screen: 'tasks' })),
-    command('papers', 'Go to Papers', 'Ctrl+3', () => go({ screen: 'papers' })),
-    command('work', 'Go to Work', 'Ctrl+4', () => go({ screen: 'work' })),
-    command('meetings', 'Go to Meetings', 'Ctrl+5', () => go({ screen: 'meetings' })),
-    command('thoughts', 'Go to Thoughts', 'Ctrl+6', () => go({ screen: 'thoughts' })),
-    command('ailog', 'Go to AI log', 'Ctrl+7', () => go({ screen: 'ailog' })),
-    command('settings', 'Open Settings', 'Ctrl+,', () => go({ screen: 'settings' })),
+    command('plus', 'Quick add', `${MOD}N`, () => quickAdd()),
+    command('today', 'Go to Today', `${MOD}1`, () => go({ screen: 'today' })),
+    command('tasks', 'Go to Tasks', `${MOD}2`, () => go({ screen: 'tasks' })),
+    command('papers', 'Go to Papers', `${MOD}3`, () => go({ screen: 'papers' })),
+    command('work', 'Go to Work', `${MOD}4`, () => go({ screen: 'work' })),
+    command('meetings', 'Go to Meetings', `${MOD}5`, () => go({ screen: 'meetings' })),
+    command('thoughts', 'Go to Thoughts', `${MOD}6`, () => go({ screen: 'thoughts' })),
+    command('ailog', 'Go to AI log', `${MOD}7`, () => go({ screen: 'ailog' })),
+    command('settings', 'Open Settings', `${MOD},`, () => go({ screen: 'settings' })),
     command('refresh', 'Check Zotero', 'Papers', () => {
       void desk.checkZotero().then((r) => report(r) && notify('Zotero checked.'));
     }),

@@ -119,7 +119,7 @@ test('paper page: highlights, my notes, tags, similar, explore', async () => {
 
   const notes = page.getByRole('textbox', { name: 'My notes' });
   await notes.click();
-  await page.keyboard.press('Control+End');
+  await page.keyboard.press('ControlOrMeta+End');
   await page.keyboard.type(' Ask about the soil type.');
   await expect.poll(async () => (await firstPaper())?.myNotes).toContain('Ask about the soil type.');
 

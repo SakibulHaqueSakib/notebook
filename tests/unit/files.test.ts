@@ -6,7 +6,8 @@ import mutableFs from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
-import { hashBytes, readBytes, historyEntries, pruneHistory, readHistory, removeFile, replaceFile, safePath, withLock } from '../../src/node/files';
+import { ignoredPath } from '../../src/core/syncPlan';
+import { emptyFolder, hashBytes, readBytes, historyEntries, pruneHistory, readHistory, removeFile, replaceFile, safePath, withLock } from '../../src/node/files';
 
 let dir: string;
 let ctx: { root: string; deskId: string };
@@ -84,6 +85,44 @@ test('a crashed process releases its lock for the next caller', async () => {
     child.kill('SIGKILL');
     await exited;
   }
+});
+
+test('a process started in another time zone and language keeps its lock', async () => {
+  const moduleUrl = new URL('../../src/node/files.ts', import.meta.url).href;
+  const signal = path.join(dir, 'child-locked');
+  const script = `import { withLock } from ${JSON.stringify(moduleUrl)};
+    import { writeFile } from 'node:fs/promises';
+    await withLock('test', async () => {
+      await writeFile(${JSON.stringify(signal)}, 'locked');
+      await new Promise(resolve => setInterval(resolve, 60_000));
+    });`;
+  const child = spawn(process.execPath, ['--input-type=module', '-e', script], {
+    env: { ...process.env, NOTEBOOK_STATE: path.join(dir, 'state'), TZ: 'Pacific/Kiritimati', LC_ALL: 'de_DE.UTF-8' },
+    stdio: 'ignore',
+  });
+  const exited = once(child, 'exit');
+  try {
+    await expect.poll(() => fs.stat(signal).then(() => true, () => false), { timeout: 5000 }).toBe(true);
+    let entered = false;
+    const waiting = withLock(ctx.deskId, async () => { entered = true; });
+    await new Promise(resolve => setTimeout(resolve, 500));
+    expect(entered).toBe(false);
+    child.kill('SIGKILL');
+    await waiting;
+    expect(entered).toBe(true);
+  } finally {
+    child.kill('SIGKILL');
+    await exited;
+  }
+});
+
+test('what the Mac Finder leaves behind is not synced and does not fill a folder', async () => {
+  await fs.writeFile(path.join(ctx.root, '.DS_Store'), 'view settings');
+  expect(ignoredPath('Work/.DS_Store')).toBe(true);
+  expect(await emptyFolder(ctx.root)).toBe(true);
+  expect(await fs.readdir(ctx.root)).toEqual([]);
+  await fs.writeFile(path.join(ctx.root, 'a.md'), 'words');
+  expect(await emptyFolder(ctx.root)).toBe(false);
 });
 
 test('remove checks the actual displaced bytes and restores an outside edit', async () => {

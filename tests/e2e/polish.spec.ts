@@ -211,7 +211,7 @@ test('words that will not save can be copied', async () => {
   await expect(editor()).toBeVisible();
   await answer('desk:updateMeeting', { ok: false, problem: { code: 'storage', message: 'The disk is full.' } });
   await editor().click();
-  await page.keyboard.press('Control+End');
+  await page.keyboard.press('ControlOrMeta+End');
   await page.keyboard.type('Keep me safe.');
   await page.getByRole('button', { name: 'Show', exact: true }).click();
   await app.evaluate(({ clipboard }) => clipboard.writeText(''));

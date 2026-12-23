@@ -7,7 +7,7 @@ import { drawSelection, EditorView, keymap } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 import { useEffect, useRef, useState } from 'react';
 import { Button, ErrorLine, Segmented } from './bits';
-import { notify } from './data';
+import { MOD, notify } from './data';
 import { flushDraft, resolveDraft, retryDraft, typeDraft, useDraft, type DraftSpec, type Saved } from './drafts';
 import { livePreview } from './livePreview';
 import { maths } from './mathsEditor';
@@ -160,7 +160,7 @@ export function Editor({ saved, label, onMakeTask, ...spec }: Props) {
           {state}
         </span>
         {onMakeTask && mode === 'write' && (
-          <Button small onClick={() => void makeTask()} title="Turn the line with the cursor into a task (Ctrl+Shift+T)">
+          <Button small onClick={() => void makeTask()} title={`Turn the line with the cursor into a task (${MOD}Shift+T)`}>
             Make task
           </Button>
         )}

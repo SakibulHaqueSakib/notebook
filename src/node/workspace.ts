@@ -6,7 +6,7 @@ import { kindOf, parseNote } from '../core/notes';
 import type { ParsedNote } from '../core/notes';
 import type { BrokenFile } from '../shared/types';
 import { APP_NAME, DESK_VERSION } from '../shared/app';
-import { readBytes, replaceFile, safePath, withLock, isMissing } from './files';
+import { readBytes, replaceFile, safePath, withLock, isMissing, emptyFolder } from './files';
 import type { FileContext } from './files';
 
 /** A desk written by a later version of the app: leave it alone and say why. */
@@ -31,7 +31,7 @@ export async function openWorkspace(folder: string): Promise<FileContext> {
 export async function newWorkspace(folder: string): Promise<FileContext> {
   const root = resolve(folder);
   await mkdir(root, { recursive: true });
-  if ((await readdir(root)).length) throw new Error('Choose an empty folder.');
+  if (!await emptyFolder(root)) throw new Error('Choose an empty folder.');
   const ctx = { root, deskId: randomUUID() };
   await withLock(ctx.deskId, async () => {
     const result = await replaceFile(ctx, 'desk.json', Buffer.from(JSON.stringify({ version: 1, id: ctx.deskId })), null);
