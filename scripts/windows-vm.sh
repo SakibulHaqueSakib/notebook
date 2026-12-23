@@ -2,6 +2,7 @@
 # A Windows 11 (Enterprise evaluation) virtual machine for testing Notebook, in docker (dockurr/windows).
 #   windows-vm.sh start            create it the first time (downloads from Microsoft, installs itself), or start it
 #   windows-vm.sh run  'COMMAND'   PowerShell as `tester`, a normal user       (admin: as the administrator)
+#   windows-vm.sh desktop 'COMMAND' the same on tester's screen, for windows: ssh has no mouse and a tiny screen
 #   windows-vm.sh in   LOCAL REMOTE | out REMOTE LOCAL                          files, to and from tester
 #   windows-vm.sh stop             shut Windows down; the disk stays
 # Everything it keeps is in $VM. Watch the screen at http://127.0.0.1:8006. Delete the disk by hand to start over.
@@ -38,8 +39,14 @@ $config = Get-Content "$ssh\sshd_config" | Where-Object { $_ -notmatch '^Match G
 New-ItemProperty HKLM:\SOFTWARE\OpenSSH -Name DefaultShell -Value "$PSHOME\powershell.exe" -PropertyType String -Force
 New-NetFirewallRule -Name notebook-ssh -DisplayName 'SSH for tests' -Direction Inbound -Protocol TCP -LocalPort 22 -Action Allow
 Restart-Service sshd
+$winlogon = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
+Set-ItemProperty $winlogon AutoAdminLogon '1'
+Set-ItemProperty $winlogon DefaultUserName tester
+Set-ItemProperty $winlogon DefaultPassword (Get-Content C:\OEM\password.txt -TotalCount 1)
+Remove-ItemProperty $winlogon AutoLogonCount -ErrorAction SilentlyContinue
 Remove-Item C:\OEM\password.txt
 'setup done'
+Restart-Computer
 PS
   printf '@echo off\r\npowershell -NoProfile -ExecutionPolicy Bypass -File C:\\OEM\\setup.ps1\r\n' >"$VM/oem/install.bat"
 }
@@ -73,8 +80,26 @@ case "${1:-}" in
     ;;
   run) remote tester "$2" ;;
   admin) remote Docker "$2" ;;
+  desktop)
+    tmp=$(mktemp -d)
+    printf '%s\n' "$2" >"$tmp/desktop-command.ps1"
+    cat >"$tmp/desktop-run.ps1" <<'PS'
+Set-Location $HOME
+& .\desktop-command.ps1 *>&1 | Out-String -Stream -Width 200 | Set-Content $HOME\desktop.log -Encoding UTF8
+Set-Content $HOME\desktop.done "$LASTEXITCODE"
+PS
+    scp -q "${SSH[@]}" -P 2222 "$tmp"/desktop-*.ps1 tester@127.0.0.1:
+    rm -r "$tmp"
+    remote tester 'Remove-Item desktop.done, desktop.log -ErrorAction SilentlyContinue
+      schtasks /create /f /it /tn notebook-desktop /sc once /st 23:59 /tr "powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File $HOME\desktop-run.ps1" | Out-Null
+      schtasks /run /tn notebook-desktop | Out-Null
+      foreach ($i in 1..600) { if (Test-Path desktop.done) { break }; Start-Sleep 1 }
+      if (-not (Test-Path desktop.done)) { "no answer: is tester signed in?"; exit 1 }
+      Get-Content desktop.log -Encoding UTF8
+      exit [int]("0" + (Get-Content desktop.done))'
+    ;;
   in) scp -r "${SSH[@]}" -P 2222 "$2" "tester@127.0.0.1:$3" ;;
   out) scp -r "${SSH[@]}" -P 2222 "tester@127.0.0.1:$2" "$3" ;;
   stop) docker stop "$NAME" >/dev/null && echo stopped ;;
-  *) sed -n '2,7p' "$0"; exit 2 ;;
+  *) sed -n '2,9p' "$0"; exit 2 ;;
 esac

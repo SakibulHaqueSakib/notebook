@@ -49,17 +49,21 @@ export async function launch(): Promise<{ app: ElectronApplication; close: () =>
     NOTEBOOK_STATE: own('deskState'),
   });
 
-  const args = [resolve(__dirname, '../..'), `--user-data-dir=${own('userData')}`];
+  // NOTEBOOK_TEST_BINARY drives an installed app instead of this checkout.
+  const executablePath = process.env['NOTEBOOK_TEST_BINARY'];
+  const args = [...(executablePath ? [] : [resolve(__dirname, '../..')]), `--user-data-dir=${own('userData')}`];
   // xvfb is an X server; never fall through to a real Wayland one.
   if (process.platform === 'linux') args.push('--ozone-platform=x11');
   const chromiumSandbox = !!process.env['CI'] || systemCanSandbox();
   if (!chromiumSandbox) {
     console.warn('e2e: this system cannot run the Chromium sandbox; starting with --no-sandbox.');
   }
-  const app = await _electron.launch({ args, env, chromiumSandbox }).catch(error => {
+  const app = await _electron.launch({ executablePath, args, env, chromiumSandbox }).catch(error => {
     rmSync(home, { recursive: true, force: true });
     throw error;
   });
+  // Windows does not take the home folder from the environment.
+  if (process.platform === 'win32') await app.evaluate(({ app }, path) => app.setPath('home', path), home);
 
   return {
     app,
