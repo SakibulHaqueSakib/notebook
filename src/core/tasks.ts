@@ -1,0 +1,26 @@
+import { lines } from './notes';
+import type { ParsedNote } from './notes';
+import type { Task, TaskSourceKind, LineRef } from '../shared/types';
+
+export function tasksIn(note: ParsedNote): Task[] {
+  const kind: TaskSourceKind = note.kind === 'tasks' ? 'loose' : note.kind === 'aiLog' ? 'ai' : note.kind;
+  return lines(note.body).flatMap(line => {
+    const match = !line.fenced && /^(\s*- \[([ xX])\] )(.*)$/.exec(line.text);
+    if (!match) return [];
+    const text = match[3]!;
+    const due = /(?:^|\s)due:(\d{4}-\d{2}-\d{2})(?=\s|$)/.exec(text)?.[1] ?? null;
+    const doneOn = /(?:^|\s)done:(\d{4}-\d{2}-\d{2})(?=\s|$)/.exec(text)?.[1] ?? null;
+    return [{ ref: { noteId: note.id, line: line.line, text: line.text }, text: text.replace(/(?:^|\s)(?:due|done):\d{4}-\d{2}-\d{2}(?=\s|$)/g, '').trim(), done: match[2]!.toLowerCase() === 'x', due, doneOn, source: { kind, noteId: note.id, title: note.title } }];
+  });
+}
+export function changeLine(note: ParsedNote, ref: LineRef, replacement: string): string | null {
+  const line = lines(note.body)[ref.line - 1];
+  if (note.id !== ref.noteId || !line || line.fenced || line.text !== ref.text) return null;
+  return note.raw.slice(0, note.bodyStart + line.start) + replacement + note.raw.slice(note.bodyStart + line.end);
+}
+export function changeTask(ref: LineRef, property: 'due' | 'done', value: string | null): string {
+  const pattern = new RegExp('(?:^|[ \\t])' + property + ':\\d{4}-\\d{2}-\\d{2}(?=\\s|$)', 'g');
+  let text = ref.text.replace(pattern, '');
+  if (property === 'done') text = text.replace(/\[[ xX]\]/, value ? '[x]' : '[ ]');
+  return text + (value ? ' ' + property + ':' + value : '');
+}

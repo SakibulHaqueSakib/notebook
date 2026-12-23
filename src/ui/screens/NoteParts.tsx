@@ -1,0 +1,85 @@
+/** What a meeting, thought and work item share: the text, and the tasks in it. */
+import { useCallback, useState } from 'react';
+import type { Desk, NoteId } from '../../shared/types';
+import {
+  Editor,
+  List,
+  noteDraft,
+  notify,
+  report,
+  SectionHead,
+  TaskRow,
+  useApp,
+  useData,
+  type EditableKind,
+  type EditorLine,
+} from '../parts';
+
+export function NoteTasks({ noteId }: { noteId: NoteId }) {
+  const { desk } = useApp();
+  const [text, setText] = useState('');
+  const load = useCallback(
+    async (d: Desk) => (await d.listTasks({ includeDone: true })).filter((t) => t.source.noteId === noteId),
+    [noteId],
+  );
+  const tasks = useData(load).data ?? [];
+  return (
+    <div className="task-section">
+      <SectionHead title="Tasks in this note">{tasks.filter((t) => !t.done).length} open</SectionHead>
+      <List>
+        {tasks.map((task) => (
+          <li key={task.ref.line}>
+            <TaskRow task={task} source={false} staysWhenDone />
+          </li>
+        ))}
+      </List>
+      <form
+        className="quick-capture-bar"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!text.trim()) return;
+          void desk.addTask({ text: text.trim(), noteId }).then((result) => {
+            if (report(result)) setText((now) => (now === text ? '' : now));
+          });
+        }}
+      >
+        <input
+          className="quick-capture-input"
+          aria-label="Add a task to this note"
+          placeholder="Add a task to this note"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+        />
+      </form>
+    </div>
+  );
+}
+
+export function NoteEditor({
+  kind,
+  note,
+}: {
+  kind: EditableKind;
+  note: { id: NoteId; title: string; body: string; version: string };
+}) {
+  const { desk } = useApp();
+  const spec = noteDraft(desk, kind, note.id, note.title);
+
+  const makeTask = ({ line, text }: EditorLine) => {
+    if (/^\s*[-*+]\s+\[[ xX]\]/.test(text)) return notify('That line is already a task.');
+    if (/^\s*#/.test(text)) return notify('A heading cannot be a task.');
+    void desk.makeTask({ noteId: note.id, line, text }).then((result) => {
+      if (report(result)) notify('Task made.');
+    });
+  };
+
+  return (
+    <Editor
+      {...spec}
+      key={spec.draftId}
+      label="Note text"
+      saved={{ text: note.body, version: note.version }}
+      onMakeTask={makeTask}
+    />
+  );
+}

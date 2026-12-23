@@ -1,0 +1,8 @@
+.ai-list { list-style: none; margin: 0; padding: 0; }
+.ai-log-summary, .ai-check-item { overflow-wrap: anywhere; }
+.ai-check-item { display: flex; }
+.is-shown-entry { background: var(--bg-selected); }
+
+/* Undone rows stay readable: struck through, not faded. */
+.ai-log-row.is-undone { opacity: 1; }
+.ai-log-row.is-undone .ai-log-summary { color: var(--text-muted); text-decoration: line-through; }

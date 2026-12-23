@@ -1,0 +1,164 @@
+/** Small shared pieces: icon, button, tag, status mark, segmented control, screen frame. */
+import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import type { PaperStatus } from '../../shared/types';
+
+const ICONS = {
+  desk: 'M3 2.5h10a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1ZM6 2.5v11M8.5 6h3.5M8.5 8.5h2.5',
+  today: 'M3.8 3h8.4a1.6 1.6 0 0 1 1.6 1.6v7.6a1.6 1.6 0 0 1-1.6 1.6H3.8a1.6 1.6 0 0 1-1.6-1.6V4.6A1.6 1.6 0 0 1 3.8 3ZM5 1.8v2.4M11 1.8v2.4M2.2 6.4h11.6',
+  tasks: 'M2.5 4.2 4 5.7l2.5-2.7M2.5 10.7 4 12.2l2.5-2.7M8.5 4.5h5M8.5 11h5',
+  papers: 'M3 2.5h7.2L13 5.3v8.2H3V2.5ZM10 2.5v3h3M5.5 8.5h5M5.5 11h3.5',
+  work: 'M2 2.5h3.3v11H2zM6.4 2.5h3.3V10H6.4zM10.8 2.5H14v9.2h-3.2z',
+  meetings: 'M8.2 5.5a2.2 2.2 0 1 1-4.4 0 2.2 2.2 0 0 1 4.4 0ZM2.2 13a3.8 3.8 0 0 1 7.6 0M12.9 6.2a1.7 1.7 0 1 1-3.4 0 1.7 1.7 0 0 1 3.4 0ZM11 10a3 3 0 0 1 2.8 3',
+  thoughts: 'M3 3h10v7.5H7.2L4 13v-2.5H3V3Z',
+  ailog: 'M8 2.2v11.6M2.2 8h11.6M4 4l8 8M12 4l-8 8',
+  settings: 'M10.2 8a2.2 2.2 0 1 1-4.4 0 2.2 2.2 0 0 1 4.4 0ZM8 2v1.6M8 12.4V14M2 8h1.6M12.4 8H14M3.8 3.8l1.1 1.1M11.1 11.1l1.1 1.1M12.2 3.8l-1.1 1.1M4.9 11.1l-1.1 1.1',
+  search: 'M11.7 7.2a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0ZM10.7 10.7l3 3',
+  plus: 'M8 3v10M3 8h10',
+  external: 'M9.5 2.5h4v4M13.3 2.7 7.5 8.5M12 9.5v4H2.5V4h4',
+  folder: 'M2 4.2h4.2l1.4 1.5H14v7.5H2V4.2Z',
+  chevron: 'm5.5 6.2 2.5 2.8 2.5-2.8',
+  back: 'M9.8 3.5 5.2 8l4.6 4.5',
+  refresh: 'M13 8a5 5 0 1 1-1.3-3.4M13 2.5v2.8h-2.8',
+  lock: 'M3.5 7h9v6.5h-9zM5.5 7V5a2.5 2.5 0 0 1 5 0v2',
+  alert: 'M8 2.2 14 13H2L8 2.2ZM8 6.4v3.1M8 11.4h.01',
+} as const;
+
+export type IconName = keyof typeof ICONS;
+
+export function Icon({ name, small }: { name: IconName; small?: boolean }) {
+  return (
+    <svg className={small ? 'icon icon-sm' : 'icon'} viewBox="0 0 16 16" aria-hidden="true">
+      <path d={ICONS[name]} />
+    </svg>
+  );
+}
+
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: 'primary' | 'ghost' | 'danger';
+  small?: boolean;
+  icon?: IconName;
+};
+
+export function Button({ variant, small, icon, className, children, ...rest }: ButtonProps) {
+  const classes = ['btn', variant && `btn-${variant}`, small && 'btn-sm', className].filter(Boolean).join(' ');
+  return (
+    <button type="button" className={classes} {...rest}>
+      {icon && <Icon name={icon} small />}
+      {children}
+    </button>
+  );
+}
+
+export function Tag({ children, accent }: { children: ReactNode; accent?: boolean }) {
+  return <span className={accent ? 'tag tag-accent' : 'tag'}>{children}</span>;
+}
+
+export const STATUS_LABEL: Record<PaperStatus, string> = { planned: 'Planned', reading: 'Reading', read: 'Read' };
+
+/** Paper status: always a shape and a word, never colour alone. */
+export function StatusMark({ status }: { status: PaperStatus | null }) {
+  if (!status) return <span className="section-meta">No status</span>;
+  return (
+    <span className={`status-pill status-pill--${status}`}>
+      <svg className="status-glyph" viewBox="0 0 14 14" aria-hidden="true">
+        {status === 'planned' && (
+          <circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="2.4 1.8" />
+        )}
+        {status === 'reading' && (
+          <>
+            <circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" strokeWidth="1.5" />
+            <path d="M7 2a5 5 0 0 0 0 10V2Z" fill="currentColor" />
+          </>
+        )}
+        {status === 'read' && (
+          <>
+            <circle cx="7" cy="7" r="5.5" fill="currentColor" />
+            <path d="M4.6 7.1 6.3 8.8 9.6 5.3" fill="none" stroke="var(--bg-surface)" strokeWidth="1.6" />
+          </>
+        )}
+      </svg>
+      {STATUS_LABEL[status]}
+    </span>
+  );
+}
+
+export function Segmented<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: readonly (readonly [T, string])[];
+  value: T | null;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div className="segmented" role="group" aria-label={label}>
+      {options.map(([key, text]) => (
+        <button key={key} type="button" className="seg-btn" aria-pressed={key === value} onClick={() => onChange(key)}>
+          {text}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** One line for "nothing here". */
+export function Empty({ children }: { children: ReactNode }) {
+  return <p className="empty-line">{children}</p>;
+}
+
+/** One line for a problem that stays on screen. */
+export function ErrorLine({ children }: { children: ReactNode }) {
+  return (
+    <p className="error-line" role="alert">
+      {children}
+    </p>
+  );
+}
+
+export function SectionHead({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <div className="section-head">
+      <h2 className="section-label">{title}</h2>
+      {children && <span className="section-meta">{children}</span>}
+    </div>
+  );
+}
+
+/** Top bar with the screen title, then the screen. `bare` leaves out the scrolling wrapper. */
+export function Screen({
+  title,
+  subtitle,
+  actions,
+  bare,
+  children,
+}: {
+  title: string;
+  subtitle?: ReactNode;
+  actions?: ReactNode;
+  bare?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <section className="screen" aria-label={title}>
+      <header className="screen-topbar">
+        <div className="screen-title-group">
+          <h1 className="screen-title">{title}</h1>
+          {subtitle && <span className="screen-subtitle num">{subtitle}</span>}
+        </div>
+        {actions && <div className="topbar-actions">{actions}</div>}
+      </header>
+      {bare ? (
+        children
+      ) : (
+        // Reachable by keyboard, so a long screen with nothing to focus can still be scrolled.
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+        <div className="screen-scroll" tabIndex={0}>
+          <div className="content-wrap">{children}</div>
+        </div>
+      )}
+    </section>
+  );
+}

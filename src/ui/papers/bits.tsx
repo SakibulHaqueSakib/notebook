@@ -1,0 +1,116 @@
+/** Shared by the lists and the paper page. */
+import { useState } from 'react';
+import type { PaperRef, PaperStatus, Result, NotesImport } from '../../shared/types';
+import { Button, Icon, notify, plural, report, StatusMark, useApp } from '../parts';
+
+const STATUSES: PaperStatus[] = ['planned', 'reading', 'read'];
+
+/** One click sets the status; clicking the chosen one clears it. */
+export function StatusPicker({ paperRef, status, title }: { paperRef: PaperRef; status: PaperStatus | null; title: string }) {
+  const { desk } = useApp();
+  return (
+    <div className="segmented status-picker" role="group" aria-label={`Status of ${title}`}>
+      {STATUSES.map((s) => (
+        <button
+          key={s}
+          type="button"
+          className="seg-btn"
+          aria-pressed={s === status}
+          title={s === status ? 'Click again to clear' : undefined}
+          onClick={() => void desk.updatePaper(paperRef, { status: s === status ? null : s }).then(report)}
+        >
+          <StatusMark status={s} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const told = ({ added, changed, removed }: NotesImport) =>
+  added || changed || removed
+    ? `Notes updated: ${added} new, ${changed} changed, ${removed} removed.`
+    : 'Notes are up to date. No highlights changed.';
+
+export function ImportButton({ paperRef, hasNotes, small = true }: { paperRef: PaperRef; hasNotes: boolean; small?: boolean }) {
+  const { desk } = useApp();
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    setBusy(true);
+    const result: Result<NotesImport> = await desk.importPaperNotes(paperRef).finally(() => setBusy(false));
+    if (!report(result)) return;
+    const pictures = result.value.pictures ? ` ${plural(result.value.pictures, 'picture')}.` : '';
+    notify(told(result.value) + pictures);
+  };
+  return (
+    <Button small={small} disabled={busy} onClick={() => void run()} icon={small ? undefined : 'refresh'}>
+      {busy ? 'Reading…' : hasNotes ? 'Update notes' : 'Import notes'}
+    </Button>
+  );
+}
+
+/** With `text` the button says it; without, it is an icon and `label` names it. */
+export function ZoteroButton({ link, label, text }: { link: string | null; label?: string; text?: boolean }) {
+  const { shell } = useApp();
+  if (!link) return null;
+  const open = () => void shell.openLink(link).then(report);
+  if (text) {
+    return (
+      <Button variant="ghost" onClick={open}>
+        Open in Zotero <Icon name="external" small />
+      </Button>
+    );
+  }
+  return (
+    <Button variant="ghost" small icon="external" onClick={open} aria-label={label} title="Open in Zotero" />
+  );
+}
+
+/** One line to add something. Keeps the words if adding fails. */
+export function AddLine({
+  label,
+  add,
+  onDone,
+  focus,
+}: {
+  label: string;
+  add: (text: string) => Promise<Result<unknown>>;
+  onDone?: () => void;
+  /** Put the cursor in it: only where the user just asked for the field. */
+  focus?: boolean;
+}) {
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  return (
+    <form
+      className="add-line"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const value = text.trim();
+        if (!value || busy) return;
+        setBusy(true);
+        void add(value)
+          .then((result) => {
+            if (!report(result)) return;
+            setText('');
+            onDone?.();
+          })
+          .finally(() => setBusy(false));
+      }}
+    >
+      <input
+        type="text"
+        className="input"
+        aria-label={label}
+        placeholder={label}
+        value={text}
+        // eslint-disable-next-line jsx-a11y/no-autofocus
+        autoFocus={focus}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => e.key === 'Escape' && onDone?.()}
+      />
+      <Button small type="submit" disabled={!text.trim()}>
+        Add
+      </Button>
+    </form>
+  );
+}

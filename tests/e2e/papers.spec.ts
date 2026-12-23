@@ -1,0 +1,204 @@
+/** Papers in the built app, on the fake desk. Zotero links are caught: none reaches the system. */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import type { Desk, PaperPage, ZoteroAnnotation } from '../../src/shared/types';
+import { launch } from './launch';
+
+const FIRST = 'Sensing soil moisture with cheap probes (1)';
+const UNREAD = 'An unread paper about field sensors, part 6';
+
+let app: ElectronApplication;
+let page: Page;
+let close: () => Promise<void>;
+let fake: string | undefined;
+
+/** Call the desk from the page, as the screens do. */
+const desk = <T>(run: (desk: Desk) => Promise<T>): Promise<T> => page.evaluate(`(${run.toString()})(window.desk)`);
+const opened = () => app.evaluate(() => (globalThis as unknown as { opened: string[] }).opened);
+const nav = (name: RegExp) => page.getByRole('navigation', { name: 'Screens' }).getByRole('button', { name }).click();
+const tree = () => page.getByRole('navigation', { name: 'Collections' });
+const row = (title: string) => page.getByRole('listitem').filter({ has: page.getByRole('button', { name: title, exact: true }) });
+const firstPaper = () => desk((d) => d.getPaper({ id: 'paper-0' }));
+
+test.beforeEach(async () => {
+  fake = process.env['THESIS_DESK_FAKE'];
+  process.env['THESIS_DESK_FAKE'] = '1';
+  ({ app, close } = await launch());
+  await app.evaluate(({ shell }) => {
+    const links: string[] = [];
+    Object.assign(globalThis, { opened: links });
+    shell.openExternal = async (url) => void links.push(url);
+  });
+  page = await app.firstWindow();
+  await nav(/^Papers/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Desk papers' })).toBeVisible();
+});
+
+test.afterEach(async () => {
+  await close();
+  if (fake === undefined) delete process.env['THESIS_DESK_FAKE'];
+  else process.env['THESIS_DESK_FAKE'] = fake;
+});
+
+test('tree: opens with the keyboard, remembers, opens in Zotero', async () => {
+  const thesis = tree().getByRole('button', { name: /^Thesis \d/ });
+  await expect(tree().getByRole('button', { name: /^Chapter 2/ })).toHaveCount(0);
+  await thesis.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(tree().getByRole('button', { name: /^Chapter 2/ })).toBeVisible();
+  await expect(tree().getByText('Field Lab (group)')).toBeVisible();
+
+  await nav(/^Tasks/);
+  await nav(/^Papers/);
+  await expect(tree().getByRole('button', { name: /^Chapter 2/ })).toBeVisible();
+
+  await thesis.focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(tree().getByRole('button', { name: /^Chapter 2/ })).toHaveCount(0);
+
+  await tree().getByRole('button', { name: 'Open Methods in Zotero' }).focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(opened).toEqual(['zotero://select/library/collections/COLL6']);
+});
+
+test('lists: one-click status, filter, import, check Zotero', async () => {
+  await expect(row(UNREAD)).toHaveCount(0);
+  await tree().getByRole('button', { name: /^Methods/ }).click();
+  await expect(row(UNREAD).getByText('No notes')).toBeVisible();
+
+  const reading = row(UNREAD).getByRole('button', { name: 'Reading' });
+  await reading.click();
+  await expect(reading).toHaveAttribute('aria-pressed', 'true');
+  await row(UNREAD).getByRole('button', { name: 'Import notes' }).click();
+  await expect(row(UNREAD).getByRole('button', { name: 'Update notes' })).toBeVisible();
+  await row(UNREAD).getByRole('button', { name: `Open ${UNREAD} in Zotero` }).click();
+  await expect.poll(opened).toEqual(['zotero://select/library/items/ITEM2005']);
+
+  // It is on the desk now.
+  await tree().getByRole('button', { name: /^Desk papers/ }).click();
+  await page.getByRole('searchbox', { name: 'Filter papers' }).fill('field sensors');
+  await expect(row(UNREAD)).toBeVisible();
+  await expect(row(FIRST)).toHaveCount(0);
+  await page.getByRole('searchbox', { name: 'Filter papers' }).fill('key paper');
+  await expect(row(UNREAD)).toHaveCount(0);
+  await expect(page.locator('.paper-row')).not.toHaveCount(0);
+  await page.getByRole('searchbox', { name: 'Filter papers' }).fill('');
+  await page.getByRole('group', { name: 'Show by status' }).getByRole('button', { name: 'Read', exact: true }).click();
+  await expect(row(FIRST)).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Check Zotero' }).click();
+  await expect(page.getByText('Checked just now')).toBeVisible();
+});
+
+test('paper page: highlights, my notes, tags, similar, explore', async () => {
+  await row(FIRST).getByRole('button', { name: FIRST, exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: FIRST })).toBeVisible();
+
+  const highlight = page.locator('.hl-item').first();
+  const actions = highlight.locator('.hl-actions');
+  await page.mouse.move(0, 0);
+  await expect(actions).toHaveCSS('opacity', '0');
+  await highlight.getByRole('button', { name: 'Make task' }).focus();
+  await expect(actions).toHaveCSS('opacity', '1');
+  await page.keyboard.press('Enter');
+  const text = 'Probe readings drifted by several percent over one season without recalibration.';
+  await expect.poll(async () => (await firstPaper())?.tasks.some((t) => t.text === text)).toBe(true);
+  await highlight.hover();
+  await highlight.getByRole('button', { name: 'Add to explore' }).click();
+  await expect.poll(async () => (await firstPaper())?.toExplore.some((r) => r.text === text)).toBe(true);
+  await highlight.getByRole('button', { name: 'Open p. 2 in Zotero' }).click();
+  await expect.poll(async () => (await opened())[0]).toContain('zotero://open-pdf/');
+
+  await page.getByRole('group', { name: 'Show by colour' }).getByRole('button', { name: 'definition' }).click();
+  await expect(page.locator('.hl-item')).toHaveCount(2);
+  await page.getByRole('button', { name: /^All \(10\)/ }).click();
+  // The picture is asked for when it comes near.
+  await page.locator('.hl-picture').scrollIntoViewIfNeeded();
+  await expect(page.getByRole('img', { name: 'Picture from p. 10' })).toBeVisible();
+
+  const notes = page.getByRole('textbox', { name: 'My notes' });
+  await notes.click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type(' Ask about the soil type.');
+  await expect.poll(async () => (await firstPaper())?.myNotes).toContain('Ask about the soil type.');
+
+  await page.getByRole('button', { name: '+ Tag' }).click();
+  await page.keyboard.type('chapter 3');
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await firstPaper())?.paper.tags).toContain('chapter 3');
+  await page.getByRole('button', { name: 'Remove tag chapter 3' }).click();
+  await expect.poll(async () => (await firstPaper())?.paper.tags).not.toContain('chapter 3');
+
+  const before = (await firstPaper())!.similar.length;
+  await page.getByRole('combobox', { name: 'Paper to link' }).selectOption('paper-5');
+  await page.getByRole('button', { name: 'Link', exact: true }).click();
+  await expect.poll(async () => (await firstPaper())?.similar.length).toBe(before + 1);
+  // Shown on the other paper too.
+  await expect.poll(async () => (await desk((d) => d.getPaper({ id: 'paper-5' })))?.similar.map((p) => p.id)).toContain('paper-0');
+});
+
+test('800 highlights stay quick', async () => {
+  const one = (await firstPaper()) as PaperPage;
+  const all = one.imported!.annotations;
+  one.imported!.annotations = Array.from({ length: 800 }, (_, i): ZoteroAnnotation => ({
+    ...all[i % all.length]!,
+    key: `BIG${i}`,
+    sortIndex: String(i).padStart(5, '0'),
+  }));
+  await app.evaluate(({ ipcMain }, big) => {
+    ipcMain.removeHandler('desk:getPaper');
+    ipcMain.handle('desk:getPaper', () => big);
+  }, one);
+
+  const timed = async (name: string, limit: number, act: () => Promise<unknown>) => {
+    const start = Date.now();
+    await act();
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const ms = Date.now() - start;
+    console.log(`800 highlights, ${name}: ${ms} ms`);
+    expect(ms, name).toBeLessThan(limit);
+  };
+  await timed('open', 3000, async () => {
+    await row(FIRST).getByRole('button', { name: FIRST, exact: true }).click();
+    await expect(page.locator('.hl-item')).toHaveCount(800);
+  });
+  await timed('scroll to the end', 1000, () => page.locator('.hl-item').last().scrollIntoViewIfNeeded());
+  await timed('type in my notes', 1500, async () => {
+    await page.getByRole('textbox', { name: 'My notes' }).click();
+    await page.keyboard.type('quick words');
+  });
+  await timed('filter by colour', 1500, async () => {
+    await page.getByRole('group', { name: 'Show by colour' }).getByRole('button', { name: 'heading' }).click();
+    await expect(page.locator('.hl-item')).toHaveCount(80);
+  });
+});
+
+test('axe finds nothing, in both themes', async () => {
+  test.setTimeout(120_000);
+  await page.evaluate(readFileSync(join(__dirname, '../../node_modules/axe-core/axe.min.js'), 'utf8'));
+  const found: string[] = [];
+  const check = async (where: string) => {
+    await page.waitForTimeout(250);
+    const problems = await page.evaluate(async () => {
+      const { axe } = window as unknown as { axe: typeof import('axe-core') };
+      const result = await axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] });
+      return result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).slice(0, 5).join(' | ')}`);
+    });
+    found.push(...problems.map((p) => `${where} ${p}`));
+  };
+  for (const theme of ['light', 'dark'] as const) {
+    await page.evaluate((t) => (window as unknown as { desk: Desk }).desk.updateSettings({ theme: t }), theme);
+    await nav(/^Papers/);
+    await expect(row(FIRST)).toBeVisible();
+    await check(`${theme} list`);
+    await tree().getByRole('button', { name: /^Methods/ }).click();
+    await expect(row(UNREAD)).toBeVisible();
+    await check(`${theme} collection`);
+    await tree().getByRole('button', { name: /^Desk papers/ }).click();
+    await row(FIRST).getByRole('button', { name: FIRST, exact: true }).click();
+    await expect(page.locator('.hl-item').first()).toBeVisible();
+    await check(`${theme} paper`);
+  }
+  expect(found).toEqual([]);
+});

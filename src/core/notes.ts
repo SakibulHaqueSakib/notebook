@@ -1,0 +1,118 @@
+import { isMap, isScalar, isSeq, parseDocument, stringify } from 'yaml';
+import { LOOSE_TASKS_ID } from '../shared/app';
+import type { Note, NoteKind } from '../shared/types';
+
+const folders: Record<string, NoteKind> = { Thoughts: 'thought', Meetings: 'meeting', Work: 'work', Papers: 'paper', 'AI log': 'aiLog' };
+export const kindOf = (path: string): NoteKind | undefined => path === 'Tasks.md' ? 'tasks' : /^(?:[^/]+)\/[^/]+\.md$/.test(path) && !path.includes('(conflict ') ? folders[path.split('/')[0]!] : undefined;
+export type Properties = Record<string, unknown>;
+export interface ParsedNote extends Note {
+  raw: string;
+  properties: Properties;
+  bodyStart: number;
+  yamlStart: number;
+  yamlEnd: number;
+}
+export const newline = (text: string) => text.includes('\r\n') ? '\r\n' : '\n';
+const string = (v: unknown) => typeof v === 'string';
+const strings = (v: unknown) => Array.isArray(v) && v.every(string);
+const date = (v: unknown) => string(v) && /^\d{4}-\d{2}-\d{2}$/.test(v);
+function valid(kind: NoteKind, p: Properties): boolean {
+  if (!string(p['id']) || !p['id']) return false;
+  const optional = (key: string, predicate: (v: unknown) => boolean) => p[key] == null || predicate(p[key]);
+  switch (kind) {
+    case 'thought': return date(p['date']);
+    case 'meeting': return date(p['date']) && optional('with', strings);
+    case 'work': return ['now', 'next', 'later', 'done'].includes(String(p['status'])) && ['about', 'area'].every(k => optional(k, string)) && ['started', 'finished'].every(k => optional(k, date));
+    case 'paper': return string(p['title']) && ['authors', 'zoteroKeys', 'citekeys', 'tags', 'similar'].every(k => optional(k, strings)) && ['venue', 'doi', 'why'].every(k => optional(k, string)) && optional('year', v => Number.isInteger(v)) && optional('added', date) && optional('status', v => ['planned', 'reading', 'read'].includes(String(v)));
+    case 'aiLog': return string(p['when']) && string(p['done']) && ['check', 'project'].every(k => optional(k, string));
+    default: return true;
+  }
+}
+export function parseNote(path: string, raw: string, version: string): ParsedNote | null {
+  const kind = kindOf(path);
+  if (!kind) return null;
+  const title = path.split('/').at(-1)!.slice(0, -3);
+  const bom = raw.startsWith('\uFEFF') ? 1 : 0;
+  if (kind === 'tasks') return { id: LOOSE_TASKS_ID, title, kind, path, raw, body: raw.slice(bom), version, properties: {}, bodyStart: bom, yamlStart: 0, yamlEnd: 0 };
+  const match = /^\uFEFF?---\r?\n([\s\S]*?)^---[ \t]*(?:\r?\n|$)/m.exec(raw);
+  if (!match || match.index !== 0) return null;
+  const yamlStart = raw.indexOf('\n') + 1;
+  const yamlEnd = yamlStart + match[1]!.length;
+  const doc = parseDocument(match[1]!, { uniqueKeys: true });
+  if (doc.errors.length || !isMap(doc.contents) || doc.contents.items.some(p => !isScalar(p.key) || typeof p.key.value !== 'string')) return null;
+  let properties: Properties;
+  try { properties = doc.toJS() as Properties; } catch { return null; }
+  if (!valid(kind, properties)) return null;
+  return { id: properties['id'] as string, title: kind === 'paper' ? properties['title'] as string : title, kind, path, raw, version, properties, bodyStart: match[0].length, yamlStart, yamlEnd, body: raw.slice(match[0].length) };
+}
+export function createNote(properties: Properties, body: string): string {
+  return '---\n' + stringify(properties) + '---\n' + body;
+}
+/** Only replace the value range. Missing properties are inserted before the closing marker. */
+export function setProperty(note: ParsedNote, key: string, value: unknown): string {
+  if (JSON.stringify(note.properties[key]) === JSON.stringify(value)) return note.raw;
+  const yaml = note.raw.slice(note.yamlStart, note.yamlEnd);
+  const doc = parseDocument(yaml);
+  const pair = isMap(doc.contents) ? doc.contents.items.find(p => isScalar(p.key) && p.key.value === key) : undefined;
+  const encode = (value: unknown, style?: string) => {
+    if (typeof value === 'string' && style === 'QUOTE_SINGLE' && !/[\r\n]/.test(value)) return "'" + value.replace(/'/g, "''") + "'";
+    if (typeof value === 'string' && style === 'PLAIN') {
+      const candidate = stringify(value).trimEnd();
+      if (!candidate.includes('\n')) return candidate;
+    }
+    return JSON.stringify(value);
+  };
+  const encoded = encode(value, isScalar(pair?.value) ? pair.value.type : undefined);
+  const eol = newline(note.raw);
+  if (!pair) return note.raw.slice(0, note.yamlEnd) + key + ': ' + encoded + eol + note.raw.slice(note.yamlEnd);
+  if (isSeq(pair.value) && Array.isArray(value) && pair.value.items.length === value.length && pair.value.items.every(isScalar)) {
+    let raw = note.raw;
+    for (let i = value.length - 1; i >= 0; i--) {
+      const item = pair.value.items[i];
+      if (!isScalar(item) || !item.range || item.value === value[i]) continue;
+      raw = raw.slice(0, note.yamlStart + item.range[0]) + encode(value[i], item.type) + raw.slice(note.yamlStart + item.range[1]);
+    }
+    return raw;
+  }
+  const range = pair.value && 'range' in pair.value ? pair.value.range : undefined;
+  if (!range) throw new Error('Cannot edit this property.');
+  const [start, end] = range;
+  const keyEnd = isScalar(pair.key) ? pair.key.range[1] : start;
+  const prefix = yaml.slice(keyEnd, start);
+  // Block values start on a new line. Keep the key and its comments, with an indented flow value.
+  const replacement = (start === end && !prefix.endsWith(' ') ? ' ' : '') + encoded + (start === end && yaml[start] === '#' ? ' ' : '') + (yaml.slice(start, end).endsWith('\n') ? eol : '');
+  return note.raw.slice(0, note.yamlStart + start) + replacement + note.raw.slice(note.yamlStart + end);
+}
+export const setBody = (note: ParsedNote, body: string) => note.raw.slice(0, note.bodyStart) + body;
+export interface BodyLine { line: number; text: string; start: number; end: number; fenced: boolean }
+export function lines(body: string): BodyLine[] {
+  let fence = '';
+  let offset = 0;
+  return body.split(/\r?\n/).map((text, i) => {
+    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(text);
+    const fenced = !!fence || !!marker;
+    if (marker) {
+      if (!fence) fence = marker[1]!;
+      else if (marker[1]![0] === fence[0] && marker[1]!.length >= fence.length && !marker[2]!.trim()) fence = '';
+    }
+    const start = offset;
+    const end = start + text.length;
+    offset = end + (body.slice(end, end + 2) === '\r\n' ? 2 : 1);
+    return { line: i + 1, text, start, end, fenced };
+  });
+}
+export function section(body: string, heading: string): { start: number; end: number } | null {
+  const all = lines(body);
+  const index = all.findIndex(l => !l.fenced && l.text.trimEnd() === '## ' + heading);
+  if (index < 0) return null;
+  const start = all[index + 1]?.start ?? body.length;
+  const end = all.slice(index + 1).find(l => !l.fenced && /^#{1,2}\s/.test(l.text))?.start ?? body.length;
+  return { start, end };
+}
+export function appendSection(body: string, heading: string | null, text: string): string {
+  const eol = newline(body);
+  const target = heading ? section(body, heading) : { start: 0, end: body.length };
+  if (!target) return body + (body ? (body.endsWith('\n') ? eol : eol + eol) : '') + '## ' + heading + eol + text + eol;
+  const before = body.slice(0, target.end);
+  return before + (before && !before.endsWith('\n') ? eol : '') + text + eol + body.slice(target.end);
+}

@@ -1,0 +1,35 @@
+import type { Desk } from '../../shared/types';
+import { Field, noteDraft, shortDate, useApp, useData } from '../parts';
+import { NoteList } from './NoteList';
+import { NoteEditor, NoteTasks } from './NoteParts';
+
+const load = (desk: Desk) => desk.listThoughts();
+
+export function Thoughts() {
+  const { desk, quickAdd } = useApp();
+  const { data } = useData(load);
+  return (
+    <NoteList
+      screen="thoughts"
+      title="Thoughts"
+      addLabel="New thought"
+      onAdd={() => quickAdd('thought')}
+      empty="No thoughts yet."
+      items={data}
+      meta={(t) => shortDate(t.date)}
+    >
+      {(thought) => (
+        <div key={thought.id}>
+          <Field
+            {...noteDraft(desk, 'thought', thought.id, thought.title, 'title')}
+            label="Title"
+            value={thought.title}
+            className="editor-title-input"
+          />
+          <NoteEditor kind="thought" note={thought} />
+          <NoteTasks noteId={thought.id} />
+        </div>
+      )}
+    </NoteList>
+  );
+}

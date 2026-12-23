@@ -1,0 +1,95 @@
+import { APP_NAME } from '../../shared/app';
+import type { Desk, SyncState } from '../../shared/types';
+import { ago, Icon, plural, useApp, useData, type IconName, type ScreenName } from '../parts';
+
+const loadCounts = async (desk: Desk) => {
+  const [overview, tasks, papers, sync] = await Promise.all([
+    desk.overview(),
+    desk.listTasks({}),
+    desk.listPapers({}),
+    desk.getSyncState(),
+  ]);
+  return {
+    today: overview.doNow.length,
+    tasks: tasks.length,
+    papers: papers.length,
+    work: overview.workingOn.length,
+    aiChecks: tasks.filter((t) => t.source.kind === 'ai').length,
+    sync,
+  };
+};
+
+function syncLabel({ status, conflicts, lastSyncAt }: SyncState): [look: string, text: string] {
+  if (status === 'off') return ['offline', 'Not synced'];
+  if (status === 'error') return ['error', 'Sync stopped'];
+  if (status === 'needsApproval') return ['conflict', 'Sync needs you'];
+  if (conflicts) return ['conflict', plural(conflicts, 'sync conflict')];
+  if (status === 'offline') return ['offline', 'Offline'];
+  if (status === 'syncing') return ['ok', 'Syncing…'];
+  return ['ok', lastSyncAt ? `Synced · ${ago(lastSyncAt)}` : 'Not synced yet'];
+}
+
+export function Rail({ onSearch }: { onSearch: () => void }) {
+  const { route, go, quickAdd } = useApp();
+  const { data } = useData(loadCounts);
+  const [look, label] = data ? syncLabel(data.sync) : ['ok', ''];
+
+  const item = (screen: ScreenName, icon: IconName, text: string, count?: number, dot?: string) => (
+    <button
+      type="button"
+      className="nav-item"
+      aria-current={route.screen === screen ? 'page' : undefined}
+      onClick={() => go({ screen })}
+    >
+      <Icon name={icon} />
+      {text}
+      {!!count && <span className="nav-count">{count}</span>}
+      {dot && (
+        <span className="nav-dot" title={dot}>
+          <span className="sr-only">{dot}</span>
+        </span>
+      )}
+    </button>
+  );
+
+  return (
+    <aside className="rail" aria-label="Main menu">
+      <div className="rail-brand">
+        <span className="brand-mark">
+          <span className="brand-glyph">
+            <Icon name="desk" />
+          </span>
+          {APP_NAME}
+        </span>
+      </div>
+      <div className="rail-actions">
+        <button type="button" className="rail-search-btn" onClick={onSearch} title="Search and commands">
+          <span className="rail-search-label">
+            <Icon name="search" small />
+            Search
+          </span>
+          <span className="kbd">Ctrl+K</span>
+        </button>
+        <button type="button" className="rail-add-btn" onClick={() => quickAdd()} aria-label="Quick add (Ctrl+N)" title="Quick add (Ctrl+N)">
+          <Icon name="plus" small />
+        </button>
+      </div>
+      <nav className="rail-nav" aria-label="Screens">
+        {item('today', 'today', 'Today', data?.today)}
+        {item('tasks', 'tasks', 'Tasks', data?.tasks)}
+        {item('papers', 'papers', 'Papers', data?.papers)}
+        {item('work', 'work', 'Work', data?.work)}
+        {item('meetings', 'meetings', 'Meetings')}
+        {item('thoughts', 'thoughts', 'Thoughts')}
+        {item('ailog', 'ailog', 'AI log', undefined, data?.aiChecks ? `${data.aiChecks} to check` : undefined)}
+      </nav>
+      <div className="rail-footer">
+        <button type="button" className="sync-pill" data-sync={look} onClick={() => go({ screen: 'settings', section: 'sync' })}>
+          <span className="sync-dot" aria-hidden="true" />
+          <span>{label}</span>
+        </button>
+        {item('settings', 'settings', 'Settings')}
+      </div>
+    </aside>
+  );
+}

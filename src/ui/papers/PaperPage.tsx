@@ -1,0 +1,263 @@
+/** One paper: what came from Zotero on the left, the user's own words and links beside it. */
+import { useCallback, useState } from 'react';
+import type { Desk, PaperPage as Page, PaperRef } from '../../shared/types';
+import {
+  ago,
+  arrowList,
+  Button,
+  Editor,
+  Empty,
+  ErrorLine,
+  Icon,
+  plural,
+  report,
+  SectionHead,
+  StatusMark,
+  Tag,
+  TaskRow,
+  useApp,
+  useData,
+  type Saved,
+} from '../parts';
+import { AddLine, ImportButton, StatusPicker, ZoteroButton } from './bits';
+import { Highlights } from './Highlights';
+
+const loadSettings = (desk: Desk) => desk.getSettings();
+const loadDeskPapers = (desk: Desk) => desk.listPapers({});
+
+const notes = (page: Page): Saved => ({ text: page.myNotes, version: page.myNotesVersion });
+
+function Tags({ page, paperRef }: { page: Page; paperRef: PaperRef }) {
+  const { desk } = useApp();
+  const [adding, setAdding] = useState(false);
+  const { tags } = page.paper;
+  return (
+    <>
+      {tags.map((tag) => (
+        <Tag key={tag}>
+          {tag}
+          <button
+            type="button"
+            className="tag-remove"
+            aria-label={`Remove tag ${tag}`}
+            onClick={() => void desk.updatePaper(paperRef, { tags: tags.filter((t) => t !== tag) }).then(report)}
+          >
+            ×
+          </button>
+        </Tag>
+      ))}
+      {adding ? (
+        <AddLine
+          label="New tag"
+          focus
+          onDone={() => setAdding(false)}
+          add={(tag) => desk.updatePaper(paperRef, { tags: [...new Set([...tags, tag])] })}
+        />
+      ) : (
+        <Button small variant="ghost" onClick={() => setAdding(true)}>
+          + Tag
+        </Button>
+      )}
+    </>
+  );
+}
+
+function Similar({ page, paperRef }: { page: Page; paperRef: PaperRef }) {
+  const { desk, go } = useApp();
+  const { data: all } = useData(loadDeskPapers);
+  const [other, setOther] = useState('');
+  const linked = new Set([page.paper.id, ...page.similar.map((p) => p.id)]);
+  const choices = (all ?? []).filter((p) => p.id && !linked.has(p.id));
+  return (
+    <section aria-label="Similar papers">
+      <SectionHead title="Similar papers">Linked on both sides</SectionHead>
+      <ul className="rows">
+        {page.similar.map((p) => (
+          <li key={p.id} className="side-row">
+            <div>
+              <button type="button" className="side-row-title" onClick={() => go({ screen: 'papers', paper: { id: p.id! } })}>
+                {p.title}
+              </button>
+              <div className="section-meta">{[p.authors.join(', '), p.year].filter(Boolean).join(' · ')}</div>
+            </div>
+            {p.status && <StatusMark status={p.status} />}
+            <Button
+              small
+              variant="ghost"
+              aria-label={`Unlink ${p.title}`}
+              onClick={() => void desk.setSimilar(paperRef, { id: p.id! }, false).then(report)}
+            >
+              Unlink
+            </Button>
+          </li>
+        ))}
+      </ul>
+      {!page.similar.length && <Empty>No similar papers yet.</Empty>}
+      {choices.length > 0 && (
+        <form
+          className="add-line"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!other) return;
+            void desk.setSimilar(paperRef, { id: other }, true).then((r) => report(r) && setOther(''));
+          }}
+        >
+          <select className="select" aria-label="Paper to link" value={other} onChange={(e) => setOther(e.target.value)}>
+            <option value="">Choose a paper…</option>
+            {choices.map((p) => (
+              <option key={p.id} value={p.id!}>
+                {p.title}
+              </option>
+            ))}
+          </select>
+          <Button small type="submit" disabled={!other}>
+            Link
+          </Button>
+        </form>
+      )}
+    </section>
+  );
+}
+
+export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
+  const { desk, go } = useApp();
+  const load = useCallback(
+    async (d: Desk) => ({ page: await d.getPaper(paperRef) }),
+    [paperRef],
+  );
+  const { data, failed } = useData(load);
+  const { data: settings } = useData(loadSettings);
+  const back = (
+    <Button variant="ghost" small icon="back" onClick={() => go({ screen: 'papers' })}>
+      Papers
+    </Button>
+  );
+  const page = data?.page;
+
+  if (!page) {
+    return (
+      <section className="screen" aria-label="Paper">
+        <header className="screen-topbar">{back}</header>
+        <div className="screen-scroll">
+          {failed && <ErrorLine>This paper could not be read.</ErrorLine>}
+          {data && <Empty>That paper is no longer there.</Empty>}
+        </div>
+      </section>
+    );
+  }
+
+  const { paper, imported } = page;
+  const fromZotero = paper.zoteroKeys.length > 0;
+  // Stays the same when the first save creates the paper's file.
+  const zotero = paper.zoteroKeys[0];
+  const draftId = `mynotes:${zotero ? `${zotero.groupId ?? 0}/${zotero.key}` : paper.id}`;
+
+  return (
+    <section className="screen" aria-label="Paper">
+      <header className="screen-topbar">
+        <div className="screen-title-group">
+          {back}
+          <span className="mono section-meta">{paper.citekeys[0]}</span>
+        </div>
+        <div className="topbar-actions">
+          {imported && <span className="section-meta">Updated {ago(imported.importedAt)}</span>}
+          {paper.newNotes && <Tag accent>New in Zotero</Tag>}
+          {fromZotero && <ImportButton paperRef={paperRef} hasNotes={paper.hasNotes} small={false} />}
+          <ZoteroButton text link={paper.zoteroLink} />
+        </div>
+      </header>
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+      <div className="screen-scroll paper-scroll" tabIndex={0}>
+        <div className="paper-header">
+          <h1 className="paper-title-serif">{paper.title}</h1>
+          <div className="paper-bib-line">
+            {paper.authors.length > 0 && <span>{paper.authors.join(', ')}</span>}
+            {paper.year && <span className="num">{paper.year}</span>}
+            {paper.venue && <span>{paper.venue}</span>}
+            {paper.doi && <span className="mono">doi:{paper.doi}</span>}
+          </div>
+          {paper.why && <p className="paper-why">{paper.why}</p>}
+          <div className="paper-controls-row">
+            <StatusPicker paperRef={paperRef} status={paper.status} title={paper.title} />
+            <Tags page={page} paperRef={paperRef} />
+          </div>
+        </div>
+        <div className="paper-body-grid">
+          <section aria-label="Imported notes">
+            <SectionHead title="Imported notes">
+              {imported && plural(imported.annotations.length, 'highlight')}
+            </SectionHead>
+            {imported ? (
+              <>
+                <p className="readonly-strip">
+                  <span className="readonly-words">
+                    <Icon name="lock" small /> From Zotero, read only. Updating never touches My notes.
+                  </span>
+                </p>
+                {settings && <Highlights annotations={imported.annotations} legend={settings.legend} paperRef={paperRef} />}
+              </>
+            ) : (
+              <Empty>
+                {fromZotero ? 'Nothing imported yet. Use Import notes above.' : 'This paper is not from Zotero.'}
+              </Empty>
+            )}
+          </section>
+          <div className="paper-side-col">
+            <section aria-label="My notes">
+              <SectionHead title="My notes" />
+              <Editor
+                key={draftId}
+                draftId={draftId}
+                title={paper.title}
+                route={{ screen: 'papers', paper: paperRef }}
+                label="My notes"
+                saved={notes(page)}
+                save={async (edit) => {
+                  const result = await desk.saveMyNotes(paperRef, edit);
+                  return result.ok ? { ok: true, value: notes(result.value) } : result;
+                }}
+                load={async () => {
+                  const now = await desk.getPaper(paperRef);
+                  return now && notes(now);
+                }}
+              />
+            </section>
+            <section aria-label="To do">
+              <SectionHead title="To do">{page.tasks.filter((t) => !t.done).length || null}</SectionHead>
+              {/* The arrow keys move between the tick boxes inside. */}
+              {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
+              <ul className="rows" data-list onKeyDown={arrowList}>
+                {page.tasks.map((task) => (
+                  <li key={`${task.ref.line}:${task.ref.text}`}>
+                    <TaskRow task={task} source={false} staysWhenDone />
+                  </li>
+                ))}
+              </ul>
+              <AddLine label="Add a task" add={(text) => desk.addTask({ text, paper: paperRef })} />
+            </section>
+            <Similar page={page} paperRef={paperRef} />
+            <section aria-label="References to explore">
+              <SectionHead title="References to explore">{page.toExplore.length || null}</SectionHead>
+              <ul className="rows">
+                {page.toExplore.map((item) => (
+                  <li key={`${item.ref.line}:${item.ref.text}`} className="side-row">
+                    <span className="side-row-title">{item.text}</span>
+                    <Button
+                      small
+                      variant="ghost"
+                      aria-label={`Remove ${item.text}`}
+                      onClick={() => void desk.removeToExplore(item.ref).then(report)}
+                    >
+                      Remove
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+              <AddLine label="Add a reference" add={(text) => desk.addToExplore(paperRef, text)} />
+            </section>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

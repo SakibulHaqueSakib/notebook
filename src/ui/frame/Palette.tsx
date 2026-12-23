@@ -1,0 +1,142 @@
+/** Ctrl+K: search the desk, or run a command. */
+import { useCallback, useState, type KeyboardEvent } from 'react';
+import type { Desk, NoteKind } from '../../shared/types';
+import { Dialog, Icon, noteRoute, notify, report, useApp, useData, type IconName } from '../parts';
+
+const KINDS: Record<NoteKind, [IconName, string]> = {
+  thought: ['thoughts', 'Thought'],
+  meeting: ['meetings', 'Meeting'],
+  work: ['work', 'Work'],
+  paper: ['papers', 'Paper'],
+  aiLog: ['ailog', 'AI log'],
+  tasks: ['tasks', 'Tasks'],
+};
+
+interface Item {
+  group: 'Notes' | 'Commands';
+  icon: IconName;
+  label: string;
+  meta: string;
+  run: () => void;
+}
+
+export function Palette({ onClose }: { onClose: () => void }) {
+  const { desk, go, quickAdd } = useApp();
+  const [query, setQuery] = useState('');
+  const [active, setActive] = useState(0);
+  const hits = useData(useCallback((d: Desk) => d.search(query), [query])).data;
+
+  const command = (icon: IconName, label: string, meta: string, run: () => void): Item => ({
+    group: 'Commands',
+    icon,
+    label,
+    meta,
+    run,
+  });
+  const commands = [
+    command('plus', 'Quick add', 'Ctrl+N', () => quickAdd()),
+    command('today', 'Go to Today', 'Ctrl+1', () => go({ screen: 'today' })),
+    command('tasks', 'Go to Tasks', 'Ctrl+2', () => go({ screen: 'tasks' })),
+    command('papers', 'Go to Papers', 'Ctrl+3', () => go({ screen: 'papers' })),
+    command('work', 'Go to Work', 'Ctrl+4', () => go({ screen: 'work' })),
+    command('meetings', 'Go to Meetings', 'Ctrl+5', () => go({ screen: 'meetings' })),
+    command('thoughts', 'Go to Thoughts', 'Ctrl+6', () => go({ screen: 'thoughts' })),
+    command('ailog', 'Go to AI log', 'Ctrl+7', () => go({ screen: 'ailog' })),
+    command('settings', 'Open Settings', 'Ctrl+,', () => go({ screen: 'settings' })),
+    command('refresh', 'Check Zotero', 'Papers', () => {
+      void desk.checkZotero().then((r) => report(r) && notify('Zotero checked.'));
+    }),
+    command('refresh', 'Sync now', 'Storage', () => {
+      void desk.syncNow().then((r) => report(r) && notify('Synced.'));
+    }),
+  ].filter((c) => c.label.toLowerCase().includes(query.trim().toLowerCase()));
+
+  const items: Item[] = [
+    ...(query.trim() ? (hits ?? []) : []).slice(0, 20).map((hit): Item => ({
+      group: 'Notes',
+      icon: KINDS[hit.kind][0],
+      label: hit.title,
+      meta: KINDS[hit.kind][1],
+      run: () => go(noteRoute(hit.kind, hit.id)),
+    })),
+    ...commands,
+  ];
+  const current = Math.min(active, items.length - 1);
+
+  const run = (item: Item | undefined) => {
+    if (!item) return;
+    onClose();
+    // After the dialog has given the focus back.
+    setTimeout(item.run);
+  };
+  const onKey = (event: KeyboardEvent) => {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const next = (current + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % (items.length || 1);
+      setActive(next);
+      document.getElementById(`cmdk-${next}`)?.scrollIntoView({ block: 'nearest' });
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      run(items[current]);
+    }
+  };
+
+  return (
+    <Dialog label="Search and commands" onClose={onClose}>
+      <div className="cmdk-head">
+        <Icon name="search" />
+        <input
+          className="cmdk-input"
+          data-autofocus
+          role="combobox"
+          aria-expanded="true"
+          aria-controls="cmdk-list"
+          aria-activedescendant={current >= 0 ? `cmdk-${current}` : undefined}
+          aria-label="Search notes and papers, or run a command"
+          placeholder="Search, or run a command…"
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setActive(0);
+          }}
+          onKeyDown={onKey}
+        />
+        <span className="kbd">Esc</span>
+      </div>
+      <div className="cmdk-body" role="listbox" id="cmdk-list" aria-label="Results">
+        {(['Notes', 'Commands'] as const).map((group) => {
+          if (!items.some((i) => i.group === group)) return null;
+          return (
+            <div key={group} role="group" aria-label={group}>
+              <div className="cmdk-group-label" aria-hidden="true">
+                {group}
+              </div>
+              {items.map((item, i) =>
+                item.group !== group ? null : (
+                  // The keys are handled by the input, which keeps the focus.
+                  // eslint-disable-next-line jsx-a11y/click-events-have-key-events
+                  <div
+                    key={i}
+                    id={`cmdk-${i}`}
+                    role="option"
+                    tabIndex={-1}
+                    aria-selected={i === current}
+                    className={i === current ? 'cmdk-item is-active' : 'cmdk-item'}
+                    onClick={() => run(item)}
+                  >
+                    <span className="cmdk-item-left">
+                      <Icon name={item.icon} />
+                      {item.label}
+                    </span>
+                    <span className="cmdk-item-meta">{item.meta}</span>
+                  </div>
+                ),
+              )}
+            </div>
+          );
+        })}
+        {!items.length && <p className="empty-line">Nothing found.</p>}
+      </div>
+    </Dialog>
+  );
+}

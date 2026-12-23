@@ -1,0 +1,23 @@
+.setting-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
+.setting-help, .setting-row > div:first-child { overflow-wrap: anywhere; min-width: 0; }
+.setup-text { margin: 0; padding: var(--space-3); background: var(--bg-subtle); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); overflow-x: auto; user-select: all; }
+.legend-editor-name { text-transform: capitalize; }
+.import-counts { list-style: none; padding: 0; }
+.import-preview { overflow-wrap: anywhere; }
+.problem-list { margin: var(--space-2) 0; padding-left: var(--space-4); max-height: 240px; overflow-y: auto; }
+.folder-list { display: flex; flex-wrap: wrap; gap: var(--space-2); list-style: none; margin: 0 0 var(--space-2); padding: 0; }
+.conflict-list { list-style: none; margin: 0; padding: 0; }
+.conflict { margin-bottom: var(--space-6); }
+.conflict .diff-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.diff-grid > * { min-width: 0; }
+.diff-body { max-height: 320px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* First run */
+.firstrun-shell { overflow: auto; height: 100%; min-height: 0; align-items: safe center; }
+.step-bar { list-style: none; margin: 0 0 var(--space-5); padding: 0; }
+.step-btn { cursor: default; }
+fieldset.choice-list { margin: 0 0 var(--space-5); padding: 0; }
+.choice-title, .choice-desc { display: block; }
+.choice-radio { flex: none; }
+.firstrun-or { margin: var(--space-4) 0 0; }
+.firstrun-or-actions { margin-bottom: var(--space-5); overflow-wrap: anywhere; }

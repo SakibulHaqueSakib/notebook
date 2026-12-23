@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { app, BrowserWindow } from 'electron';
 import { APP_NAME } from '../shared/app';
 import { createFakeDesk } from './fakeDesk';
+import { createDesk } from '../node/desk';
 import { serve } from './handlers';
 import { lockDown, webPreferences } from './security';
 
@@ -25,8 +26,7 @@ function createWindow(): void {
 lockDown(devUrl);
 
 void app.whenReady().then(() => {
-  // Swap for the real desk (src/node/desk.ts) when it exists.
-  serve(createFakeDesk());
+  serve(process.env.THESIS_DESK_FAKE === '1' ? createFakeDesk() : createDesk({ who: 'user' }));
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

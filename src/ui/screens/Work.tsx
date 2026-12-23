@@ -1,0 +1,234 @@
+import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
+import type { Desk, WorkItem, WorkStatus } from '../../shared/types';
+import {
+  Button,
+  Empty,
+  Field,
+  List,
+  noteDraft,
+  report,
+  Screen,
+  shortDate,
+  Tag,
+  today,
+  useApp,
+  useData,
+  type FieldName,
+} from '../parts';
+import { NoteEditor, NoteTasks } from './NoteParts';
+
+const load = (desk: Desk) => desk.listWork();
+
+const COLUMNS: [WorkStatus, string][] = [
+  ['now', 'Now'],
+  ['next', 'Next'],
+  ['later', 'Later'],
+  ['done', 'Done'],
+];
+
+/** A status change also keeps the started and finished dates true. */
+const move = (desk: Desk, item: WorkItem, status: WorkStatus) =>
+  desk
+    .updateWork(item.id, {
+      status,
+      ...(status === 'now' && !item.started && { started: today() }),
+      ...(status === 'done' && !item.finished && { finished: today() }),
+      ...(status !== 'done' && item.finished && { finished: null }),
+    })
+    .then(report);
+
+function StatusMenu({ item, onMove }: { item: WorkItem; onMove: (status: WorkStatus) => void }) {
+  return (
+    <select
+      className="select"
+      aria-label={`Status of ${item.title}`}
+      value={item.status}
+      onChange={(e) => onMove(e.target.value as WorkStatus)}
+    >
+      {COLUMNS.map(([status, label]) => (
+        <option key={status} value={status}>
+          {label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+const when = (item: WorkItem) =>
+  item.finished ? `Finished ${shortDate(item.finished)}` : item.started ? `Started ${shortDate(item.started)}` : '';
+
+function Board({ items }: { items: WorkItem[] }) {
+  const { desk, go } = useApp();
+  const [dragging, setDragging] = useState('');
+  const [over, setOver] = useState<WorkStatus>();
+  const board = useRef<HTMLDivElement>(null);
+  /** The card to focus again once it shows up in its new column. */
+  const follow = useRef<{ id: string; status: WorkStatus }>(null);
+
+  useEffect(() => {
+    const wanted = follow.current;
+    if (!wanted || !items.some((i) => i.id === wanted.id && i.status === wanted.status)) return;
+    board.current?.querySelector<HTMLElement>(`[data-work="${CSS.escape(wanted.id)}"]`)?.focus();
+    follow.current = null;
+  }, [items]);
+
+  const moveTo = (item: WorkItem, status: WorkStatus) => {
+    if (status === item.status) return;
+    follow.current = { id: item.id, status };
+    void move(desk, item, status);
+  };
+
+  const onKey = (event: KeyboardEvent, item: WorkItem) => {
+    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+    if (!step || event.altKey || event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    const next = COLUMNS[COLUMNS.findIndex(([s]) => s === item.status) + step];
+    if (next) moveTo(item, next[0]);
+  };
+
+  const drop = (event: DragEvent, status: WorkStatus) => {
+    event.preventDefault();
+    setOver(undefined);
+    const item = items.find((i) => i.id === dragging);
+    if (item) moveTo(item, status);
+  };
+
+  return (
+    <div className="board-wrap" ref={board}>
+      <div className="board-grid">
+        {COLUMNS.map(([status, label]) => {
+          const cards = items.filter((i) => i.status === status);
+          return (
+            <section
+              key={status}
+              className={over === status ? 'board-col is-over' : 'board-col'}
+              data-col={status}
+              aria-label={label}
+              onDragOver={(e) => {
+                if (!dragging) return;
+                e.preventDefault();
+                setOver(status);
+              }}
+              onDrop={(e) => drop(e, status)}
+            >
+              <div className="board-col-head">
+                <h2 className="board-col-title">{label}</h2>
+                <span className="section-meta">{cards.length}</span>
+              </div>
+              <List>
+                {cards.map((item) => (
+                  <li
+                    key={item.id}
+                    className={dragging === item.id ? 'work-slip is-dragging' : 'work-slip'}
+                    draggable
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData('text/plain', item.title);
+                      setDragging(item.id);
+                    }}
+                    onDragEnd={() => {
+                      setDragging('');
+                      setOver(undefined);
+                    }}
+                  >
+                    <h3 className="work-slip-title">
+                      <button
+                        type="button"
+                        data-row
+                        data-work={item.id}
+                        aria-keyshortcuts="ArrowLeft ArrowRight"
+                        onClick={() => go({ screen: 'work', id: item.id })}
+                        onKeyDown={(e) => onKey(e, item)}
+                      >
+                        {item.title}
+                      </button>
+                    </h3>
+                    <div className="work-slip-meta">
+                      {item.area && <Tag>{item.area}</Tag>}
+                      {item.openTasks + item.doneTasks > 0 && (
+                        <span className="num">
+                          {item.doneTasks} / {item.openTasks + item.doneTasks} tasks
+                        </span>
+                      )}
+                    </div>
+                    <div className="work-slip-foot">
+                      <span>{when(item)}</span>
+                      <StatusMenu item={item} onMove={(next) => moveTo(item, next)} />
+                    </div>
+                  </li>
+                ))}
+              </List>
+            </section>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function Detail({ item }: { item: WorkItem }) {
+  const { desk } = useApp();
+  const field = (name: FieldName, label: string, value: string, className: string) => (
+    <Field {...noteDraft(desk, 'work', item.id, item.title, name)} label={label} value={value} className={className} />
+  );
+  return (
+    <div className="editor-inner">
+      {field('title', 'Title', item.title, 'editor-title-input')}
+      <div className="props-strip">
+        <div className="prop-field">
+          <span className="prop-label">Status</span>
+          <StatusMenu item={item} onMove={(status) => void move(desk, item, status)} />
+        </div>
+        <div className="prop-field">
+          <span className="prop-label">About</span>
+          {field('about', 'About', item.about, 'input')}
+        </div>
+        <div className="prop-field">
+          <span className="prop-label">Area</span>
+          {field('area', 'Area', item.area, 'input')}
+        </div>
+        {when(item) && (
+          <div className="prop-field">
+            <span className="prop-label">Dates</span>
+            <span className="prop-value">{when(item)}</span>
+          </div>
+        )}
+      </div>
+      <NoteEditor kind="work" note={item} />
+      <NoteTasks noteId={item.id} />
+    </div>
+  );
+}
+
+export function Work() {
+  const { route, go, quickAdd } = useApp();
+  const { data } = useData(load);
+  const open = data?.find((i) => i.id === route.id);
+
+  return (
+    <Screen
+      title="Work"
+      bare
+      subtitle={!route.id && 'Drag, or use ← → on an item to move it'}
+      actions={
+        <>
+          {route.id && (
+            <Button icon="back" onClick={() => go({ screen: 'work' })}>
+              Back to board
+            </Button>
+          )}
+          <Button variant="primary" icon="plus" onClick={() => quickAdd('work')}>
+            New work
+          </Button>
+        </>
+      }
+    >
+      {!route.id ? (
+        data && <Board items={data} />
+      ) : (
+        <div className="editor-pane">
+          {open ? <Detail key={open.id} item={open} /> : data && <Empty>That item is no longer there.</Empty>}
+        </div>
+      )}
+    </Screen>
+  );
+}

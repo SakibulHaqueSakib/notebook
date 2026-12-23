@@ -1,0 +1,247 @@
+/** The tree, and next to it the papers on your desk or in one collection. */
+import { useCallback, useState } from 'react';
+import type { Desk, PaperCard, PaperRef, PaperStatus, ZoteroPaper, ZoteroRef } from '../../shared/types';
+import { ago, Button, Empty, ErrorLine, report, Screen, Segmented, Tag, useApp, useData } from '../parts';
+import { ImportButton, StatusPicker, ZoteroButton } from './bits';
+import { collectionId, Tree } from './Tree';
+
+const VIEW = 'thesis-desk:papers:view';
+const TOGGLED = 'thesis-desk:papers:tree';
+
+const storedSet = (): ReadonlySet<string> => {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(TOGGLED) ?? '[]') as string[]);
+  } catch {
+    return new Set();
+  }
+};
+
+const loadLibrary = async (desk: Desk) => {
+  const [cards, collections, zotero] = await Promise.all([
+    desk.listPapers({}),
+    desk.listZoteroCollections(),
+    desk.getZoteroStatus(),
+  ]);
+  return { cards, collections, zotero };
+};
+
+/** A row in either list. */
+interface Item {
+  key: string;
+  ref: PaperRef;
+  title: string;
+  authors: string[];
+  year: number | null;
+  venue: string;
+  citekey: string;
+  tags: string[];
+  status: PaperStatus | null;
+  hasNotes: boolean;
+  newNotes: boolean;
+  fromZotero: boolean;
+  link: string | null;
+}
+
+const fromCard = (p: PaperCard): Item => ({
+  key: p.id ?? p.title,
+  ref: p.id ? { id: p.id } : { zotero: p.zoteroKeys[0]! },
+  title: p.title,
+  authors: p.authors,
+  year: p.year,
+  venue: p.venue,
+  citekey: p.citekeys[0] ?? '',
+  tags: p.tags,
+  status: p.status,
+  hasNotes: p.hasNotes,
+  newNotes: p.newNotes,
+  fromZotero: p.zoteroKeys.length > 0,
+  link: p.zoteroLink,
+});
+
+const fromZotero = (z: ZoteroPaper, card: PaperCard | undefined): Item => ({
+  key: `${z.ref.groupId ?? 0}/${z.ref.key}`,
+  ref: { zotero: z.ref },
+  title: z.title,
+  authors: z.authors,
+  year: z.year,
+  venue: z.venue,
+  citekey: z.citekey ?? '',
+  tags: card?.tags ?? [],
+  status: z.status,
+  hasNotes: z.hasNotes,
+  newNotes: z.newNotes,
+  fromZotero: true,
+  link: z.link,
+});
+
+function Row({ item }: { item: Item }) {
+  const { go } = useApp();
+  return (
+    <li className="paper-row">
+      <div>
+        <h2 className="paper-row-title">
+          <button type="button" data-row onClick={() => go({ screen: 'papers', paper: item.ref })}>
+            {item.title}
+          </button>
+        </h2>
+        <div className="paper-row-meta">
+          {item.authors.length > 0 && <span>{item.authors.join(', ')}</span>}
+          {item.year && <span className="num">{item.year}</span>}
+          {item.venue && <span>{item.venue}</span>}
+          {item.citekey && <span className="mono">{item.citekey}</span>}
+          {item.tags.map((tag) => (
+            <Tag key={tag}>{tag}</Tag>
+          ))}
+        </div>
+      </div>
+      <div className="paper-row-actions">
+        {item.newNotes && <Tag accent>New in Zotero</Tag>}
+        <span className={item.hasNotes ? 'notes-indicator' : 'notes-indicator notes-indicator--none'}>
+          {item.hasNotes ? 'Has notes' : 'No notes'}
+        </span>
+        <StatusPicker paperRef={item.ref} status={item.status} title={item.title} />
+        {item.fromZotero && <ImportButton paperRef={item.ref} hasNotes={item.hasNotes} />}
+        <ZoteroButton link={item.link} label={`Open ${item.title} in Zotero`} />
+      </div>
+    </li>
+  );
+}
+
+type Filter = 'all' | PaperStatus;
+const FILTERS = [
+  ['all', 'All'],
+  ['reading', 'Reading'],
+  ['planned', 'Planned'],
+  ['read', 'Read'],
+] as const;
+
+export function Library() {
+  const { desk, go } = useApp();
+  const { data, failed } = useData(loadLibrary);
+  const [view, setView] = useState(() => localStorage.getItem(VIEW) ?? '');
+  const [toggled, setToggled] = useState(storedSet);
+  const [filter, setFilter] = useState<Filter>('all');
+  const [words, setWords] = useState('');
+  const [checking, setChecking] = useState(false);
+
+  const collection = data?.collections.find((c) => collectionId(c.ref) === view);
+  const chosen = collection ? view : '';
+  const groupId = collection?.ref.groupId ?? null;
+  const key = collection?.ref.key ?? '';
+  const loadPapers = useCallback(
+    async (d: Desk) => {
+      const ref: ZoteroRef = { groupId, key };
+      return { of: collectionId(ref), papers: key ? await d.listZoteroPapers(ref) : [] };
+    },
+    [groupId, key],
+  );
+  const inCollection = useData(loadPapers).data;
+
+  const choose = (id: string) => {
+    setView(id);
+    localStorage.setItem(VIEW, id);
+  };
+  const toggle = (id: string) =>
+    setToggled((old) => {
+      const next = new Set(old);
+      if (!next.delete(id)) next.add(id);
+      localStorage.setItem(TOGGLED, JSON.stringify([...next]));
+      return next;
+    });
+
+  const cards = data?.cards ?? [];
+  const byId = new Map(cards.map((c) => [c.id, c]));
+  const items = !collection
+    ? data && cards.map(fromCard)
+    : inCollection && inCollection.of === chosen
+      ? inCollection.papers.map((z) => fromZotero(z, byId.get(z.paperId)))
+      : undefined;
+
+  const needle = words.trim().toLowerCase();
+  const shown = items?.filter(
+    (i) =>
+      (filter === 'all' || i.status === filter) &&
+      (!needle || [i.title, ...i.authors, ...i.tags, i.citekey, i.venue, i.year ?? ''].join('\n').toLowerCase().includes(needle)),
+  );
+
+  const zotero = data?.zotero;
+  const check = () => {
+    setChecking(true);
+    void desk
+      .checkZotero()
+      .then(report)
+      .finally(() => setChecking(false));
+  };
+
+  return (
+    <Screen
+      bare
+      title={collection?.name ?? 'Desk papers'}
+      subtitle={
+        collection ? `Zotero collection · ${collection.count} items` : 'Papers with imported notes or a status'
+      }
+      actions={
+        <>
+          {zotero?.checkedAt && <span className="section-meta num">Checked {ago(zotero.checkedAt)}</span>}
+          <Button icon="refresh" disabled={checking || !zotero?.folder} onClick={check}>
+            {checking ? 'Checking…' : 'Check Zotero'}
+          </Button>
+          {collection && <ZoteroButton text link={collection.link} />}
+        </>
+      }
+    >
+      <div className="papers-split">
+        <Tree
+          collections={data?.collections ?? []}
+          chosen={chosen}
+          toggled={toggled}
+          toggle={toggle}
+          choose={choose}
+          deskCount={cards.length}
+        />
+        <div className="papers-main">
+          <div className="papers-toolbar">
+            <Segmented label="Show by status" options={FILTERS} value={filter} onChange={setFilter} />
+            <input
+              type="search"
+              className="input papers-search"
+              aria-label="Filter papers"
+              placeholder="Filter by title, author, tag…"
+              value={words}
+              onChange={(e) => setWords(e.target.value)}
+              onKeyDown={(e) => e.key === 'Escape' && setWords('')}
+            />
+          </div>
+          {/* Reachable by keyboard, so it can be scrolled. */}
+          {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+          <div className="papers-list-scroll" tabIndex={0}>
+            {failed && <ErrorLine>The papers could not be read.</ErrorLine>}
+            {zotero?.problem && <ErrorLine>{zotero.problem.message}</ErrorLine>}
+            {zotero && !zotero.folder && (
+              <p className="empty-line">
+                Zotero is not connected.{' '}
+                <Button small onClick={() => go({ screen: 'settings' })}>
+                  Open settings
+                </Button>
+              </p>
+            )}
+            <ul className="rows">
+              {shown?.map((item) => (
+                <Row key={item.key} item={item} />
+              ))}
+            </ul>
+            {shown?.length === 0 && (
+              <Empty>
+                {items?.length
+                  ? 'No paper matches.'
+                  : collection
+                    ? 'No papers in this collection.'
+                    : 'No papers on your desk yet. Choose a collection, then set a status or import notes.'}
+              </Empty>
+            )}
+          </div>
+        </div>
+      </div>
+    </Screen>
+  );
+}

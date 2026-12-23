@@ -8,10 +8,10 @@ import './style.css';
 document.title = APP_NAME;
 const root = createRoot(document.getElementById('root')!);
 
-void connect().then(({ desk }) =>
+void connect().then(({ desk, shell }) =>
   root.render(
     <StrictMode>
-      <App desk={desk} />
+      <App desk={desk} shell={shell} />
     </StrictMode>,
   ),
 );
