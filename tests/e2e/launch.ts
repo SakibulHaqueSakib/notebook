@@ -60,6 +60,8 @@ export async function launch(): Promise<{ app: ElectronApplication; close: () =>
     rmSync(home, { recursive: true, force: true });
     throw error;
   });
+  // A Mac finds the home folder without HOME; without this a test would write in the real one.
+  await app.evaluate(({ app }, path) => app.setPath('home', path), home);
 
   return {
     app,

@@ -62,7 +62,7 @@ step 'arm64 app: desk, quit, command line, MCP, menu, Dock' packaged arm64 packa
 step 'app from the x64 .dmg' install x64
 step 'x64 signature' signature x64
 # Under Rosetta, so this is not the same as a real Intel Mac.
-step 'x64 app under Rosetta: first run and MCP' packaged x64 packaged agents -g 'first run makes|agents use stdio'
+step 'x64 app under Rosetta: first run and MCP' packaged x64 packaged agents -g 'first run makes|agents use stdio' --timeout=180000
 
 echo "failed steps: ${failed[*]:-none}"
 [ ${#failed[@]} -eq 0 ]

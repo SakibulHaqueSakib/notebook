@@ -31,6 +31,8 @@ test.beforeEach(async () => {
     shell.openExternal = async (url) => void links.push(url);
   });
   page = await app.firstWindow();
+  // Both halves of a paper page, also on a small screen (below 1200 px they are tabs).
+  await page.setViewportSize({ width: 1280, height: 820 });
   await nav(/^Papers/);
   await expect(page.getByRole('heading', { level: 1, name: 'My papers' })).toBeVisible();
 });

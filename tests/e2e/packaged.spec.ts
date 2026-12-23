@@ -42,6 +42,8 @@ async function start(): Promise<void> {
     env: env(),
     chromiumSandbox: mac,
   });
+  // A Mac finds the home folder without HOME.
+  await app.evaluate(({ app }, path) => app.setPath('home', path), home);
   page = await app.firstWindow();
 }
 async function stop(): Promise<void> {
@@ -76,11 +78,13 @@ async function ready(): Promise<void> {
   if (!app) await start();
   if ((await desk((d) => d.getSettings())).setupDone) return;
   const folder = await page.evaluate(() => (window as unknown as { shell: Shell }).shell.suggestedFolder());
-  await desk(async (d, path) => {
-    await d.createDesk(path);
+  const made = await desk(async (d, path) => {
+    const created = await d.createDesk(path);
     await d.updateSettings({ setupDone: true, agentAccess: 'write' });
     await d.addTask({ text: 'Order new filter paper' });
+    return created.ok;
   }, folder);
+  expect(made).toBe(true);
   await expect(page.getByRole('navigation', { name: 'Screens' })).toBeVisible();
 }
 
@@ -99,10 +103,10 @@ test.afterEach(async () => {
 
 test('first run makes a desk, finds Zotero, and a task is still there after quitting', async () => {
   await start();
-  console.log('app.getPath(home):', await app!.evaluate(({ app }) => app.getPath('home')), 'HOME:', home);
   await shot('first-run');
   await button('Continue').click();
   const suggested = await page.evaluate(() => (window as unknown as { shell: Shell }).shell.suggestedFolder());
+  expect(suggested).toBe(join(home, 'Notebook'));
   await button('Use this folder').click();
   await button('Skip').click();
   // ~/Zotero is found without choosing anything.
