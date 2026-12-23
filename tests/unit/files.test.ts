@@ -55,6 +55,32 @@ test('a stale lock with a reused PID is reclaimed', async () => {
   await expect(withLock(ctx.deskId, async () => 'acquired')).resolves.toBe('acquired');
 });
 
+// Only Windows stops a rename because someone has the file open.
+test.runIf(process.platform === 'win32')('a file another program holds is saved once it lets go, or refused in plain words', async () => {
+  const file = path.join(ctx.root, 'a.md');
+  await fs.writeFile(file, 'before');
+  const hold = async (ms: number) => {
+    const child = spawn('powershell.exe', ['-NoProfile', '-Command',
+      `$f = [IO.File]::Open('${file}', 'Open', 'Read', 'Read'); 'held'; Start-Sleep -Milliseconds ${ms}; $f.Close()`], { stdio: ['ignore', 'pipe', 'inherit'] });
+    await once(child.stdout, 'data');
+    return child;
+  };
+  let child = await hold(700);
+  expect((await replaceFile(ctx, 'a.md', Buffer.from('after'), hashBytes(Buffer.from('before')))).ok).toBe(true);
+  child.kill();
+  child = await hold(60_000);
+  try {
+    expect(await replaceFile(ctx, 'a.md', Buffer.from('later'), hashBytes(Buffer.from('after'))))
+      .toMatchObject({ ok: false, problem: { message: 'Another program has this file open. Close it there and try again.' } });
+    expect(await fs.readdir(ctx.root)).toEqual(['a.md']);
+    expect(await fs.readFile(file, 'utf8')).toBe('after');
+  } finally {
+    const gone = once(child, 'exit');
+    child.kill();
+    await gone;
+  }
+}, 30_000);
+
 test('separate processes take the lock one at a time', async () => {
   const moduleUrl = new URL('../../src/node/files.ts', import.meta.url).href;
   const counter = path.join(dir, 'counter');
@@ -68,7 +94,7 @@ test('separate processes take the lock one at a time', async () => {
   const exits = Array.from({ length: 4 }, () => once(spawn(process.execPath, ['--input-type=module', '-e', script], {
     env: { ...process.env, NOTEBOOK_STATE: path.join(dir, 'state') }, stdio: ['ignore', 'ignore', 'inherit'],
   }), 'exit'));
-  expect((await Promise.all(exits)).map(([code]) => code)).toEqual([0, 0, 0, 0]);
+  expect((await Promise.all(exits)).map(([code]) => code as number)).toEqual([0, 0, 0, 0]);
   expect(await fs.readFile(counter, 'utf8')).toBe('100');
 }, 60_000);
 

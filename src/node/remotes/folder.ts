@@ -1,7 +1,7 @@
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { atomicWrite, hashBytes, isMissing, readBytes, safePath, validateRelative, publishTemp } from '../files';
+import { atomicWrite, hashBytes, isMissing, readBytes, rename, safePath, validateRelative, publishTemp } from '../files';
 import { ignoredPath } from '../../core/syncPlan';
 import type { Version } from '../../shared/types';
 
@@ -143,7 +143,7 @@ export class FolderRemote implements Remote {
       rel, expected: expected.version, at: new Date().toISOString(),
     })));
     await this.afterStep?.('remote trash prepare');
-    try { await safePath(this.root, rel); await fs.rename(src, stagePath); }
+    try { await safePath(this.root, rel); await rename(src, stagePath); }
     catch (error) {
       // A mount can complete the rename and still report a failure.
       if (await this.read(staging + '/data')) return this.finishTrash(staging);

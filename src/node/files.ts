@@ -88,6 +88,21 @@ class FileChanged extends Error {}
 class Overtaken extends FileChanged {
   constructor(file: string) { super('Published file differs: ' + path.basename(file)); }
 }
+/** Windows refuses to replace or move a file that another program has open, often only for a moment. */
+function isHeld(error: unknown): boolean {
+  return platform() === 'win32' && ['EPERM', 'EACCES', 'EBUSY'].includes((error as NodeJS.ErrnoException).code || '');
+}
+/** Rename, trying again for some seconds while the file is held. `guard` must still hold before each new try. */
+export async function rename(from: string, to: string, guard?: () => Promise<boolean>): Promise<void> {
+  for (let wait = 25; ; wait *= 2) {
+    try { return await fs.rename(from, to); }
+    catch (error) {
+      if (!isHeld(error) || wait > 1600) throw error;
+      await delay(wait);
+      if (guard && !await guard()) throw new FileChanged();
+    }
+  }
+}
 export async function atomicWrite(file: string, bytes: Buffer, guard?: () => Promise<boolean>, createOnly = false): Promise<void> {
   await fs.mkdir(path.dirname(file), { recursive: true });
   const temp = path.join(path.dirname(file), '.notebook-tmp-' + randomUUID());
@@ -98,7 +113,7 @@ export async function atomicWrite(file: string, bytes: Buffer, guard?: () => Pro
     if (guard && !await guard()) throw new FileChanged();
     if (createOnly) await publishTemp(temp, file, bytes, guard);
     else {
-      try { await fs.rename(temp, file); }
+      try { await rename(temp, file, guard); }
       catch (error) { if (!await hasPublished(file, bytes)) throw error; }
       if (!await hasPublished(file, bytes)) throw new Overtaken(file);
     }
@@ -124,7 +139,7 @@ export async function publishTemp(temp: string, file: string, bytes: Buffer, gua
       throw error;
     }
     if (guard && !await guard()) throw new FileChanged();
-    try { await fs.rename(temp, file); }
+    try { await rename(temp, file, guard); }
     catch (error) {
       if (!await hasPublished(file, bytes)) {
         await dropPartial(file, bytes);
@@ -288,7 +303,9 @@ function changed(): Result<never> {
   return { ok: false, problem: { code: 'changed', message: 'File changed. Reload and try again.' } };
 }
 function failed(error: unknown): Result<never> {
-  return { ok: false, problem: { code: 'storage', message: error instanceof Error ? error.message : 'File write failed' } };
+  const message = isHeld(error) ? 'Another program has this file open. Close it there and try again.'
+    : error instanceof Error ? error.message : 'File write failed';
+  return { ok: false, problem: { code: 'storage', message } };
 }
 export async function replaceFile(ctx: FileContext, rel: string, bytes: Buffer, expected: Version | null): Promise<Result<Version>> {
   try {
@@ -326,7 +343,7 @@ export async function removeFile(ctx: FileContext, rel: string, expected: Versio
     await preserve(ctx, rel, old, ctx.why ?? 'removed');
     const file = await safePath(ctx.root, rel);
     const staged = path.join(path.dirname(file), '.notebook-tmp-remove-' + expected + '-' + randomUUID());
-    await fs.rename(file, staged);
+    await rename(file, staged);
     const moved = await readBytes(path.dirname(staged), path.basename(staged));
     if (!moved) throw new Error('Removed file is missing');
     if (moved.version !== expected) {
