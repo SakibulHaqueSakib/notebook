@@ -1,7 +1,7 @@
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { atomicWrite, hashBytes, isMissing, readBytes, safePath, validateRelative, publishTemp } from '../files';
+import { atomicWrite, hashBytes, isMissing, readBytes, safePath, validateRelative, publishTemp, writeStagingFile } from '../files';
 import { ignoredPath } from '../../core/syncPlan';
 import type { Version } from '../../shared/types';
 
@@ -73,6 +73,8 @@ export async function listFolder(root: string): Promise<string[]> {
   return files.sort();
 }
 
+type Move = { rel: string; expected: Version; at: string };
+
 export class FolderRemote implements Remote {
   readonly id: string;
   constructor(readonly root: string, private readonly afterStep?: (step: string) => void | Promise<void>) {
@@ -94,17 +96,40 @@ export class FolderRemote implements Remote {
   async read(rel: string): Promise<RemoteFile | null> { return readBytes(this.root, rel); }
 
   /** Finish a move that was interrupted after the old file left its original name. */
-  private async finishTrash(staging: string): Promise<boolean> {
-    const metaFile = await readBytes(this.root, staging + '/move.json');
-    if (!metaFile) return false;
-    const meta = JSON.parse(metaFile.bytes.toString('utf8')) as { rel: string; expected: Version; at: string };
-    validateRelative(meta.rel);
+  private async finishTrash(staging: string, prepared?: Move): Promise<boolean> {
     const moved = await readBytes(this.root, staging + '/data');
     if (!moved) return false;
-    const trash = await safePath(this.root, '.notebook-trash/' + moved.version);
-    // Copy to the hash name before removing the pending file. Another computer
-    // may finish the very same pending move; both writes hold the same bytes.
-    await atomicWrite(trash, moved.bytes);
+    // A crash during creation of move.json leaves no data to recover.
+    const metaFile = prepared ? null : await readBytes(this.root, staging + '/move.json');
+    if (!prepared && !metaFile) return false;
+    const meta = prepared ?? JSON.parse(metaFile!.bytes.toString('utf8')) as Move;
+    validateRelative(meta.rel);
+    const trashRel = '.notebook-trash/' + moved.version;
+    const trash = await safePath(this.root, trashRel);
+    // When the moved bytes are the expected version, the pending data itself
+    // can be published to its hash name. Unexpected bytes must remain pending
+    // until their conflict copy is also published.
+    if (moved.version === meta.expected) {
+      const previous = await this.read(trashRel);
+      if (previous && previous.version !== moved.version) throw new Error('Damaged storage history: ' + trashRel);
+      if (!previous) {
+        const data = await safePath(this.root, staging + '/data');
+        try { await fs.rename(data, trash); }
+        catch (error) {
+          if ((await this.read(trashRel))?.version !== moved.version) throw error;
+        }
+        if ((await this.read(trashRel))?.version !== moved.version) {
+          // A bad mount can report success for a partial move. Keep the bytes in
+          // the pending file again, so recovery can retry without losing them.
+          if (!await this.read(staging + '/data')) await atomicWrite(data, moved.bytes);
+          throw new Error('Storage history changed: ' + trashRel);
+        }
+      }
+    } else {
+      await atomicWrite(trash, moved.bytes, async () => !await this.read(trashRel), true).catch(async error => {
+        if ((await this.read(trashRel))?.version !== moved.version) throw error;
+      });
+    }
     await this.afterStep?.('remote trash hash');
     if (moved.version !== meta.expected) {
       // A name that already holds other bytes (a damaged write) is left alone; take the next one.
@@ -136,44 +161,41 @@ export class FolderRemote implements Remote {
     }
   }
   private async moveToTrash(rel: string, expected: RemoteFile): Promise<boolean> {
-    const src = await safePath(this.root, rel);
     const staging = '.notebook-trash/pending-' + expected.version + '-' + randomUUID();
     const stagePath = await safePath(this.root, staging + '/data');
-    await atomicWrite(await safePath(this.root, staging + '/move.json'), Buffer.from(JSON.stringify({
-      rel, expected: expected.version, at: new Date().toISOString(),
-    })));
+    const meta: Move = { rel, expected: expected.version, at: new Date().toISOString() };
+    await writeStagingFile(path.join(path.dirname(stagePath), 'move.json'), Buffer.from(JSON.stringify(meta)));
     await this.afterStep?.('remote trash prepare');
-    try { await safePath(this.root, rel); await fs.rename(src, stagePath); }
+    try { await fs.rename(await safePath(this.root, rel), stagePath); }
     catch (error) {
       // A mount can complete the rename and still report a failure.
-      if (await this.read(staging + '/data')) return this.finishTrash(staging);
+      if (await this.read(staging + '/data')) return this.finishTrash(staging, meta);
       await fs.rm(path.dirname(stagePath), { recursive: true, force: true });
       if (isMissing(error)) return false;
       throw error;
     }
     await this.afterStep?.('remote move to trash');
-    return this.finishTrash(staging);
+    return this.finishTrash(staging, meta);
   }
   async replace(rel: string, bytes: Buffer, expected: RemoteFile | null): Promise<boolean> {
     const destination = await safePath(this.root, rel);
     const hash = hashBytes(bytes);
     const temp = path.join(path.dirname(destination), '.notebook-tmp-' + randomUUID());
-    await atomicWrite(temp, bytes);
     try {
+      await writeStagingFile(temp, bytes);
       await this.afterStep?.('remote temp');
       const current = await this.read(rel);
       if (current?.version === hash) return true;
       if ((current?.version ?? null) !== (expected?.version ?? null)) return false;
       if (expected && !await this.moveToTrash(rel, expected)) return false;
-      if (await this.read(rel)) return false;
-      await safePath(this.root, rel);
+      if (expected) await safePath(this.root, rel);
       try {
         await publishTemp(temp, destination, bytes, async () => !await this.read(rel));
       } catch {
         if ((await this.read(rel))?.version !== hash) return false;
       }
       await this.afterStep?.('remote publish');
-      return (await this.read(rel))?.version === hash;
+      return true;
     } finally { await fs.rm(temp, { force: true }); }
   }
   async remove(rel: string, expected: RemoteFile): Promise<boolean> {

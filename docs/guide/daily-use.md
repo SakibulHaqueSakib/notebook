@@ -92,3 +92,11 @@ Every overwrite or removal keeps the previous copy on this computer for **90 day
 ### Ask AI to read a paper
 
 On a paper, use **For AI** to request a summary of your notes or the full paper. The request waits until an agent connects and finishes it. Summaries appear on the paper and can be requested again. For full papers, install Docling in **Settings → Full paper reading**. It needs several GB of downloads and reads PDFs on this computer. An agent with reading access can send what it reads to its AI provider.
+
+## Storage and copies
+
+In Settings, choose **When to sync**. Automatic sends changes as you work. **Only when I press Sync** waits until you press Sync in the sidebar. The sidebar counts local files waiting to sync. During a first upload you can keep working. The sidebar shows how many files have synced. Agents cannot start a manual sync.
+
+If enabled in your build, sign in to Google Drive, choose a Notebook folder or make a new one, and review the preview before connecting.
+
+**Save a copy** creates a ZIP containing the desk files. **Bring in a copy** previews what will be brought in, keeps both versions of different notes, and never removes files. Choose a new location for a ZIP during first run. If you already have a desk open, only copies of that desk can be brought in.

@@ -11,6 +11,7 @@ const inFolder = (target: StorageTarget) => target.kind === 'folder' ? target.pa
 /** The calls that name a folder of this computer, and where in their arguments. */
 const folderArgs: { [M in DeskMethod]?: (...args: Parameters<Desk[M]>) => (string | null | undefined)[] } = {
   createDesk: (folder) => [folder],
+  bringCopy: (_file, folder) => [folder],
   openDesk: (folder) => [folder],
   openSyncedDesk: (target, folder) => [inFolder(target), folder],
   previewStorage: (target) => [inFolder(target)],
@@ -24,6 +25,7 @@ const folderArgs: { [M in DeskMethod]?: (...args: Parameters<Desk[M]>) => (strin
 export function serve(desk: Desk): void {
   // The page may name only folders the user chose, or ones the settings already hold.
   const chosen = new Set<string>();
+  const copies = new Map<string, boolean>();
   const approve = (folder: string) => { chosen.add(resolve(folder)); return folder; };
   async function approved(folder: string): Promise<boolean> {
     if (chosen.has(resolve(folder))) return true;
@@ -44,6 +46,15 @@ export function serve(desk: Desk): void {
       const picked = await dialog.showOpenDialog(window, { properties: ['openDirectory', 'createDirectory'] });
       const folder = picked.filePaths[0];
       return folder ? approve(folder) : null;
+    },
+    pickCopy: async (save) => {
+      const window = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+      if (!window) return null;
+      const filters = [{ name: 'Desk copy', extensions: ['zip'] }];
+      const file = save ? (await dialog.showSaveDialog(window, { defaultPath: 'Notebook.zip', filters })).filePath :
+        (await dialog.showOpenDialog(window, { properties: ['openFile'], filters })).filePaths[0];
+      if (file) copies.set(file, save);
+      return file ?? null;
     },
     suggestedFolder: async () => approve(join(app.getPath('home'), APP_NAME)),
     appVersion: async () => app.getVersion(),
@@ -66,6 +77,8 @@ export function serve(desk: Desk): void {
       for (const folder of named?.(...args) ?? []) {
         if (folder && !await approved(folder)) return { ok: false, problem: { code: 'notAllowed', message: 'Choose the folder with the button.' } };
       }
+      if (['saveCopy', 'previewCopy', 'bringCopy'].includes(name) && copies.get(args[0] as string) !== (name === 'saveCopy'))
+        return { ok: false, problem: { code: 'notAllowed', message: 'Choose the copy with the button.' } };
       const result = await method(...args);
       // The preview gives the folder back with links resolved; that is the one brought in next.
       if (name === 'previewVaultImport') {

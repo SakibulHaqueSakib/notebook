@@ -7,6 +7,7 @@ import { Meanings } from '../papers/Meanings';
 import { Conflicts } from './Conflicts';
 import { History } from './History';
 import { StoragePicker } from './StoragePicker';
+import { CopyPicker } from './CopyPicker';
 import { VaultImport } from './VaultImport';
 import { AGENT_CHOICES, friendlyName } from './words';
 import './settings.css';
@@ -50,8 +51,8 @@ function Row({ label, help, children }: { label: string; help?: ReactNode; child
   );
 }
 
-function syncWords({ status, lastSyncAt }: SyncState): string {
-  if (status === 'syncing') return 'Syncing now.';
+function syncWords({ status, lastSyncAt, progress }: SyncState): string {
+  if (status === 'syncing') return progress?.text ?? 'Syncing now.';
   if (status === 'offline') return 'The storage cannot be reached.';
   return lastSyncAt ? `Last synced ${ago(lastSyncAt)}.` : 'Not synced yet.';
 }
@@ -62,6 +63,9 @@ function Storage({ settings, sync }: { settings: WorkspaceSettings; sync: SyncSt
   const { removals } = sync;
   return (
     <Section title="Sync" about="Your desk works offline. Sync copies changes to and from your storage.">
+      <Row label="When to sync">
+        <Segmented label="When to sync" options={[['automatic', 'Automatic'], ['manual', 'Only when I press Sync']]} value={settings.syncMode ?? 'automatic'} onChange={(syncMode) => void desk.updateSettings({ syncMode }).then(report)} />
+      </Row>
       {sync.problem && <ErrorLine>{sync.problem.message}</ErrorLine>}
       {removals && (
         <div className="conflict-box" role="alert">
@@ -76,6 +80,7 @@ function Storage({ settings, sync }: { settings: WorkspaceSettings; sync: SyncSt
           </Button>
         </div>
       )}
+      <Row label="Copies by hand"><CopyPicker /></Row>
       {sync.conflicts > 0 && (
         <Row label={plural(sync.conflicts, 'sync conflict')} help="Both copies were saved.">
           <Button onClick={() => go({ screen: 'settings', section: 'conflicts' })}>Review</Button>
@@ -83,7 +88,7 @@ function Storage({ settings, sync }: { settings: WorkspaceSettings; sync: SyncSt
       )}
       {storage ? (
         <Row
-          label={storage.kind === 'folder' ? 'Synced folder' : 'OneDrive folder'}
+          label={storage.kind === 'folder' ? 'Synced folder' : storage.kind === 'googledrive' ? 'Google Drive folder' : 'OneDrive folder'}
           help={
             <>
               <span className="mono">{storage.path}</span> · {syncWords(sync)}

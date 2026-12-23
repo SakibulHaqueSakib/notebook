@@ -19,8 +19,10 @@ import { readSettings, saveSettings } from './settings';
 import { readLegend, writeLegend } from './legend';
 import { downloadDesk, SyncService } from './sync';
 import type { OneDriveAuth } from './onedriveAuth';
+import type { GoogleDriveAuth } from './googledriveAuth';
 import { FolderRemote } from './remotes/folder';
 import * as fulltext from './fulltext';
+import { saveCopy, withCopy } from './copies';
 import * as zotero from './zotero';
 import * as vaultImport from './vaultImport';
 import type { ZoteroSnapshot } from './zotero';
@@ -55,7 +57,7 @@ const byNewest = <T>(items: T[], date: (item: T) => string) => items.sort((a,b) 
 const asShown = (value: unknown) => Array.isArray(value) ? value.join(', ') : typeof value === 'string' ? value : '';
 interface ActivityRecord extends Activity { before: string | null; after: string | null; renamedFrom?: string }
 
-export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?: OneDriveAuth }): Desk {
+export function createDesk({ who, oneDrive, googleDrive }: { who: 'user' | 'agent'; oneDrive?: OneDriveAuth; googleDrive?: GoogleDriveAuth }): Desk {
   const listeners = new Set<() => void>();
   // Keep the versions actually read by a screen so external edits can be compared property by property.
   const observed = new Map<string, ParsedNote>();
@@ -91,15 +93,18 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
   }
   let sync: SyncService | undefined;
   let syncKey = '';
+  const syncIdentity = (ctx: FileContext | null, settings: WorkspaceSettings) =>
+    JSON.stringify([ctx, settings.storage, settings.deviceName, settings.syncMode]);
   async function syncService(settings?: WorkspaceSettings): Promise<SyncService> {
     settings ??= await readSettings();
     const ctx = settings.folder ? await openWorkspace(settings.folder) : null;
     await oneDrive?.accountName();
-    const key = JSON.stringify([ctx, settings.storage, settings.deviceName]);
+    await googleDrive?.accountName();
+    const key = syncIdentity(ctx, settings);
     if (!sync || key !== syncKey) {
       sync?.stop();
       syncKey = key;
-      sync = new SyncService(ctx && { ...ctx, why: 'sync' }, { deviceName: settings.deviceName, target: settings.storage, onChange: notify, oneDrive: oneDrive ? target => oneDrive.remote(target.path) : undefined });
+      sync = new SyncService(ctx && { ...ctx, why: 'sync' }, { deviceName: settings.deviceName, manual: settings.syncMode === 'manual', target: settings.storage, onChange: notify, oneDrive: oneDrive ? target => oneDrive.remote(target.path) : undefined, googleDrive: googleDrive ? target => googleDrive.remote(target.path) : undefined });
       if (who === 'user' && settings.storage) sync.start();
     }
     return sync;
@@ -490,14 +495,16 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
       const ctx = settings.folder ? await openWorkspace(settings.folder).catch(() => null) : null;
       // An unreadable desk file must not stop the app from opening.
       const legend = ctx ? await readLegend(ctx, settings.legend).catch(() => settings.legend) : settings.legend;
-      return { ...settings, legend, deskId: ctx?.deskId ?? null, oneDriveAvailable: !!oneDrive, oneDriveAccount: await oneDrive?.accountName() ?? null };
+      return { ...settings, legend, deskId: ctx?.deskId ?? null, googleDriveAvailable: !!googleDrive, googleDriveAccount: await googleDrive?.accountName() ?? null, oneDriveAvailable: !!oneDrive, oneDriveAccount: await oneDrive?.accountName() ?? null };
     },
     async updateSettings({ legend, ...p }) {
       if (who === 'agent') return fail('notAllowed', 'Agents cannot change settings.');
       // The colour meanings belong to the desk; the rest to this computer.
       if (legend) { const saved = await mutate(ctx => writeLegend(ctx, legend)); if (!saved.ok) return saved; }
       try {
-        const settings = (await saveSettings(p))!; invalidateZotero(settings.zoteroFolder); notify();
+        const settings = (await saveSettings(p))!; invalidateZotero(settings.zoteroFolder);
+        if (p.syncMode !== undefined) await syncService(settings);
+        notify();
         const ctx = await context();
         return ok(ctx ? { ...settings, legend: await readLegend(ctx, settings.legend) } : settings);
       } catch { return fail('storage', 'Could not save settings.'); }
@@ -758,7 +765,17 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
       if(who==='agent') return fail('notAllowed','Agents cannot connect storage.');
       const expected = await desk.getSettings();
       const service=await syncService(expected), result=await service.connectStorage(target);
-      if(result.ok) { if (!await saveSettings({storage:target}, expected)) return changed(); await syncService(); }
+      if (result.ok) {
+        const settings = await saveSettings({ storage: target }, expected);
+        if (!settings) return changed();
+        const ctx = settings.folder ? await openWorkspace(settings.folder) : null;
+        // Keep the completed service and its progress. A first connection is already a full sync.
+        if (sync === service) {
+          syncKey = syncIdentity(ctx, settings);
+          service.start(true);
+        }
+        notify();
+      }
       return result;
     },
     async disconnectStorage() {
@@ -769,6 +786,28 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
       return r;
     },
     async openSyncedDesk(target,folder) { return download(target,folder); },
+    async signInGoogleDrive() {
+      if (!googleDrive) return unavailable();
+      try { const account = await googleDrive.signIn(); notify(); return ok(account); }
+      catch (error) { return fail('storage', reason(error)); }
+    },
+    async signOutGoogleDrive() {
+      if (!googleDrive) return unavailable();
+      try {
+        if ((await readSettings()).storage?.kind === 'googledrive') {
+          const result = await desk.disconnectStorage(); if (!result.ok) return result;
+        }
+        await googleDrive.signOut(); notify(); return ok(null);
+      } catch (error) { return fail('storage', reason(error)); }
+    },
+    async listGoogleDriveFolders() {
+      if (!googleDrive) return unavailable();
+      try { return ok(await googleDrive.folders()); } catch (error) { return fail('storage', reason(error)); }
+    },
+    async createGoogleDriveFolder() {
+      if (!googleDrive) return unavailable();
+      try { return ok(await googleDrive.createFolder()); } catch (error) { return fail('storage', reason(error)); }
+    },
     async signInOneDrive() {
       if (!oneDrive || who === 'agent') return unavailable();
       try { const account = await oneDrive.signIn(); notify(); return ok(account); }
@@ -789,7 +828,42 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
       try { return ok(await oneDrive.folders(path)); }
       catch (error) { return fail('storage', String(error)); }
     },
+    async saveCopy(file) {
+      try {
+        const ctx = await context();
+        if (!ctx) return fail('noDesk', 'Open a desk first.');
+        await saveCopy(ctx, file);
+        return ok(null);
+      } catch (error) { return fail('storage', reason(error)); }
+    },
+    async previewCopy(file) {
+      try {
+        const ctx = await context();
+        return await withCopy(file, remote => new SyncService(ctx, { deviceName: 'Copy', temporaryBase: true }).previewStorage({ kind: 'folder', path: remote.root }));
+      } catch (error) { return fail('storage', reason(error)); }
+    },
+    async bringCopy(file, folder) {
+      try {
+        const ctx = await context();
+        return await withCopy(file, async remote => {
+          if (ctx) {
+            const service = new SyncService(ctx, { deviceName: (await readSettings()).deviceName, temporaryBase: true, manual: true });
+            const result = await service.connectStorage({ kind: 'folder', path: remote.root });
+            if (!result.ok) return result;
+            notify(); sync?.localChanged();
+            return ok(null);
+          }
+          if (!folder) return fail('invalid', 'Choose where to keep the desk.');
+          const result = await downloadDesk(remote, folder, true);
+          if (!result.ok) return result;
+          const opened = await open(result.value.root);
+          return opened.ok ? ok(null) : opened;
+        });
+      } catch (error) { return fail('storage', reason(error)); }
+    },
     async syncNow() {
+      if (who === 'agent' && (await readSettings()).syncMode === 'manual') return fail('notAllowed', 'Only the user can press Sync in manual mode.');
+      if (who === 'agent' && (await readSettings()).storage?.kind === 'googledrive') return fail('notAllowed', 'Sync Google Drive in the app.');
       if (who === 'agent' && (await readSettings()).storage?.kind === 'onedrive') return fail('notAllowed', 'Sync OneDrive in the app.');
       return (await syncService()).syncNow();
     },
@@ -804,11 +878,11 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
   };
   async function download(target: StorageTarget, folder: string): Promise<Result<WorkspaceSettings>> {
     if (who==='agent') return fail('notAllowed','Agents cannot open desks.');
-    if (target.kind==='onedrive' && !oneDrive) return unavailable();
+    if (target.kind==='onedrive' && !oneDrive || target.kind==='googledrive' && !googleDrive) return unavailable();
     try {
       const root=resolve(folder), remoteRoot=resolve(target.path);
       if(target.kind==='folder' && (root===remoteRoot || root.startsWith(remoteRoot+sep) || remoteRoot.startsWith(root+sep))) return fail('invalid','Choose separate folders.');
-      const remote=target.kind==='onedrive' ? oneDrive!.remote(target.path) : new FolderRemote(remoteRoot);
+      const remote=target.kind==='onedrive' ? oneDrive!.remote(target.path) : target.kind==='googledrive' ? googleDrive!.remote(target.path) : new FolderRemote(remoteRoot);
       const expected = await desk.getSettings();
       const downloaded = await downloadDesk(remote, root);
       if (!downloaded.ok) return downloaded;

@@ -186,7 +186,7 @@ test('a save finishes in under 100 ms while remote publication hangs', async () 
     expect(performance.now() - at).toBeLessThan(100);
     const state = await sync.getSyncState();
     expect(state.status).toBe('syncing');
-    expect(state.progress?.text).toMatch(/^Syncing \d+ of \d+$/);
+    expect(state.progress?.text).toMatch(/^Syncing \d+ of \d+( files)?$/);
   } finally { unblock(); await running; }
   expect((await readBytes(ctx.root, 'a.md'))?.bytes.toString()).toBe('second edit');
   expect((await sync.syncNow()).ok).toBe(true);
@@ -529,4 +529,32 @@ test('a removal that arrived by sync stays for 90 days though its name is used a
   await put(ctx, 'Weekly.md', 'next week, edited');
   await pruneHistory(ctx, 1);
   expect(await readHistory(ctx, hashBytes(bytes('last week')))).toEqual(bytes('last week'));
+});
+
+test('first upload reports completed files and lets a local save finish while the rest travels', async () => {
+  for (let i = 0; i < 8; i++) await put(ctx, 'note-' + i + '.md', 'invented ' + i);
+  const remote = new FolderRemote(remoteRoot);
+  const actual = remote.replace.bind(remote);
+  let release!: () => void, arrived!: () => void;
+  const blocked = new Promise<void>(resolve => { release = resolve; });
+  const started = new Promise<void>(resolve => { arrived = resolve; });
+  remote.replace = async (...args) => {
+    if (args[0] === 'note-6.md') { arrived(); await blocked; }
+    return actual(...args);
+  };
+  const sync = service({ remote: () => remote });
+  const connection = sync.connectStorage(target());
+  await started;
+  try {
+    expect(await sync.getSyncState()).toMatchObject({ status: 'syncing', progress: { completed: 6, total: 8 } });
+    const at = performance.now();
+    await put(ctx, 'new.md', 'while uploading');
+    expect(performance.now() - at).toBeLessThan(100);
+    sync.localChanged();
+  } finally { release(); }
+  expect((await connection).ok).toBe(true);
+  const nextRun = vi.spyOn(sync, 'syncNow');
+  sync.start(true);
+  try { expect(nextRun).not.toHaveBeenCalled(); }
+  finally { sync.stop(); }
 });
