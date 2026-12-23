@@ -3,7 +3,7 @@ import { ignoredPath } from './syncPlan';
 import { LOOSE_TASKS_ID } from '../shared/app';
 import type { Note, NoteKind } from '../shared/types';
 
-const folders: Record<string, NoteKind> = { Thoughts: 'thought', Meetings: 'meeting', Work: 'work', Papers: 'paper', 'AI log': 'aiLog' };
+const folders: Record<string, NoteKind> = { Thoughts: 'thought', Meetings: 'meeting', Work: 'work', Papers: 'paper', 'AI log': 'aiLog', Summaries: 'summary' };
 export const kindOf = (path: string): NoteKind | undefined => path === 'Tasks.md' ? 'tasks' : /^(?:[^/]+)\/[^/]+\.md$/.test(path) && !path.includes('(conflict ') && !ignoredPath(path) ? folders[path.split('/')[0]!] : undefined;
 /** The file a sync conflict copy was made from; other paths stay as they are. */
 export const originalPath = (path: string) => path.replace(/ \(conflict [^/]*\)(?=\.[^./]*$|$)/, '');
@@ -26,7 +26,8 @@ function valid(kind: NoteKind, p: Properties): boolean {
     case 'thought': return date(p['date']);
     case 'meeting': return date(p['date']) && optional('with', strings);
     case 'work': return ['now', 'next', 'later', 'done'].includes(String(p['status'])) && ['about', 'area'].every(k => optional(k, string)) && ['started', 'finished'].every(k => optional(k, date));
-    case 'paper': return string(p['title']) && ['authors', 'zoteroKeys', 'citekeys', 'tags', 'similar'].every(k => optional(k, strings)) && ['venue', 'doi', 'why'].every(k => optional(k, string)) && optional('year', v => Number.isInteger(v)) && optional('added', date) && optional('status', v => ['planned', 'reading', 'read'].includes(String(v)));
+    case 'summary': return string(p['paper']) && ['notes', 'fullText'].includes(String(p['of'])) && string(p['at']) && string(p['source']);
+    case 'paper': return optional('aiNotes', v => v === 'wanted') && optional('aiFullText', v => v === 'wanted') && string(p['title']) && ['authors', 'zoteroKeys', 'citekeys', 'tags', 'similar'].every(k => optional(k, strings)) && ['venue', 'doi', 'why'].every(k => optional(k, string)) && optional('year', v => Number.isInteger(v)) && optional('added', date) && optional('status', v => ['planned', 'reading', 'read'].includes(String(v)));
     case 'aiLog': return string(p['when']) && string(p['done']) && ['check', 'project'].every(k => optional(k, string));
     default: return true;
   }
@@ -114,6 +115,38 @@ export function setProperty(note: ParsedNote, key: string, value: unknown): stri
   const prefix = yaml.slice(keyEnd, start);
   // Block values start on a new line. Keep the key and its comments, with an indented flow value.
   const replacement = (start === end && !prefix.endsWith(' ') ? ' ' : '') + encoded + (start === end && yaml[start] === '#' ? ' ' : '') + (yaml.slice(start, end).endsWith('\n') ? eol : '');
+  return note.raw.slice(0, note.yamlStart + start) + replacement + note.raw.slice(note.yamlStart + end);
+}
+/** Remove an optional property without serializing its neighbours or dropping comments. */
+export function unsetProperty(note: ParsedNote, key: string): string {
+  const yaml = note.raw.slice(note.yamlStart, note.yamlEnd);
+  const doc = parseDocument(yaml, { keepSourceTokens: true });
+  if (!isMap(doc.contents)) return note.raw;
+  const items = doc.contents.items;
+  const index = items.findIndex(p => isScalar(p.key) && p.key.value === key);
+  if (index < 0) return note.raw;
+  const pair = items[index]!;
+  if (!isScalar(pair.key) || !isScalar(pair.value)) throw new Error('Cannot clear this property.');
+  let start = pair.key.range[0], end = pair.value.range[1];
+  // A flow map needs one comma removed with the pair.
+  if (doc.contents.flow) {
+    const before = pair.srcToken?.start.find(t => t.type === 'comma');
+    const after = items[index + 1]?.srcToken?.start.find(t => t.type === 'comma');
+    if (before) start = before.offset;
+    else if (after) end = after.offset + 1;
+  } else {
+    const lineEnd = /^[ \t]*\r?\n/.exec(yaml.slice(end));
+    if (lineEnd) end += lineEnd[0].length;
+  }
+  const comments: string[] = [];
+  function keepComments(token: unknown) {
+    if (!token || typeof token !== 'object') return;
+    const t = token as { type?: string; offset?: number; source?: string };
+    if (t.type === 'comment' && t.offset !== undefined && t.offset >= start && t.offset < end && t.source) comments.push(t.source);
+    else Object.values(token).forEach(keepComments);
+  }
+  keepComments(pair.srcToken);
+  const replacement = comments.length ? comments.join(newline(note.raw)) + newline(note.raw) : '';
   return note.raw.slice(0, note.yamlStart + start) + replacement + note.raw.slice(note.yamlStart + end);
 }
 export const setBody = (note: ParsedNote, body: string) => note.raw.slice(0, note.bodyStart) + body;

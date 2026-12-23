@@ -76,3 +76,7 @@ Every overwrite or removal keeps the previous copy on this computer for **90 day
 | `↑` / `↓` | Move between rows in lists, tasks, and the collection tree |
 | `←` / `→` | Move a focused Work card between columns; open/close a Zotero collection |
 | `Esc` | Close a dialog or clear a filter box |
+
+### Ask AI to read a paper
+
+On a paper, use **For AI** to request a summary of your notes or the full paper. The request waits until an agent connects and finishes it. Summaries appear on the paper and can be requested again. For full papers, install Docling in **Settings → Full paper reading**. It needs several GB of downloads and reads PDFs on this computer. An agent with reading access can send what it reads to its AI provider.

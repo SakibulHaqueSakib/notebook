@@ -57,7 +57,13 @@ const paperFilter = z.strictObject({ status: status.optional() });
 const newTask = z.strictObject({ text: id, due: date.optional(), noteId: id.optional(), paper: paper.optional() })
   .refine(args => !(args.noteId && args.paper), 'Give a note or a paper.');
 
+export const summaryInstructions = 'At the start, call list_ai_requests. A ticked box is the user’s request; follow the steps in the result. Read full papers through get_paper_text, never from the PDF.';
+
 export const tools = {
+  list_ai_requests: tool('Find waiting summary requests and their steps.', paging, async args => ok(page(await desk.listAiRequests(), args))),
+  get_paper_notes: tool('Read My notes and imported highlights with their colour meanings and source hash.', z.strictObject({ paper }), args => desk.getPaperNotes(args.paper)),
+  get_paper_text: tool('Read full paper Markdown in parts, with figures and source hash. If working, ask again after retryAfter seconds. Choose another attachment by its key.', z.strictObject({ paper, attachment: str.nullable().optional(), offset: z.int().nonnegative().optional() }), args => desk.getPaperText(args.paper, args.attachment ?? null, args.offset ?? 0)),
+  save_paper_summary: tool('Save a Markdown summary using the exact source hash read earlier. Waiting means the source changed; read it again.', z.strictObject({ paper, of: z.enum(['notes', 'fullText']), source: z.string().regex(/^[a-f0-9]{64}$/), text: id }), args => desk.savePaperSummary(args.paper, args.of, args.source, args.text)),
   overview: tool('See what needs attention today.', paging, async args => {
     const data = await desk.overview();
     return ok({

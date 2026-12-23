@@ -49,10 +49,12 @@ export interface BodyEdit {
 
 // ---------- Notes ----------
 
-export type NoteKind = 'thought' | 'meeting' | 'work' | 'paper' | 'aiLog' | 'tasks';
+export type NoteKind = 'thought' | 'meeting' | 'work' | 'paper' | 'aiLog' | 'tasks' | 'summary';
 
 /** Any note, raw. For "open source note" and the agents' `read_note`. */
 export interface Note {
+  /** On a summary, the paper this file belongs to. */
+  paperId?: NoteId;
   id: NoteId;
   kind: NoteKind;
   title: string;
@@ -259,7 +261,23 @@ export interface ZoteroRef {
 export type PaperRef = { id: NoteId } | { zotero: ZoteroRef };
 
 /** One card per paper, also when Zotero holds several copies. */
+export type SummaryKind = 'notes' | 'fullText';
+export interface PaperSummary { text: string; at: string; source: string; outOfDate: boolean }
+export interface PaperTextSource {
+  state: 'working' | 'ready';
+  source: string;
+  retryAfter?: number;
+  text?: string;
+  nextOffset?: number | null;
+  figures?: string[];
+  attachments: { key: string; annotations: number }[];
+}
+export interface PaperNotesSource { myNotes: string; imported: ImportedNote | null; legend: Legend; source: string }
+export interface AiRequest { paper: PaperCard; of: SummaryKind; steps: string[] }
+
 export interface PaperCard {
+  aiNotes?: 'wanted' | null;
+  aiFullText?: 'wanted' | null;
   /** null while there is no paper file. */
   id: NoteId | null;
   title: string;
@@ -281,6 +299,8 @@ export interface PaperCard {
 }
 
 export interface PaperPatch {
+  aiNotes?: 'wanted' | null;
+  aiFullText?: 'wanted' | null;
   /** The one value being changed, as the screen showed it (tags joined by `, `). */
   expected?: string;
   status?: PaperStatus | null;
@@ -336,6 +356,7 @@ export interface ReferenceToExplore {
 }
 
 export interface PaperPage {
+  summaries?: Partial<Record<SummaryKind, PaperSummary>>;
   paper: PaperCard;
   myNotes: string;
   /** Version of `myNotes`, also valid while there is no file yet. */
@@ -487,6 +508,8 @@ export interface WorkspaceSettings {
   agentAccess: AgentAccess;
   legend: Legend;
   zoteroFolder: string | null;
+  doclingPath?: string | null;
+  linkedPdfFolder?: string | null;
   storage: StorageTarget | null;
   /** False when the build has no app registration id: hide OneDrive. */
   oneDriveAvailable: boolean;
@@ -496,7 +519,7 @@ export interface WorkspaceSettings {
 export type SettingsPatch = Partial<
   Pick<
     WorkspaceSettings,
-    'setupDone' | 'deviceName' | 'theme' | 'agentAccess' | 'legend' | 'zoteroFolder'
+    'setupDone' | 'deviceName' | 'theme' | 'agentAccess' | 'legend' | 'zoteroFolder' | 'doclingPath' | 'linkedPdfFolder'
   >
 >;
 
@@ -562,6 +585,7 @@ export interface Overview {
 }
 
 export interface SearchHit {
+  paperId?: NoteId;
   kind: NoteKind;
   id: NoteId;
   title: string;
@@ -633,6 +657,13 @@ export interface Desk {
 
   // Papers
   /** Only papers with imported notes or a status. */
+  getPaperText(ref: PaperRef, attachment: string | null, offset: number): Promise<Result<PaperTextSource>>;
+  installDocling(): Promise<Result>;
+  cancelDocling(): Promise<Result>;
+  doclingStatus(): Promise<{ installing: boolean; working: boolean; progress: string }>;
+  listAiRequests(): Promise<AiRequest[]>;
+  getPaperNotes(ref: PaperRef): Promise<Result<PaperNotesSource>>;
+  savePaperSummary(ref: PaperRef, of: SummaryKind, source: string, text: string): Promise<Result<{ waiting: boolean }>>;
   listPapers(filter: PaperFilter): Promise<PaperCard[]>;
   getPaper(ref: PaperRef): Promise<PaperPage | null>;
   updatePaper(ref: PaperRef, patch: PaperPatch): Promise<Result<PaperCard>>;

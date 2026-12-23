@@ -9,6 +9,7 @@ const KIND: Record<NoteKind, string> = {
   meeting: 'Meeting',
   work: 'Work',
   paper: 'Paper',
+  summary: 'Summary',
   aiLog: 'AI log',
   tasks: 'Task list',
 };
@@ -53,7 +54,7 @@ function Preview({ id }: { id: string }) {
     const result = await desk.restoreVersion(data.id);
     if (!report(result)) return;
     notify('Restored.');
-    go(noteRoute(result.value.kind, result.value.id));
+    go(noteRoute(result.value.kind, result.value.id, result.value.paperId));
   };
   return (
     <>

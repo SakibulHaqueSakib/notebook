@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseNote, setBody, setProperty } from './notes';
+import { parseNote, setBody, setProperty, unsetProperty } from './notes';
 import { changeLine, changeTask, tasksIn } from './tasks';
 
 const raw = '\uFEFF---\r\nid: "test-id" # keep\r\nstatus: "next" # keep too\r\nunknown: [1, 2]\r\n---\r\n- [ ] Try 🧪 due:2030-01-02\r\n```md\r\n- [ ] Ignore\r\n```\r\nLast line';
@@ -81,4 +81,13 @@ it('quotes what would break a list written on one line', () => {
   }
   // A plain name stays plain.
   expect(setProperty(n, 'with', ['C', 'B'])).toContain('[C, B]');
+});
+
+it('clears a summary request while keeping the other paper properties and comments', () => {
+  const raw = '\uFEFF---\r\nid: p1 # first\r\ntitle: "Invented"\r\naiNotes: wanted # keep this\r\nunknown: [1, 2]\r\n---\r\nMy words';
+  const cleared = unsetProperty(parseNote('Papers/p.md', raw, 'v')!, 'aiNotes');
+  expect(cleared).toBe(raw.replace('aiNotes: wanted', ''));
+  expect(parseNote('Papers/p.md', cleared, 'v')?.properties).not.toHaveProperty('aiNotes');
+  const flow = '---\n{id: p1, aiNotes: wanted, title: "Invented"}\n---\n';
+  expect(unsetProperty(parseNote('Papers/p.md', flow, 'v')!, 'aiNotes')).toBe(flow.replace(', aiNotes: wanted', ''));
 });

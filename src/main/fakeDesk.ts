@@ -350,7 +350,7 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
   // ----- tasks -----
   const sourceOf = (noteId: string): Task['source'] => {
     const note = findNote(noteId);
-    const kinds: Record<NoteKind, TaskSourceKind> = { tasks: 'loose', thought: 'thought', meeting: 'meeting', work: 'work', paper: 'paper', aiLog: 'ai' };
+    const kinds: Record<NoteKind, TaskSourceKind> = { tasks: 'loose', thought: 'thought', meeting: 'meeting', work: 'work', paper: 'paper', aiLog: 'ai', summary: 'paper' };
     return { kind: note ? kinds[note.kind] : 'loose', noteId, title: note?.title ?? 'Tasks' };
   };
   const toTask = ({ noteId, ...task }: (typeof tasks)[number]): Task => ({ ...task, source: sourceOf(noteId) });
@@ -471,7 +471,7 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
     annotationCount: annotations.get(card.id ?? '')?.length ?? 0,
     link: card.zoteroLink ?? '',
   });
-  const onDesk = () => papers.filter((p) => p.hasNotes || p.status);
+  const onDesk = () => papers.filter((p) => p.hasNotes || p.status || p.aiNotes || p.aiFullText);
   const editPaper = (ref: PaperRef, edit: (card: PaperCard) => void): Result<PaperPage> => {
     const card = ensure(ref);
     if (!card) return gone();
@@ -638,8 +638,17 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
       const card = peek(ref);
       return card ? page(card) : null;
     },
-    updatePaper: async (ref, { status, tags, why }) => {
+    doclingStatus: async () => ({ installing: false, working: false, progress: '' }),
+    installDocling: async () => ok(null),
+    cancelDocling: async () => ok(null),
+    getPaperText: async () => fail('notFound', 'No PDF.'),
+    listAiRequests: async () => [],
+    getPaperNotes: async () => fail('notFound', 'No source.'),
+    savePaperSummary: async () => fail('notFound', 'No source.'),
+    updatePaper: async (ref, { status, tags, why, aiNotes, aiFullText }) => {
       const result = editPaper(ref, (card) => {
+        if (aiNotes !== undefined) card.aiNotes = aiNotes;
+        if (aiFullText !== undefined) card.aiFullText = aiFullText;
         if (status !== undefined) card.status = status;
         if (tags) card.tags = tags;
         if (why !== undefined) card.why = why;

@@ -61,3 +61,7 @@ button.side-row-title:hover { color: var(--accent); text-decoration: underline; 
   .paper-body-grid[data-tab='highlights'] > .paper-side-col,
   .paper-body-grid[data-tab='notes'] > section { display: none; }
 }
+
+.ai-summary { margin-block: 0.65rem; }
+.ai-summary > label { display: inline-flex; align-items: center; gap: 0.5rem; margin-right: 0.75rem; }
+.ai-summary .note-text { overflow-wrap: anywhere; }

@@ -2,6 +2,10 @@
 
 All notable changes to Notebook are listed here.
 
+## 0.2.0 — Unreleased
+
+- Request AI summaries of notes and full papers from the paper page. Full text is read through local Docling conversion.
+
 ## 0.1.0 — Unreleased
 
 First version of Notebook.

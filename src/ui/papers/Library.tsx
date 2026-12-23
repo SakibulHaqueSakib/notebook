@@ -38,6 +38,7 @@ interface Item {
   status: PaperStatus | null;
   hasNotes: boolean;
   newNotes: boolean;
+  aiWaiting: boolean;
   fromZotero: boolean;
   link: string | null;
 }
@@ -54,6 +55,7 @@ const fromCard = (p: PaperCard): Item => ({
   status: p.status,
   hasNotes: p.hasNotes,
   newNotes: p.newNotes,
+  aiWaiting: !!(p.aiNotes || p.aiFullText),
   fromZotero: p.zoteroKeys.length > 0,
   link: p.zoteroLink,
 });
@@ -70,6 +72,7 @@ const fromZotero = (z: ZoteroPaper, card: PaperCard | undefined): Item => ({
   status: z.status,
   hasNotes: z.hasNotes,
   newNotes: z.newNotes,
+  aiWaiting: !!(card?.aiNotes || card?.aiFullText),
   fromZotero: true,
   link: z.link,
 });
@@ -102,6 +105,7 @@ function Row({ item, mine }: { item: Item; mine: boolean }) {
         </div>
       </div>
       <div className="paper-row-actions">
+        {item.aiWaiting && <Tag>AI waiting</Tag>}
         {item.newNotes && <Tag accent>New highlights</Tag>}
         {/* On your own list most have notes: only the ones without are worth a word. */}
         {!(mine && item.hasNotes) && (

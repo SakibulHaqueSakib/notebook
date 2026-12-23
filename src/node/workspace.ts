@@ -19,7 +19,7 @@ export function refuseNewer(version: unknown): void {
   if (typeof version === 'number' && version > DESK_VERSION) throw new NewerDeskError();
 }
 
-const folders = ['Thoughts', 'Meetings', 'Work', 'Papers', 'AI log'];
+const folders = ['Thoughts', 'Meetings', 'Work', 'Papers', 'AI log', 'Summaries'];
 export async function openWorkspace(folder: string): Promise<FileContext> {
   const root = resolve(folder);
   const data = await readBytes(root, 'desk.json');

@@ -1,5 +1,5 @@
 /** Settings. The conflict screen lives under it (`route.section === 'conflicts'`). */
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { APP_NAME } from '../../shared/app';
 import type { AgentSetup, Desk, Legend, SyncState, Theme, WorkspaceSettings } from '../../shared/types';
 import { ago, Button, copyText, ErrorLine, Field, notify, plural, report, Screen, Segmented, useApp, useData } from '../parts';
@@ -161,6 +161,41 @@ function LegendName({ color, legend }: { color: keyof Legend; legend: Legend }) 
   );
 }
 
+function FullPaperReading({ settings }: { settings: WorkspaceSettings }) {
+  const { desk, shell } = useApp();
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState({ installing: false, working: false, progress: '' });
+  useEffect(() => {
+    const refresh = () => void desk.doclingStatus().then(setStatus);
+    refresh();
+    const timer = setInterval(refresh, 1000);
+    return () => clearInterval(timer);
+  }, [desk]);
+  async function install() {
+    setBusy(true);
+    try { report(await desk.installDocling()); }
+    finally { setBusy(false); }
+  }
+  return <Section title="Full paper reading" about="Docling reads PDFs locally. Downloads about 4 GB and uses about 8 GB.">
+    <Row label="Docling" help={busy || status.installing ? 'Installing…' : status.working ? 'Reading a paper…' : 'Install once to read full papers.'}>
+      <Button disabled={busy || status.working} onClick={() => void install()}>Install Docling</Button>
+      {(busy || status.working) && <Button onClick={() => void desk.cancelDocling().then(report)}>Cancel</Button>}
+    </Row>
+    {(busy || status.working) && <pre className="section-meta" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{status.progress}</pre>}
+    <Row label="Custom Docling path" help="Optional executable path.">
+      <Field className="input" label="Docling path" value={settings.doclingPath ?? ''} draftId="docling-path" title="Docling path" route={{ screen: 'settings' }}
+        load={async () => ({ text: (await desk.getSettings()).doclingPath ?? '', version: '' })}
+        save={async ({ text }) => {
+          const result = await desk.updateSettings({ doclingPath: text.trim() || null });
+          return result.ok ? { ok: true, value: { text: result.value.doclingPath ?? '', version: '' } } : result;
+        }} />
+    </Row>
+    <Row label="Linked PDF folder" help={settings.linkedPdfFolder || 'Optional Zotero linked attachment base folder.'}>
+      <Button onClick={() => void shell.pickFolder().then(async folder => { if (folder) report(await desk.updateSettings({ linkedPdfFolder: folder })); })}>Choose folder</Button>
+    </Row>
+  </Section>;
+}
+
 const THEMES: readonly (readonly [Theme, string])[] = [
   ['system', 'Same as system'],
   ['light', 'Light'],
@@ -186,6 +221,7 @@ export default function Settings() {
         <div className="settings-wrap">
           <Storage settings={settings} sync={data.sync} />
           <Agents settings={settings} setup={data.setup} />
+          <FullPaperReading settings={settings} />
           <Section title="Zotero and highlight colours" about="Zotero is only read, never changed.">
             {data.zotero.problem && <ErrorLine>{data.zotero.problem.message}</ErrorLine>}
             <Row
