@@ -17,7 +17,6 @@ All notable changes to Notebook are listed here.
 ### Changed
 
 - The first upload to a synced folder takes about half as many steps.
-
 - **Import notes** and **Update notes** read Zotero first, so one press brings in what you just highlighted. **Update all** reads it once.
 - What the highlight colours mean is now kept in the desk (`Highlights/legend.json`), so it syncs; the later change wins. Your old setting is taken over. A meaning can be left empty: the colour’s name is shown.
 
