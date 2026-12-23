@@ -21,7 +21,7 @@ Users are tired and busy: plain words, few choices, readable at a glance.
 5. **Zotero is read only**, always through a temporary copy of `zotero.sqlite` (+ `-wal`). Never connect to the original.
    Zotero may be running: note size and time of both files before and after copying, copy again if either moved (3 tries), then `quick_check` the copy and
    check the tables and columns we use exist. Otherwise say so plainly and change nothing.
-6. **No telemetry.** The app talks only to the storage the user connects.
+6. **No telemetry.** The app uses the network for connected storage and user-requested Docling downloads.
 7. `src/core` is pure TypeScript: no Electron, no `fs`, no Node imports. A later phone/web version reuses it.
 8. Dependencies must earn their place. Expected runtime ones: react, react-dom, yaml, markdown-it, dompurify,
    codemirror (Markdown editing), @modelcontextprotocol/sdk, zod, @azure/msal-node. Use `node:sqlite`, not a native module.

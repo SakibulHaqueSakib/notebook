@@ -50,7 +50,7 @@ export function sandbox(): Promise<string | null> {
     const bwrap = await findProgram('bwrap');
     if (!bwrap) return null;
     const args = [...boxArgs(['/usr', '/bin', '/lib', '/lib64']), '/usr/bin/true'];
-    return new Promise<string | null>(done => execFile(bwrap, args, { timeout: 10_000 }, error => done(error ? null : bwrap)));
+    return new Promise<string | null>(done => execFile(bwrap, args, { timeout: 10_000, env: { PATH: process.env.PATH } }, error => done(error ? null : bwrap)));
   })();
 }
 
@@ -119,7 +119,7 @@ export async function makePdf({ folder, main, engine, subfolders, dir, pdf, sign
   let commandArgs = args;
   if (bwrap) {
     command = bwrap;
-    Object.assign(env, { PATH: path.dirname(latexmk) + ':/usr/bin:/bin', HOME: home, TEXMFHOME: path.join(homedir(), 'texmf'), TEXMFVAR: path.join(home, 'var'), LANG: 'C.UTF-8' });
+    Object.assign(env, { openin_any: 'a', PATH: path.dirname(latexmk) + ':/usr/bin:/bin', HOME: home, TEXMFHOME: path.join(homedir(), 'texmf'), TEXMFVAR: path.join(home, 'var'), LANG: 'C.UTF-8' });
     commandArgs = [...boxArgs(await toolFolders(latexmk)), '--ro-bind', folder, folder, '--bind', out, out, '--bind', home, home,
       '--chdir', cwd, '--clearenv', ...Object.entries(env).flatMap(([key, value]) => ['--setenv', key, value]), latexmk, ...args];
   }
@@ -128,7 +128,7 @@ export async function makePdf({ folder, main, engine, subfolders, dir, pdf, sign
   let output = '';
   const ended = await new Promise<{ code: number | null; stopped: string | null }>((done, fail) => {
     let stopped: string | null = null;
-    const child = spawn(command, commandArgs, { cwd, env: { ...process.env, ...env }, detached: platform() !== 'win32', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(command, commandArgs, { cwd, env: bwrap ? { PATH: env.PATH } : { ...process.env, ...env }, detached: platform() !== 'win32', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     running.add(child);
     const collect = (data: Buffer) => { output = (output + data.toString('utf8')).slice(-100_000); };
     child.stdout.on('data', collect);

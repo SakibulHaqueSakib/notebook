@@ -27,6 +27,11 @@ All notable changes to Notebook are listed here.
 
 - West of Greenwich, **New highlights** could stay after an update: Zotero’s times are now read as UTC.
 
+- Paper highlights and summaries follow the paper when its file is renamed. Restoring paper words keeps current AI requests.
+- LaTeX on Linux with bubblewrap can read shared inputs inside the linked folder, and cannot see the app environment.
+- Manual sync reports invalid desk files. A readable highlight legend wins over a damaged one.
+- Google Drive automatic sync skips unchanged files using revision hints.
+
 ### Known limits
 
 - LaTeX is walled off only on Linux with `bubblewrap`. Elsewhere the draft page warns, and AI agents cannot make PDFs.

@@ -238,7 +238,7 @@ export default function Settings() {
             <VaultImport />
           </Section>}
           <Section title="About">
-            <Row label={APP_NAME} help={`Version ${data.version}. No tracking. It talks only to the storage you connect.`} />
+            <Row label={APP_NAME} help={`Version ${data.version}. No tracking. Storage sync and Docling downloads use the network when enabled.`} />
           </Section>
         </div>
       )}

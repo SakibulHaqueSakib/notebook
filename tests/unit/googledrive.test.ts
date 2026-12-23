@@ -2,6 +2,7 @@ import { createServer, type Server, type IncomingMessage, type ServerResponse } 
 import { beforeEach, afterEach, test, expect } from 'vitest';
 import { GoogleDriveRemote, GoogleDriveApi } from '../../src/node/remotes/googledrive';
 import { randomRounds } from './syncRandom';
+import { ctx, put, service, target } from './syncDesk';
 
 type Row = { id: string; name: string; parents: string[]; mimeType: string; headRevisionId?: string; createdTime: string; bytes?: Buffer };
 let server: Server;
@@ -10,16 +11,21 @@ let items: Map<string, Row>;
 let next: number;
 let omit: string | undefined;
 let throttle: number | undefined;
+let requests: number;
+let downloads: string[];
 const root = 'root-desk';
 const remote = () => new GoogleDriveRemote(root, new GoogleDriveApi(async () => 'fake', origin));
 
 beforeEach(async () => {
   next = 0;
+  requests = 0;
+  downloads = [];
   omit = undefined;
   throttle = undefined;
   items = new Map([[root, { id: root, name: 'Notebook', parents: [], mimeType: 'application/vnd.google-apps.folder', createdTime: '2030-01-01T00:00:00Z' }]]);
   const handle = async (req: IncomingMessage, res: ServerResponse) => {
     try {
+      requests++;
       const url = new URL(req.url!, 'http://localhost');
       const send = (data: unknown) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(data)); };
       expect(req.headers.authorization).toBe('Bearer fake');
@@ -48,7 +54,7 @@ beforeEach(async () => {
       const row = items.get(id);
       if (!row) { res.writeHead(404).end(); return; }
       if (req.method === 'PATCH') Object.assign(row, JSON.parse(body.toString()));
-      if (url.searchParams.get('alt') === 'media') res.end(row.bytes);
+      if (url.searchParams.get('alt') === 'media') { downloads.push(row.name); res.end(row.bytes); }
       else send(row);
     } catch (error) { res.writeHead(500).end(String(error)); }
   };
@@ -82,3 +88,39 @@ test('concurrent uploads keep both IDs, omissions are checked, stale revisions a
 }, 20_000);
 
 randomRounds(33, { remote, bytes: () => [...items.values()].flatMap(row => row.bytes ? [row.bytes] : []) });
+
+test('listing supplies revision hints and changes invalidate them', async () => {
+  const drive = remote();
+  await drive.replace('a.md', Buffer.from('one'), null);
+  const names = await drive.list();
+  const first = await drive.hints(names);
+  expect(first['a.md']).toBeTruthy();
+  const row = [...items.values()].find(item => item.name === 'a.md')!;
+  row.headRevisionId = 'new-revision';
+  await drive.list();
+  expect((await drive.hints(names))['a.md']).not.toBe(first['a.md']);
+});
+
+test('automatic Drive sync skips unchanged files using listing metadata', async () => {
+  const drive = remote();
+  for (let i = 0; i < 30; i++) await put(ctx, 'a' + i + '.md', 'invented');
+  const sync = service({ remote: () => drive });
+  expect((await sync.connectStorage(target())).ok).toBe(true);
+  // The first sync after connecting records hints for every file.
+  expect((await sync.syncNow()).ok).toBe(true);
+  requests = 0;
+  downloads = [];
+  expect((await sync.syncNow(false)).ok).toBe(true);
+  expect(downloads.every(name => name === 'desk.json')).toBe(true);
+  expect(requests).toBeLessThan(30);
+  const row = [...items.values()].find(item => item.name === 'a0.md')!;
+  row.headRevisionId = 'edited';
+  row.bytes = Buffer.from('new');
+  downloads = [];
+  expect((await sync.syncNow(false)).ok).toBe(true);
+  expect(downloads).toContain('a0.md');
+  expect(downloads.every(name => name === 'desk.json' || name === 'a0.md')).toBe(true);
+  downloads = [];
+  expect((await sync.syncNow()).ok).toBe(true);
+  expect(downloads).toContain('a29.md');
+});

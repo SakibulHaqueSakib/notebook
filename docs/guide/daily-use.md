@@ -114,7 +114,7 @@ The phone app is a first version: a file (`.apk`) you install by hand, for Andro
 
 ### Ask AI to read a paper
 
-On a paper, use **For AI** to request a summary of your notes or the full paper. The request waits until an agent connects and finishes it. Summaries appear on the paper and can be requested again. For full papers, install Docling in **Settings → Full paper reading**. It needs several GB of downloads and reads PDFs on this computer. An agent with reading access can send what it reads to its AI provider.
+On a paper, use **For AI** to request a summary of your notes or the full paper. The request waits until an agent connects and finishes it. Summaries appear on the paper and can be requested again. Restoring an older paper note keeps its current summary requests. For full papers, install Docling in **Settings → Full paper reading**. It needs several GB of downloads and reads PDFs on this computer. An agent with reading access can send what it reads to its AI provider.
 
 ## Storage and copies
 

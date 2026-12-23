@@ -3,8 +3,8 @@ import { ignoredPath } from '../../core/syncPlan';
 import { checkFileNames, conflictPath, type Remote, type RemoteFile } from './folder';
 
 const folderMime = 'application/vnd.google-apps.folder';
-const fields = 'id,name,mimeType,headRevisionId,trashed,parents,createdTime';
-type Item = { id: string; name: string; mimeType: string; headRevisionId?: string; trashed?: boolean; parents?: string[]; createdTime?: string };
+const fields = 'id,name,mimeType,headRevisionId,modifiedTime,md5Checksum,size,trashed,parents,createdTime';
+type Item = { id: string; name: string; mimeType: string; headRevisionId?: string; modifiedTime?: string; md5Checksum?: string; size?: string; trashed?: boolean; parents?: string[]; createdTime?: string };
 const quote = (s: string) => "'" + s.replaceAll('\\', '\\\\').replaceAll("'", "\\'") + "'";
 const json = (body: unknown): RequestInit => ({ headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
@@ -117,7 +117,7 @@ export class GoogleDriveRemote implements Remote {
   private async children(name?: string): Promise<Item[]> {
     await this.identity();
     const query = quote(this.folder) + ' in parents' + (name === undefined ? '' : ' and name = ' + quote(name));
-    const listed = (await Promise.all((await this.api.list(query)).map(item => this.api.item(item.id))))
+    const listed = (await this.api.list(query))
       .filter((item): item is Item => !!item && !item.trashed && !!item.parents?.includes(this.folder) && (name === undefined || item.name === name));
     // Verify known IDs directly, since a listing can be briefly incomplete.
     const ids = new Set(listed.map(item => item.id));
@@ -190,6 +190,13 @@ export class GoogleDriveRemote implements Remote {
     checkFileNames(names);
     return names.sort();
   }
+  async hints(names: string[]): Promise<Record<string, string>> {
+    return Object.fromEntries(names.flatMap(rel => {
+      const group = this.known.get(rel);
+      const item = group?.length === 1 ? group[0] : undefined;
+      return item?.headRevisionId ? [[rel, JSON.stringify([item.id, item.headRevisionId, item.modifiedTime, item.md5Checksum, item.size])]] : [];
+    }));
+  }
   async read(rel: string): Promise<RemoteFile | null> {
     validateRelative(rel);
     const alias = this.aliases.get(rel);
@@ -198,7 +205,8 @@ export class GoogleDriveRemote implements Remote {
     this.known.set(rel, items);
     if (items.length > 1) {
       if (rel === 'desk.json') {
-        const files = await Promise.all(items.map(item => this.data(item)));
+        const files: RemoteFile[] = [];
+        for (const item of items) files.push(await this.data(item));
         if (files.every(file => file.version === files[0]!.version)) return files[0]!;
       }
       throw new Error('Google Drive has duplicate files. Sync again.');
