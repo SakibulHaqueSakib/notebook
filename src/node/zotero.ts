@@ -182,7 +182,7 @@ function readSnapshot(db: DatabaseSync, folder: string): ZoteroSnapshot {
     (annotations[key] ??= []).push({
       key: annotationRef.key, attachment, type, color: highlightColor(colorHex), colorHex,
       text: String(row.text ?? ''), comment: String(row.comment ?? ''), pageLabel: String(row.pageLabel ?? ''),
-      sortIndex: String(row.sortIndex ?? ''), link: annotationLink(attachment, annotationRef.key, page),
+      sortIndex: String(row.sortIndex ?? ''), page, link: annotationLink(attachment, annotationRef.key, page),
       picture: null, tags: tags.get(Number(row.itemID)) ?? [],
     });
     paper.annotationCount++;
@@ -270,6 +270,7 @@ export function listZoteroPapers(snapshot: ZoteroSnapshot, collection: ZoteroRef
 
 /** Prepare an import for Desk. Desk writes pictures first and JSON last through files.ts. */
 export async function preparePaperNotes(snapshot: ZoteroSnapshot, refs: ZoteroRef[], paperId: string, previous: ImportedNote | null) {
+  if (previous && previous.paperId !== paperId) throw new Error('Highlights belong to another paper.');
   const keys = new Set(refs.map(zoteroKey));
   const copies = snapshot.merged.filter((group) => group.some((paper) => keys.has(zoteroKey(paper.ref)))).flat();
   if (!copies.length) throw new Error('Paper was not found in Zotero.');

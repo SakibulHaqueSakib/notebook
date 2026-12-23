@@ -22,7 +22,7 @@ export function highlightColor(hex: string): HighlightColor {
 }
 
 export function zoteroKey(ref: ZoteroRef): string {
-  if (!/^[A-Z0-9]{8}$/.test(ref.key) ||
+  if (typeof ref.key !== 'string' || ref.key.length !== 8 || !/^[A-Z0-9]{8}$/.test(ref.key) ||
       (ref.groupId !== null && (!Number.isSafeInteger(ref.groupId) || ref.groupId <= 0))) {
     throw new Error('Invalid Zotero key.');
   }

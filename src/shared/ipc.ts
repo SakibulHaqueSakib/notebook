@@ -23,9 +23,10 @@ const id = z.string().min(1);
 const date = z.iso.date();
 const nothing = z.tuple([]);
 
-const bodyEdit = z.strictObject({ text: str, version: str });
+const bodyEdit = z.strictObject({ text: str, version: str, deskId: id.optional() });
+const propertyEdit = { version: str.optional(), expected: str.optional(), deskId: id.optional() };
 const lineRef = z.strictObject({ noteId: id, line: z.int().positive(), text: str });
-const zoteroRef = z.strictObject({ groupId: z.int().nullable(), key: id });
+const zoteroRef = z.strictObject({ groupId: z.int().positive().nullable(), key: z.string().length(8).regex(/^[A-Z0-9]{8}$/) });
 const paperRef = z.union([z.strictObject({ id }), z.strictObject({ zotero: zoteroRef })]);
 const workStatus = z.enum(['now', 'next', 'later', 'done']);
 const paperStatus = z.enum(['planned', 'reading', 'read']);
@@ -87,6 +88,7 @@ export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
   updateWork: z.tuple([
     id,
     z.strictObject({
+      ...propertyEdit,
       title: id.optional(),
       status: workStatus.optional(),
       about: str.optional(),
@@ -109,6 +111,7 @@ export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
   updateMeeting: z.tuple([
     id,
     z.strictObject({
+      ...propertyEdit,
       title: id.optional(),
       date: date.optional(),
       with: names.optional(),
@@ -119,7 +122,7 @@ export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
   addThought: z.tuple([z.strictObject({ body: str, title: id.optional() })]),
   updateThought: z.tuple([
     id,
-    z.strictObject({ title: id.optional(), body: bodyEdit.optional() }),
+    z.strictObject({ ...propertyEdit, title: id.optional(), body: bodyEdit.optional() }),
   ]),
 
   listPapers: z.tuple([z.strictObject({ status: paperStatus.optional() })]),
@@ -168,7 +171,7 @@ export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
   syncNow: nothing,
   approveRemovals: z.tuple([id]),
   listConflicts: nothing,
-  resolveConflict: z.tuple([id, z.enum(['original', 'copy', 'both'])]),
+  resolveConflict: z.tuple([id, z.enum(['original', 'copy', 'both']), str.nullable(), str]),
 };
 
 export const shellArgs: ArgSchemas<Shell, keyof Shell> = {

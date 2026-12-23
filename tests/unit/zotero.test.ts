@@ -98,4 +98,5 @@ it('maps Zotero colors and rejects unsafe links', () => {
   expect(['#ffd400','#f19837','#aaaaaa','#ff6666','#5fb236','#2ea8e5','#a28ae5','#e56eee','#ffd401'].map(highlightColor))
     .toEqual(['yellow','orange','gray','red','green','blue','purple','magenta','yellow']);
   expect(() => annotationLink({ groupId: null, key: '../bad' }, 'ANNO0001', 1)).toThrow();
+  expect(() => annotationLink({ groupId: null, key: 'FILE0001\n' }, 'ANNO0001', 1)).toThrow();
 });

@@ -25,3 +25,44 @@ describe('exact edits', () => {
     expect(parseNote(n.path, updated, 'v')?.properties['with']).toEqual(['B']);
   });
 });
+
+
+it('grows commented block and flow lists without losing comments, and refuses lossy shrink or clear', () => {
+  const block='\uFEFF---\r\nid: x\r\ndate: 2030-01-01\r\nwith:\r\n  - A # first\r\n  # between\r\n  - B # last\r\nunknown: yes # keep\r\n---\r\nbody';
+  const flow=block.replace('with:\r\n  - A # first\r\n  # between\r\n  - B # last','with: [A, # first\r\n  # between\r\n  B] # last');
+  for (const raw of [block,flow]) {
+    const note=parseNote('Meetings/Test.md',raw,'v')!;
+    const grown=setProperty(note,'with',['A','B','C']);
+    expect(parseNote(note.path,grown,'v')?.properties['with']).toEqual(['A','B','C']);
+    for (const comment of ['# first','# between','# last','# keep']) expect(grown).toContain(comment);
+    expect(grown.startsWith('\uFEFF---\r\n')).toBe(true);
+    expect(grown.endsWith('---\r\nbody')).toBe(true);
+    expect(setProperty(parseNote(note.path,grown,'v')!,'with',['A','B'])).toBe(raw);
+    expect(()=>setProperty(note,'with',['A'])).toThrow('comments');
+    expect(()=>setProperty(note,'with',[])).toThrow('comments');
+  }
+});
+
+
+it('shrinks and clears a list without comments while keeping unrelated text', () => {
+  for (const list of ['with: [A, B]','with:\r\n  - A\r\n  - B']) {
+    const raw='\uFEFF---\r\nid: x\r\ndate: 2030-01-01\r\n'+list+'\r\nunknown: yes # keep\r\n---\r\nbody';
+    const n=parseNote('Meetings/Test.md',raw,'v')!;
+    for (const value of [['A'],[]]) {
+      const updated=setProperty(n,'with',value);
+      expect(parseNote(n.path,updated,'v')?.properties['with']).toEqual(value);
+      expect(updated.endsWith('unknown: yes # keep\r\n---\r\nbody')).toBe(true);
+    }
+  }
+});
+
+
+it('does not mistake a quoted hash for a comment and can grow an empty commented list', () => {
+  const base='---\nid: x\ndate: 2030-01-01\nwith: ["A # value", B]\n---\nbody';
+  const n=parseNote('Meetings/Test.md',base,'v')!;
+  expect(parseNote(n.path,setProperty(n,'with',[]),'v')?.properties['with']).toEqual([]);
+  const empty = parseNote(n.path,base.replace('["A # value", B]','[ # keep\n  ]'),'v')!;
+  const grown = setProperty(empty,'with',['A']);
+  expect(grown).toContain('# keep');
+  expect(parseNote(n.path,grown,'v')?.properties['with']).toEqual(['A']);
+});

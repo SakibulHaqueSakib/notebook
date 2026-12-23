@@ -5,7 +5,8 @@ import { isAllowedLink } from './links';
 test('only https and zotero links are allowed', () => {
   expect(isAllowedLink('https://example.org/a')).toBe(true);
   expect(isAllowedLink('zotero://select/library/items/ABCD1234')).toBe(true);
-  for (const bad of ['http://example.org', 'file:///etc/passwd', 'javascript:alert(1)', 'obsidian://open', 'nonsense', '']) {
+  expect(isAllowedLink('zotero://open-pdf/groups/42/items/FILE0001?page=2&annotation=ANNO0001')).toBe(true);
+  for (const bad of ['http://example.org', 'file:///etc/passwd', 'javascript:alert(1)', 'obsidian://open', 'nonsense', '', 'zotero://unexpected/unchecked', 'zotero://select/groups/0/items/ABCD1234', 'zotero://select/library/items/ABCD1234?bad=1', 'zotero://select/library/items/ABCD1234\n', 'zotero://select/groups/9007199254740992/items/ABCD1234', 'zotero://open-pdf/library/items/ABCD1234?page=0&annotation=ANNO0001', 'zotero://open-pdf/library/items/ABCD1234?page=1&annotation=ANNO0001&bad=1']) {
     expect(isAllowedLink(bad), bad).toBe(false);
   }
 });
@@ -23,5 +24,8 @@ test('wrong, extra and path-like arguments are refused', () => {
   for (const name of ['../x.png', 'a/b.png', 'a\\b.png', '..']) {
     expect(ok(deskArgs.getHighlightPicture, [name]), name).toBe(false);
   }
+  expect(ok(deskArgs.listZoteroPapers, [{ groupId: 42, key: 'COLL0001' }])).toBe(true);
+  expect(ok(deskArgs.listZoteroPapers, [{ groupId: 0, key: 'COLL0001' }])).toBe(false);
+  expect(ok(deskArgs.listZoteroPapers, [{ groupId: null, key: '../bad' }])).toBe(false);
   expect(ok(shellArgs.openLink, [42])).toBe(false);
 });

@@ -1,9 +1,14 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile, rename } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { makeZoteroDatabase } from '../../tests/fixtures/zotero';
+import { readHistory, hashBytes } from './files';
+import * as zotero from './zotero';
+import { SyncService } from './sync';
+import type { Result, SyncState } from '../shared/types';
 import { createDesk } from './desk';
 import { indexWorkspace, openWorkspace } from './workspace';
 
@@ -69,6 +74,7 @@ it('keeps task additions from two separate processes', async () => {
 it('undoes agent edits only at the recorded version', async () => {
   const user=createDesk({who:'user'}),agent=createDesk({who:'agent'});
   expect((await user.createDesk(join(temp,'desk'))).ok).toBe(true);
+  await user.updateSettings({agentAccess:'write'});
   const added=await agent.addThought({title:'Original',body:'Draft'});
   if(!added.ok) throw new Error(added.problem.message);
   const updated=await agent.updateThought(added.value.id,{title:'Renamed',body:{text:'Edited',version:added.value.version}});
@@ -80,4 +86,163 @@ it('undoes agent edits only at the recorded version', async () => {
   const current=await user.readNote(added.value.id);
   expect((await user.updateThought(added.value.id,{body:{text:'User edit',version:current!.version}})).ok).toBe(true);
   expect((await user.listActivity()).every(r=>!r.canUndo)).toBe(true);
+});
+
+
+it('compares the properties from the loaded version, including filename titles and outside edits', async () => {
+  const desk = createDesk({who:'user'}), root = join(temp,'desk');
+  await desk.createDesk(root);
+  const added = await desk.addMeeting({title:'Original',with:['One']});
+  if (!added.ok) throw new Error(added.problem.message);
+  const {id, version} = added.value;
+  const file = join(root,'Meetings','Original.md');
+  await writeFile(file,(await readFile(file,'utf8')) + '\nOutside words');
+  expect(await desk.updateMeeting(id,{with:['Two'],version})).toMatchObject({ok:true,value:{with:['Two']}});
+  expect((await desk.readNote(id))?.body).toContain('Outside words');
+  expect(await desk.updateMeeting(id,{with:['Stale'],version})).toMatchObject({ok:false,problem:{code:'changed'}});
+  const loaded = (await desk.listMeetings())[0]!;
+  await rename(file,join(root,'Meetings','Outside name.md'));
+  expect(await desk.updateMeeting(id,{title:'Stale name',version:loaded.version})).toMatchObject({ok:false,problem:{code:'changed'}});
+  expect((await desk.listMeetings())[0]?.title).toBe('Outside name');
+});
+
+it('rejects reserved note names before creation or rename', async () => {
+  const desk = createDesk({who:'user'});
+  await desk.createDesk(join(temp,'desk'));
+  const added = await desk.addThought({title:'Original',body:'Keep these words'});
+  if (!added.ok) throw new Error(added.problem.message);
+  for (const title of ['Example (conflict discussion)', '.thesis-desk-tmp-example']) {
+    expect(await desk.updateThought(added.value.id,{title})).toMatchObject({ok:false});
+    expect(await desk.addThought({title,body:'New'})).toMatchObject({ok:false});
+    expect(await desk.readNote(added.value.id)).toMatchObject({title:'Original',body:'Keep these words'});
+  }
+});
+
+it('enforces agent access on an existing service', async () => {
+  const user = createDesk({who:'user'}), agent = createDesk({who:'agent'});
+  await user.createDesk(join(temp,'desk'));
+  expect(await agent.addTask({text:'Denied'})).toMatchObject({ok:false,problem:{code:'notAllowed'}});
+  await expect(agent.listTasks({})).rejects.toThrow('Change agent access');
+  await user.updateSettings({agentAccess:'read'});
+  expect(await agent.listTasks({})).toEqual([]);
+  expect(await agent.addTask({text:'Denied'})).toMatchObject({ok:false,problem:{code:'notAllowed'}});
+  await user.updateSettings({agentAccess:'write'});
+  expect(await agent.addTask({text:'Allowed'})).toMatchObject({ok:true});
+  await user.updateSettings({agentAccess:'off'});
+  await expect(agent.overview()).rejects.toThrow('Change agent access');
+  expect(await agent.addTask({text:'Denied again'})).toMatchObject({ok:false,problem:{code:'notAllowed'}});
+});
+
+it('drops a failed or superseded Zotero snapshot', async () => {
+  const desk = createDesk({who:'user'}), folder = join(temp,'zotero');
+  await mkdir(folder); makeZoteroDatabase(folder).close();
+  await desk.createDesk(join(temp,'desk'));
+  await desk.updateSettings({zoteroFolder:folder});
+  expect(await desk.checkZotero()).toMatchObject({ok:true});
+  expect(await desk.listZoteroCollections()).toHaveLength(3);
+  const ref = {zotero:{groupId:null,key:'TEST0001'}};
+  const original = await zotero.checkZotero(folder);
+  let finish!: (r: Awaited<ReturnType<typeof zotero.checkZotero>>) => void;
+  let started!: () => void;
+  const checking = new Promise<void>(resolve => { started=resolve; });
+  const spy = vi.spyOn(zotero,'checkZotero').mockImplementationOnce(() => new Promise(resolve => { finish=resolve; started(); }));
+  try {
+    const older = desk.checkZotero(); await checking;
+    await desk.updateSettings({zoteroFolder:join(temp,'missing')});
+    expect(await desk.checkZotero()).toMatchObject({ok:false});
+    finish(original);
+    expect(await older).toMatchObject({ok:false,problem:{code:'changed'}});
+    expect(await desk.listZoteroCollections()).toEqual([]);
+    expect(await desk.importPaperNotes(ref)).toMatchObject({ok:false,problem:{code:'zoteroMissing'}});
+  } finally { spy.mockRestore(); }
+});
+
+it('checks highlights ownership, preserves removed imports and rebuilds annotation links', async () => {
+  const desk = createDesk({who:'user'}), root = join(temp,'desk');
+  await desk.createDesk(root);
+  const paper = join(root,'Papers','Example.md'), highlights = join(root,'Highlights','Example.json');
+  const body = '---\nid: new-paper\ntitle: New\nstatus: planned\n---\n## My notes\n';
+  await writeFile(paper,body);
+  const imported = {paperId:'old-paper',importedAt:'2030-01-01T00:00:00Z',tags:[],annotations:[]};
+  await writeFile(highlights,JSON.stringify(imported));
+  expect(await desk.getPaper({id:'new-paper'})).toMatchObject({paper:{hasNotes:false},imported:null});
+  const valid = {...imported,paperId:'new-paper',annotations:[{key:'ANNO0001',attachment:{groupId:42,key:'FILE0001'},page:3,link:'zotero://unexpected/unchecked'}]};
+  const raw = JSON.stringify(valid);
+  await writeFile(highlights,raw);
+  expect(await desk.getPaper({id:'new-paper'})).toMatchObject({imported:{annotations:[{link:'zotero://open-pdf/groups/42/items/FILE0001?page=3&annotation=ANNO0001'}]}});
+  const note = await desk.readNote('new-paper');
+  expect(await desk.removeNote('new-paper',note!.version)).toMatchObject({ok:true});
+  await expect(readFile(highlights)).rejects.toMatchObject({code:'ENOENT'});
+  expect((await readHistory(await openWorkspace(root),hashBytes(Buffer.from(raw))))?.toString()).toBe(raw);
+});
+
+it('keeps arbitrary headings inside My notes and demotes reserved headings on save and append', async () => {
+  const desk = createDesk({who:'user'}),root = join(temp,'desk');
+  await desk.createDesk(root);
+  await writeFile(join(root,'Papers','Example.md'),'---\nid: p\ntitle: Example\nstatus: planned\n---\n## My notes\nOld\n## To do\n- [ ] Keep\n## To explore\n');
+  const ref = {id:'p'}, page = (await desk.getPaper(ref))!;
+  const text = 'Opening\n## New heading\nMy words\n## To do\nInside notes\n';
+  const saved = await desk.saveMyNotes(ref,{text,version:page.myNotesVersion});
+  expect(saved).toMatchObject({ok:true,value:{myNotes:text.replace('## To do','### To do')}});
+  if (!saved.ok) throw new Error(saved.problem.message);
+  expect(await desk.saveMyNotes(ref,{text:saved.value.myNotes+'More\n',version:saved.value.myNotesVersion})).toMatchObject({ok:true});
+  expect(await desk.addPaperNote(ref,'## To explore\nStill notes')).toMatchObject({ok:true});
+  const now = (await desk.getPaper(ref))!;
+  expect(now.myNotes).toContain('### To explore\nStill notes');
+  expect(now.tasks.map(t=>t.text)).toEqual(['Keep']);
+  expect((await desk.readNote('p'))?.body.match(/## New heading/g)).toHaveLength(1);
+});
+
+it('refuses stale paper and note drafts after switching desks even with matching ids and empty notes', async () => {
+  const desk = createDesk({who:'user'}), a=join(temp,'a'), b=join(temp,'b');
+  await desk.createDesk(a);
+  const raw='---\nid: same-paper\ntitle: Example\nstatus: planned\n---\n## My notes\n';
+  await writeFile(join(a,'Papers','Example.md'),raw);
+  const ref={id:'same-paper'}, old=(await desk.getPaper(ref))!;
+  const id=(await desk.getSettings()).deskId;
+  await desk.createDesk(b);
+  await writeFile(join(b,'Papers','Example.md'),raw);
+  expect((await desk.getSettings()).deskId).not.toBe(id);
+  expect(await desk.saveMyNotes(ref,{text:'A only',version:old.myNotesVersion})).toMatchObject({ok:false,problem:{code:'changed'}});
+  expect(await readFile(join(b,'Papers','Example.md'),'utf8')).toBe(raw);
+  await desk.openDesk(a);
+  expect(await desk.saveMyNotes(ref,{text:'A only',version:old.myNotesVersion})).toMatchObject({ok:true});
+});
+
+
+it('merges concurrent settings patches and refuses a connection that finished for an older desk', async () => {
+  const user = createDesk({who:'user'});
+  await user.createDesk(join(temp,'a'));
+  await user.updateSettings({agentAccess:'write'});
+  await Promise.all([user.updateSettings({agentAccess:'off'}),createDesk({who:'user'}).updateSettings({theme:'dark'})]);
+  expect(await user.getSettings()).toMatchObject({agentAccess:'off',theme:'dark'});
+  let done!: (r: Result<SyncState>) => void;
+  let start!: () => void;
+  const started = new Promise<void>(resolve => { start = resolve; });
+  const spy = vi.spyOn(SyncService.prototype,'connectStorage').mockImplementationOnce(() => new Promise(resolve => { done = resolve; start(); }));
+  try {
+    const pending = user.connectStorage({kind:'folder',path:join(temp,'remote')});
+    await started;
+    await user.createDesk(join(temp,'b'));
+    done({ok:true,value:{status:'idle',lastSyncAt:null,problem:null,removals:null,conflicts:0}});
+    expect(await pending).toMatchObject({ok:false,problem:{code:'changed'}});
+    expect(await user.getSettings()).toMatchObject({folder:join(temp,'b'),storage:null,agentAccess:'off',theme:'dark'});
+  } finally { spy.mockRestore(); }
+});
+
+
+it('scopes the empty version of a Zotero paper without a desk file', async () => {
+  const user = createDesk({who:'user'}), folder=join(temp,'zotero');
+  await mkdir(folder); makeZoteroDatabase(folder).close();
+  await user.createDesk(join(temp,'a'));
+  await user.updateSettings({zoteroFolder:folder});
+  expect(await user.checkZotero()).toMatchObject({ok:true});
+  const ref={zotero:{groupId:null,key:'TEST0001'}};
+  const before = (await user.getPaper(ref))!;
+  expect(before.paper.id).toBeNull();
+  await user.createDesk(join(temp,'b'));
+  expect(await user.saveMyNotes(ref,{text:'Only desk A',version:before.myNotesVersion})).toMatchObject({ok:false,problem:{code:'changed'}});
+  expect((await user.getPaper(ref))?.paper.id).toBeNull();
+  await user.openDesk(join(temp,'a'));
+  expect(await user.saveMyNotes(ref,{text:'Only desk A',version:before.myNotesVersion})).toMatchObject({ok:true});
 });

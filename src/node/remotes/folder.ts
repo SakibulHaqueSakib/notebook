@@ -1,7 +1,7 @@
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { atomicWrite, hashBytes, isMissing, readBytes, safePath, validateRelative } from '../files';
+import { atomicWrite, hashBytes, isMissing, readBytes, safePath, validateRelative, publishTemp, stateDir } from '../files';
 import { ignoredPath } from '../../core/syncPlan';
 import type { Version } from '../../shared/types';
 
@@ -16,6 +16,8 @@ export interface Remote {
   id: string;
   list(): Promise<string[]>;
   recover?(): Promise<void>;
+  identity?(): Promise<string>;
+  hints?(names: string[]): Promise<Record<string, string>>;
   read(rel: string): Promise<RemoteFile | null>;
   /** Preserve any replaced bytes before publishing. Return false if the expected version changed. */
   replace(rel: string, bytes: Buffer, expected: RemoteFile | null): Promise<boolean>;
@@ -77,6 +79,18 @@ export class FolderRemote implements Remote {
     this.id = 'folder:' + path.resolve(root);
   }
   async list(): Promise<string[]> { return listFolder(this.root); }
+  async identity(): Promise<string> {
+    const stat = await fs.lstat(this.root);
+    if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error('Invalid storage folder');
+    return this.id + ':' + stat.dev + ':' + stat.ino;
+  }
+  async hints(names: string[]): Promise<Record<string, string>> {
+    return Object.fromEntries(await Promise.all(names.map(async rel => {
+      const stat = await fs.lstat(await safePath(this.root, rel));
+      if (!stat.isFile() || stat.isSymbolicLink()) throw new Error('Not a file: ' + rel);
+      return [rel, stat.size + ':' + stat.mtimeMs] as const;
+    })));
+  }
   async read(rel: string): Promise<RemoteFile | null> { return readBytes(this.root, rel); }
 
   /** Finish a move that was interrupted after the old file left its original name. */
@@ -98,7 +112,7 @@ export class FolderRemote implements Remote {
       if (existing && existing.version !== moved.version) throw new Error('Conflict name already exists: ' + conflict);
       if (!existing) {
         const destination = await safePath(this.root, conflict);
-        await atomicWrite(destination, moved.bytes);
+        await atomicWrite(destination, moved.bytes, async () => !await this.read(conflict), true);
       }
       await this.afterStep?.('remote conflict');
     }
@@ -109,11 +123,30 @@ export class FolderRemote implements Remote {
   }
   async recover(): Promise<void> {
     const trash = await safePath(this.root, '.thesis-desk-trash');
-    let entries: string[];
-    try { entries = await fs.readdir(trash); }
-    catch (error) { if (isMissing(error)) return; throw error; }
+    const entries = await fs.readdir(trash).catch(error => {
+      if (isMissing(error)) return [];
+      throw error;
+    });
     for (const entry of entries) {
       if (entry.startsWith('pending-')) await this.finishTrash('.thesis-desk-trash/' + entry);
+    }
+    const pending = path.join(stateDir(), 'sync-pending');
+    const records = await fs.readdir(pending).catch(error => {
+      if (isMissing(error)) return [];
+      throw error;
+    });
+    for (const name of records) {
+      if (!/^[a-f0-9]{64}$/.test(name)) continue;
+      const file = path.join(pending, name);
+      const raw = await fs.readFile(file, 'utf8').catch(error => {
+        if (isMissing(error)) return null;
+        throw error;
+      });
+      if (!raw) continue;
+      const record = JSON.parse(raw) as { remote: string; rel: string; hash: Version };
+      if (record.remote !== this.id) continue;
+      if ((await this.read(record.rel))?.version === record.hash) await fs.rm(file, { force: true });
+      // A different live hash must be replanned from the current local and remote bytes.
     }
   }
   private async moveToTrash(rel: string, expected: RemoteFile): Promise<boolean> {
@@ -124,8 +157,10 @@ export class FolderRemote implements Remote {
       rel, expected: expected.version, at: new Date().toISOString(),
     })));
     await this.afterStep?.('remote trash prepare');
-    try { await fs.rename(src, stagePath); }
+    try { await safePath(this.root, rel); await fs.rename(src, stagePath); }
     catch (error) {
+      // A mount can complete the rename and still report a failure.
+      if (await this.read(staging + '/data')) return this.finishTrash(staging);
       await fs.rm(path.dirname(stagePath), { recursive: true, force: true });
       if (isMissing(error)) return false;
       throw error;
@@ -135,24 +170,32 @@ export class FolderRemote implements Remote {
   }
   async replace(rel: string, bytes: Buffer, expected: RemoteFile | null): Promise<boolean> {
     const destination = await safePath(this.root, rel);
+    const hash = hashBytes(bytes);
+    // The local retry record survives both a crash and a failed mount publication.
+    const pending = path.join(stateDir(), 'sync-pending', hashBytes(Buffer.from(this.id + ':' + rel + ':' + hash)));
+    await atomicWrite(pending, Buffer.from(JSON.stringify({ remote: this.id, rel, expected: expected?.version ?? null, hash, bytes: bytes.toString('base64') })));
     const temp = path.join(path.dirname(destination), '.thesis-desk-tmp-' + randomUUID());
     await atomicWrite(temp, bytes);
     try {
       await this.afterStep?.('remote temp');
       const current = await this.read(rel);
+      if (current?.version === hash) {
+        await fs.rm(pending, { force: true });
+        return true;
+      }
       if ((current?.version ?? null) !== (expected?.version ?? null)) return false;
       if (expected && !await this.moveToTrash(rel, expected)) return false;
       if (await this.read(rel)) return false;
-      // Link is an atomic create-if-absent. Some mounted filesystems lack hard links.
-      try { await fs.link(temp, destination); }
-      catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'EEXIST') return false;
-        if (!['ENOSYS', 'ENOTSUP', 'EOPNOTSUPP', 'EPERM', 'EXDEV'].includes((error as NodeJS.ErrnoException).code || '')) throw error;
-        if (await this.read(rel)) return false;
-        await fs.rename(temp, destination);
+      await safePath(this.root, rel);
+      try {
+        await publishTemp(temp, destination, bytes, async () => !await this.read(rel));
+      } catch {
+        if ((await this.read(rel))?.version !== hash) return false;
       }
       await this.afterStep?.('remote publish');
-      return (await this.read(rel))?.version === hashBytes(bytes);
+      if ((await this.read(rel))?.version !== hash) return false;
+      await fs.rm(pending, { force: true });
+      return true;
     } finally { await fs.rm(temp, { force: true }); }
   }
   async remove(rel: string, expected: RemoteFile): Promise<boolean> {

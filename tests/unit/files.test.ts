@@ -2,6 +2,8 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import * as fs from 'node:fs/promises';
+import mutableFs from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { hashBytes, readBytes, readHistory, removeFile, replaceFile, safePath, withLock } from '../../src/node/files';
@@ -82,4 +84,94 @@ test('a crashed process releases its lock for the next caller', async () => {
     child.kill('SIGKILL');
     await exited;
   }
+});
+
+test('remove checks the actual displaced bytes and restores an outside edit', async () => {
+  const file = path.join(ctx.root, 'a.md');
+  await fs.writeFile(file, 'before');
+  const rename = fs.rename;
+  const spy = vi.spyOn(mutableFs, 'rename').mockImplementation(async (from, to) => {
+    if (from === file) await fs.writeFile(file, 'outside edit');
+    return rename(from, to);
+  });
+  syncBuiltinESMExports();
+  try {
+    expect(await removeFile(ctx, 'a.md', hashBytes(Buffer.from('before')))).toMatchObject({ ok: false, problem: { code: 'changed' } });
+    expect(await fs.readFile(file, 'utf8')).toBe('outside edit');
+    expect(await readHistory(ctx, hashBytes(Buffer.from('outside edit')))).toEqual(Buffer.from('outside edit'));
+  } finally { spy.mockRestore(); syncBuiltinESMExports(); }
+});
+
+test('replace refuses an identical file with a different identity', async () => {
+  const file = path.join(ctx.root, 'a.md');
+  await fs.writeFile(file, 'before');
+  const lstat = fs.lstat;
+  let count = 0;
+  const spy = vi.spyOn(mutableFs, 'lstat').mockImplementation(async (...args: Parameters<typeof fs.lstat>) => {
+    if (args[0] === file && ++count === 4) {
+      await fs.rename(file, file + '.old');
+      await fs.writeFile(file, 'before');
+    }
+    return lstat(...args);
+  });
+  syncBuiltinESMExports();
+  try {
+    expect(await replaceFile(ctx, 'a.md', Buffer.from('new'), hashBytes(Buffer.from('before')))).toMatchObject({ ok: false, problem: { code: 'changed' } });
+    expect(await fs.readFile(file, 'utf8')).toBe('before');
+  } finally { spy.mockRestore(); syncBuiltinESMExports(); }
+});
+
+test('create verifies an ambiguous link and keeps retry bytes after a partial link', async () => {
+  const link = fs.link;
+  const spy = vi.spyOn(mutableFs, 'link').mockImplementation(async (from, to) => {
+    await link(from, to);
+    throw Object.assign(new Error('ambiguous'), { code: 'EIO' });
+  });
+  syncBuiltinESMExports();
+  try {
+    expect((await replaceFile(ctx, 'a.md', Buffer.from('good'), null)).ok).toBe(true);
+    spy.mockImplementation(async (_from, to) => { await fs.writeFile(to, 'partial'); });
+    expect((await replaceFile(ctx, 'b.md', Buffer.from('complete'), null)).ok).toBe(false);
+    expect(await readBytes(ctx.root, 'b.md')).toBeNull();
+    const pending = path.join(dir, 'state', 'desks', ctx.deskId, 'pending');
+    const records = await fs.readdir(pending);
+    expect(records).toHaveLength(1);
+    expect(JSON.parse(await fs.readFile(path.join(pending, records[0]!), 'utf8'))).toMatchObject({
+      rel: 'b.md', bytes: Buffer.from('complete').toString('base64'),
+    });
+    spy.mockRestore(); syncBuiltinESMExports();
+    expect((await replaceFile(ctx, 'b.md', Buffer.from('complete'), null)).ok).toBe(true);
+    expect(await fs.readdir(pending)).toEqual([]);
+  } finally { spy.mockRestore(); syncBuiltinESMExports(); }
+});
+
+test('Electron launcher overrides a sentinel state directory', async () => {
+  const sentinel = path.join(dir, 'sentinel');
+  vi.stubEnv('THESIS_DESK_STATE', sentinel);
+  const { _electron } = await import('@playwright/test');
+  const launch = vi.spyOn(_electron, 'launch').mockImplementation(async options => {
+    expect(options?.env?.['THESIS_DESK_STATE']).not.toBe(sentinel);
+    expect(options?.env?.['THESIS_DESK_STATE']).toBe(path.join(options?.env?.['HOME'] ?? '', 'deskState'));
+    throw new Error('launch verified');
+  });
+  try {
+    const { launch: launchApp } = await import('../e2e/launch');
+    await expect(launchApp()).rejects.toThrow('launch verified');
+    expect(launch).toHaveBeenCalledOnce();
+  } finally { launch.mockRestore(); }
+});
+
+test('replace verifies a rename that reports a failure after publishing', async () => {
+  const file = path.join(ctx.root, 'a.md');
+  await fs.writeFile(file, 'before');
+  const rename = fs.rename;
+  const spy = vi.spyOn(mutableFs, 'rename').mockImplementation(async (from, to) => {
+    await rename(from, to);
+    if (to === file) throw Object.assign(new Error('ambiguous rename'), { code: 'EIO' });
+  });
+  syncBuiltinESMExports();
+  try {
+    expect((await replaceFile(ctx, 'a.md', Buffer.from('new'), hashBytes(Buffer.from('before')))).ok).toBe(true);
+    expect(await fs.readFile(file, 'utf8')).toBe('new');
+  } finally { spy.mockRestore(); syncBuiltinESMExports(); }
 });

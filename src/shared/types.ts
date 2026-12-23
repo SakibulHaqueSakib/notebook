@@ -42,6 +42,7 @@ export type Result<T = null> = { ok: true; value: T } | { ok: false; problem: Pr
 
 /** New text for a whole body or section, plus the version the edit started from. */
 export interface BodyEdit {
+  deskId?: string;
   text: string;
   version: Version;
 }
@@ -138,7 +139,14 @@ export interface NewWork {
 }
 
 /** Only the given fields change. Changing `title` renames the file. */
-export interface WorkPatch {
+export interface PropertyEdit {
+  /** The note as loaded, plus the displayed property when editing a single field. */
+  version?: Version;
+  expected?: string;
+  deskId?: string;
+}
+
+export interface WorkPatch extends PropertyEdit {
   title?: string;
   status?: WorkStatus;
   about?: string;
@@ -168,7 +176,7 @@ export interface NewMeeting {
   body?: string;
 }
 
-export interface MeetingPatch {
+export interface MeetingPatch extends PropertyEdit {
   title?: string;
   date?: IsoDate;
   with?: string[];
@@ -189,7 +197,7 @@ export interface NewThought {
   title?: string;
 }
 
-export interface ThoughtPatch {
+export interface ThoughtPatch extends PropertyEdit {
   title?: string;
   body?: BodyEdit;
 }
@@ -271,6 +279,8 @@ export interface ZoteroAnnotation {
   text: string;
   comment: string;
   pageLabel: string;
+  /** Physical PDF page, starting at one. Older imports may omit it. */
+  page?: number;
   /** Zotero's sort key; order by this. */
   sortIndex: string;
   /** `zotero://open-pdf/...` link to this annotation. */
@@ -435,6 +445,8 @@ export type StorageTarget = { kind: 'folder'; path: string } | { kind: 'onedrive
 
 /** Settings of this computer. Not synced. */
 export interface WorkspaceSettings {
+  /** Identity of the open desk, supplied by the service. */
+  deskId?: string | null;
   /** Desk folder; null before first run. */
   folder: string | null;
   setupDone: boolean;
@@ -467,6 +479,7 @@ export interface SyncState {
   /** Set when status is `needsApproval`: the run stopped before removing many files. */
   removals: { runId: string; paths: string[] } | null;
   conflicts: number;
+  progress?: { completed: number; total: number; text: string };
 }
 
 /**
@@ -483,6 +496,8 @@ export interface SyncConflict {
   at: IsoDateTime;
   text: string;
   copyText: string;
+  version: Version | null;
+  copyVersion: Version;
 }
 
 /** What a first connection would do. It never removes anything. */
@@ -636,7 +651,7 @@ export interface Desk {
   /** Go ahead with the removals a run stopped on. */
   approveRemovals(runId: string): Promise<Result<SyncState>>;
   listConflicts(): Promise<SyncConflict[]>;
-  resolveConflict(id: string, choice: ConflictChoice): Promise<Result>;
+  resolveConflict(id: string, choice: ConflictChoice, version: Version | null, copyVersion: Version): Promise<Result>;
 
   /** Called after anything changed (own calls, outside edits, sync). Re-read what you show. */
   subscribe(listener: () => void): () => void;

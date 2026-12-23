@@ -1,11 +1,11 @@
 import type { PaperCard, ZoteroRef } from '../shared/types';
 export const zoteroKey = (ref: ZoteroRef) => ref.groupId === null ? ref.key : ref.groupId + '/' + ref.key;
 export function parseZoteroKey(key: string): ZoteroRef {
-  const [group, item] = key.split('/');
-  return item ? { groupId: Number(group), key: item } : { groupId: null, key: key };
+  const group = /^([1-9]\d*)\/([A-Z0-9]{8})$/.exec(key);
+  return group?.[0] === key ? { groupId: Number(group[1]), key: group[2]! } : { groupId: null, key };
 }
 export function zoteroLink(ref: ZoteroRef): string | null {
-  if (!/^[A-Z0-9]{8}$/.test(ref.key) || (ref.groupId !== null && (!Number.isSafeInteger(ref.groupId) || ref.groupId <= 0))) return null;
+  if (typeof ref.key !== 'string' || ref.key.length !== 8 || !/^[A-Z0-9]{8}$/.test(ref.key) || (ref.groupId !== null && (!Number.isSafeInteger(ref.groupId) || ref.groupId <= 0))) return null;
   return 'zotero://select/' + (ref.groupId === null ? 'library' : 'groups/' + ref.groupId) + '/items/' + ref.key;
 }
 const doi = (p: PaperCard) => p.doi.trim().toLowerCase().replace(/^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)/, '');

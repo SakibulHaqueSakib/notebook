@@ -5,11 +5,12 @@ import { atomicWrite, deskStateDir, hashBytes, isMissing, readBytes, replaceFile
 import type { FileContext } from './files';
 import { checkFileNames, checkNames, conflictPath, FolderRemote, listFolder } from './remotes/folder';
 import type { Remote, RemoteFile } from './remotes/folder';
+import { kindOf, parseNote, setProperty } from '../core/notes';
 import { removalLimit, syncPlan } from '../core/syncPlan';
 import type { ConflictChoice, Result, StoragePreview, StorageTarget, SyncConflict, SyncState, Version } from '../shared/types';
 
 export type { Remote, RemoteFile } from './remotes/folder';
-type Base = { deskId: string; remoteId: string; files: Record<string, Version> };
+type Base = { deskId: string; remoteId: string; files: Record<string, Version>; hints?: Record<string, { hint: string; version: Version }>; lastFull?: number };
 type Snapshot = Map<string, RemoteFile>;
 type Plan = { rel: string; local: RemoteFile | null; remote: RemoteFile | null; base: Version | null };
 
@@ -78,6 +79,47 @@ function conflictInfo(copyPath: string): { path: string; device: string; at: str
   return { path: match[1] + (match[6] ?? ''), device: match[2]!, at: match[3] + 'T' + match[4] + ':' + match[5] + ':00Z' };
 }
 
+/** Download and verify a whole desk before publishing the local folder or its base. */
+export async function downloadDesk(remote: Remote, folder: string): Promise<Result<FileContext>> {
+  let staging: string | undefined;
+  try {
+    const root = path.resolve(folder);
+    await fs.mkdir(root, { recursive: true });
+    if ((await fs.readdir(root)).length) return error('Choose an empty folder.', 'invalid');
+    if (remote instanceof FolderRemote) {
+      const other = await fs.realpath(remote.root);
+      const local = await fs.realpath(root);
+      if (local === other || local.startsWith(other + path.sep) || other.startsWith(local + path.sep)) return error('Choose separate folders.', 'invalid');
+    }
+    const identity = await remote.identity?.() ?? remote.id;
+    const marker = await readRemote(remote, 'desk.json');
+    const id = deskId(marker);
+    if (!marker || !id || !/^[a-zA-Z0-9_-]+$/.test(id)) return error('Storage has no valid desk.', 'invalid');
+    staging = await fs.mkdtemp(path.join(path.dirname(root), '.thesis-desk-tmp-download-'));
+    const ctx = { root: staging, deskId: id };
+    return await withLock(id + '-sync', async () => {
+      const names = await remote.list();
+      const files = await snapshot(names, rel => readRemote(remote, rel));
+      if (files.get('desk.json')?.version !== marker.version) return error('Storage desk changed.', 'changed');
+      for (const [rel, file] of files) {
+        unwrap(await replaceFile(ctx, rel, file.bytes, null));
+      }
+      const checked = await snapshot(await remote.list(), rel => readRemote(remote, rel));
+      if (checked.size !== files.size || [...files].some(([rel, file]) => checked.get(rel)?.version !== file.version) ||
+          (await remote.identity?.() ?? remote.id) !== identity ||
+          version(await readRemote(remote, 'desk.json')) !== marker.version) return error('Storage changed during download.', 'changed');
+      const finalCtx = { root, deskId: id };
+      const base: Base = { deskId: id, remoteId: remote.id, files: Object.fromEntries([...files].filter(([rel]) => rel !== 'desk.json').map(([rel, file]) => [rel, file.version])), lastFull: Date.now() };
+      if ((await fs.readdir(root)).length) return error('Choose an empty folder.', 'invalid');
+      await fs.rmdir(root);
+      await fs.rename(ctx.root, root);
+      await atomicWrite(path.join(deskStateDir(id), 'base.json'), Buffer.from(JSON.stringify(base)));
+      return ok(finalCtx);
+    });
+  } catch (cause) { return error(message(cause)); }
+  finally { if (staging) await fs.rm(staging, { recursive: true, force: true }); }
+}
+
 export interface SyncOptions {
   deviceName: string;
   target?: StorageTarget | null;
@@ -136,6 +178,8 @@ export class SyncService {
         if (!/^[a-f0-9]{64}$/.test(hash)) throw new Error('Invalid sync base');
         empty.files[rel] = hash;
       }
+      empty.hints = raw.hints;
+      empty.lastFull = raw.lastFull;
       return empty;
     } catch (cause) { if (isMissing(cause)) return empty; throw cause; }
   }
@@ -150,14 +194,35 @@ export class SyncService {
       throw new Error('Desk and storage folders must be separate');
     }
   }
-  private async scan(remote: Remote): Promise<{ local: Snapshot; remote: Snapshot }> {
+  private progress(completed: number, total: number, phase: 'scan' | 'apply'): void {
+    if (this.state.status === 'syncing') this.update({ progress: { completed, total, text: 'Syncing ' + completed + ' of ' + total } });
+    this.options.onProgress?.(completed, total, phase);
+  }
+  private async scan(remote: Remote, base?: Base, force = true): Promise<{ local: Snapshot; remote: Snapshot }> {
     await this.verifySeparate(remote);
     const ctx = this.ctx;
-    const [local, remoteFiles] = await Promise.all([
-      ctx ? snapshot(await listFolder(ctx.root), rel => readBytes(ctx.root, rel)) : Promise.resolve(new Map<string, RemoteFile>()),
-      snapshot(await remote.list(), rel => readRemote(remote, rel), (done, total) => this.options.onProgress?.(done, total, 'scan')),
-    ]);
+    const names = await remote.list();
+    const hints = await remote.hints?.(names);
+    const full = force || !base?.lastFull || Date.now() - base.lastFull >= 86_400_000;
+    checkNames(names);
+    const local = ctx ? await snapshot(await listFolder(ctx.root), rel => readBytes(ctx.root, rel)) : new Map<string, RemoteFile>();
+    const entries = await parallel(names, async rel => {
+      const cached = base?.hints?.[rel];
+      // Cached hashes are used only for planning. Changed paths are read before applying.
+      if (!full && rel !== 'desk.json' && hints && cached && cached.hint === hints[rel] &&
+          cached.version === local.get(rel)?.version && cached.version === base?.files[rel]) {
+        return [rel, { bytes: Buffer.alloc(0), version: cached.version }] as const;
+      }
+      const file = await readRemote(remote, rel);
+      if (!file || hashBytes(file.bytes) !== file.version) throw new Error('Storage file changed during scan: ' + rel);
+      return [rel, file] as const;
+    }, (done, total) => this.progress(done, total, 'scan'));
+    const remoteFiles = new Map<string, RemoteFile>(entries);
     checkFileNames([...local.keys(), ...remoteFiles.keys()]);
+    if (base) {
+      base.hints = hints && Object.fromEntries(entries.map(([rel, file]) => [rel, { hint: hints[rel]!, version: file.version }]));
+      if (full) base.lastFull = Date.now();
+    }
     return { local, remote: remoteFiles };
   }
   async getSyncState(): Promise<SyncState> { return { ...this.state }; }
@@ -209,28 +274,28 @@ export class SyncService {
   private fail(cause: unknown): Result<never> {
     const offline = ['ENOENT', 'EIO', 'ENETDOWN', 'ENOTCONN', 'ETIMEDOUT', 'EHOSTUNREACH'].includes((cause as NodeJS.ErrnoException)?.code || '');
     const result = error(message(cause), offline ? 'offline' : 'storage');
-    if (!result.ok) this.update({ status: offline ? 'offline' : 'error', problem: result.problem, removals: null });
+    if (!result.ok) this.update({ progress: undefined, status: offline ? 'offline' : 'error', problem: result.problem, removals: null });
     return result;
   }
-  async syncNow(): Promise<Result<SyncState>> {
+  async syncNow(force = true): Promise<Result<SyncState>> {
     if (!this.target) return error('Storage is not connected', 'invalid');
     if (this.running) return error('Sync is running', 'busy');
     this.running = true;
     try {
       const remote = this.remote(this.target);
-      return await withLock(this.context().deskId + '-sync', () => this.run(remote));
+      return await withLock(this.context().deskId + '-sync', () => this.run(remote, force));
     } catch (cause) { return this.fail(cause); }
     finally { this.running = false; }
   }
-  private async run(remote: Remote): Promise<Result<SyncState>> {
+  private async run(remote: Remote, force = true): Promise<Result<SyncState>> {
     const ctx = this.context();
-    this.update({ status: 'syncing', problem: null, removals: null });
+    this.update({ status: 'syncing', problem: null, removals: null, progress: { completed: 0, total: 0, text: 'Syncing 0 of 0' } });
     if (deskId(await readRemote(remote, 'desk.json')) !== ctx.deskId) throw new Error('Storage is missing or holds a different desk');
     if (deskId(await readBytes(ctx.root, 'desk.json')) !== ctx.deskId) throw new Error('Local desk is missing');
     await this.verifySeparate(remote);
     await remote.recover?.();
     const base = await this.loadBase(remote);
-    const data = await this.scan(remote);
+    const data = await this.scan(remote, base, force);
     const list = plans(data.local, data.remote, base);
     // A listing omission must never be interpreted as a deletion.
     await parallel(list.filter(p => p.base && !p.remote), async p => {
@@ -242,7 +307,7 @@ export class SyncService {
       const runId = randomUUID();
       this.pendingSignature = signature;
       this.approval = null;
-      this.update({ status: 'needsApproval', removals: { runId, paths: removalPlans.map(p => p.rel) } });
+      this.update({ progress: undefined, status: 'needsApproval', removals: { runId, paths: removalPlans.map(p => p.rel) } });
       return ok(await this.getSyncState());
     }
     this.approval = null;
@@ -260,31 +325,44 @@ export class SyncService {
         if (action(p) === 'conflict') break;
       } while (index < list.length && batch.length < 6);
       if (batch.length) {
+        const localFiles = await withLock(ctx.deskId, () => Promise.all(batch.map(p => readBytes(ctx.root, p.rel))));
+        const results = await Promise.allSettled(batch.map(async (p, i) => {
+          const local = localFiles[i]!;
+          const other = await readRemote(remote, p.rel);
+          if (version(local) !== version(p.local) || version(other) !== version(p.remote)) throw new Error('File changed during sync: ' + p.rel);
+          p.local = local;
+          p.remote = other;
+          return this.apply(remote, p, data, base);
+        }));
+        const present = batch.filter((_p, i) => {
+          const result = results[i];
+          return result?.status === 'fulfilled' && result.value !== null;
+        });
+        const hints = await remote.hints?.(present.map(p => p.rel));
         await withLock(ctx.deskId, async () => {
-          const results = await Promise.allSettled(batch.map(async p => {
-            if (version(await readBytes(ctx.root, p.rel)) !== version(p.local) ||
-                version(await readRemote(remote, p.rel)) !== version(p.remote)) throw new Error('File changed during sync: ' + p.rel);
-            return this.apply(remote, p, data, base);
-          }));
           let baseChanged = false;
           for (const [i, result] of results.entries()) {
             if (result.status !== 'fulfilled') continue;
             const p = batch[i]!;
             const agreed = result.value;
+            if (base.hints) {
+              if (agreed && hints?.[p.rel] !== undefined) base.hints[p.rel] = { hint: hints[p.rel]!, version: agreed };
+              else delete base.hints[p.rel];
+            }
             if (agreed === p.base) continue;
             if (agreed) base.files[p.rel] = agreed;
             else delete base.files[p.rel];
             baseChanged = true;
           }
           if (baseChanged) await this.saveBase(base);
-          const failure = results.find(result => result.status === 'rejected');
-          if (failure) throw failure.reason;
         });
+        const failure = results.find(result => result.status === 'rejected');
+        if (failure) throw failure.reason;
       }
-      this.options.onProgress?.(index, list.length, 'apply');
-      this.options.onChange?.();
+      this.progress(index, list.length, 'apply');
     }
-    this.update({ status: 'idle', lastSyncAt: new Date().toISOString(), conflicts: (await this.listConflicts()).length });
+    await withLock(ctx.deskId, () => this.saveBase(base));
+    this.update({ progress: undefined, status: 'idle', lastSyncAt: new Date().toISOString(), conflicts: (await this.listConflicts()).length });
     return ok(await this.getSyncState());
   }
   async approveRemovals(runId: string): Promise<Result<SyncState>> {
@@ -307,10 +385,11 @@ export class SyncService {
   private async apply(remote: Remote, p: Plan, data: { local: Snapshot; remote: Snapshot }, base: Base): Promise<Version | null> {
     const ctx = this.context();
     const localWrite = async (rel: string, bytes: Buffer, expected: Version | null) => {
-      unwrap(await replaceFile(ctx, rel, bytes, expected));
+      await withLock(ctx.deskId, async () => unwrap(await replaceFile(ctx, rel, bytes, expected)));
       await this.step('local replace');
     };
     const remoteWrite = async (rel: string, bytes: Buffer, expected: RemoteFile | null) => {
+      await atomicWrite(path.join(deskStateDir(ctx.deskId), 'history', hashBytes(bytes)), bytes);
       if (!await remote.replace(rel, bytes, expected)) throw new Error('Storage file changed: ' + rel);
       await this.step('remote replace');
     };
@@ -319,7 +398,7 @@ export class SyncService {
       case 'upload': await remoteWrite(p.rel, p.local!.bytes, p.remote); break;
       case 'download': await localWrite(p.rel, p.remote!.bytes, version(p.local)); break;
       case 'removeLocal':
-        unwrap(await removeFile(ctx, p.rel, p.local!.version));
+        await withLock(ctx.deskId, async () => unwrap(await removeFile(ctx, p.rel, p.local!.version)));
         await this.step('local remove');
         break;
       case 'removeRemote':
@@ -351,12 +430,13 @@ export class SyncService {
         if (version(await readBytes(ctx.root, copy)) !== local.version ||
             version(await readRemote(remote, copy)) !== local.version) throw new Error('Conflict copy changed: ' + copy);
         base.files[copy] = local.version;
-        await this.saveBase(base);
+        await withLock(ctx.deskId, () => this.saveBase(base));
         await localWrite(p.rel, other.bytes, local.version);
         break;
       }
     }
-    const [local, other] = await Promise.all([readBytes(ctx.root, p.rel), readRemote(remote, p.rel)]);
+    const other = await readRemote(remote, p.rel);
+    const local = await readBytes(ctx.root, p.rel);
     if (version(local) !== version(other)) throw new Error('File changed during sync: ' + p.rel);
     return version(local);
   }
@@ -369,11 +449,11 @@ export class SyncService {
       if (!info) continue;
       const [original, copy] = await Promise.all([readBytes(root, info.path), readBytes(root, copyPath)]);
       if (!copy) continue;
-      conflicts.push({ id: copyPath, copyPath, ...info, text: original?.bytes.toString('utf8') ?? '', copyText: copy.bytes.toString('utf8') });
+      conflicts.push({ id: copyPath, copyPath, ...info, text: original?.bytes.toString('utf8') ?? '', copyText: copy.bytes.toString('utf8'), version: version(original), copyVersion: copy.version });
     }
     return conflicts;
   }
-  async resolveConflict(id: string, choice: ConflictChoice): Promise<Result> {
+  async resolveConflict(id: string, choice: ConflictChoice, expected: Version | null, copyVersion: Version): Promise<Result> {
     try {
       const ctx = this.context();
       return await withLock(ctx.deskId, async () => {
@@ -381,12 +461,19 @@ export class SyncService {
         if (!info) return error('Invalid conflict', 'invalid');
         const copy = await readBytes(ctx.root, id);
         const original = await readBytes(ctx.root, info.path);
-        if (!copy) return error('Conflict file is missing', 'changed');
+        if (!copy || copy.version !== copyVersion || version(original) !== expected) return error('Conflict changed. Reload and try again.', 'changed');
         if (choice === 'copy') unwrap(await replaceFile(ctx, info.path, copy.bytes, version(original)));
         if (choice === 'both') {
           const ext = path.posix.extname(info.path);
           const name = info.path.slice(0, info.path.length - ext.length) + ' (copy ' + copy.version.slice(0, 6) + ')' + ext;
-          unwrap(await replaceFile(ctx, name, copy.bytes, null));
+          let bytes = copy.bytes;
+          if (kindOf(name)) {
+            const raw = bytes.toString('utf8');
+            const note = parseNote(name, raw, copy.version);
+            if (!note || !Buffer.from(raw).equals(bytes)) return error('Cannot read conflict note properties.', 'invalid');
+            bytes = Buffer.from(setProperty(note, 'id', randomUUID()));
+          }
+          unwrap(await replaceFile(ctx, name, bytes, null));
         }
         unwrap(await removeFile(ctx, id, copy.version));
         this.update({ conflicts: (await this.listConflicts()).length });
@@ -397,8 +484,8 @@ export class SyncService {
   }
   start(): void {
     if (this.timer) return;
-    if (this.target) void this.syncNow();
-    this.timer = setInterval(() => { if (this.target) void this.syncNow(); }, 600_000);
+    if (this.target) void this.syncNow(false);
+    this.timer = setInterval(() => { if (this.target) void this.syncNow(false); }, 600_000);
     this.timer.unref();
   }
   localChanged(): void {
@@ -407,7 +494,7 @@ export class SyncService {
     this.pending = setTimeout(() => {
       this.pending = null;
       if (this.running) this.localChanged();
-      else void this.syncNow();
+      else void this.syncNow(false);
     }, 1500);
     this.pending.unref();
   }

@@ -3,14 +3,15 @@
  * localStorage until the desk has them, so closing or crashing loses nothing either.
  */
 import { useEffect, useSyncExternalStore } from 'react';
-import type { BodyEdit, Problem, Result } from '../../shared/types';
+import { deskIdForVersion } from '../../shared/app';
+import type { BodyEdit, Desk, Problem, Result } from '../../shared/types';
 import type { Route } from './context';
 
 export interface Saved {
   text: string;
   version: string;
 }
-export type SaveDraft = (edit: BodyEdit) => Promise<Result<Saved>>;
+export type SaveDraft = (edit: BodyEdit, base: Saved) => Promise<Result<Saved>>;
 /** The text as the desk has it now; null if it is gone. */
 export type LoadDraft = () => Promise<Saved | null>;
 
@@ -22,6 +23,7 @@ export interface DraftSpec {
   route: Route;
   save: SaveDraft;
   load: LoadDraft;
+  property?: boolean;
 }
 
 export interface Draft {
@@ -42,7 +44,19 @@ const PREFIX = 'thesis-desk:draft:';
 const PAUSE = 600;
 
 let drafts: ReadonlyMap<string, Draft> = new Map();
-const io = new Map<string, { save: SaveDraft; load: LoadDraft }>();
+type Calls = Pick<DraftSpec, 'save' | 'load' | 'property'>;
+export type DraftFinder = ((key: string) => Calls | null) & { desk: Pick<Desk, 'getSettings' | 'subscribe'> };
+const io = new Map<string, Calls>();
+let activeDesk: string | null = null;
+let stopWatching: (() => void) | undefined;
+const aliases = new Map<string, string>();
+const scopeOf = (key: string) => deskIdForVersion(key);
+const scoped = (id: string | null, key: string) => id ? `desk:${id}:${key}` : `unbound:${key}`;
+export const currentDraftKey = (key: string) => activeDesk ? scoped(activeDesk, key) : key;
+const rawKey = (key: string) => scopeOf(key) ? key.slice(`desk:${scopeOf(key)}:`.length) : key;
+const keyFor = (key: string) => scopeOf(key) || key.startsWith('unbound:') ? key : aliases.get(key) ?? scoped(activeDesk, key);
+const active = (key: string) => !!activeDesk && scopeOf(key) === activeDesk;
+const belongs = (key: string, saved: Saved) => !deskIdForVersion(saved.version) || deskIdForVersion(saved.version) === scopeOf(key);
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 const running = new Map<string, Promise<void>>();
 const listeners = new Set<() => void>();
@@ -82,6 +96,7 @@ for (let i = 0; i < localStorage.length; i++) {
 }
 
 export function typeDraft(key: string, text: string): void {
+  key = keyFor(key);
   patch(key, { text, problem: null });
   clearTimeout(timers.get(key));
   timers.set(
@@ -92,25 +107,50 @@ export function typeDraft(key: string, text: string): void {
 
 /** Save now. Resolves when there is nothing more that can be saved. */
 export function flushDraft(key: string): Promise<void> {
+  key = keyFor(key);
+  if (!active(key)) return Promise.resolve();
   clearTimeout(timers.get(key));
   const busy = running.get(key);
   if (busy) return busy.then(() => flushDraft(key));
   const draft = drafts.get(key);
   const calls = io.get(key);
   if (!draft || !calls || draft.theirs || draft.problem || draft.text === draft.base.text) return Promise.resolve();
-  const job = write(key, calls.save, calls.load).finally(() => running.delete(key));
+  const job = write(key, calls).finally(() => running.delete(key));
   running.set(key, job);
   return job.then(() => flushDraft(key));
 }
 
-async function write(key: string, save: SaveDraft, load: LoadDraft, again = true): Promise<void> {
-  const { text, base } = drafts.get(key)!;
+async function write(key: string, calls: Calls, again = true): Promise<void> {
+  const draft = drafts.get(key)!;
+  const { text } = draft;
+  let base = draft.base;
   patch(key, { saving: true });
+  const wrongDesk = () => patch(key, { saving: false, problem: { code: 'changed', message: 'Open the original desk to save these words.' } });
   try {
-    const result = await save({ text, version: base.version });
-    if (result.ok) return patch(key, { saving: false, base: { text, version: result.value.version } });
+    // A field's visible value must agree with the loaded version before we attach it to an edit.
+    if (calls.property && !base.version) {
+      const loaded = await calls.load();
+      if (!active(key) || (loaded && !belongs(key, loaded))) return wrongDesk();
+      if (!loaded) return patch(key, { saving: false, problem: { code: 'notFound', message: 'This note is no longer there.' } });
+      if (loaded.text !== base.text) {
+        if (loaded.text === text) return patch(key, { saving: false, base: loaded });
+        return patch(key, { saving: false, theirs: loaded });
+      }
+      base = loaded;
+      patch(key, { base });
+    }
+    if (!active(key) || !belongs(key, base)) return wrongDesk();
+    const result = await calls.save({ text, version: base.version, deskId: scopeOf(key)! }, base);
+    if (result.ok) {
+      if (!belongs(key, result.value)) return wrongDesk();
+      // The service can tidy a title, a list or a Markdown heading. Keep later keystrokes.
+      const current = drafts.get(key);
+      return patch(key, { saving: false, base: result.value, ...(current?.text === text ? { text: result.value.text } : {}) });
+    }
+    if (!active(key)) return wrongDesk();
     if (result.problem.code !== 'changed') return patch(key, { saving: false, problem: result.problem });
-    const theirs = await load();
+    const theirs = await calls.load();
+    if (!active(key) || (theirs && !belongs(key, theirs))) return wrongDesk();
     if (!theirs) {
       return patch(key, { saving: false, problem: { code: 'notFound', message: 'This note is no longer there.' } });
     }
@@ -118,7 +158,7 @@ async function write(key: string, save: SaveDraft, load: LoadDraft, again = true
     // Only something else in the note moved (its date, say): save on top of it.
     if (theirs.text === base.text && again) {
       patch(key, { base: theirs });
-      return await write(key, save, load, false);
+      return await write(key, calls, false);
     }
     patch(key, { saving: false, theirs });
   } catch {
@@ -126,8 +166,18 @@ async function write(key: string, save: SaveDraft, load: LoadDraft, again = true
   }
 }
 
-export function flushAll(): Promise<unknown> {
-  return Promise.all([...drafts.keys()].map(flushDraft));
+export async function flushAll(): Promise<void> {
+  const keys = [...drafts.keys()].filter(active);
+  const pending = keys.filter(key => {
+    const draft = drafts.get(key)!;
+    return draft.text !== draft.base.text && !draft.problem && !draft.theirs && io.has(key);
+  });
+  await Promise.all(keys.map(flushDraft));
+  // A caller may be about to remove a note. A newly failed save must stop that action.
+  if (pending.some(key => {
+    const draft = drafts.get(key);
+    return draft && draft.text !== draft.base.text;
+  })) throw new Error('Some words are not saved yet.');
 }
 
 /** The desk has a new version of this text (or the same one). */
@@ -146,6 +196,7 @@ function arrived(key: string, saved: Saved): void {
 }
 
 export function resolveDraft(key: string, choice: 'mine' | 'theirs' | 'both'): void {
+  key = keyFor(key);
   const draft = drafts.get(key);
   if (!draft?.theirs) return;
   const { theirs, text } = draft;
@@ -156,12 +207,14 @@ export function resolveDraft(key: string, choice: 'mine' | 'theirs' | 'both'): v
 }
 
 export function retryDraft(key: string): void {
+  key = keyFor(key);
   patch(key, { problem: null });
   void flushDraft(key);
 }
 
 /** Forget typed words. Only ever on the user's word. */
 export function discardDraft(key: string): void {
+  if (!drafts.has(key)) key = keyFor(key);
   clearTimeout(timers.get(key));
   localStorage.removeItem(PREFIX + key);
   const next = new Map(drafts);
@@ -171,19 +224,44 @@ export function discardDraft(key: string): void {
 }
 
 /** How to save drafts of a kind after a restart, before their screen is opened. */
-export function connectDrafts(calls: (key: string) => { save: SaveDraft; load: LoadDraft } | null): void {
-  for (const key of drafts.keys()) {
-    const found = calls(key);
-    if (!found) continue;
-    io.set(key, found);
-    void flushDraft(key);
-  }
+export function connectDrafts(calls: DraftFinder): void {
+  stopWatching?.();
+  let generation = 0;
+  let connected = false;
+  const refresh = () => {
+    const request = ++generation;
+    void calls.desk.getSettings().then(settings => {
+      if (request !== generation || (connected && activeDesk === (settings.deskId ?? null))) return;
+      connected = true;
+      activeDesk = settings.deskId ?? null;
+      for (const key of io.keys()) {
+        if (!active(key)) {
+          clearTimeout(timers.get(key));
+          io.delete(key);
+        }
+      }
+      for (const key of drafts.keys()) {
+        if (!active(key)) continue;
+        const found = calls(rawKey(key));
+        if (!found) continue;
+        io.set(key, found);
+        patch(key, { problem: null });
+        void flushDraft(key);
+      }
+      listeners.forEach(l => l());
+    }).catch(() => undefined);
+  };
+  const stop = calls.desk.subscribe(refresh);
+  stopWatching = () => { generation++; stop(); };
+  refresh();
 }
 
 /** Words that will not save by themselves. */
 export function useStuckDrafts(): Draft[] {
   const all = useSyncExternalStore(listen, () => drafts);
+  const scope = useSyncExternalStore(listen, () => activeDesk);
   return [...all.values()].filter((d) => {
+    if (scopeOf(d.key) && scopeOf(d.key) !== scope) return false;
     // An emptied title has no words to lose.
     if (d.text === d.base.text || d.saving || (!d.text.trim() && d.problem?.code === 'invalid')) return false;
     return !!(d.theirs || d.problem || !io.has(d.key));
@@ -192,19 +270,24 @@ export function useStuckDrafts(): Draft[] {
 
 /** Edit one saved text. Saves shortly after typing stops and when the screen goes away. */
 export function useDraft(spec: DraftSpec, saved: Saved): Draft {
-  const { draftId: key, title, route } = spec;
+  const { draftId, title, route } = spec;
+  const scope = useSyncExternalStore(listen, () => activeDesk);
+  const owner = scopeOf(draftId) ?? deskIdForVersion(saved.version) ?? scope;
+  const key = scoped(owner, rawKey(draftId));
   const draft = useSyncExternalStore(listen, () => drafts.get(key));
+  const initial = belongs(key, saved) ? saved : { text: '', version: '' };
 
   useEffect(() => {
-    io.set(spec.draftId, { save: spec.save, load: spec.load });
+    if (!scopeOf(draftId)) aliases.set(draftId, key);
+    if (owner && owner === scope && belongs(key, saved)) io.set(key, { save: spec.save, load: spec.load, property: spec.property });
   });
 
   // Order matters: the calls above are in place before anything is saved.
   useEffect(() => {
     const kept = drafts.get(key);
     if (kept) patch(key, { title, route, problem: null });
-    else set({ key, title, route, text: saved.text, base: saved, theirs: null, problem: null, saving: false });
-    arrived(key, saved);
+    else set({ key, title, route, text: initial.text, base: initial, theirs: null, problem: null, saving: false });
+    if (!spec.property && belongs(key, saved)) arrived(key, saved);
     void flushDraft(key);
     return () => void flushDraft(key);
     // Opening happens once per text; later values arrive below.
@@ -212,8 +295,22 @@ export function useDraft(spec: DraftSpec, saved: Saved): Draft {
   }, [key]);
 
   useEffect(() => {
-    arrived(key, { text: saved.text, version: saved.version });
-  }, [key, saved.text, saved.version]);
+    if (owner && owner === scope) void flushDraft(key);
+  }, [key, scope, owner]);
 
-  return draft ?? { key, title, route, text: saved.text, base: saved, theirs: null, problem: null, saving: false };
+  useEffect(() => {
+    if (!spec.property && belongs(key, saved)) arrived(key, { text: saved.text, version: saved.version });
+    else if (spec.property && owner && owner === scope) {
+      let alive = true;
+      // Field supplies the visible text. Load its version and compare before saving it.
+      void spec.load().then(now => {
+        if (alive && active(key) && now && belongs(key, now)) arrived(key, now);
+      }).catch(() => undefined);
+      return () => { alive = false; };
+    }
+    // Only load again when the screen's displayed property changes, or the desk changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, scope, saved.text, saved.version]);
+
+  return draft ?? { key, title, route, text: initial.text, base: initial, theirs: null, problem: null, saving: false };
 }

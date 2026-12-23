@@ -3,6 +3,7 @@
  * browser (`npm run dev:web`), so: no Node, no Electron. Changes last until reload.
  * ponytail: stands in for the real desk, so no parsing or files; delete once `src/node/desk.ts` exists.
  */
+import { annotationLink, zoteroLink } from '../core/highlights';
 import { LOOSE_TASKS_ID } from '../shared/app';
 import type {
   Activity,
@@ -118,7 +119,7 @@ function sample() {
     added: day(-i * 5),
     hasNotes: i < 12,
     newNotes: i === 1 || i === 6,
-    zoteroLink: i === 11 ? null : `zotero://select/library/items/ITEM${1000 + i}`,
+    zoteroLink: i === 11 ? null : zoteroLink({ groupId: i % 5 === 4 ? 42 : null, key: `ITEM${1000 + i}` }, 'items'),
   }));
 
   /** In Zotero but not (yet) in the desk. */
@@ -135,7 +136,7 @@ function sample() {
     hasNotes: false,
     newNotes: false,
     annotationCount: i % 3,
-    link: `zotero://select/library/items/ITEM${2000 + i}`,
+    link: zoteroLink({ groupId: null, key: `ITEM${2000 + i}` }, 'items'),
   }));
 
   // [name, parent index or -1, group id]. 15 nested collections; "Empty shelf" has no papers.
@@ -156,13 +157,14 @@ function sample() {
     ['This term', 12, 42],
     ['Last term', 12, 42],
   ];
+  const collectionKey = (i: number) => 'COLL' + String(i).padStart(4, '0');
   const collections: ZoteroCollection[] = tree.map(([name, parent, groupId], i) => ({
-    ref: { groupId, key: `COLL${i}` },
-    parentKey: parent < 0 ? null : `COLL${parent}`,
+    ref: { groupId, key: collectionKey(i) },
+    parentKey: parent < 0 ? null : collectionKey(parent),
     name,
     libraryName: groupId === null ? 'My Library' : 'Field Lab (group)',
     count: 0,
-    link: groupId === null ? `zotero://select/library/collections/COLL${i}` : `zotero://select/groups/${groupId}/collections/COLL${i}`,
+    link: zoteroLink({ groupId, key: collectionKey(i) }, 'collections'),
   }));
 
   // Which collection each paper sits in, by key.
@@ -181,20 +183,24 @@ function sample() {
     papers.slice(0, 12).map((p, i) => [
       p.id as string,
       // paper-9 was imported but has no highlights.
-      list(i === 9 ? 0 : i === 0 ? 10 : 2 + (i % 4), (j): ZoteroAnnotation => ({
-        key: `ANNO${i}-${j}`,
-        attachment: { groupId: null, key: `FILE${1000 + i}` },
-        type: j === 8 ? 'image' : j === 9 ? 'note' : 'highlight',
-        color: pick(colors, j),
-        colorHex: pick(hex, j),
-        text: j >= 8 ? '' : j === 3 ? `${LONG}. ${LONG}.` : 'Probe readings drifted by several percent over one season without recalibration.',
-        comment: j % 3 === 1 || j === 9 ? 'Compare with our rig.' : '',
-        pageLabel: String(2 + j),
-        sortIndex: String(j).padStart(5, '0'),
-        link: `zotero://open-pdf/library/items/FILE${1000 + i}?page=${2 + j}&annotation=ANNO${i}-${j}`,
-        picture: j === 8 ? picture : null,
-        tags: j === 0 ? ['definition'] : [],
-      })),
+      list(i === 9 ? 0 : i === 0 ? 10 : 2 + (i % 4), (j): ZoteroAnnotation => {
+        const key = 'ANNO' + String(i * 100 + j).padStart(4, '0');
+        const attachment = { groupId: p.zoteroKeys[0]?.groupId ?? null, key: `FILE${1000 + i}` };
+        return {
+          key, attachment,
+          type: j === 8 ? 'image' : j === 9 ? 'note' : 'highlight',
+          color: pick(colors, j),
+          colorHex: pick(hex, j),
+          text: j >= 8 ? '' : j === 3 ? `${LONG}. ${LONG}.` : 'Probe readings drifted by several percent over one season without recalibration.',
+          comment: j % 3 === 1 || j === 9 ? 'Compare with our rig.' : '',
+          pageLabel: String(2 + j),
+          page: 2 + j,
+          sortIndex: String(j).padStart(5, '0'),
+          link: annotationLink(attachment, key, 2 + j),
+          picture: j === 8 ? picture : null,
+          tags: j === 0 ? ['definition'] : [],
+        };
+      }),
     ]),
   );
 
@@ -259,6 +265,8 @@ function sample() {
       device: 'Laptop',
       at: at(-1, '18:10'),
       text: '## Notes\n\nWritten on the office computer.\n',
+      version: 'original-version',
+      copyVersion: 'copy-version',
       copyText: '## Notes\n\nWritten on the laptop, on the train.\n',
     },
   ];
@@ -353,13 +361,19 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
   function update<T extends { id: string; body: string; version: string }>(
     items: T[],
     id: string,
-    { body, ...fields }: { body?: { text: string; version: string } } & object,
+    { body, version, expected, deskId, ...fields }: { body?: { text: string; version: string }; version?: string; expected?: string; deskId?: string } & object,
   ): Result<T> {
     const item = items.find((i) => i.id === id);
     if (!item) return gone();
     if (body && body.version !== item.version) return stale();
+    if (deskId && deskId !== 'demo') return stale();
+    if (expected !== undefined) {
+      const key = Object.keys(fields)[0] as keyof T;
+      const actual = item[key];
+      if ((Array.isArray(actual) ? actual.join(', ') : String(actual ?? '')) !== expected) return stale();
+    } else if (version !== undefined && version !== item.version) return stale();
     Object.assign(item, fields);
-    if (body) Object.assign(item, { body: body.text, version: bump() });
+    Object.assign(item, { ...(body ? { body: body.text } : {}), version: bump() });
     return changed(copy(item));
   }
 
@@ -449,7 +463,7 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
   const recent = <T extends { date: string }>(items: T[]) => copy([...items].sort((a, b) => b.date.localeCompare(a.date)));
 
   const desk: Desk = {
-    getSettings: async () => copy(settings),
+    getSettings: async () => copy({ ...settings, deskId: settings.folder ? 'demo' : null }),
     updateSettings: async (patch) => {
       const given = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) as Partial<WorkspaceSettings>;
       if (patch.zoteroFolder !== undefined) zotero = { ...zotero, folder: patch.zoteroFolder };
@@ -693,9 +707,10 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
     },
     approveRemovals: async () => fail('notFound', 'Nothing is waiting for approval.'),
     listConflicts: async () => copy(conflicts),
-    resolveConflict: async (id) => {
+    resolveConflict: async (id, _choice, version, copyVersion) => {
       const index = conflicts.findIndex((c) => c.id === id);
       if (index < 0) return gone();
+      if (conflicts[index]!.version !== version || conflicts[index]!.copyVersion !== copyVersion) return fail('changed', 'Conflict changed. Reload and try again.');
       conflicts.splice(index, 1);
       return changed(null);
     },

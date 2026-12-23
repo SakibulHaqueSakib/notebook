@@ -1,12 +1,18 @@
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import * as fs from 'node:fs/promises';
+import mutableFs from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { hashBytes, readBytes, readHistory, replaceFile, removeFile, withLock } from '../../src/node/files';
 import type { FileContext } from '../../src/node/files';
 import { FolderRemote, listFolder } from '../../src/node/remotes/folder';
 import type { Remote, RemoteFile } from '../../src/node/remotes/folder';
-import { SyncService } from '../../src/node/sync';
+import { createDesk } from '../../src/node/desk';
+import { saveSettings } from '../../src/node/settings';
+import { downloadDesk, SyncService } from '../../src/node/sync';
 import type { SyncOptions } from '../../src/node/sync';
 
 let dir: string;
@@ -69,7 +75,7 @@ test('first preview is read only; first connection keeps both versions; later co
   const conflicts = await sync.listConflicts();
   expect(conflicts).toHaveLength(1);
   expect(conflicts[0]).toMatchObject({ text: 'remote', copyText: 'local', path: 'a.md' });
-  expect((await sync.resolveConflict(conflicts[0]!.id, 'copy')).ok).toBe(true);
+  expect((await sync.resolveConflict(conflicts[0]!.id, 'copy', conflicts[0]!.version, conflicts[0]!.copyVersion)).ok).toBe(true);
   expect((await sync.syncNow()).ok).toBe(true);
   await equalFolders(ctx.root, remoteRoot);
   expect(await sync.listConflicts()).toEqual([]);
@@ -179,7 +185,7 @@ test('a changed remote version moved during replacement is retained', async () =
   expect(await fs.readFile(path.join(remoteRoot, '.thesis-desk-trash', hashBytes(bytes('racing'))), 'utf8')).toBe('racing');
 });
 
-test('interruption after every durable step converges and retains each version', async () => {
+test('real process kills after each durable sync step converge and retain each version', async () => {
   async function run(stop: number): Promise<number> {
     await fs.rm(ctx.root, { recursive: true, force: true });
     await fs.rm(remoteRoot, { recursive: true, force: true });
@@ -202,15 +208,59 @@ test('interruption after every durable step converges and retains each version',
     await fs.unlink(path.join(remoteRoot, 'e.md'));
     await put(ctx, 'Highlights/f.json', '{"importedAt":"2026-03-01"}');
     await fs.writeFile(path.join(remoteRoot, 'Highlights/f.json'), '{"importedAt":"2026-02-01"}');
-    let steps = 0;
-    const afterStep = () => { if (++steps === stop) throw new Error('simulated crash'); };
-    const interrupted = service({ target: target(), afterStep, remote: () => new FolderRemote(remoteRoot, afterStep) });
-    const result = await interrupted.syncNow();
-    if (stop !== Infinity) expect(result.ok).toBe(false);
+    const syncUrl = new URL('../../src/node/sync.ts', import.meta.url).href;
+    const folderUrl = new URL('../../src/node/remotes/folder.ts', import.meta.url).href;
+    const countFile = path.join(dir, 'steps');
+    const script = `
+      import { registerHooks } from 'node:module';
+      import { writeFileSync } from 'node:fs';
+      registerHooks({ resolve(specifier, context, next) {
+        try { return next(specifier, context); }
+        catch (error) {
+          if (specifier.startsWith('.') && error.code === 'ERR_MODULE_NOT_FOUND') return next(specifier + '.ts', context);
+          throw error;
+        }
+      } });
+      const { SyncService } = await import(${JSON.stringify(syncUrl)});
+      const { FolderRemote } = await import(${JSON.stringify(folderUrl)});
+      let steps = 0;
+      const afterStep = () => {
+        writeFileSync(${JSON.stringify(countFile)}, String(++steps));
+        if (steps === ${stop}) process.kill(process.pid, 'SIGKILL');
+      };
+      const sync = new SyncService(${JSON.stringify(ctx)}, {
+        deviceName: 'test', target: ${JSON.stringify(target())}, afterStep,
+        remote: () => new FolderRemote(${JSON.stringify(remoteRoot)}, afterStep)
+      });
+      const result = await sync.syncNow();
+      if (!result.ok) { console.error(result); process.exitCode = 1; }
+    `;
+    const child = spawn(process.execPath, ['--experimental-transform-types', '--input-type=module', '-e', script], { env: process.env, stdio: ['ignore', 'ignore', 'pipe'] });
+    let stderr = '';
+    child.stderr.on('data', chunk => { stderr += String(chunk); });
+    const [code, signal] = await once(child, 'exit') as [number | null, NodeJS.Signals | null];
+    if (stop === Infinity) expect(code, stderr).toBe(0);
+    else expect(signal, stderr).toBe('SIGKILL');
+    const steps = Number(await fs.readFile(countFile, 'utf8'));
     const resumed = service({ target: target() });
     expect((await resumed.syncNow()).ok).toBe(true);
     await equalFolders(ctx.root, remoteRoot);
-    expect((await resumed.listConflicts())).toHaveLength(1);
+    const conflicts = await resumed.listConflicts();
+    expect(conflicts).toHaveLength(1);
+    expect(conflicts[0]).toMatchObject({ text: 'remote edit', copyText: 'local edit' });
+    for (const [rel, text] of [['c.md', 'local upload'], ['d.md', 'remote download'], ['Highlights/f.json', '{"importedAt":"2026-03-01"}']]) {
+      expect((await readBytes(ctx.root, rel!))?.bytes.toString()).toBe(text);
+    }
+    for (const rel of ['b.md', 'e.md']) expect(await readBytes(ctx.root, rel)).toBeNull();
+    const trash = path.join(remoteRoot, '.thesis-desk-trash');
+    for (const name of await fs.readdir(trash)) {
+      if (name.startsWith('pending-')) {
+        expect(await readBytes(trash, name + '/data')).toBeNull();
+      } else expect(hashBytes(await fs.readFile(path.join(trash, name)))).toBe(name);
+    }
+    for (const text of ['obsolete', 'original', '{"importedAt":"2026-02-01"}']) {
+      expect(await fs.readFile(path.join(trash, hashBytes(bytes(text))), 'utf8')).toBe(text);
+    }
     expect(await readHistory(ctx, hashBytes(bytes('base')))).toEqual(bytes('base'));
     expect(await readHistory(ctx, hashBytes(bytes('obsolete')))).toEqual(bytes('obsolete'));
     expect(await readHistory(ctx, hashBytes(bytes('original')))).toEqual(bytes('original'));
@@ -343,4 +393,169 @@ test('slow listing reads run six at a time and report scan progress', async () =
   expect((await sync.previewStorage(target())).ok).toBe(true);
   expect(peak).toBe(6);
   expect(progress).toEqual([6, 12, 13]);
+});
+
+test('a save finishes in under 100 ms while remote publication hangs', async () => {
+  await put(ctx, 'a.md', 'base');
+  await setup();
+  await put(ctx, 'a.md', 'first edit');
+  const remote = new FolderRemote(remoteRoot);
+  const actual = remote.replace.bind(remote);
+  let unblock!: () => void;
+  let uploading!: () => void;
+  const started = new Promise<void>(resolve => { uploading = resolve; });
+  const blocked = new Promise<void>(resolve => { unblock = resolve; });
+  remote.replace = async (...args) => { uploading(); await blocked; return actual(...args); };
+  const sync = service({ target: target(), remote: () => remote });
+  const running = sync.syncNow();
+  await started;
+  try {
+    const at = performance.now();
+    await put(ctx, 'a.md', 'second edit');
+    expect(performance.now() - at).toBeLessThan(100);
+    const state = await sync.getSyncState();
+    expect(state.status).toBe('syncing');
+    expect(state.progress?.text).toMatch(/^Syncing \d+ of \d+$/);
+  } finally { unblock(); await running; }
+  expect((await readBytes(ctx.root, 'a.md'))?.bytes.toString()).toBe('second edit');
+  expect((await sync.syncNow()).ok).toBe(true);
+});
+
+test('automatic runs skip unchanged bytes; manual and daily runs hash even unchanged hints', async () => {
+  await put(ctx, 'a.md', 'one');
+  await setup();
+  const remote = new FolderRemote(remoteRoot);
+  const read = vi.spyOn(remote, 'read');
+  const sync = service({ target: target(), remote: () => remote });
+  read.mockClear();
+  expect((await sync.syncNow(false)).ok).toBe(true);
+  expect(read.mock.calls.map(([rel]) => rel)).toEqual(['desk.json', 'desk.json']);
+  const file = path.join(remoteRoot, 'a.md');
+  const original = await fs.stat(file);
+  const hints = await remote.hints(['a.md', 'desk.json']);
+  await fs.writeFile(file, 'two');
+  await fs.utimes(file, original.atime, original.mtime);
+  // Mounts may return exactly the previous hint even after an edit.
+  vi.spyOn(remote, 'hints').mockResolvedValue(hints);
+  expect((await sync.syncNow(false)).ok).toBe(true);
+  expect((await readBytes(ctx.root, 'a.md'))?.bytes.toString()).toBe('one');
+  expect((await sync.syncNow()).ok).toBe(true);
+  expect((await readBytes(ctx.root, 'a.md'))?.bytes.toString()).toBe('two');
+  await fs.writeFile(file, 'new');
+  const now = Date.now;
+  vi.spyOn(Date, 'now').mockImplementation(() => now() + 86_400_001);
+  try {
+    expect((await sync.syncNow(false)).ok).toBe(true);
+    expect((await readBytes(ctx.root, 'a.md'))?.bytes.toString()).toBe('new');
+  } finally { vi.restoreAllMocks(); }
+});
+
+test('conflict decisions reject stale versions and keep both gives a copy a distinct id', async () => {
+  const rel = 'Meetings/a.md';
+  const local = '---\nid: invented\ndate: 2030-01-01\n---\nlocal';
+  const other = local.replace('local', 'remote');
+  await put(ctx, rel, local);
+  await fs.mkdir(path.join(remoteRoot, 'Meetings'));
+  await fs.writeFile(path.join(remoteRoot, rel), other);
+  await fs.writeFile(path.join(remoteRoot, 'desk.json'), marker);
+  const sync = await setup();
+  const [first] = await sync.listConflicts();
+  await put(ctx, rel, other + ' later');
+  expect(await sync.resolveConflict(first!.id, 'copy', first!.version, first!.copyVersion)).toMatchObject({ ok: false, problem: { code: 'changed' } });
+  const [latest] = await sync.listConflicts();
+  await put(ctx, latest!.copyPath, local + ' later');
+  expect(await sync.resolveConflict(latest!.id, 'both', latest!.version, latest!.copyVersion)).toMatchObject({ ok: false, problem: { code: 'changed' } });
+  const [current] = await sync.listConflicts();
+  expect((await sync.resolveConflict(current!.id, 'both', current!.version, current!.copyVersion)).ok).toBe(true);
+  const notes = (await listFolder(ctx.root)).filter(name => name.startsWith('Meetings/'));
+  expect(notes).toHaveLength(2);
+  const copy = (await readBytes(ctx.root, notes.find(name => name !== rel)!))!.bytes.toString();
+  expect(copy).not.toContain('id: invented');
+  expect(copy).toContain('date: 2030-01-01\n---\nlocal later');
+});
+
+test('opening verifies the whole download and seeds the exact base without uploads', async () => {
+  await fs.writeFile(path.join(remoteRoot, 'desk.json'), marker);
+  await fs.writeFile(path.join(remoteRoot, 'a.md'), 'downloaded');
+  const remote = new FolderRemote(remoteRoot);
+  const identity = remote.identity.bind(remote);
+  let checked = 0;
+  remote.identity = async () => (await identity()) + ':' + ++checked;
+  const destination = path.join(dir, 'download');
+  expect((await downloadDesk(remote, destination)).ok).toBe(false);
+  expect(await fs.readdir(destination)).toEqual([]);
+  remote.identity = identity;
+  const opened = await downloadDesk(remote, destination);
+  expect(opened.ok).toBe(true);
+  if (!opened.ok) return;
+  await fs.unlink(path.join(remoteRoot, 'a.md'));
+  const upload = vi.spyOn(remote, 'replace');
+  const sync = new SyncService(opened.value, { deviceName: 'test', target: target(), remote: () => remote });
+  expect((await sync.syncNow()).ok).toBe(true);
+  expect(upload).not.toHaveBeenCalled();
+  expect(await readBytes(destination, 'a.md')).toBeNull();
+});
+
+test.each(['supported', 'unsupported', 'partial', 'partial-error', 'ambiguous'] as const)('folder publication: %s link', async kind => {
+  const remote = new FolderRemote(remoteRoot);
+  const link = fs.link;
+  const spy = vi.spyOn(mutableFs, 'link').mockImplementation(async (from, to) => {
+    if (kind === 'unsupported') throw Object.assign(new Error('unsupported'), { code: 'ENOTSUP' });
+    if (kind === 'partial' || kind === 'partial-error') {
+      await fs.writeFile(to, 'truncated');
+      if (kind === 'partial-error') throw Object.assign(new Error('partial'), { code: 'EIO' });
+      return;
+    }
+    await link(from, to);
+    if (kind === 'ambiguous') throw Object.assign(new Error('ambiguous'), { code: 'EIO' });
+  });
+  syncBuiltinESMExports();
+  try {
+    await fs.writeFile(path.join(remoteRoot, 'file.md'), 'old');
+    const old = (await remote.read('file.md'))!;
+    const partial = kind === 'partial' || kind === 'partial-error';
+    expect(await remote.replace('file.md', bytes('complete'), old)).toBe(!partial);
+    expect((await remote.read('file.md'))?.bytes.toString() ?? null).toBe(partial ? null : 'complete');
+    expect(await fs.readFile(path.join(remoteRoot, '.thesis-desk-trash', old.version), 'utf8')).toBe('old');
+    if (partial) {
+      const pending = path.join(dir, 'state', 'sync-pending');
+      const [record] = await fs.readdir(pending);
+      expect(JSON.parse(await fs.readFile(path.join(pending, record!), 'utf8'))).toMatchObject({ rel: 'file.md', bytes: bytes('complete').toString('base64') });
+      spy.mockRestore(); syncBuiltinESMExports();
+      expect(await remote.replace('file.md', bytes('complete'), null)).toBe(true);
+      expect(await fs.readdir(pending)).toEqual([]);
+    }
+  } finally { spy.mockRestore(); syncBuiltinESMExports(); }
+});
+
+test('an agent with OneDrive storage gets an app-only sync response', async () => {
+  await saveSettings({ folder: ctx.root, agentAccess: 'write', storage: { kind: 'onedrive', path: 'invented' } });
+  const desk = createDesk({ who: 'agent' });
+  expect(await desk.syncNow()).toMatchObject({ ok: false, problem: { message: 'Sync OneDrive in the app.' } });
+});
+
+test('a caught interruption after moving remote bytes to trash can be retried', async () => {
+  await put(ctx, 'a.md', 'before');
+  await setup();
+  await put(ctx, 'a.md', 'after');
+  const remote = new FolderRemote(remoteRoot, step => {
+    if (step === 'remote move to trash') throw new Error('injected interruption');
+  });
+  const sync = service({ target: target(), remote: () => remote });
+  expect((await sync.syncNow()).ok).toBe(false);
+  expect((await service({ target: target() }).syncNow()).ok).toBe(true);
+  expect((await readBytes(remoteRoot, 'a.md'))?.bytes.toString()).toBe('after');
+  expect(await fs.readFile(path.join(remoteRoot, '.thesis-desk-trash', hashBytes(bytes('before'))), 'utf8')).toBe('before');
+});
+
+test('recovery clears a retry record only after reading back its published bytes', async () => {
+  const remote = new FolderRemote(remoteRoot, step => {
+    if (step === 'remote publish') throw new Error('interrupted after publish');
+  });
+  await expect(remote.replace('a.md', bytes('complete'), null)).rejects.toThrow('interrupted after publish');
+  const pending = path.join(dir, 'state', 'sync-pending');
+  expect(await fs.readdir(pending)).toHaveLength(1);
+  await new FolderRemote(remoteRoot).recover();
+  expect(await fs.readdir(pending)).toEqual([]);
+  expect((await remote.read('a.md'))?.bytes.toString()).toBe('complete');
 });

@@ -44,3 +44,120 @@ test.runIf(!!process.env['VAULT_IMPORT_STAGING'])('staging counts', async () => 
   const result = await previewVaultImport(ctx, process.env['VAULT_IMPORT_STAGING']!);
   console.log(JSON.stringify({ counts: result.toAdd, problems: Object.fromEntries([...new Set(result.problems.map(p => p.message))].map(message => [message, result.problems.filter(p => p.message === message).length])) }));
 });
+
+test('merges papers and reports skipped cards together', async () => {
+  temp = await mkdtemp(join(tmpdir(), 'desk-vault-'));
+  vi.stubEnv('THESIS_DESK_STATE', join(temp, 'state'));
+  const ctx = await newWorkspace(join(temp, 'desk'));
+  const source = join(temp, 'vault');
+  await mkdir(join(source, 'PhD/Papers'), { recursive: true });
+  await mkdir(join(source, 'literature_notes/code'), { recursive: true });
+  for (const [name, doi, key] of [['One', '10.1000/example', 'ABCDEFGH'], ['Two', 'https://doi.org/10.1000/example', 'IJKLMNOP']]) {
+    await writeFile(join(source, 'PhD/Papers', name + '.md'), '---\ntitle: Example\nyear: 2025\ndoi: ' + doi + '\nzotero_key: ' + key + '\nstatus: Reading\n---\n## My notes\n' + name + '\n');
+  }
+  for (const name of ['Unused 1', 'Unused 2']) {
+    await writeFile(join(source, 'PhD/Papers', name + '.md'), '---\ntitle: ' + name + '\n---\n');
+  }
+  const run = () => withLock(ctx.deskId, () => runVaultImport(ctx, source));
+  const result = await run();
+  expect(result.problems.filter(p => p.message !== 'Folder not brought in.')).toEqual([]);
+  expect(result.leftOut).toContainEqual({ path: 'Papers', message: '2 papers without notes were not brought in.' });
+  const papers = (await indexWorkspace(ctx)).notes.filter(n => n.kind === 'paper');
+  expect(papers).toHaveLength(1);
+  expect(papers[0]?.body).toContain('One');
+  expect(papers[0]?.body).toContain('Two');
+  expect(papers[0]?.properties['zoteroKeys']).toEqual(['ABCDEFGH', 'IJKLMNOP']);
+  expect((await run()).added.papers).toBe(0);
+});
+
+test('imports multiline highlights, comments, tags and related pictures', async () => {
+  temp = await mkdtemp(join(tmpdir(), 'desk-vault-'));
+  vi.stubEnv('THESIS_DESK_STATE', join(temp, 'state'));
+  const ctx = await newWorkspace(join(temp, 'desk'));
+  const source = join(temp, 'vault');
+  await mkdir(join(source, 'literature_notes/assets'), { recursive: true });
+  const image = Buffer.from([1, 2, 3, 4]);
+  await writeFile(join(source, 'literature_notes/assets/diagram.png'), image);
+  await writeFile(join(source, 'literature_notes/example.md'), [
+    'Title: Example study',
+    '%% begin notes %%',
+    'Handwritten note',
+    '%% end notes %%',
+    '### In-text annotations',
+    '<mark class="hltr-blue">"First line',
+    'second line"</mark> [Page 3](zotero://open-pdf/library/items/ABCDEFGH?page=3&annotation=12345678) A comment',
+    'Tags: sample, example',
+    '![[assets/diagram.png]] [Page 4](zotero://open-pdf/library/items/ABCDEFGH?page=4&annotation=87654321)',
+  ].join('\n'));
+  const result = await withLock(ctx.deskId, () => runVaultImport(ctx, source));
+  expect(result.problems).toEqual([]);
+  expect(result.added.pictures).toBe(1);
+  const paper = (await indexWorkspace(ctx)).notes.find(n => n.kind === 'paper')!;
+  const data = JSON.parse(await readFile(join(ctx.root, 'Highlights', paper.path.split('/')[1]!.replace(/\.md$/, '.json')), 'utf8')) as import('../shared/types').ImportedNote;
+  expect(data.annotations[0]).toMatchObject({ text: 'First line\nsecond line', color: 'blue', comment: 'A comment', pageLabel: '3', tags: ['sample', 'example'] });
+  expect(data.annotations[1]).toMatchObject({ type: 'image', comment: '', pageLabel: '4' });
+  expect(await readFile(join(ctx.root, 'Highlights/pictures', data.annotations[1]!.picture!))).toEqual(image);
+  expect(paper.body).toContain('Handwritten note');
+});
+
+test('keeps multi-paragraph comments and pictures without links, and drops template lines', async () => {
+  temp = await mkdtemp(join(tmpdir(), 'desk-vault-'));
+  vi.stubEnv('THESIS_DESK_STATE', join(temp, 'state'));
+  const ctx = await newWorkspace(join(temp, 'desk'));
+  const source = join(temp, 'vault');
+  await mkdir(join(source, 'PhD/Papers'), { recursive: true });
+  await mkdir(join(source, 'literature_notes/images'), { recursive: true });
+  for (const n of [1, 2, 3]) await writeFile(join(source, 'literature_notes/images/image-' + n + '-x1-y1.png'), Buffer.from([n]));
+  await writeFile(join(source, 'PhD/Papers/example.md'), '---\ntitle: Example\ncitekey: example\n---\n![[Paper links.base#Some view]]\n\n## My notes\n\n## Similar papers\n![[Paper links.base#Other view]]\n\n## To do\n');
+  const at = (page: string, key: string) => '[Page ' + page + '](zotero://open-pdf/library/items/ABCDEFGH?page=' + page + '&annotation=' + key + ')';
+  const picture = (n: number) => '![[literature_notes/images/image-' + n + '-x1-y1.png]]';
+  await writeFile(join(source, 'literature_notes/example.md'), [
+    'Zotero PDF Link: [PDF](zotero://select/library/items/ABCDEFGH)',
+    'Related::',
+    '### Persistent Notes',
+    '%% begin notes %%',
+    '%% end notes %%',
+    '### Highlighter legends',
+    '',
+    'yellow- plain',
+    'blue-  other',
+    '### In-text annotations',
+    '',
+    picture(1), // before the first link: the file comes from the PDF link
+    '',
+    '',
+    '<mark class="hltr-yellow">"Invented words [12"</mark> ' + at('iv', 'AAAAAAA2'),
+    '',
+    'First paragraph',
+    '',
+    'Second paragraph ' + at('2', 'AAAAAAA2'),
+    '',
+    '',
+    picture(2),
+    '',
+    'Typed by hand after a picture',
+    '',
+    '',
+    'About the next figure ' + at('3', 'BBBBBBB2'),
+    ' ',
+    picture(3),
+    '',
+  ].join('\n'));
+  const result = await withLock(ctx.deskId, () => runVaultImport(ctx, source));
+  expect(result.problems).toEqual([]);
+  expect(result.added.pictures).toBe(3);
+  expect(result.leftOut).toContainEqual({ path: 'literature_notes/images', message: 'Only the pictures your notes use were brought in.' });
+  expect(result.leftOut).toContainEqual({ path: 'Notes', message: 'Template lines not brought in (1 note).' });
+  expect(result.leftOut).toContainEqual({ path: 'Notes', message: 'Dashboard views not brought in (1 note).' });
+  const paper = (await indexWorkspace(ctx)).notes.find(n => n.kind === 'paper')!;
+  const data = JSON.parse(await readFile(join(ctx.root, 'Highlights', paper.path.split('/')[1]!.replace(/\.md$/, '.json')), 'utf8')) as import('../shared/types').ImportedNote;
+  expect(data.annotations.map(a => [a.type, a.text, a.comment, a.pageLabel, a.picture !== null])).toEqual([
+    ['image', '', '', '1', true],
+    ['highlight', 'Invented words [12', 'First paragraph\n\nSecond paragraph', 'iv', false],
+    ['image', '', '', '2', true],
+    ['image', '', 'About the next figure', '3', true],
+  ]);
+  expect(data.annotations[2]!.link).toMatch(/items\/ABCDEFGH\?page=2&annotation=0[A-Z0-9]{7}$/);
+  expect(paper.body).toContain('Typed by hand after a picture');
+  for (const gone of ['Paper links', 'Similar papers', 'yellow-', 'blue-', '###', 'Related::', 'Zotero PDF Link']) expect(paper.body).not.toContain(gone);
+});

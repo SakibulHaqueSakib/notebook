@@ -1,10 +1,12 @@
 import { readdir, realpath, lstat, readFile, rm } from 'node:fs/promises';
-import { basename, join, resolve, sep } from 'node:path';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { appendSection, createNote, parseNote, setBody, type Properties } from '../core/notes';
+import { samePaper } from '../core/papers';
+import { annotationIdentity } from '../core/highlights';
+import { appendSection, createNote, lines, parseNote, setBody, type Properties } from '../core/notes';
 import { convertTasks, emptyCounts, list, literatureNote, paperStatus, splitVaultNote, text, wikiTarget } from '../core/vaultImport';
 import { atomicWrite, deskStateDir, hashBytes, isMissing, readBytes, replaceFile, type FileContext } from './files';
-import type { VaultImportPreview, VaultImportReport, VaultItemKind, VaultProblem } from '../shared/types';
+import type { VaultImportPreview, VaultImportReport, VaultItemKind, VaultProblem, PaperCard, ImportedNote } from '../shared/types';
 
 interface SourceFile { path: string; kind: VaultItemKind; bytes: Buffer; hash: string }
 interface RecordEntry { hash: string; id: string; path: string }
@@ -21,7 +23,7 @@ async function retry<T>(fn: () => Promise<T>): Promise<T> {
     try { return await fn(); } catch (e) { if (attempt === 2) throw e; await delay(100 * (attempt + 1)); }
   }
 }
-async function scan(source: string, problems: VaultProblem[]) {
+async function scan(source: string, problems: VaultProblem[], leftOut: VaultProblem[]) {
   const files: { path: string; kind: VaultItemKind }[] = [];
   async function folder(path: string, kind: VaultItemKind) {
     try {
@@ -32,6 +34,7 @@ async function scan(source: string, problems: VaultProblem[]) {
         if (entry.isDirectory() && kind !== 'highlights') await folder(rel, kind);
         else if (entry.isFile() && /\.md$/i.test(entry.name)) files.push({ path: rel, kind });
         else if (entry.isSymbolicLink()) problems.push({ path: rel, message: 'Link skipped.' });
+        else if (kind === 'highlights') leftOut.push({ path: rel, message: entry.isDirectory() ? 'Folder not brought in.' : 'Non-paper file not brought in.' });
       }
     } catch (e) { if (!isMissing(e)) problems.push({ path, message: 'Cannot read folder.' }); }
   }
@@ -66,7 +69,7 @@ async function plan(ctx: FileContext, input: string) {
   const records: Records = await readFile(stateFile, 'utf8').then(s => JSON.parse(s) as Records, e => { if (isMissing(e)) return {}; throw e; });
   const problems: VaultProblem[] = [];
   const leftOut: VaultProblem[] = [];
-  const files = await scan(source, problems);
+  const files = await scan(source, problems, leftOut);
   const toAdd = emptyCounts(), alreadyThere = emptyCounts();
   const items: Item[] = [];
   const targets = new Map<string, { id: string; path: string }>();
@@ -86,6 +89,9 @@ async function plan(ctx: FileContext, input: string) {
     catch { problems.push({ path: f.path, message: 'Cannot read properties.' }); }
   }
   const virtual = new Map<string, Output>();
+  const omitted = new Map<string, number>(); // message -> notes, so the report has one line for each
+  const omit = (message: string) => omitted.set(message, (omitted.get(message) ?? 0) + 1);
+  const usedPictures: string[] = [];
   async function output(item: Item, path: string, bytes: Buffer, append = false) {
     const old = virtual.get(path);
     const disk = old ? null : await readBytes(root, path);
@@ -99,37 +105,72 @@ async function plan(ctx: FileContext, input: string) {
   const itemFor = (f: SourceFile, path: string, id = idFor(source, f.path)): Item => ({ file: f, path, id, outputs: [] });
   const literature = files.filter(f => f.kind === 'highlights');
   const linked = new Map<SourceFile, { id: string; path: string }>();
-  for (const f of files.filter(f => f.kind === 'papers' && parsed.has(f))) {
+  const candidates: { paper: PaperCard; target: { id: string; path: string } }[] = [];
+  function identity(p: Properties, title: string): PaperCard {
+    return { id: null, title: text(p['title'] ?? p['Title']) || title, doi: text(p['doi'] ?? p['DOI']),
+      year: /^\d{4}$/.test(text(p['year'] ?? p['Year'])) ? Number(p['year'] ?? p['Year']) : null,
+      authors: [], venue: '', zoteroKeys: [], citekeys: [], status: null, tags: [], why: '', added: null,
+      hasNotes: false, newNotes: false, zoteroLink: null };
+  }
+  function match(p: Properties, title: string, target: {id: string; path: string}) {
+    const paper = identity(p, title);
+    const found = candidates.find(c => samePaper(c.paper, paper));
+    if (found) { if (!found.paper.doi) found.paper.doi = paper.doi; return found.target; }
+    candidates.push({ paper, target });
+    return target;
+  }
+  let skippedPapers = 0;
+  for (const f of files.filter(f => f.kind === 'papers' && parsed.has(f)).sort((a,b) => Number(!!records[key(b)]) - Number(!!records[key(a)]) || Number(!!identity(parsed.get(b)!.properties, '').doi) - Number(!!identity(parsed.get(a)!.properties, '').doi))) {
     const p = parsed.get(f)!;
     const ref = wikiTarget(p.properties['zotero_note']);
     const lit = literature.find(l => l.path.replace(/\.md$/, '') === ref || stem(l.path) === text(p.properties['citekey']));
     const previous = records[key(f)];
-    if (previous) { if (lit) linked.set(lit, previous); continue; }
+    if (previous) { candidates.push({ paper: identity(p.properties, stem(f.path)), target: previous }); if (lit) linked.set(lit, previous); continue; }
     const meaningful = p.body.split(/\r?\n/).some(l => l.trim() && !/^##?\s|^!\[\[Paper links\.base/.test(l.trim()));
     if (!lit && !paperStatus(p.properties['status']) && !meaningful && !text(p.properties['why'])) {
-      leftOut.push({ path: f.path, message: 'Paper has no notes or reading status.' }); continue;
+      skippedPapers++; continue;
     }
     const id = idFor(source, f.path);
     const path = 'Papers/' + safeName(text(p.properties['citekey']) || stem(f.path)) + ' ' + id.slice(0, 10) + '.md';
-    targets.set(f.path.replace(/\.md$/, ''), { id, path });
-    if (lit) linked.set(lit, { id, path });
+    const target = match(p.properties, stem(f.path), { id, path });
+    targets.set(f.path.replace(/\.md$/, ''), target);
+    if (lit) linked.set(lit, target);
   }
+  if (skippedPapers) leftOut.push({ path: 'Papers', message: skippedPapers + ' papers without notes were not brought in.' });
   // A literature note can exist without a card.
   for (const f of pending.filter(f => f.kind === 'highlights')) {
     if (linked.has(f)) continue;
     const id = idFor(source, f.path);
-    linked.set(f, { id, path: 'Papers/' + safeName(stem(f.path)) + ' ' + id.slice(0, 10) + '.md' });
+    const lit = literatureNote(f.bytes.toString(), id, '1970-01-01T00:00:00.000Z');
+    if (!lit.imported.annotations.length && !text(lit.meta['title'] ?? lit.meta['Title']) && !/%% begin notes %%/.test(f.bytes.toString())) {
+      leftOut.push({ path: f.path, message: 'Non-paper file not brought in.' });
+      continue;
+    }
+    linked.set(f, match(lit.meta, stem(f.path), { id, path: 'Papers/' + safeName(stem(f.path)) + ' ' + id.slice(0, 10) + '.md' }));
   }
   function paperProps(p: Properties, title: string, id: string): Properties {
     const zotero = /(?:library|groups\/(\d+))\/items\/([A-Z0-9]{8})/.exec(text(p['zotero']));
-    const key = text(p['zotero_key']);
+    const key = text(p['zotero_key'] ?? p['zotero key']);
     return { ...p, id, title: text(p['title'] ?? p['Title']) || title, authors: list(p['authors'] ?? p['Authors']),
       year: /^\d{4}$/.test(text(p['year'] ?? p['Year'])) ? Number(p['year'] ?? p['Year']) : null,
-      venue: text(p['venue']), doi: text(p['doi']).replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, ''),
+      venue: text(p['venue']), doi: text(p['doi'] ?? p['DOI']).replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, ''),
       zoteroKeys: zotero ? [(zotero[1] ? zotero[1] + '/' : '') + zotero[2]] : /^[A-Z0-9]{8}$/.test(key) ? [key] : [],
-      citekeys: [...new Set([...list(p['citekeys']), ...list(p['citekey'])])], status: paperStatus(p['status']),
+      citekeys: [...new Set([...list(p['citekeys']), ...list(p['citekey'] ?? p['citation key'])])], status: paperStatus(p['status']),
       tags: list(p['topics'] ?? p['tags']), similar: list(p['similar']).map(wikiTarget).flatMap(s => targets.get(s)?.id ?? []),
       why: text(p['why']), added: date(p['added']) };
+  }
+  function mergePaperBody(before: string, incoming: string) {
+    let heading = 'My notes';
+    let start = 0;
+    for (const line of lines(incoming)) {
+      const next = /^## (My notes|To do|To explore)\s*$/.exec(line.text);
+      if (line.fenced || !next) continue;
+      if (incoming.slice(start, line.start).trim()) before = appendSection(before, heading, incoming.slice(start, line.start));
+      heading = next[1]!;
+      start = line.end + (incoming.slice(line.end, line.end + 2) === '\r\n' ? 2 : 1);
+    }
+    if (incoming.slice(start).trim()) before = appendSection(before, heading, incoming.slice(start));
+    return before;
   }
   async function note(item: Item, properties: Properties, body: string) {
     const raw = createNote(properties, convertTasks(body));
@@ -146,12 +187,31 @@ async function plan(ctx: FileContext, input: string) {
         const target = targets.get(f.path.replace(/\.md$/, ''));
         if (!target) continue;
         item = itemFor(f, target.path, target.id);
-        const props = paperProps(p, stem(f.path), id);
+        const props = paperProps(p, stem(f.path), target.id);
         const unmapped = list(p['similar']).filter(s => !targets.has(wikiTarget(s)));
-        const content = body.replace(/^## References to explore\s*$/gm, '## To explore');
-        await note(item, props, unmapped.length ? appendSection(content, 'My notes', unmapped.join('\n')) : content);
+        // The old dashboard drew these views itself; here they would only clutter My notes.
+        let content = body.replace(/^!\[\[Paper links\.base(?:#[^\]\n]*)?\]\][ \t]*(?:\r?\n|$)/gm, '');
+        if (content !== body) {
+          omit('Dashboard views not brought in.');
+          content = content.replace(/^## Similar papers[ \t]*\r?\n(?=\s*(?:## |$(?![\s\S])))/m, '');
+        }
+        content = content.replace(/^## References to explore\s*$/gm, '## To explore');
+        const contentWithLinks = unmapped.length ? appendSection(content, 'My notes', unmapped.join('\n')) : content;
+        const existing = virtual.get(target.path)?.bytes ?? (await readBytes(root, target.path))?.bytes;
+        if (existing) {
+          const n = parseNote(target.path, existing.toString(), '');
+          if (!n || n.id !== target.id) throw new Error('Cannot find paper.');
+          const merged = { ...props, ...n.properties };
+          for (const k of ['zoteroKeys', 'citekeys', 'tags', 'similar']) merged[k] = [...new Set([...list(n.properties[k]), ...list(props[k])])];
+          for (const k of ['status', 'doi']) merged[k] = n.properties[k] || props[k];
+          merged['why'] = [...new Set([text(n.properties['why']), text(props['why'])].filter(Boolean))].join('\n');
+          const raw = createNote(merged, mergePaperBody(n.body, convertTasks(contentWithLinks)));
+          item.outputs.push({ path: target.path, bytes: Buffer.from(raw), expected: hashBytes(existing) });
+          virtual.set(target.path, item.outputs.at(-1)!);
+        } else await note(item, props, contentWithLinks);
       } else if (f.kind === 'highlights') {
-        const target = linked.get(f)!;
+        const target = linked.get(f);
+        if (!target) continue;
         item = itemFor(f, target.path, target.id);
         const lit = literatureNote(f.bytes.toString(), target.id, '1970-01-01T00:00:00.000Z');
         const existing = virtual.get(target.path)?.bytes ?? (await readBytes(root, target.path))?.bytes;
@@ -169,18 +229,31 @@ async function plan(ctx: FileContext, input: string) {
         }
         for (const [identity, path] of lit.pictures) {
           try {
-            const full = resolve(source, path);
-            if (!full.startsWith(source + sep) || await realpath(full) !== full || !(await lstat(full)).isFile()) throw new Error('Unsafe picture.');
+            const candidates = [resolve(source, path), resolve(source, dirname(f.path), path)];
+            let full: string | undefined;
+            for (const candidate of candidates) {
+              if (candidate.startsWith(source + sep) && await realpath(candidate).catch(() => '') === candidate && (await lstat(candidate)).isFile()) { full = candidate; break; }
+            }
+            if (!full) throw new Error('Cannot read picture.');
             const bytes = await retry(() => readFile(full));
             const name = hashBytes(bytes) + '-' + safeName(basename(path));
             await output(item, 'Highlights/pictures/' + name, bytes);
-            const annotation = lit.imported.annotations.find(a => identity.endsWith('/' + a.key));
+            const annotation = lit.imported.annotations.find(a => annotationIdentity(a) === identity);
             if (annotation) annotation.picture = name;
             (item.extra ??= []).push('pictures');
+            usedPictures.push(full.slice(source.length + 1).split(sep).join('/'));
           } catch { leftOut.push({ path, message: 'Cannot read picture.' }); }
         }
-        await output(item, 'Highlights/' + basename(target.path, '.md') + '.json', Buffer.from(JSON.stringify(lit.imported, null, 2)));
-        for (const message of lit.omitted) leftOut.push({ path: f.path, message });
+        const path = 'Highlights/' + basename(target.path, '.md') + '.json';
+        const existingHighlights = virtual.get(path)?.bytes ?? (await readBytes(root, path))?.bytes;
+        if (existingHighlights) {
+          const old = JSON.parse(existingHighlights.toString()) as ImportedNote;
+          lit.imported.annotations = [...new Map([...old.annotations, ...lit.imported.annotations].map(a => [annotationIdentity(a), a])).values()];
+          lit.imported.tags = [...new Set([...old.tags, ...lit.imported.tags])];
+          item.outputs.push({ path, bytes: Buffer.from(JSON.stringify(lit.imported, null, 2)), expected: hashBytes(existingHighlights) });
+          virtual.set(path, item.outputs.at(-1)!);
+        } else await output(item, path, Buffer.from(JSON.stringify(lit.imported, null, 2)));
+        for (const message of lit.omitted) omit(message);
       } else if (f.kind === 'toExplore') {
         const target = targets.get(wikiTarget(p['from']));
         const old = target && (virtual.get(target.path)?.bytes ?? (await readBytes(root, target.path))?.bytes);
@@ -217,6 +290,10 @@ async function plan(ctx: FileContext, input: string) {
       for (const [path, out] of before) virtual.set(path, out);
       problems.push({ path: f.path, message: e instanceof Error ? e.message : 'Cannot import file.' });
     }
+  }
+  for (const [message, count] of omitted) leftOut.push({ path: 'Notes', message: message.replace(/\.$/, '') + ' (' + count + (count === 1 ? ' note).' : ' notes).') });
+  for (const entry of leftOut) {
+    if (entry.message === 'Folder not brought in.' && usedPictures.some(p => p.startsWith(entry.path + '/'))) entry.message = 'Only the pictures your notes use were brought in.';
   }
   return { source, stateFile, records, items, toAdd, alreadyThere, problems, leftOut };
 }

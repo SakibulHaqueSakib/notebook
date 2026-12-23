@@ -54,6 +54,11 @@ export class OneDriveRemote implements Remote {
     try { return await (await this.request(this.path(rel).replace(/:$/, ''))).json() as Item; }
     catch (error) { if (error instanceof GraphError && error.status === 404) return null; throw error; }
   }
+  async identity(): Promise<string> {
+    const root = await this.item();
+    if (!root?.folder) throw new Error('OneDrive folder is missing.');
+    return this.id + ':' + root.id;
+  }
   async folders(): Promise<string[]> {
     const names: string[] = [];
     let link: string | undefined = this.path() + '/children';

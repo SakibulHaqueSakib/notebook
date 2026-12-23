@@ -116,7 +116,7 @@ Safety rules, each with a test:
 - **Listing errors stop the run.** Each file that looks deleted on the remote is checked again by name before anything is removed.
 - **Many removals.** If a run would remove more than max(5, min(20, 10 % of files)), stop and ask; the approval covers exactly that list.
 - **Folder remote has no locks.** To replace or remove a remote file: write the new one as a temp file, move the old one into the trash, hash what was moved. If it
-  is not the version we planned on, another computer was faster: keep its bytes as a conflict file. Then rename the temp file into place and read it back.
+  is not the version we planned on, another computer was faster: keep its bytes as a conflict file. Then rename the temp file into place and read it back. On mounts without hard links, there is a short gap before rename in which both computers retain their own version in local history.
 - **Crash at any point.** Steps are ordered so that a copy of every version exists before one is replaced; `base` for a path is written last; names of conflict and trash files come
   from the content hash, so repeating a step does nothing new. Test by stopping after every single step and running again.
 - **Mounts lie about size and time.** Those are only a hint for skipping reads. "Sync now" and one run a day read every remote file. A changed revision only counts if the bytes differ.

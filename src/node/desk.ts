@@ -1,19 +1,20 @@
 import { randomUUID } from 'node:crypto';
-import { appendFile, mkdir, readFile, readdir } from 'node:fs/promises';
+import { appendFile, mkdir, readFile } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
-import { appendSection, createNote, lines, parseNote, section, setBody, setProperty } from '../core/notes';
+import { appendPaperSection, appendSection, createNote, lines, newline, paperSection, paperSectionText, parseNote, setBody, setProperty } from '../core/notes';
 import type { ParsedNote, Properties } from '../core/notes';
 import { changeLine, changeTask, tasksIn } from '../core/tasks';
 import { mergePapers, parseZoteroKey, zoteroKey, zoteroLink } from '../core/papers';
 import { searchNotes } from '../core/search';
-import { LOOSE_TASKS_ID } from '../shared/app';
-import type { Activity, AiLogEntry, BodyEdit, Desk, ImportedNote, LineRef, Meeting, Note, PaperCard, PaperPage, PaperRef, ProblemCode, ReferenceToExplore, Result, Task, Thought, WorkItem, WorkspaceSettings } from '../shared/types';
+import { annotationLink } from '../core/highlights';
+import { deskIdForVersion, LOOSE_TASKS_ID } from '../shared/app';
+import type { Activity, AiLogEntry, BodyEdit, Desk, ImportedNote, LineRef, Meeting, Note, PaperCard, PaperPage, PaperRef, ProblemCode, PropertyEdit, ReferenceToExplore, Result, Task, Thought, WorkItem, WorkspaceSettings } from '../shared/types';
 import { atomicWrite, deskStateDir, isMissing, readBytes, readHistory, removeFile, replaceFile, withLock } from './files';
 import type { FileContext } from './files';
 import { indexWorkspace, newWorkspace, openWorkspace, watchWorkspace } from './workspace';
 import type { WorkspaceIndex } from './workspace';
 import { readSettings, saveSettings } from './settings';
-import { SyncService } from './sync';
+import { downloadDesk, SyncService } from './sync';
 import type { OneDriveAuth } from './onedriveAuth';
 import { FolderRemote } from './remotes/folder';
 import * as zotero from './zotero';
@@ -47,15 +48,35 @@ interface ActivityRecord extends Activity { before: string | null; after: string
 
 export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?: OneDriveAuth }): Desk {
   const listeners = new Set<() => void>();
+  // Keep the versions actually read by a screen so external edits can be compared property by property.
+  const observed = new Map<string, ParsedNote>();
+  const versionOf = (ctx: FileContext, n?: ParsedNote) => `desk:${ctx.deskId}:${n?.version ?? ''}:${encodeURIComponent(n?.path ?? '')}`;
+  function visible(ctx: FileContext, n: ParsedNote): ParsedNote {
+    const version = versionOf(ctx, n);
+    observed.set(version, n);
+    if (observed.size > 4096) observed.delete(observed.keys().next().value!);
+    return { ...n, version };
+  }
+  const matches = (ctx: FileContext, n: ParsedNote, version: string) => version === versionOf(ctx, n) || version === n.version;
   let watchedRoot: string | null = null;
   let stopWatch: (() => void) | undefined;
   let snapshot: ZoteroSnapshot | null = null;
+  let zoteroGeneration = 0;
+  let zoteroFolder: string | null = null;
   let zoteroProblem: ZoteroStatus['problem'] = null;
+  function invalidateZotero(folder: string | null) {
+    if (folder !== zoteroFolder) {
+      zoteroFolder = folder;
+      snapshot = null;
+      zoteroProblem = null;
+      zoteroGeneration++;
+    }
+  }
   let sync: SyncService | undefined;
   let syncKey = '';
-  async function syncService(): Promise<SyncService> {
-    const ctx = await context();
-    const settings = await readSettings();
+  async function syncService(settings?: WorkspaceSettings): Promise<SyncService> {
+    settings ??= await readSettings();
+    const ctx = settings.folder ? await openWorkspace(settings.folder) : null;
     await oneDrive?.accountName();
     const key = JSON.stringify([ctx, settings.storage, settings.deviceName]);
     if (!sync || key !== syncKey) {
@@ -81,13 +102,18 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
   }
   async function index(): Promise<WorkspaceIndex> {
     const ctx = await context();
-    return ctx ? indexWorkspace(ctx) : { notes: [], broken: [] };
+    if (!ctx) return { notes: [], broken: [] };
+    const idx = await indexWorkspace(ctx);
+    return { ...idx, notes: idx.notes.map(n => visible(ctx, n)) };
   }
-  async function mutate<T>(fn: (ctx: FileContext, idx: WorkspaceIndex) => Promise<Result<T>>): Promise<Result<T>> {
+  async function mutate<T>(fn: (ctx: FileContext, idx: WorkspaceIndex) => Promise<Result<T>>, deskId?: string): Promise<Result<T>> {
     try {
       const ctx = await context();
       if (!ctx) return fail('noDesk', 'Open a desk first.');
+      if (deskId && ctx.deskId !== deskId) return changed();
       return await withLock(ctx.deskId, async () => {
+        const active = await context();
+        if (active?.deskId !== ctx.deskId || active.root !== ctx.root) return changed();
         const result = await fn(ctx, await indexWorkspace(ctx));
         if (result.ok) { notify(); sync?.localChanged(); }
         return result;
@@ -116,11 +142,11 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
   async function add(ctx: FileContext, folder: string, title: string, props: Properties, body: string): Promise<Result<ParsedNote>> {
     const id = randomUUID();
     let path = folder + '/' + name(title) + '.md';
-    if (await readBytes(ctx.root, path)) path = folder + '/' + name(title) + ' ' + id.slice(0, 8) + '.md';
+    if (await readBytes(ctx.root, path) || (folder === 'Papers' && await readBytes(ctx.root, highlightsPath(path)))) path = folder + '/' + name(title) + ' ' + id.slice(0, 8) + '.md';
     return write(ctx, path, createNote({ id, ...props }, body), null);
   }
   async function patch(ctx: FileContext, n: ParsedNote, p: Properties, body?: BodyEdit, title?: string): Promise<Result<ParsedNote>> {
-    if (body && body.version !== n.version) return changed();
+    if (body && !matches(ctx, n, body.version)) return changed();
     let current = n;
     for (const [key, value] of Object.entries(p)) {
       const raw = setProperty(current, key, value);
@@ -130,6 +156,7 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
     }
     const raw = body ? setBody(current, body.text) : current.raw;
     const path = title === undefined ? n.path : n.path.slice(0, n.path.lastIndexOf('/') + 1) + name(title) + '.md';
+    if (!parseNote(path, raw, n.version)) return fail('invalid', 'Choose a valid note name.');
     if (path === n.path) return write(ctx, path, raw, n);
     if (await readBytes(ctx.root, path)) return fail('exists', 'A note already has that name.');
     const version = await replaceFile(ctx, path, Buffer.from(raw), null);
@@ -140,20 +167,51 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
     return ok(parseNote(path,raw,version.value)!);
   }
   const find = (idx: WorkspaceIndex, id: string, kind?: Note['kind']) => idx.notes.find(n => n.id === id && (!kind || n.kind === kind));
-  async function update<T>(id: string, kind: Note['kind'], props: Properties, convert: (n: ParsedNote) => T, body?: BodyEdit, title?: string): Promise<Result<T>> {
+  async function update<T>(id: string, kind: Note['kind'], props: Properties, convert: (n: ParsedNote) => T, body?: BodyEdit, title?: string, edit?: PropertyEdit): Promise<Result<T>> {
     return mutate(async (ctx, idx) => {
       const n = find(idx, id, kind);
       if (!n) return missing();
+      if ([edit?.version, body?.version].some(version => version && deskIdForVersion(version) && deskIdForVersion(version) !== ctx.deskId)) return changed();
+      const keys = Object.keys(props).concat(title === undefined ? [] : ['title']);
+      const value = (note: ParsedNote, key: string) => key === 'title' ? note.title : note.properties[key];
+      if (edit?.expected !== undefined) {
+        if (keys.length !== 1) return fail('invalid', 'Choose one property.');
+        const actual = value(n, keys[0]!);
+        if ((Array.isArray(actual) ? actual.join(', ') : typeof actual === 'string' ? actual : '') !== edit.expected) return changed();
+      }
+      if (edit?.version && !matches(ctx, n, edit.version)) {
+        const [, , hash, path] = edit.version.split(':');
+        const bytes = /^[a-f0-9]{64}$/.test(hash ?? edit.version) ? await readHistory(ctx, hash ?? edit.version) : null;
+        const before = observed.get(edit.version) ?? (bytes && parseNote(path ? decodeURIComponent(path) : n.path, bytes.toString('utf8'), hash ?? edit.version));
+        if (before ? before.id !== id || keys.some(key => JSON.stringify(value(before, key)) !== JSON.stringify(value(n, key))) : edit.expected === undefined) return changed();
+      }
       const result = await patch(ctx, n, props, body, title);
-      return result.ok ? ok(convert(result.value)) : result;
-    });
+      return result.ok ? ok(convert(visible(ctx, result.value))) : result;
+    }, body?.deskId ?? edit?.deskId ?? deskIdForVersion(body?.version ?? edit?.version ?? '') ?? undefined);
   }
-  async function imported(ctx: FileContext, n: ParsedNote): Promise<ImportedNote | null> {
-    try { const data = await readBytes(ctx.root, 'Highlights/' + n.path.split('/').at(-1)!.replace(/\.md$/, '.json')); return data ? JSON.parse(data.bytes.toString()) as ImportedNote : null; }
+  const highlightsPath = (path: string) => 'Highlights/' + path.split('/').at(-1)!.replace(/\.md$/, '.json');
+  function importedData(bytes: Buffer, id: string): ImportedNote | null {
+    try {
+      const note = JSON.parse(bytes.toString()) as ImportedNote | null;
+      if (!note || note.paperId !== id) return null;
+      return { ...note, annotations: note.annotations.map(a => {
+        // Older files store the page number in the generated link. Never reuse the URL itself.
+        const page = a.page ?? Number(/\?page=([1-9]\d*)&annotation=/.exec(a.link)?.[1] ?? 1);
+        let link = '';
+        try { link = annotationLink(a.attachment, a.key, page); } catch { /* Invalid ids cannot open a link. */ }
+        return { ...a, link };
+      }) };
+    }
     catch { return null; }
   }
+  async function imported(ctx: FileContext, n: ParsedNote): Promise<ImportedNote | null> {
+    try {
+      const data = await readBytes(ctx.root, highlightsPath(n.path));
+      return data ? importedData(data.bytes, n.id) : null;
+    } catch { return null; }
+  }
   async function card(ctx: FileContext, n: ParsedNote): Promise<PaperCard> {
-    const keys = arr(n, 'zoteroKeys').map(parseZoteroKey);
+    const keys = arr(n, 'zoteroKeys').map(parseZoteroKey).filter(k => zoteroLink(k) !== null);
     const importedNote = await imported(ctx,n);
     const group = snapshot?.merged.find(group => group.some(p => keys.some(k => zoteroKey(k) === zoteroKey(p.ref))));
     const allKeys = [...new Map([...keys,...(group?.map(p=>p.ref) ?? [])].map(k=>[zoteroKey(k),k])).values()];
@@ -172,24 +230,25 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
     return add(ctx, 'Papers', first.citekey ?? first.ref.key, { title: first.title, authors: first.authors, year: first.year, venue: first.venue, doi: first.doi, zoteroKeys: group.map(p => zoteroKey(p.ref)), citekeys: group.flatMap(p => p.citekey ? [p.citekey] : []), status: null, tags: [], similar: [], why: '', added: day() }, '## My notes\n\n## To do\n\n## To explore\n');
   }
   const explore = (n: ParsedNote): ReferenceToExplore[] => {
-    const target = section(n.body, 'To explore');
+    const target = paperSection(n.body, 'To explore');
     return target ? lines(n.body).filter(l => !l.fenced && l.start >= target.start && l.start < target.end && l.text.trim()).map(l => ({ ref: { noteId: n.id, line: l.line, text: l.text }, text: l.text.replace(/^\s*-\s+/, ''), paperId: n.id, paperTitle: n.title })) : [];
   };
   async function page(ctx: FileContext, idx: WorkspaceIndex, n: ParsedNote): Promise<PaperPage> {
-    const target = section(n.body, 'My notes');
+    const target = paperSection(n.body, 'My notes');
     const similar = idx.notes.filter(p => p.kind === 'paper' && p.id !== n.id && (arr(n, 'similar').includes(p.id) || arr(p, 'similar').includes(n.id)));
-    return { paper: await card(ctx, n), myNotes: target ? n.body.slice(target.start, target.end) : '', myNotesVersion: n.version, imported: await imported(ctx, n), tasks: tasksIn(n), similar: await Promise.all(similar.map(p => card(ctx,p))), toExplore: explore(n) };
+    return { paper: await card(ctx, n), myNotes: target ? n.body.slice(target.start, target.end) : '', myNotesVersion: versionOf(ctx, n), imported: await imported(ctx, n), tasks: tasksIn(n), similar: await Promise.all(similar.map(p => card(ctx,p))), toExplore: explore(n) };
   }
-  async function editPaper(ref: PaperRef, edit: (n: ParsedNote) => string | null): Promise<Result<PaperPage>> {
+  async function editPaper(ref: PaperRef, edit: (n: ParsedNote, ctx: FileContext) => string | null, deskId?: string, existingVersion?: string): Promise<Result<PaperPage>> {
     return mutate(async (ctx, idx) => {
+      if (existingVersion && existingVersion !== versionOf(ctx) && !paperNote(idx, ref)) return changed();
       const ensured = await ensurePaper(ctx, idx, ref);
       if (!ensured.ok) return ensured;
       const n = ensured.value;
-      const raw = edit(n);
+      const raw = edit(n, ctx);
       if (raw === null) return changed();
       const result = await write(ctx, n.path, raw, n);
       return result.ok ? ok(await page(ctx, idx, result.value)) : result;
-    });
+    }, deskId);
   }
   async function taskEdit(ref: LineRef, replacement: string): Promise<Result<Task>> {
     return mutate(async (ctx, idx) => {
@@ -204,10 +263,14 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
     });
   }
   const desk: Desk = {
-    async getSettings() { return { ...await readSettings(), oneDriveAvailable: !!oneDrive, oneDriveAccount: await oneDrive?.accountName() ?? null }; },
+    async getSettings() {
+      const settings = await readSettings();
+      const ctx = settings.folder ? await openWorkspace(settings.folder).catch(() => null) : null;
+      return { ...settings, deskId: ctx?.deskId ?? null, oneDriveAvailable: !!oneDrive, oneDriveAccount: await oneDrive?.accountName() ?? null };
+    },
     async updateSettings(p) {
       if (who === 'agent') return fail('notAllowed', 'Agents cannot change settings.');
-      try { const settings = { ...await readSettings(), ...p }; await saveSettings(settings); notify(); return ok(settings); } catch { return fail('storage', 'Could not save settings.'); }
+      try { const settings = (await saveSettings(p))!; invalidateZotero(settings.zoteroFolder); notify(); return ok(settings); } catch { return fail('storage', 'Could not save settings.'); }
     },
     async createDesk(folder) {
       if (who === 'agent') return fail('notAllowed', 'Agents cannot open desks.');
@@ -219,7 +282,19 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
     async search(query) { return searchNotes((await index()).notes, query); },
     async removeNote(id, version) {
       if (who === 'agent') return fail('notAllowed', 'Agents cannot remove notes.');
-      return mutate(async (ctx, idx) => { const n = find(idx, id); if (!n) return missing(); if (n.version !== version) return changed(); return removeFile(ctx, n.path, version); });
+      return mutate(async (ctx, idx) => { const n = find(idx, id); if (!n) return missing(); if (!matches(ctx, n, version)) return changed();
+        const path = highlightsPath(n.path);
+        const data = n.kind === 'paper' ? await readBytes(ctx.root, path) : null;
+        let owned = false;
+        try { owned = !!data && (JSON.parse(data.bytes.toString()) as Partial<ImportedNote>).paperId === n.id; } catch { /* Keep broken files. */ }
+        if (data && owned) {
+          const removed = await removeFile(ctx, path, data.version);
+          if (!removed.ok) return removed;
+          const result = await removeFile(ctx, n.path, n.version);
+          if (!result.ok) await replaceFile(ctx, path, data.bytes, null);
+          return result;
+        }
+        return removeFile(ctx, n.path, n.version); }, deskIdForVersion(version) ?? undefined);
     },
     async listTasks(filter) { return (await index()).notes.flatMap(tasksIn).filter(t => (filter.includeDone || !t.done) && (!filter.sources || filter.sources.includes(t.source.kind))); },
     async addTask(task) {
@@ -234,7 +309,7 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
         }
         if (!n) return missing();
         const text = '- [ ] ' + task.text + (task.due ? ' due:' + task.due : '');
-        const raw = setBody(n, appendSection(n.body, n.kind === 'tasks' ? null : 'To do', text));
+        const raw = setBody(n, n.kind === 'paper' ? appendPaperSection(n.body, 'To do', text) : appendSection(n.body, n.kind === 'tasks' ? null : 'To do', text, n.kind === 'meeting' ? ['Notes', 'Decided', 'To do'] : ['To do']));
         const result = await write(ctx, n.path, raw, n);
         return result.ok ? ok(tasksIn(result.value).filter(t => t.ref.text === text).at(-1)!) : result;
       });
@@ -243,14 +318,14 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
     async setTaskDue(ref, due) { return taskEdit(ref, changeTask(ref, 'due', due)); },
     async makeTask(ref) { return taskEdit(ref, '- [ ] ' + ref.text); },
     async listWork() { return (await index()).notes.filter(n => n.kind === 'work').map(work); },
-    async addWork(w) { return mutate(async ctx => { const r = await add(ctx, 'Work', w.title, { status: w.status ?? 'next', about: w.about ?? '', area: w.area ?? '', started: null, finished: null }, w.body ?? '## To do\n'); return r.ok ? ok(work(r.value)) : r; }); },
-    async updateWork(id, { title, body, ...p }) { return update(id, 'work', p, work, body, title); },
+    async addWork(w) { return mutate(async ctx => { const r = await add(ctx, 'Work', w.title, { status: w.status ?? 'next', about: w.about ?? '', area: w.area ?? '', started: null, finished: null }, w.body ?? '## To do\n'); return r.ok ? ok(work(visible(ctx, r.value))) : r; }); },
+    async updateWork(id, { title, body, version, expected, deskId, ...p }) { return update(id, 'work', p, work, body, title, { version, expected, deskId }); },
     async listMeetings() { return byNewest((await index()).notes.filter(n => n.kind === 'meeting').map(meeting), m => m.date); },
-    async addMeeting(m) { return mutate(async ctx => { const r = await add(ctx, 'Meetings', m.title, { date: m.date ?? day(), with: m.with ?? [] }, m.body ?? '## Notes\n\n## Decided\n\n## To do\n'); return r.ok ? ok(meeting(r.value)) : r; }); },
-    async updateMeeting(id, { title, body, ...p }) { return update(id, 'meeting', p, meeting, body, title); },
+    async addMeeting(m) { return mutate(async ctx => { const r = await add(ctx, 'Meetings', m.title, { date: m.date ?? day(), with: m.with ?? [] }, m.body ?? '## Notes\n\n## Decided\n\n## To do\n'); return r.ok ? ok(meeting(visible(ctx, r.value))) : r; }); },
+    async updateMeeting(id, { title, body, version, expected, deskId, ...p }) { return update(id, 'meeting', p, meeting, body, title, { version, expected, deskId }); },
     async listThoughts() { return byNewest((await index()).notes.filter(n => n.kind === 'thought').map(thought), t => t.date); },
-    async addThought(t) { return mutate(async ctx => { const r = await add(ctx, 'Thoughts', t.title ?? t.body.split(/\r?\n/)[0] ?? 'Untitled', { date: day() }, t.body); return r.ok ? ok(thought(r.value)) : r; }); },
-    async updateThought(id, p) { return update(id, 'thought', {}, thought, p.body, p.title); },
+    async addThought(t) { return mutate(async ctx => { const r = await add(ctx, 'Thoughts', t.title ?? t.body.split(/\r?\n/)[0] ?? 'Untitled', { date: day() }, t.body); return r.ok ? ok(thought(visible(ctx, r.value))) : r; }); },
+    async updateThought(id, p) { return update(id, 'thought', {}, thought, p.body, p.title, p); },
     async listPapers(filter) {
       const ctx = await context(); if (!ctx) return [];
       const cards = await Promise.all((await indexWorkspace(ctx)).notes.filter(n => n.kind === 'paper').map(n => card(ctx, n)));
@@ -262,16 +337,18 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
       if (n) return page(ctx,idx,n);
       const group=copies(ref), p=group?.[0];
       if(!p || !group) return null;
-      return { paper:{id:null,title:p.title,authors:p.authors,year:p.year,venue:p.venue,doi:p.doi,zoteroKeys:group.map(c=>c.ref),citekeys:group.flatMap(c=>c.citekey?[c.citekey]:[]),status:null,tags:[],why:'',added:null,hasNotes:false,newNotes:group.some(c=>c.annotationCount>0),zoteroLink:p.link},myNotes:'',myNotesVersion:'',imported:null,tasks:[],similar:[],toExplore:[] };
+      return { paper:{id:null,title:p.title,authors:p.authors,year:p.year,venue:p.venue,doi:p.doi,zoteroKeys:group.map(c=>c.ref),citekeys:group.flatMap(c=>c.citekey?[c.citekey]:[]),status:null,tags:[],why:'',added:null,hasNotes:false,newNotes:group.some(c=>c.annotationCount>0),zoteroLink:p.link},myNotes:'',myNotesVersion:versionOf(ctx),imported:null,tasks:[],similar:[],toExplore:[] };
     },
     async updatePaper(ref, p) { return mutate(async (ctx, idx) => { const ensured = await ensurePaper(ctx, idx, ref); if (!ensured.ok) return ensured; const r = await patch(ctx, ensured.value, { ...p }); return r.ok ? ok(await card(ctx, r.value)) : r; }); },
-    async saveMyNotes(ref, edit) { return editPaper(ref, n => {
-      if (n.version !== edit.version && !(edit.version === '' && section(n.body,'My notes') && !n.body.slice(section(n.body,'My notes')!.start,section(n.body,'My notes')!.end).trim())) return null;
-      const target = section(n.body, 'My notes');
-      return setBody(n, target ? n.body.slice(0, target.start) + edit.text + (target.end < n.body.length && !edit.text.endsWith('\n') ? '\n' : '') + n.body.slice(target.end) : appendSection(n.body, 'My notes', edit.text));
-    }); },
-    async addPaperNote(ref, text) { return editPaper(ref, n => setBody(n, appendSection(n.body, 'My notes', text))); },
-    async addToExplore(ref, text) { return editPaper(ref, n => setBody(n, appendSection(n.body, 'To explore', '- ' + text))); },
+    async saveMyNotes(ref, edit) { return editPaper(ref, (n, ctx) => {
+      if (deskIdForVersion(edit.version) && deskIdForVersion(edit.version) !== ctx.deskId) return null;
+      if (!matches(ctx, n, edit.version) && !((edit.version === '' || edit.version === versionOf(ctx)) && paperSection(n.body,'My notes') && !n.body.slice(paperSection(n.body,'My notes')!.start,paperSection(n.body,'My notes')!.end).trim())) return null;
+      const target = paperSection(n.body, 'My notes');
+      const text = paperSectionText(edit.text);
+      return setBody(n, target ? n.body.slice(0, target.start) + text + (target.end < n.body.length && !text.endsWith('\n') ? newline(n.body) : '') + n.body.slice(target.end) : appendPaperSection(n.body, 'My notes', text));
+    }, edit.deskId ?? deskIdForVersion(edit.version) ?? undefined, edit.version); },
+    async addPaperNote(ref, text) { return editPaper(ref, n => setBody(n, appendPaperSection(n.body, 'My notes', text))); },
+    async addToExplore(ref, text) { return editPaper(ref, n => setBody(n, appendPaperSection(n.body, 'To explore', '- ' + text))); },
     async removeToExplore(ref) { return mutate(async (ctx, idx) => {
       const n = find(idx, ref.noteId, 'paper'); if (!n) return missing();
       if (!explore(n).some(x => x.ref.line === ref.line && x.ref.text === ref.text)) return changed();
@@ -294,24 +371,33 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
     },
     async findZotero() {
       if (who === 'agent') return fail('notAllowed','Agents cannot change settings.');
+      const expected = await readSettings();
       const folder = await zotero.findZotero();
       if (!folder) return fail('zoteroMissing','Zotero folder not found.');
-      await saveSettings({ ...await readSettings(), zoteroFolder: folder });
+      if (!await saveSettings({ zoteroFolder: folder }, expected)) return changed();
+      invalidateZotero(folder);
       return desk.checkZotero();
     },
     async checkZotero() {
       const folder = (await readSettings()).zoteroFolder;
+      invalidateZotero(folder);
+      const generation = ++zoteroGeneration;
+      snapshot = null; zoteroProblem = null;
       if (!folder) return fail('zoteroMissing','Choose a Zotero folder.');
       const result = await zotero.checkZotero(folder);
-      if (!result.ok) { zoteroProblem = result.problem; return result; }
+      if (generation !== zoteroGeneration || (await readSettings()).zoteroFolder !== folder) return changed();
+      if (!result.ok) { zoteroProblem = result.problem; notify(); return result; }
       snapshot = result.value; zoteroProblem = null; notify();
-      return ok(await desk.getZoteroStatus());
+      const status = await desk.getZoteroStatus();
+      return generation === zoteroGeneration && (await readSettings()).zoteroFolder === folder ? ok(status) : changed();
     },
     async listZoteroCollections() { return snapshot ? zotero.listZoteroCollections(snapshot) : []; },
     async listZoteroPapers(collection) {
       if (!snapshot) return [];
+      const source = snapshot;
       const idx = await index(), ctx = await context();
-      return Promise.all(zotero.listZoteroPapers(snapshot,collection).map(async p => {
+      if (source !== snapshot || (await readSettings()).zoteroFolder !== source.folder) return [];
+      return Promise.all(zotero.listZoteroPapers(source,collection).map(async p => {
         const n = paperNote(idx,{zotero:p.ref});
         const c = n && ctx ? await card(ctx,n) : null;
         return { ...p,paperId:c?.id ?? null,status:c?.status ?? null,hasNotes:c?.hasNotes ?? false,newNotes:c?.newNotes ?? false };
@@ -321,19 +407,27 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
       if (!snapshot) return fail('zoteroMissing','Check Zotero first.');
       const source = snapshot;
       return mutate(async (ctx,idx) => {
+        if (source !== snapshot || (await readSettings()).zoteroFolder !== source.folder) return changed();
         const ensured = await ensurePaper(ctx,idx,ref); if (!ensured.ok) return ensured;
         const n = ensured.value;
-        const previous = await imported(ctx,n);
+        const path = highlightsPath(n.path);
+        const old = await readBytes(ctx.root,path);
+        const previous = old ? importedData(old.bytes, n.id) : null;
+        if (old && !previous) return fail('invalid', 'Highlights belong to another paper or cannot be read.');
         const prepared = await zotero.preparePaperNotes(source,(await card(ctx,n)).zoteroKeys,n.id,previous);
+        if (source !== snapshot || (await readSettings()).zoteroFolder !== source.folder) return changed();
         for (const picture of prepared.pictures) {
           const path = 'Highlights/pictures/'+picture.name;
           const old = await readBytes(ctx.root,path);
-          const result = await replaceFile(ctx,path,picture.bytes,old?.version ?? null);
+          if (old) {
+            if (!old.bytes.equals(picture.bytes)) return fail('exists', 'A picture with this name already exists.');
+            continue;
+          }
+          const result = await replaceFile(ctx,path,picture.bytes,null);
           if (!result.ok) return result;
-          await activity(ctx,path,n.id,old?.version ?? null,result.value);
+          await activity(ctx,path,n.id,null,result.value);
         }
-        const path = 'Highlights/'+n.path.split('/').at(-1)!.replace(/\.md$/,'.json');
-        const old = await readBytes(ctx.root,path);
+        if (source !== snapshot || (await readSettings()).zoteroFolder !== source.folder) return changed();
         const result = await replaceFile(ctx,path,Buffer.from(JSON.stringify(prepared.imported,null,2)),old?.version ?? null);
         if (!result.ok) return result;
         await activity(ctx,path,n.id,old?.version ?? null,result.value);
@@ -376,14 +470,16 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
     async previewStorage(target) { return (await syncService()).previewStorage(target); },
     async connectStorage(target) {
       if(who==='agent') return fail('notAllowed','Agents cannot connect storage.');
-      const service=await syncService(), result=await service.connectStorage(target);
-      if(result.ok) { await saveSettings({...await readSettings(),storage:target}); await syncService(); }
+      const expected = await desk.getSettings();
+      const service=await syncService(expected), result=await service.connectStorage(target);
+      if(result.ok) { if (!await saveSettings({storage:target}, expected)) return changed(); await syncService(); }
       return result;
     },
     async disconnectStorage() {
       if(who==='agent') return fail('notAllowed','Agents cannot disconnect storage.');
-      const r=await (await syncService()).disconnectStorage();
-      if(r.ok) await saveSettings({...await readSettings(),storage:null});
+      const expected = await desk.getSettings();
+      const r=await (await syncService(expected)).disconnectStorage();
+      if(r.ok && !await saveSettings({storage:null}, expected)) return changed();
       return r;
     },
     async openSyncedDesk(target,folder) { return download(target,folder); },
@@ -407,10 +503,13 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
       try { return ok(await oneDrive.folders(path)); }
       catch (error) { return fail('storage', String(error)); }
     },
-    async syncNow() { return (await syncService()).syncNow(); },
+    async syncNow() {
+      if (who === 'agent' && (await readSettings()).storage?.kind === 'onedrive') return fail('notAllowed', 'Sync OneDrive in the app.');
+      return (await syncService()).syncNow();
+    },
     async approveRemovals(id) { return who==='agent' ? fail('notAllowed','Only the user can approve removals.') : (await syncService()).approveRemovals(id); },
     async listConflicts() { return (await syncService()).listConflicts(); },
-    async resolveConflict(id,choice) { return who==='agent' ? fail('notAllowed','Only the user can resolve conflicts.') : (await syncService()).resolveConflict(id,choice); },
+    async resolveConflict(id,choice,version,copyVersion) { return who==='agent' ? fail('notAllowed','Only the user can resolve conflicts.') : (await syncService()).resolveConflict(id,choice,version,copyVersion); },
     async overview() {
       const [tasks, works, papers, aiDid, meetings, thoughts, idx] = await Promise.all([desk.listTasks({}),desk.listWork(),desk.listPapers({}),desk.listAiLog(),desk.listMeetings(),desk.listThoughts(),index()]);
       return { doNow:tasks.filter(t=>t.due && t.due<=day(7)).sort((a,b)=>a.due!.localeCompare(b.due!)),workingOn:works.filter(w=>w.status==='now'),comingUp:works.filter(w=>w.status==='next').concat(works.filter(w=>w.status==='later')),reading:papers.filter(p=>p.status==='reading'),planned:papers.filter(p=>p.status==='planned'),toExplore:idx.notes.filter(n=>n.kind==='paper').flatMap(explore),aiDid:aiDid.slice(0,5),meetings:meetings.slice(0,5),thoughts:thoughts.slice(0,5) };
@@ -423,29 +522,49 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
     try {
       const root=resolve(folder), remoteRoot=resolve(target.path);
       if(target.kind==='folder' && (root===remoteRoot || root.startsWith(remoteRoot+sep) || remoteRoot.startsWith(root+sep))) return fail('invalid','Choose separate folders.');
-      const remote=target.kind==='onedrive' ? oneDrive!.remote(target.path) : new FolderRemote(remoteRoot), marker=await remote.read('desk.json');
-      if(!marker) return fail('invalid','Storage has no desk.');
-      const value=JSON.parse(marker.bytes.toString()) as {id:string;version:number};
-      if(value.version!==1 || !/^[a-zA-Z0-9_-]+$/.test(value.id)) return fail('invalid','Invalid desk.');
-      await mkdir(root,{recursive:true});
-      if((await readdir(root)).length) return fail('exists','Choose an empty folder.');
-      const ctx={root,deskId:value.id};
-      const result=await withLock(ctx.deskId,async()=>{
-        for(const path of (await remote.list()).filter(p=>p!=='desk.json').concat('desk.json')) {
-          const data=await remote.read(path);
-          if(!data) return changed();
-          const r=await replaceFile(ctx,path,data.bytes,null); if(!r.ok) return r;
-        }
-        return ok(null);
-      });
-      if(!result.ok) return result;
-      const opened=await open(root); if(!opened.ok) return opened;
-      const connected=await desk.connectStorage(target); return connected.ok ? ok(await readSettings()) : connected;
+      const remote=target.kind==='onedrive' ? oneDrive!.remote(target.path) : new FolderRemote(remoteRoot);
+      const expected = await desk.getSettings();
+      const downloaded = await downloadDesk(remote, root);
+      if (!downloaded.ok) return downloaded;
+      const settings = await saveSettings({ folder: downloaded.value.root, storage: target }, expected);
+      if (!settings) return changed();
+      await watchCurrent();
+      await syncService();
+      notify();
+      return ok(settings);
     } catch(error) { return fail('storage',String(error)); }
   }
   async function open(folder: string): Promise<Result<WorkspaceSettings>> {
     if (who === 'agent') return fail('notAllowed','Agents cannot open desks.');
-    try { const ctx = await openWorkspace(folder); const settings = {...await readSettings(),folder:ctx.root,storage:null}; await saveSettings(settings); await watchCurrent(); await syncService(); notify(); return ok(settings); } catch(error) { return fail('storage',String(error)); }
+    try { const ctx = await openWorkspace(folder); const settings = (await saveSettings({folder:ctx.root,storage:null}))!; await watchCurrent(); await syncService(); notify(); return ok(settings); } catch(error) { return fail('storage',String(error)); }
   }
-  return desk;
+  const reads = new Set<keyof Desk>(['overview', 'search', 'readNote', 'listTasks', 'listWork', 'listMeetings', 'listThoughts', 'listPapers', 'getPaper', 'getHighlightPicture', 'getZoteroStatus', 'listZoteroCollections', 'listZoteroPapers', 'listAiLog', 'listBrokenFiles', 'listActivity', 'getSyncState', 'listConflicts']);
+  const writes = new Set<keyof Desk>(['addTask', 'setTaskDone', 'setTaskDue', 'makeTask', 'addWork', 'updateWork', 'addMeeting', 'updateMeeting', 'addThought', 'updateThought', 'updatePaper', 'saveMyNotes', 'addPaperNote', 'addToExplore', 'removeToExplore', 'setSimilar', 'importPaperNotes', 'logDone', 'syncNow']);
+  return new Proxy(desk, {
+    get(target, property: keyof Desk) {
+      if (typeof target[property] !== 'function') return undefined;
+      const method = target[property].bind(target);
+      if (property === 'subscribe') {
+        if (who === 'agent') return () => { throw new AgentAccessError(); };
+        return method;
+      }
+      return async (...args: unknown[]) => {
+        const settings = await readSettings();
+        invalidateZotero(settings.zoteroFolder);
+        if (who === 'agent') {
+          const read = reads.has(property) || property === 'checkZotero';
+          const write = writes.has(property);
+          if ((!read && !write) || settings.agentAccess === 'off' || (write && settings.agentAccess !== 'write')) {
+            if (reads.has(property) || property === 'getSettings') throw new AgentAccessError();
+            return fail('notAllowed', 'Change agent access in Settings.');
+          }
+        }
+        return (method as (...args: unknown[]) => unknown)(...args);
+      };
+    },
+  });
+}
+
+export class AgentAccessError extends Error {
+  constructor() { super('Change agent access in Settings.'); }
 }
