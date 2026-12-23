@@ -675,7 +675,8 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
         similar: similarPairs(own.map((p) => ({ id: p.id as string, similar: similar.filter(([a]) => a === p.id).map(([, b]) => b) }))),
       });
     },
-    doclingStatus: async () => ({ installing: false, working: false, progress: '' }),
+    doclingStatus: async () => ({ installing: false, working: false, progress: '', installed: false, version: null, own: false }),
+    removeDocling: async () => ok(null),
     installDocling: async () => ok(null),
     cancelDocling: async () => ok(null),
     getPaperText: async () => fail('notFound', 'No PDF.'),

@@ -39,6 +39,12 @@ export async function writeLegend(ctx: FileContext, legend: Legend, at?: string)
   return saved.ok ? { ok: true, value: null } : saved;
 }
 
+/** The desk's meanings, without writing or locking: for work that already holds the lock. */
+export async function currentLegend(ctx: FileContext, local: Legend): Promise<Legend> {
+  const data = await readBytes(ctx.root, LEGEND_FILE);
+  return data ? meanings(parse(data.bytes)) : local;
+}
+
 /**
  * The desk's meanings. `local` is what this computer's settings held before they moved here: a desk
  * without the file takes it over, dated so that any change made since wins over it.

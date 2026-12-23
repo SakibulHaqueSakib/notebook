@@ -16,6 +16,7 @@ export async function connect(): Promise<{ desk: Desk; shell: Shell }> {
           : { ok: false, problem: { code: 'notAllowed', message: 'That link cannot be opened.' } },
       pickFolder: async () => '/demo/Picked folder',
       pickCopy: async () => '/demo/Notebook.zip',
+      pickProgram: async () => '/demo/docling',
       suggestedFolder: async () => '/demo/Notebook',
       appVersion: async () => 'dev',
       openDraftFolder: async () => ({ ok: true, value: null }),

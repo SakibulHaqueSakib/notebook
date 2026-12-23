@@ -7,7 +7,10 @@ export async function startMcp(): Promise<void> {
   for (const [name, tool] of Object.entries(tools)) {
     server.registerTool(name, { description: tool.description, inputSchema: tool.schema }, async (args: unknown) => {
       const result = await tool.call(args);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result) }], structuredContent: result, isError: !result.ok };
+      // A picture goes as image content, not as a long string in the text.
+      const { image, ...value } = (result.ok ? result.value ?? {} : {}) as { image?: { data: string; mimeType: string } };
+      const told = image ? { ok: true as const, value } : result;
+      return { content: [{ type: 'text' as const, text: JSON.stringify(told) }, ...(image ? [{ type: 'image' as const, ...image }] : [])], structuredContent: told, isError: !result.ok };
     });
   }
   await server.connect(new StdioServerTransport());

@@ -267,6 +267,8 @@ export type PaperRef = { id: NoteId } | { zotero: ZoteroRef };
 /** One card per paper, also when Zotero holds several copies. */
 export type SummaryKind = 'notes' | 'fullText';
 export interface PaperSummary { text: string; at: string; source: string; outOfDate: boolean }
+/** `own`: there is an environment the app installed, which Remove takes away. */
+export interface DoclingStatus { installing: boolean; working: boolean; progress: string; installed: boolean; version: string | null; own: boolean }
 export interface PaperTextSource {
   state: 'working' | 'ready';
   source: string;
@@ -687,7 +689,8 @@ export interface Desk extends DraftDesk {
   getPaperText(ref: PaperRef, attachment: string | null, offset: number): Promise<Result<PaperTextSource>>;
   installDocling(): Promise<Result>;
   cancelDocling(): Promise<Result>;
-  doclingStatus(): Promise<{ installing: boolean; working: boolean; progress: string }>;
+  removeDocling(): Promise<Result>;
+  doclingStatus(): Promise<DoclingStatus>;
   listAiRequests(): Promise<AiRequest[]>;
   getPaperNotes(ref: PaperRef): Promise<Result<PaperNotesSource>>;
   savePaperSummary(ref: PaperRef, of: SummaryKind, source: string, text: string): Promise<Result<{ waiting: boolean }>>;
@@ -776,6 +779,8 @@ export interface Shell {
   /** System folder picker; null if cancelled. */
   pickFolder(): Promise<string | null>;
   pickCopy(save: boolean): Promise<string | null>;
+  /** System file picker for a program the app is to run; null if cancelled. */
+  pickProgram(): Promise<string | null>;
   /** Where a new desk can go without being picked: a folder with the app's name in the home folder. */
   suggestedFolder(): Promise<string>;
   appVersion(): Promise<string>;

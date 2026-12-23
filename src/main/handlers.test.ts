@@ -54,3 +54,16 @@ it('takes only folders the user picked, or the ones already in the settings', as
   await desk.updateSettings({ zoteroFolder: '/invented/zotero' });
   expect(await call('desk:updateSettings', { zoteroFolder: '/invented/zotero' })).toMatchObject({ ok: true });
 });
+
+it('takes a program to run only from the file dialog', async () => {
+  const desk = createFakeDesk();
+  Object.assign((await import('electron')).dialog, { showOpenDialog: vi.fn(async () => ({ filePaths: ['/invented/bin/docling'] })) });
+  serve(desk);
+  const event = { sender, senderFrame: sender.mainFrame };
+  const call = (channel: string, ...args: unknown[]) => handlers.get(channel)!(event, ...args);
+  // Picking a folder does not make a program of it, nor does typing one.
+  expect(await call('desk:updateSettings', { doclingPath: '/invented/other' })).toMatchObject({ ok: false, problem: { code: 'notAllowed' } });
+  await call('shell:pickProgram');
+  expect(await call('desk:updateSettings', { doclingPath: '/invented/bin/docling' })).toMatchObject({ ok: true });
+  expect(await call('desk:updateSettings', { doclingPath: null })).toMatchObject({ ok: true });
+});
