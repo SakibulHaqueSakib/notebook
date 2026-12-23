@@ -1,0 +1,46 @@
+import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, expect, test, vi } from 'vitest';
+import { newWorkspace, indexWorkspace } from './workspace';
+import { previewVaultImport, runVaultImport } from './vaultImport';
+import { withLock } from './files';
+
+let temp = '';
+afterEach(async () => { vi.unstubAllEnvs(); if (temp) await rm(temp, { recursive: true, force: true }); });
+test('copies vault once and reports changed source', async () => {
+  temp = await mkdtemp(join(tmpdir(), 'desk-vault-'));
+  vi.stubEnv('THESIS_DESK_STATE', join(temp, 'state'));
+  const ctx = await newWorkspace(join(temp, 'desk'));
+  const source = join(temp, 'vault');
+  await mkdir(join(source, 'PhD/Work'), { recursive: true });
+  await mkdir(join(source, 'PhD/Papers'), { recursive: true });
+  await mkdir(join(source, 'literature_notes'), { recursive: true });
+  const work = join(source, 'PhD/Work/Example.md');
+  const raw = '---\ntype: work\nstatus: Now\nabout: A project\narea: Test\nstarted: 2025-01-01\nfinished:\n---\n- [ ] Read 📅 2025-02-01\n';
+  await writeFile(work, raw);
+  await writeFile(join(source, 'PhD/Papers/Example.md'), '---\ntype: paper\ntitle: Example study\nauthors: A, B\nyear: 2025\ncitekey: example\nzotero_note: "[[literature_notes/example]]"\nstatus: Reading\n---\n## My notes\nMy text\n');
+  await writeFile(join(source, 'literature_notes/example.md'), '### Persistent Notes\n%% begin notes %%\nA persistent thought\n%% end notes %%\n### In-text annotations\n<mark class="hltr-yellow">"Example highlight"</mark> [Page 1](zotero://open-pdf/library/items/ABCDEFGH?page=1&annotation=12345678)\n');
+  const preview = await previewVaultImport(ctx, source);
+  expect(preview.toAdd.work).toBe(1);
+  expect(preview.toAdd.papers).toBe(1);
+  expect((await indexWorkspace(ctx)).notes).toHaveLength(1);
+  const run = () => withLock(ctx.deskId, () => runVaultImport(ctx, source));
+  expect((await run()).problems).toEqual([]);
+  const notes = (await indexWorkspace(ctx)).notes;
+  expect(notes.find(n => n.kind === 'work')?.body).toContain('due:2025-02-01');
+  expect(notes.find(n => n.kind === 'paper')?.body).toContain('A persistent thought');
+  expect((await run()).alreadyThere.highlights).toBe(1);
+  await writeFile(work, raw + 'Changed');
+  expect((await run()).leftOut).toContainEqual({ path: 'PhD/Work/Example.md', message: 'Source changed since import.' });
+  expect(await readFile(work, 'utf8')).toBe(raw + 'Changed');
+  expect((await indexWorkspace(ctx)).notes).toHaveLength(3);
+  await expect(previewVaultImport(ctx, temp)).rejects.toThrow('Choose separate folders.');
+});
+test.runIf(!!process.env['VAULT_IMPORT_STAGING'])('staging counts', async () => {
+  temp = await mkdtemp(join(tmpdir(), 'desk-vault-'));
+  vi.stubEnv('THESIS_DESK_STATE', join(temp, 'state'));
+  const ctx = await newWorkspace(join(temp, 'desk'));
+  const result = await previewVaultImport(ctx, process.env['VAULT_IMPORT_STAGING']!);
+  console.log(JSON.stringify({ counts: result.toAdd, problems: Object.fromEntries([...new Set(result.problems.map(p => p.message))].map(message => [message, result.problems.filter(p => p.message === message).length])) }));
+});

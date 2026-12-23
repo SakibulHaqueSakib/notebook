@@ -1,0 +1,188 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { atomicWrite, hashBytes, stateDir, validateRelative } from '../files';
+import { ignoredPath } from '../../core/syncPlan';
+import { checkFileNames } from './folder';
+import type { Remote, RemoteFile } from './folder';
+
+type Item = { id: string; name: string; eTag?: string; folder?: object; file?: object; deleted?: object; parentReference?: { id: string } };
+type Page = { value: Item[]; '@odata.nextLink'?: string; '@odata.deltaLink'?: string };
+type Delta = { link: string; items: Item[] };
+const conflict = '?@microsoft.graph.conflictBehavior=fail';
+const segment = (name: string) => name.split('/').map(encodeURIComponent).join('/');
+const json = (value: unknown) => ({ headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value) });
+
+class GraphError extends Error {
+  constructor(readonly status: number, message: string) { super(message); }
+}
+const changed = (error: unknown) => error instanceof GraphError && [409, 412, 404].includes(error.status);
+
+export class OneDriveRemote implements Remote {
+  readonly id: string;
+  constructor(private readonly folder: string, account: string, private readonly token: () => Promise<string>,
+    private readonly graph = 'https://graph.microsoft.com/v1.0', private readonly cacheDir = stateDir()) {
+    if (folder) validateRelative(folder);
+    this.id = 'onedrive:' + account + ':' + folder;
+  }
+  private path(rel = ''): string {
+    if (rel) validateRelative(rel);
+    const full = [this.folder, rel].filter(Boolean).join('/');
+    return '/me/drive/root' + (full ? ':/' + segment(full) + ':' : '');
+  }
+  private async request(resource: string, init: RequestInit = {}, upload = false): Promise<Response> {
+    const url = new URL(resource.startsWith('/') ? this.graph + resource : resource);
+    if (!upload && url.origin !== new URL(this.graph).origin) throw new Error('Invalid OneDrive link.');
+    if (upload && url.protocol !== 'https:' && url.origin !== new URL(this.graph).origin) throw new Error('Invalid upload link.');
+    const headers = new Headers(init.headers);
+    if (!upload) headers.set('Authorization', 'Bearer ' + await this.token());
+    for (let attempt = 0; ; attempt++) {
+      let response: Response;
+      try { response = await fetch(url, { ...init, headers, signal: AbortSignal.timeout(120_000) }); }
+      catch { throw Object.assign(new Error('OneDrive is offline.'), { code: 'ENETDOWN' }); }
+      if ([429, 503].includes(response.status) && attempt < 3) {
+        const retry = response.headers.get('Retry-After');
+        const ms = retry ? (Number.isFinite(Number(retry)) ? Number(retry) * 1000 : Date.parse(retry) - Date.now()) : 1000 * 2 ** attempt;
+        await response.body?.cancel();
+        await new Promise(resolve => setTimeout(resolve, Math.max(0, ms)));
+        continue;
+      }
+      if (!response.ok) throw new GraphError(response.status, 'OneDrive request failed (' + response.status + '): ' + decodeURIComponent(url.pathname));
+      return response;
+    }
+  }
+  private async item(rel = ''): Promise<Item | null> {
+    try { return await (await this.request(this.path(rel).replace(/:$/, ''))).json() as Item; }
+    catch (error) { if (error instanceof GraphError && error.status === 404) return null; throw error; }
+  }
+  async folders(): Promise<string[]> {
+    const names: string[] = [];
+    let link: string | undefined = this.path() + '/children';
+    while (link) {
+      const page: Page = await (await this.request(link)).json() as Page;
+      names.push(...page.value.filter(item => item.folder).map(item => item.name));
+      link = page['@odata.nextLink'];
+    }
+    return names.sort();
+  }
+  async list(): Promise<string[]> {
+    const root = await this.item();
+    if (!root?.folder) throw new Error('OneDrive folder is missing.');
+    const cache = join(this.cacheDir, 'onedrive-delta-' + hashBytes(Buffer.from(this.id + root.id)) + '.json');
+    let saved: Delta | undefined;
+    try { saved = JSON.parse(await readFile(cache, 'utf8')) as Delta; } catch { /* Start a new listing. */ }
+    const items = new Map(saved?.items.map(item => [item.id, item]));
+    const initial = '/me/drive/root/delta?$select=id,name,eTag,folder,file,deleted,parentReference';
+    let link = saved?.link ?? initial;
+    for (;;) {
+      let page: Page;
+      try { page = await (await this.request(link)).json() as Page; }
+      catch (error) {
+        if (error instanceof GraphError && error.status === 410 && saved) {
+          saved = undefined; items.clear(); link = initial; continue;
+        }
+        throw error;
+      }
+      for (const item of page.value) items.set(item.id, item);
+      if (page['@odata.nextLink']) { link = page['@odata.nextLink']; continue; }
+      if (!page['@odata.deltaLink']) throw new Error('Incomplete OneDrive listing.');
+      link = page['@odata.deltaLink'];
+      break;
+    }
+    const names: string[] = [];
+    for (const item of items.values()) {
+      if (!item.file || item.deleted) continue;
+      const parts = [item.name];
+      let parent = item.parentReference?.id;
+      const seen = new Set([item.id]);
+      while (parent && parent !== root.id) {
+        if (seen.has(parent)) throw new Error('Invalid OneDrive folder tree.');
+        seen.add(parent);
+        const entry = items.get(parent);
+        if (!entry || entry.deleted) break;
+        parts.unshift(entry.name);
+        parent = entry.parentReference?.id;
+      }
+      if (parent !== root.id) continue;
+      const rel = parts.join('/');
+      if (!ignoredPath(rel)) names.push(rel);
+    }
+    checkFileNames(names);
+    await atomicWrite(cache, Buffer.from(JSON.stringify({ link, items: [...items.values()] })));
+    return names.sort();
+  }
+  async read(rel: string): Promise<RemoteFile | null> {
+    const item = await this.item(rel);
+    if (!item) return null;
+    if (!item.file || !item.eTag) throw new Error('Not a OneDrive file: ' + rel);
+    const bytes = Buffer.from(await (await this.request('/me/drive/items/' + encodeURIComponent(item.id) + '/content')).arrayBuffer());
+    const after = await this.item(rel);
+    if (after?.id !== item.id || after.eTag !== item.eTag) throw new Error('OneDrive file changed: ' + rel);
+    return { bytes, version: hashBytes(bytes), revision: item.eTag };
+  }
+  private async ensureFolder(rel: string): Promise<Item> {
+    const existing = await this.item(rel);
+    if (existing?.folder) return existing;
+    if (existing || !rel) throw new Error('Invalid OneDrive folder: ' + rel);
+    const parts = rel.split('/');
+    const name = parts.pop()!;
+    const parent = await this.ensureFolder(parts.join('/'));
+    try {
+      return await (await this.request('/me/drive/items/' + encodeURIComponent(parent.id) + '/children', {
+        method: 'POST', ...json({ name, folder: {}, '@microsoft.graph.conflictBehavior': 'fail' }),
+      })).json() as Item;
+    } catch (error) {
+      if (changed(error)) {
+        const item = await this.item(rel);
+        if (item?.folder) return item;
+      }
+      throw error;
+    }
+  }
+  private async upload(rel: string, bytes: Buffer): Promise<void> {
+    await this.ensureFolder(rel.split('/').slice(0, -1).join('/'));
+    if (bytes.length <= 4 * 1024 * 1024) {
+      await this.request(this.path(rel) + '/content' + conflict, {
+        method: 'PUT', headers: { 'If-None-Match': '*' }, body: new Uint8Array(bytes),
+      });
+      return;
+    }
+    const session = await (await this.request(this.path(rel) + '/createUploadSession', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'If-None-Match': '*' },
+      body: JSON.stringify({ item: { '@microsoft.graph.conflictBehavior': 'fail' } }),
+    })).json() as { uploadUrl: string };
+    const chunk = 320 * 1024 * 16;
+    for (let start = 0; start < bytes.length; start += chunk) {
+      const end = Math.min(start + chunk, bytes.length);
+      await this.request(session.uploadUrl, { method: 'PUT', headers: {
+        'Content-Length': String(end - start), 'Content-Range': 'bytes ' + start + '-' + (end - 1) + '/' + bytes.length,
+      }, body: new Uint8Array(bytes.subarray(start, end)) }, true);
+    }
+  }
+  async replace(rel: string, bytes: Buffer, expected: RemoteFile | null): Promise<boolean> {
+    try {
+      const current = await this.read(rel);
+      if ((current?.version ?? null) !== (expected?.version ?? null) ||
+          (expected?.revision && current?.revision !== expected.revision)) return false;
+      if (current && !await this.remove(rel, current)) return false;
+      await this.upload(rel, bytes);
+      return (await this.read(rel))?.version === hashBytes(bytes);
+    } catch (error) { if (changed(error)) return false; throw error; }
+  }
+  async remove(rel: string, expected: RemoteFile): Promise<boolean> {
+    try {
+      const current = await this.read(rel);
+      if (!current || current.version !== expected.version || (expected.revision && current.revision !== expected.revision)) return false;
+      const trash = await this.ensureFolder('.thesis-desk-trash/' + expected.version + '/' + hashBytes(Buffer.from(rel)));
+      const name = rel.split('/').pop()!;
+      const old = await this.item(rel);
+      if (!old || old.eTag !== current.revision) return false;
+      // A previously saved identical version may already occupy the trash name.
+      const existing = await this.item('.thesis-desk-trash/' + expected.version + '/' + hashBytes(Buffer.from(rel)) + '/' + name);
+      await this.request('/me/drive/items/' + encodeURIComponent(old.id), {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json', 'If-Match': current.revision! },
+        body: JSON.stringify({ parentReference: { id: trash.id }, name: existing ? old.id + '-' + name : name }),
+      });
+      return !await this.item(rel);
+    } catch (error) { if (changed(error)) return false; throw error; }
+  }
+}

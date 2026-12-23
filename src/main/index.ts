@@ -1,38 +1,67 @@
+import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { app, BrowserWindow } from 'electron';
 import { APP_NAME } from '../shared/app';
 import { createFakeDesk } from './fakeDesk';
 import { createDesk } from '../node/desk';
-import { serve } from './handlers';
-import { lockDown, webPreferences } from './security';
+import { OneDriveAuth } from '../node/onedriveAuth';
+import { runAgent } from '../agent/cli';
 
-// Honoured only from a source checkout: an installed app never loads a URL from the environment.
-const devUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL'];
+const nodeMode = process.env.ELECTRON_RUN_AS_NODE === '1';
+if (nodeMode) {
+  void runAgent(process.argv.slice(2)).then(code => {
+    if (code !== undefined) process.exitCode = code;
+  }).catch(error => { console.error(error); process.exitCode = 1; });
+} else {
+  const { app, BrowserWindow, safeStorage, shell } = createRequire(__filename)('electron') as typeof import('electron');
+  const firstArg = app.isPackaged ? 1 : process.argv.findIndex((arg, index) => index > 0 && !arg.startsWith('-')) + 1;
+  const args = process.argv.slice(firstArg);
+  if (args.length && (['--help', '-h'].includes(args[0]!) || !args[0]?.startsWith('-'))) {
+    // Block Chromium startup while the bundled Node handles the command over stdio.
+    const result = spawnSync(process.execPath, [__filename, ...args], {
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: 'inherit',
+    });
+    if (result.error) console.error(result.error.message);
+    process.exit(result.status ?? 1);
+  } else {
+    void Promise.all([import('./handlers'), import('./security')]).then(([{ serve }, { lockDown, webPreferences }]) => {
+      // Honoured only from a source checkout: an installed app never loads a URL from the environment.
+      const devUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL'];
 
-function createWindow(): void {
-  const window = new BrowserWindow({
-    title: APP_NAME,
-    width: 1280,
-    height: 820,
-    minWidth: 900,
-    minHeight: 600,
-    show: false,
-    webPreferences: webPreferences(join(__dirname, '../preload/index.js')),
-  });
-  window.once('ready-to-show', () => window.show());
-  void (devUrl ? window.loadURL(devUrl) : window.loadFile(join(__dirname, '../renderer/index.html')));
+      function createWindow(): void {
+        const window = new BrowserWindow({
+          title: APP_NAME,
+          width: 1280,
+          height: 820,
+          minWidth: 900,
+          minHeight: 600,
+          show: false,
+          webPreferences: webPreferences(join(__dirname, '../preload/index.js')),
+        });
+        window.once('ready-to-show', () => window.show());
+        void (devUrl ? window.loadURL(devUrl) : window.loadFile(join(__dirname, '../renderer/index.html')));
+      }
+
+      lockDown(devUrl);
+
+      void app.whenReady().then(() => {
+        const clientId = (import.meta as ImportMeta & { env: Record<string, string | undefined> }).env.MAIN_VITE_THESIS_DESK_ONEDRIVE_CLIENT_ID;
+        const oneDrive = clientId ? new OneDriveAuth(clientId, {
+          available: async () => await safeStorage.isAsyncEncryptionAvailable() &&
+            (process.platform !== 'linux' || !['basic_text', 'unknown'].includes(safeStorage.getSelectedStorageBackend())),
+          encrypt: text => safeStorage.encryptStringAsync(text),
+          decrypt: async bytes => (await safeStorage.decryptStringAsync(bytes)).result,
+        }, url => shell.openExternal(url)) : undefined;
+        serve(process.env.THESIS_DESK_FAKE === '1' ? createFakeDesk() : createDesk({ who: 'user', oneDrive }));
+        createWindow();
+        app.on('activate', () => {
+          if (BrowserWindow.getAllWindows().length === 0) createWindow();
+        });
+      });
+
+      app.on('window-all-closed', () => {
+        if (process.platform !== 'darwin') app.quit();
+      });
+    });
+  }
 }
-
-lockDown(devUrl);
-
-void app.whenReady().then(() => {
-  serve(process.env.THESIS_DESK_FAKE === '1' ? createFakeDesk() : createDesk({ who: 'user' }));
-  createWindow();
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
-  });
-});
-
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
-});

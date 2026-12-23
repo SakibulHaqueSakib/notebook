@@ -14,8 +14,10 @@ import { indexWorkspace, newWorkspace, openWorkspace, watchWorkspace } from './w
 import type { WorkspaceIndex } from './workspace';
 import { readSettings, saveSettings } from './settings';
 import { SyncService } from './sync';
+import type { OneDriveAuth } from './onedriveAuth';
 import { FolderRemote } from './remotes/folder';
 import * as zotero from './zotero';
+import * as vaultImport from './vaultImport';
 import type { ZoteroSnapshot } from './zotero';
 import type { StorageTarget, ZoteroStatus } from '../shared/types';
 
@@ -43,7 +45,7 @@ const name = (title: string) => title.replace(/[<>:"/\\|?*]/g, ' ').replace(/\s/
 const byNewest = <T>(items: T[], date: (item: T) => string) => items.sort((a,b) => date(b).localeCompare(date(a)));
 interface ActivityRecord extends Activity { before: string | null; after: string | null; renamedFrom?: string }
 
-export function createDesk({ who }: { who: 'user' | 'agent' }): Desk {
+export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?: OneDriveAuth }): Desk {
   const listeners = new Set<() => void>();
   let watchedRoot: string | null = null;
   let stopWatch: (() => void) | undefined;
@@ -54,11 +56,12 @@ export function createDesk({ who }: { who: 'user' | 'agent' }): Desk {
   async function syncService(): Promise<SyncService> {
     const ctx = await context();
     const settings = await readSettings();
+    await oneDrive?.accountName();
     const key = JSON.stringify([ctx, settings.storage, settings.deviceName]);
     if (!sync || key !== syncKey) {
       sync?.stop();
       syncKey = key;
-      sync = new SyncService(ctx, { deviceName: settings.deviceName, target: settings.storage, onChange: notify });
+      sync = new SyncService(ctx, { deviceName: settings.deviceName, target: settings.storage, onChange: notify, oneDrive: oneDrive ? target => oneDrive.remote(target.path) : undefined });
       if (who === 'user' && settings.storage) sync.start();
     }
     return sync;
@@ -201,7 +204,7 @@ export function createDesk({ who }: { who: 'user' | 'agent' }): Desk {
     });
   }
   const desk: Desk = {
-    getSettings: readSettings,
+    async getSettings() { return { ...await readSettings(), oneDriveAvailable: !!oneDrive, oneDriveAccount: await oneDrive?.accountName() ?? null }; },
     async updateSettings(p) {
       if (who === 'agent') return fail('notAllowed', 'Agents cannot change settings.');
       try { const settings = { ...await readSettings(), ...p }; await saveSettings(settings); notify(); return ok(settings); } catch { return fail('storage', 'Could not save settings.'); }
@@ -337,7 +340,15 @@ export function createDesk({ who }: { who: 'user' | 'agent' }): Desk {
         return ok({ paper:await card(ctx,n),added:prepared.added,changed:prepared.changed,removed:prepared.removed,pictures:prepared.pictures.length });
       });
     },
-    async previewVaultImport() { return unavailable(); }, async runVaultImport() { return unavailable(); },
+    async previewVaultImport(source) {
+      if (who === 'agent') return fail('notAllowed', 'Only the user can import a vault.');
+      try { const ctx = await context(); return ctx ? ok(await vaultImport.previewVaultImport(ctx, source)) : fail('noDesk', 'Open a desk first.'); }
+      catch (error) { return fail('storage', String(error)); }
+    },
+    async runVaultImport(source) {
+      if (who === 'agent') return fail('notAllowed', 'Only the user can import a vault.');
+      return mutate(async ctx => ok(await vaultImport.runVaultImport(ctx, source)));
+    },
     async listAiLog() { return byNewest((await index()).notes.filter(n => n.kind === 'aiLog').map(ai), a => a.when); },
     async logDone(e) { return mutate(async ctx => { const r = await add(ctx,'AI log',e.done,{ when: new Date().toISOString(), done: e.done, check: e.check ?? '', project: e.project ?? '' }, e.check ? '- [ ] '+e.check+'\n' : ''); return r.ok ? ok(ai(r.value)) : r; }); },
     async listActivity() {
@@ -376,7 +387,26 @@ export function createDesk({ who }: { who: 'user' | 'agent' }): Desk {
       return r;
     },
     async openSyncedDesk(target,folder) { return download(target,folder); },
-    async signInOneDrive() { return unavailable(); }, async signOutOneDrive() { return unavailable(); }, async listOneDriveFolders() { return unavailable(); },
+    async signInOneDrive() {
+      if (!oneDrive || who === 'agent') return unavailable();
+      try { const account = await oneDrive.signIn(); notify(); return ok(account); }
+      catch (error) { return fail('storage', String(error)); }
+    },
+    async signOutOneDrive() {
+      if (!oneDrive || who === 'agent') return unavailable();
+      try {
+        if ((await readSettings()).storage?.kind === 'onedrive') {
+          const result = await desk.disconnectStorage();
+          if (!result.ok) return result;
+        }
+        await oneDrive.signOut(); notify(); return ok(null);
+      } catch (error) { return fail('storage', String(error)); }
+    },
+    async listOneDriveFolders(path) {
+      if (!oneDrive || who === 'agent') return unavailable();
+      try { return ok(await oneDrive.folders(path)); }
+      catch (error) { return fail('storage', String(error)); }
+    },
     async syncNow() { return (await syncService()).syncNow(); },
     async approveRemovals(id) { return who==='agent' ? fail('notAllowed','Only the user can approve removals.') : (await syncService()).approveRemovals(id); },
     async listConflicts() { return (await syncService()).listConflicts(); },
@@ -389,11 +419,11 @@ export function createDesk({ who }: { who: 'user' | 'agent' }): Desk {
   };
   async function download(target: StorageTarget, folder: string): Promise<Result<WorkspaceSettings>> {
     if (who==='agent') return fail('notAllowed','Agents cannot open desks.');
-    if (target.kind!=='folder') return unavailable();
+    if (target.kind==='onedrive' && !oneDrive) return unavailable();
     try {
       const root=resolve(folder), remoteRoot=resolve(target.path);
-      if(root===remoteRoot || root.startsWith(remoteRoot+sep) || remoteRoot.startsWith(root+sep)) return fail('invalid','Choose separate folders.');
-      const remote=new FolderRemote(remoteRoot), marker=await remote.read('desk.json');
+      if(target.kind==='folder' && (root===remoteRoot || root.startsWith(remoteRoot+sep) || remoteRoot.startsWith(root+sep))) return fail('invalid','Choose separate folders.');
+      const remote=target.kind==='onedrive' ? oneDrive!.remote(target.path) : new FolderRemote(remoteRoot), marker=await remote.read('desk.json');
       if(!marker) return fail('invalid','Storage has no desk.');
       const value=JSON.parse(marker.bytes.toString()) as {id:string;version:number};
       if(value.version!==1 || !/^[a-zA-Z0-9_-]+$/.test(value.id)) return fail('invalid','Invalid desk.');

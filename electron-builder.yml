@@ -10,6 +10,7 @@ files:
   - out/**
   - package.json
 linux:
+  executableName: thesis-desk
   target: [AppImage, deb]
   category: Office
   syncDesktopName: true

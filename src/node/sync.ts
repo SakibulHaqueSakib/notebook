@@ -86,6 +86,7 @@ export interface SyncOptions {
   onProgress?: (completed: number, total: number, phase: 'scan' | 'apply') => void;
   /** Optional provider factory for OneDrive or tests. */
   remote?: (target: StorageTarget) => Remote;
+  oneDrive?: (target: StorageTarget) => Remote;
   /** Test interruption hook, called after each durable mutation. */
   afterStep?: (step: string) => void | Promise<void>;
 }
@@ -107,7 +108,10 @@ export class SyncService {
   }
   private remote(target: StorageTarget): Remote {
     if (this.options.remote) return this.options.remote(target);
-    if (target.kind !== 'folder') throw new Error('OneDrive is not available');
+    if (target.kind === 'onedrive') {
+      if (!this.options.oneDrive) throw new Error('OneDrive is not available');
+      return this.options.oneDrive(target);
+    }
     if (this.ctx) {
       const local = path.resolve(this.ctx.root);
       const other = path.resolve(target.path);
