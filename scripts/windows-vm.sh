@@ -4,6 +4,7 @@
 #   windows-vm.sh run  'COMMAND'   PowerShell as `tester`, a normal user       (admin: as the administrator)
 #   windows-vm.sh desktop 'COMMAND' the same on tester's screen, for windows: ssh has no mouse and a tiny screen
 #   windows-vm.sh in   LOCAL REMOTE | out REMOTE LOCAL                          files, to and from tester
+#   windows-vm.sh test             this checkout in the running machine: unit tests, installer, install, end to end
 #   windows-vm.sh stop             shut Windows down; the disk stays
 # Everything it keeps is in $VM. Watch the screen at http://127.0.0.1:8006. Delete the disk by hand to start over.
 set -euo pipefail
@@ -93,13 +94,53 @@ PS
     remote tester 'Remove-Item desktop.done, desktop.log -ErrorAction SilentlyContinue
       schtasks /create /f /it /tn notebook-desktop /sc once /st 23:59 /tr "powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File $HOME\desktop-run.ps1" | Out-Null
       schtasks /run /tn notebook-desktop | Out-Null
-      foreach ($i in 1..600) { if (Test-Path desktop.done) { break }; Start-Sleep 1 }
+      foreach ($i in 1..1500) { if (Test-Path desktop.done) { break }; Start-Sleep 1 }
       if (-not (Test-Path desktop.done)) { "no answer: is tester signed in?"; exit 1 }
       Get-Content desktop.log -Encoding UTF8
       exit [int]("0" + (Get-Content desktop.done))'
     ;;
   in) scp -r "${SSH[@]}" -P 2222 "$2" "tester@127.0.0.1:$3" ;;
   out) scp -r "${SSH[@]}" -P 2222 "tester@127.0.0.1:$2" "$3" ;;
+  test)
+    # What building needs: Node, and the Visual C++ runtime for the program that unpacks Electron.
+    "$0" admin '$ErrorActionPreference = "Stop"
+      if (-not (Test-Path C:\Windows\System32\vcruntime140.dll)) {
+        $f = "$env:TEMP\vc_redist.x64.exe"; curl.exe -sSfLo $f https://aka.ms/vs/17/release/vc_redist.x64.exe
+        if ((Get-AuthenticodeSignature $f).Status -ne "Valid") { throw "bad signature" }
+        Start-Process $f -ArgumentList "/install /quiet /norestart" -Wait
+      }
+      if (-not (Test-Path C:\node\node.exe)) {
+        $v = "v22.24.0"; $zip = "node-$v-win-x64.zip"
+        curl.exe -sSfLo "$env:TEMP\$zip" "https://nodejs.org/dist/$v/$zip"
+        $sum = ((curl.exe -sSfL "https://nodejs.org/dist/$v/SHASUMS256.txt") -split "`n" | Where-Object { $_ -like "*$zip" }).Split(" ")[0]
+        if ((Get-FileHash "$env:TEMP\$zip" -Algorithm SHA256).Hash -ne $sum) { throw "bad checksum" }
+        tar.exe -xf "$env:TEMP\$zip" -C C:\; Rename-Item "C:\node-$v-win-x64" C:\node
+        [Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "Machine") + ";C:\node", "Machine")
+        Restart-Service sshd
+        Restart-Computer
+      }'
+    "$0" start >/dev/null
+    # The files of this checkout as they are now, committed or not.
+    tree=$(mktemp)
+    (cd "$(dirname "$0")/.." && git ls-files -co --exclude-standard -z | tar --null -T - -czf "$tree")
+    "$0" in "$tree" repo.tgz
+    rm "$tree"
+    "$0" desktop '
+      function step($command) { "--- $command"; cmd /c "$command 2>&1"; if ($LASTEXITCODE) { exit $LASTEXITCODE } }
+      if (Test-Path work\notebook) { Remove-Item work\notebook -Recurse -Force }
+      New-Item -ItemType Directory -Force work\notebook | Out-Null
+      tar.exe -xf repo.tgz -C work\notebook; Set-Location work\notebook
+      step "npm ci"
+      step "npx vitest run --maxWorkers=6"
+      step "npm run dist"
+      $setup = (Get-ChildItem release\*.exe | Select-Object -First 1).FullName
+      $p = Start-Process $setup -ArgumentList /S -Wait -PassThru; "--- installed, exit $($p.ExitCode)"
+      if ($p.ExitCode) { exit $p.ExitCode }
+      $env:NOTEBOOK_TEST_BINARY = "$env:LOCALAPPDATA\Programs\notebook\Notebook.exe"
+      step "npx playwright test --reporter=line"
+      $env:NOTEBOOK_TEST_BINARY = "$env:LOCALAPPDATA\Programs\notebook\resources\bin\notebook.exe"
+      step "npx playwright test agents --reporter=line"'
+    ;;
   stop) docker stop "$NAME" >/dev/null && echo stopped ;;
-  *) sed -n '2,9p' "$0"; exit 2 ;;
+  *) sed -n '2,10p' "$0"; exit 2 ;;
 esac
