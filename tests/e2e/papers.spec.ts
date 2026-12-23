@@ -203,3 +203,15 @@ test('axe finds nothing, in both themes', async () => {
   }
   expect(found).toEqual([]);
 });
+
+test('Update notes reads Zotero first, in one press', async () => {
+  await row('Modelling soil moisture with drones (2)').getByRole('button', { name: 'Modelling soil moisture with drones (2)', exact: true }).click();
+  await expect(page.getByText('New highlights')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Check Zotero' })).toBeVisible();
+  await page.getByRole('button', { name: 'Update notes' }).click();
+  await expect(page.getByText('Zotero checked. 1 new.')).toBeVisible();
+  await expect(page.getByText('Checked just now')).toBeVisible();
+  await expect(page.getByText('New highlights')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Update notes' }).click();
+  await expect(page.getByText('Zotero checked. Nothing new.')).toBeVisible();
+});

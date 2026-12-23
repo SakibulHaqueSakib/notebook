@@ -675,8 +675,10 @@ export interface Desk {
   checkZotero(): Promise<Result<ZoteroStatus>>;
   listZoteroCollections(): Promise<ZoteroCollection[]>;
   listZoteroPapers(collection: ZoteroRef): Promise<ZoteroPaper[]>;
-  /** Import notes / Update notes. Rewrites only `Highlights/`; never My notes. */
+  /** Import notes / Update notes: reads Zotero afresh first. Rewrites only `Highlights/`; never My notes. */
   importPaperNotes(ref: PaperRef): Promise<Result<NotesImport>>;
+  /** Update all: one read of Zotero for the whole list. Fails as a whole only if Zotero cannot be read. */
+  updatePaperNotes(refs: PaperRef[]): Promise<Result<Result<NotesImport>[]>>;
 
   // Import from an existing vault (source is only read)
   previewVaultImport(source: string): Promise<Result<VaultImportPreview>>;

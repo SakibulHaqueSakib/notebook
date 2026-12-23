@@ -9,7 +9,7 @@ import { searchNotes } from '../core/search';
 import { similarPairs } from '../core/graph';
 import { annotationLink } from '../core/highlights';
 import { deskIdForVersion, LOOSE_TASKS_ID } from '../shared/app';
-import type { Activity, AiLogEntry, BodyEdit, Desk, ImportedNote, LineRef, Meeting, Note, OldVersion, PaperCard, PaperPage, PaperRef, ProblemCode, PropertyEdit, ReferenceToExplore, Result, Task, Thought, WorkItem, WorkspaceSettings } from '../shared/types';
+import type { Activity, AiLogEntry, BodyEdit, Desk, ImportedNote, LineRef, Meeting, Note, NotesImport, OldVersion, PaperCard, PaperPage, PaperRef, ProblemCode, PropertyEdit, ReferenceToExplore, Result, Task, Thought, WorkItem, WorkspaceSettings } from '../shared/types';
 import { atomicWrite, deskStateDir, historyEntries, isMissing, readBytes, readHistory, removeFile, replaceFile, withLock } from './files';
 import type { FileContext, HistoryEntry } from './files';
 import { mcpSetup } from '../agent/setup';
@@ -70,6 +70,14 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
   let zoteroGeneration = 0;
   let zoteroFolder: string | null = null;
   let zoteroProblem: ZoteroStatus['problem'] = null;
+  let reading: { folder: string; result: Promise<Result<ZoteroStatus>> } | null = null;
+  // Imports go one at a time, each with its own fresh read of Zotero.
+  let imports: Promise<unknown> = Promise.resolve();
+  function inTurn<T>(fn: () => Promise<T>): Promise<T> {
+    const next = imports.then(fn);
+    imports = next.catch(() => undefined);
+    return next;
+  }
   function invalidateZotero(folder: string | null) {
     if (folder !== zoteroFolder) {
       zoteroFolder = folder;
@@ -316,6 +324,53 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
     const data = note.kind === 'paper' ? await readBytes(ctx.root, highlightsPath(path)) : null;
     return !!data && !importedData(data.bytes, note.id);
   }
+  async function readZotero(folder: string | null): Promise<Result<ZoteroStatus>> {
+    invalidateZotero(folder);
+    const generation = ++zoteroGeneration;
+    // The last copy stays until the new one is here, so lists do not empty meanwhile.
+    zoteroProblem = null;
+    if (!folder) return fail('zoteroMissing','Choose a Zotero folder.');
+    const result = await zotero.checkZotero(folder);
+    if (generation !== zoteroGeneration || (await readSettings()).zoteroFolder !== folder) return changed();
+    if (!result.ok) { snapshot = null; zoteroProblem = result.problem; notify(); return result; }
+    snapshot = result.value; zoteroProblem = null; notify();
+    const status = await desk.getZoteroStatus();
+    return generation === zoteroGeneration && (await readSettings()).zoteroFolder === folder ? ok(status) : changed();
+  }
+  /** Rewrites one paper's highlights from the copy of Zotero just read. */
+  async function importNotes(ref: PaperRef): Promise<Result<NotesImport>> {
+    if (!snapshot) return fail('zoteroMissing','Check Zotero first.');
+    const source = snapshot;
+    // A newer copy of the same folder is fine; another folder, or a failed read, is not.
+    const stale = async () => snapshot?.folder !== source.folder || (await readSettings()).zoteroFolder !== source.folder;
+    return mutate(async (ctx,idx) => {
+      if (await stale()) return changed();
+      const ensured = await ensurePaper(ctx,idx,ref); if (!ensured.ok) return ensured;
+      const n = ensured.value;
+      const path = highlightsPath(n.path);
+      const old = await readBytes(ctx.root,path);
+      const previous = old ? importedData(old.bytes, n.id) : null;
+      if (old && !previous) return fail('invalid', 'Highlights belong to another paper or cannot be read.');
+      const prepared = await zotero.preparePaperNotes(source,(await card(ctx,n)).zoteroKeys,n.id,previous);
+      if (await stale()) return changed();
+      for (const picture of prepared.pictures) {
+        const path = 'Highlights/pictures/'+picture.name;
+        const old = await readBytes(ctx.root,path);
+        if (old) {
+          if (!old.bytes.equals(picture.bytes)) return fail('exists', 'A picture with this name already exists.');
+          continue;
+        }
+        const result = await replaceFile(ctx,path,picture.bytes,null);
+        if (!result.ok) return result;
+        await activity(ctx,path,n.id,null,result.value);
+      }
+      if (await stale()) return changed();
+      const result = await replaceFile(ctx,path,Buffer.from(JSON.stringify(prepared.imported,null,2)),old?.version ?? null);
+      if (!result.ok) return result;
+      await activity(ctx,path,n.id,old?.version ?? null,result.value);
+      return ok({ paper:await card(ctx,n),added:prepared.added,changed:prepared.changed,removed:prepared.removed,pictures:prepared.pictures.length });
+    });
+  }
   const desk: Desk = {
     async listHistory(noteId) {
       const ctx = await context(); if (!ctx) return [];
@@ -514,16 +569,11 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
     },
     async checkZotero() {
       const folder = (await readSettings()).zoteroFolder;
-      invalidateZotero(folder);
-      const generation = ++zoteroGeneration;
-      snapshot = null; zoteroProblem = null;
-      if (!folder) return fail('zoteroMissing','Choose a Zotero folder.');
-      const result = await zotero.checkZotero(folder);
-      if (generation !== zoteroGeneration || (await readSettings()).zoteroFolder !== folder) return changed();
-      if (!result.ok) { zoteroProblem = result.problem; notify(); return result; }
-      snapshot = result.value; zoteroProblem = null; notify();
-      const status = await desk.getZoteroStatus();
-      return generation === zoteroGeneration && (await readSettings()).zoteroFolder === folder ? ok(status) : changed();
+      // A press that comes while a copy is being read shares it.
+      if (folder && reading?.folder === folder) return reading.result;
+      const result = readZotero(folder).finally(() => { if (reading?.result === result) reading = null; });
+      if (folder) reading = { folder, result };
+      return result;
     },
     async listZoteroCollections() { return snapshot ? zotero.listZoteroCollections(snapshot) : []; },
     async listZoteroPapers(collection) {
@@ -538,34 +588,18 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
       }));
     },
     async importPaperNotes(ref) {
-      if (!snapshot) return fail('zoteroMissing','Check Zotero first.');
-      const source = snapshot;
-      return mutate(async (ctx,idx) => {
-        if (source !== snapshot || (await readSettings()).zoteroFolder !== source.folder) return changed();
-        const ensured = await ensurePaper(ctx,idx,ref); if (!ensured.ok) return ensured;
-        const n = ensured.value;
-        const path = highlightsPath(n.path);
-        const old = await readBytes(ctx.root,path);
-        const previous = old ? importedData(old.bytes, n.id) : null;
-        if (old && !previous) return fail('invalid', 'Highlights belong to another paper or cannot be read.');
-        const prepared = await zotero.preparePaperNotes(source,(await card(ctx,n)).zoteroKeys,n.id,previous);
-        if (source !== snapshot || (await readSettings()).zoteroFolder !== source.folder) return changed();
-        for (const picture of prepared.pictures) {
-          const path = 'Highlights/pictures/'+picture.name;
-          const old = await readBytes(ctx.root,path);
-          if (old) {
-            if (!old.bytes.equals(picture.bytes)) return fail('exists', 'A picture with this name already exists.');
-            continue;
-          }
-          const result = await replaceFile(ctx,path,picture.bytes,null);
-          if (!result.ok) return result;
-          await activity(ctx,path,n.id,null,result.value);
-        }
-        if (source !== snapshot || (await readSettings()).zoteroFolder !== source.folder) return changed();
-        const result = await replaceFile(ctx,path,Buffer.from(JSON.stringify(prepared.imported,null,2)),old?.version ?? null);
-        if (!result.ok) return result;
-        await activity(ctx,path,n.id,old?.version ?? null,result.value);
-        return ok({ paper:await card(ctx,n),added:prepared.added,changed:prepared.changed,removed:prepared.removed,pictures:prepared.pictures.length });
+      return inTurn(async () => {
+        const checked = await desk.checkZotero();
+        return checked.ok ? importNotes(ref) : checked;
+      });
+    },
+    async updatePaperNotes(refs) {
+      return inTurn(async () => {
+        const checked = await desk.checkZotero();
+        if (!checked.ok) return checked;
+        const results: Result<NotesImport>[] = [];
+        for (const ref of refs) results.push(await importNotes(ref));
+        return ok(results);
       });
     },
     async previewVaultImport(source) {

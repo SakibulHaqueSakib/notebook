@@ -34,10 +34,10 @@ Four columns: **Now**, **Next**, **Later**, **Done**. Drag a card, use its statu
 ![Paper page](img/paper.png)
 
 - The left tree lists **My papers** (papers with imported notes or a status) plus your Zotero library and group collections. Click the link icon on any paper or collection to open it in Zotero.
-- Click **Check Zotero** whenever you want to refresh (no background timer). Copies of the same paper in Zotero (same DOI, or same title and year when one lacks a DOI) merge into one card.
-- After a check, **New highlights** marks a paper with more to import. **Update all (N)** imports them for every marked paper in the list, one after another.
+- Click **Check Zotero** whenever you want to refresh (no background timer). It is on the Papers screen and on each paper page, with the time of the last check. Copies of the same paper in Zotero (same DOI, or same title and year when one lacks a DOI) merge into one card.
+- After a check, **New highlights** marks a paper with more to import. **Update all (N)** reads Zotero once, then imports them for every marked paper in the list.
 - Set **Planned**, **Reading**, or **Read** in one click, and add your own tags with **+ Tag**.
-- Click **Import notes** or **Update notes** to pull highlights, comments, pictures, and Zotero tags into `Highlights/`. Your own **My notes**, **To do**, **Similar papers** (shown on both sides), and **References to explore** stay in the paper's Markdown file and are never touched by Zotero updates.
+- Click **Import notes** or **Update notes** to pull highlights, comments, pictures, and Zotero tags into `Highlights/`. It reads Zotero first, so one press is enough, and then says what changed. If Zotero cannot be read, it says so and nothing changes. Your own **My notes**, **To do**, **Similar papers** (shown on both sides), and **References to explore** stay in the paper's Markdown file and are never touched by Zotero updates.
 - Filter highlights by colour. Zotero only stores colours; what they mean is up to you: **Edit meanings** next to the chips, or **Settings**. A meaning belongs to your desk, so it is the same on all your computers (the later change wins). Leave one empty to show the colour’s name. Each highlight has **Make task**, **Add to explore**, and a page link (`p. 2 ↗`) to Zotero.
 - If a figure says *No picture yet*, open the PDF in Zotero so it caches the image, then click **Update notes**.
 - **More → Remove paper…** takes the paper, your notes on it and its highlights off your desk. Zotero is not changed.

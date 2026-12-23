@@ -164,6 +164,8 @@ function readSnapshot(db: DatabaseSync, folder: string): ZoteroSnapshot {
     tags.set(id, list);
   }
   for (const [id, paper] of records) paper.tags = tags.get(id) ?? [];
+  // Zotero writes UTC without saying so; unsaid, it would be read as local time.
+  const utc = (time: string) => /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(time) ? time.replace(' ', 'T') + 'Z' : time;
 
   const annotations: Record<string, ZoteroAnnotation[]> = {};
   const corners: ZoteroSnapshot['corners'] = {};
@@ -210,6 +212,7 @@ function readSnapshot(db: DatabaseSync, folder: string): ZoteroSnapshot {
     });
   }
   const papers = [...records.values()];
+  for (const paper of papers) paper.modifiedAt = utc(paper.modifiedAt);
   const merged = mergeZoteroPapers(papers);
   const copyGroup = new Map(merged.flatMap((group, index) => group.map((paper) => [zoteroKey(paper.ref), index] as const)));
   const members: Record<string, string[]> = {};
@@ -314,7 +317,7 @@ export async function preparePaperNotes(snapshot: ZoteroSnapshot, refs: ZoteroRe
   }
   const { annotations, replaced } = carryImportedPictures(previous?.annotations ?? [], current, snapshot.corners);
   annotations.sort((a, b) => a.sortIndex.localeCompare(b.sortIndex));
-  const imported: ImportedNote = { paperId, importedAt: new Date().toISOString(), tags: [...new Set(copies.flatMap((paper) => paper.tags))].sort(), annotations };
+  const imported: ImportedNote = { paperId, importedAt: snapshot.checkedAt, tags: [...new Set(copies.flatMap((paper) => paper.tags))].sort(), annotations };
   // An imported picture that found its annotation counts as changed, not as removed and added.
   const before = (previous?.annotations ?? []).map((a) => ({ ...a, key: replaced.get(annotationIdentity(a)) ?? a.key }));
   return { imported, pictures, missingPictures, ...annotationChanges(before, annotations) };

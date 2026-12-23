@@ -155,6 +155,7 @@ export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
   listZoteroCollections: nothing,
   listZoteroPapers: z.tuple([zoteroRef]),
   importPaperNotes: z.tuple([paperRef]),
+  updatePaperNotes: z.tuple([z.array(paperRef)]),
 
   previewVaultImport: z.tuple([id]),
   runVaultImport: z.tuple([id]),

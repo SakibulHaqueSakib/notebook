@@ -497,6 +497,19 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
   };
   const recent = <T extends { date: string }>(items: T[]) => copy([...items].sort((a, b) => b.date.localeCompare(a.date)));
 
+  /** A paper marked as having new highlights gets one; the others have nothing new. */
+  const importNotes = (ref: PaperRef) => {
+    const card = ensure(ref);
+    if (!card) return gone();
+    const own = annotations.get(card.id as string) ?? [];
+    const added = card.newNotes && own[0] ? 1 : 0;
+    if (added) own.push({ ...own[0]!, key: 'NEW' + String(counter++), sortIndex: '99999' });
+    annotations.set(card.id as string, own);
+    Object.assign(card, { hasNotes: true, newNotes: false });
+    zotero.papersWithNewNotes = papers.filter((p) => p.newNotes).length;
+    return changed(copy({ paper: card, added, changed: 0, removed: 0, pictures: 0 }));
+  };
+
   const desk: Desk = {
     getSettings: async () => copy({ ...settings, deskId: settings.folder ? 'demo' : null }),
     updateSettings: async (patch) => {
@@ -705,13 +718,12 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
       ]);
     },
     importPaperNotes: async (ref) => {
-      const card = ensure(ref);
-      if (!card) return gone();
-      const before = annotations.get(card.id as string)?.length ?? 0;
-      annotations.set(card.id as string, annotations.get(card.id as string) ?? []);
-      Object.assign(card, { hasNotes: true, newNotes: false });
-      zotero.papersWithNewNotes = papers.filter((p) => p.newNotes).length;
-      return changed(copy({ paper: card, added: 0, changed: before ? 1 : 0, removed: 0, pictures: 0 }));
+      const checked = await desk.checkZotero();
+      return checked.ok ? importNotes(ref) : checked;
+    },
+    updatePaperNotes: async (refs) => {
+      const checked = await desk.checkZotero();
+      return checked.ok ? ok(refs.map(importNotes)) : checked;
     },
 
     previewVaultImport: async (source) => ok({ source, toAdd: counts(1), alreadyThere: counts(0), problems }),

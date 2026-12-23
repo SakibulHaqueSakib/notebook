@@ -1,7 +1,7 @@
 /** Shared by the lists and the paper page. */
 import { useState } from 'react';
-import type { PaperRef, PaperStatus, Result, NotesImport } from '../../shared/types';
-import { Button, Icon, notify, plural, report, StatusMark, useApp } from '../parts';
+import type { Desk, PaperRef, PaperStatus, Result, NotesImport } from '../../shared/types';
+import { ago, Button, Icon, notify, report, StatusMark, useApp, useData } from '../parts';
 
 const STATUSES: PaperStatus[] = ['planned', 'reading', 'read'];
 
@@ -26,10 +26,34 @@ export function StatusPicker({ paperRef, status, title }: { paperRef: PaperRef; 
   );
 }
 
-const told = ({ added, changed, removed }: NotesImport) =>
-  added || changed || removed
-    ? `Notes updated: ${added} new, ${changed} changed, ${removed} removed.`
-    : 'Notes are up to date. No highlights changed.';
+const told = ({ added, changed, removed }: NotesImport) => {
+  const counts = [added && `${added} new`, changed && `${changed} changed`, removed && `${removed} removed`].filter(Boolean);
+  return `Zotero checked. ${counts.join(', ') || 'Nothing new'}.`;
+};
+
+const loadZotero = (desk: Desk) => desk.getZoteroStatus();
+
+/** When Zotero was last read, and the button that reads it again. */
+export function CheckZotero({ quiet }: { quiet?: boolean }) {
+  const { desk } = useApp();
+  const { data: zotero } = useData(loadZotero);
+  const [checking, setChecking] = useState(false);
+  const check = () => {
+    setChecking(true);
+    void desk
+      .checkZotero()
+      .then(report)
+      .finally(() => setChecking(false));
+  };
+  return (
+    <>
+      {zotero?.checkedAt && <span className="section-meta num">Checked {ago(zotero.checkedAt)}</span>}
+      <Button variant={quiet ? 'ghost' : undefined} icon={quiet ? undefined : 'refresh'} disabled={checking || !zotero?.folder} onClick={check}>
+        {checking ? 'Checking…' : 'Check Zotero'}
+      </Button>
+    </>
+  );
+}
 
 export function ImportButton({ paperRef, hasNotes, small = true }: { paperRef: PaperRef; hasNotes: boolean; small?: boolean }) {
   const { desk } = useApp();
@@ -37,9 +61,7 @@ export function ImportButton({ paperRef, hasNotes, small = true }: { paperRef: P
   const run = async () => {
     setBusy(true);
     const result: Result<NotesImport> = await desk.importPaperNotes(paperRef).finally(() => setBusy(false));
-    if (!report(result)) return;
-    const pictures = result.value.pictures ? ` ${plural(result.value.pictures, 'picture')}.` : '';
-    notify(told(result.value) + pictures);
+    if (report(result)) notify(told(result.value));
   };
   return (
     <Button small={small} disabled={busy} onClick={() => void run()} icon={small ? undefined : 'refresh'}>
