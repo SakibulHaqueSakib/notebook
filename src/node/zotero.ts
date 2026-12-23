@@ -3,7 +3,7 @@ import { copyFile, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { annotationChanges, annotationIdentity, annotationLink, highlightColor, zoteroKey, zoteroLink } from '../core/highlights.ts';
+import { annotationChanges, annotationIdentity, annotationLink, carryImportedPictures, highlightColor, zoteroKey, zoteroLink } from '../core/highlights.ts';
 import { readBytes, replaceFile, type FileContext } from './files.ts';
 import type { AnnotationType, ImportedNote, Result, Version, ZoteroAnnotation, ZoteroCollection, ZoteroPaper, ZoteroRef } from '../shared/types';
 
@@ -20,6 +20,8 @@ export interface ZoteroSnapshot {
   merged: ZoteroRecord[][];
   members: Record<string, string[]>;
   annotations: Record<string, ZoteroAnnotation[]>;
+  /** Lower left corner of each picture annotation, by annotation identity. */
+  corners: Record<string, [number, number]>;
 }
 
 export async function findZotero(): Promise<string | null> {
@@ -164,6 +166,7 @@ function readSnapshot(db: DatabaseSync, folder: string): ZoteroSnapshot {
   for (const [id, paper] of records) paper.tags = tags.get(id) ?? [];
 
   const annotations: Record<string, ZoteroAnnotation[]> = {};
+  const corners: ZoteroSnapshot['corners'] = {};
   for (const row of rows(`SELECT a.*, i.key, i.libraryID, i.dateModified, attachment.key AS attachmentKey,
       attachment.libraryID AS attachmentLibrary, ia.parentItemID AS paperID
     FROM itemAnnotations a JOIN items i ON i.itemID=a.itemID
@@ -175,7 +178,7 @@ function readSnapshot(db: DatabaseSync, folder: string): ZoteroSnapshot {
     if (!paper || !type) continue;
     const annotationRef = ref(row);
     const attachment = ref({ key: row.attachmentKey, libraryID: row.attachmentLibrary });
-    const position = JSON.parse(String(row.position)) as { pageIndex?: number };
+    const position = JSON.parse(String(row.position)) as { pageIndex?: number; rects?: number[][] };
     const page = Number.isSafeInteger(position.pageIndex) && position.pageIndex! >= 0 ? position.pageIndex! + 1 : 1;
     const key = zoteroKey(paper.ref);
     const colorHex = String(row.color ?? '#ffd400');
@@ -186,6 +189,8 @@ function readSnapshot(db: DatabaseSync, folder: string): ZoteroSnapshot {
       picture: null, tags: tags.get(Number(row.itemID)) ?? [],
     });
     paper.annotationCount++;
+    const corner = position.rects?.[0];
+    if (corner) corners[annotationIdentity(annotations[key].at(-1)!)] = [corner[0]!, corner[1]!];
     if (String(row.dateModified) > paper.modifiedAt) paper.modifiedAt = String(row.dateModified);
   }
 
@@ -216,7 +221,7 @@ function readSnapshot(db: DatabaseSync, folder: string): ZoteroSnapshot {
   for (const collection of collectionMap.values()) {
     collection.count = new Set((members[zoteroKey(collection.ref)] ?? []).map((key) => copyGroup.get(key))).size;
   }
-  return { folder, checkedAt: new Date().toISOString(), collections: [...collectionMap.values()], papers, merged, members, annotations };
+  return { folder, checkedAt: new Date().toISOString(), collections: [...collectionMap.values()], papers, merged, members, annotations, corners };
 }
 
 /** Read only a stable temporary copy, and release it even when validation fails. */
@@ -274,10 +279,9 @@ export async function preparePaperNotes(snapshot: ZoteroSnapshot, refs: ZoteroRe
   const keys = new Set(refs.map(zoteroKey));
   const copies = snapshot.merged.filter((group) => group.some((paper) => keys.has(zoteroKey(paper.ref)))).flat();
   if (!copies.length) throw new Error('Paper was not found in Zotero.');
-  const old = new Map(previous?.annotations.map((annotation) => [annotationIdentity(annotation), annotation]));
   const pictures: { name: string; bytes: Buffer }[] = [];
   const missingPictures: string[] = [];
-  const annotations: ZoteroAnnotation[] = [];
+  const current: ZoteroAnnotation[] = [];
   for (const paper of copies) {
     for (const source of snapshot.annotations[zoteroKey(paper.ref)] ?? []) {
       const annotation = { ...source };
@@ -291,16 +295,18 @@ export async function preparePaperNotes(snapshot: ZoteroSnapshot, refs: ZoteroRe
           pictures.push({ name: annotation.picture, bytes });
         } catch (error) {
           if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-          annotation.picture = old.get(annotationIdentity(annotation))?.picture ?? null;
           missingPictures.push(annotationIdentity(annotation));
         }
       }
-      annotations.push(annotation);
+      current.push(annotation);
     }
   }
+  const { annotations, replaced } = carryImportedPictures(previous?.annotations ?? [], current, snapshot.corners);
   annotations.sort((a, b) => a.sortIndex.localeCompare(b.sortIndex));
   const imported: ImportedNote = { paperId, importedAt: new Date().toISOString(), tags: [...new Set(copies.flatMap((paper) => paper.tags))].sort(), annotations };
-  return { imported, pictures, missingPictures, ...annotationChanges(previous?.annotations ?? [], annotations) };
+  // An imported picture that found its annotation counts as changed, not as removed and added.
+  const before = (previous?.annotations ?? []).map((a) => ({ ...a, key: replaced.get(annotationIdentity(a)) ?? a.key }));
+  return { imported, pictures, missingPictures, ...annotationChanges(before, annotations) };
 }
 
 /** The caller holds the desk lock. Keep every picture before replacing the JSON. */

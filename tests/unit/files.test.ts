@@ -6,7 +6,7 @@ import mutableFs from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
-import { hashBytes, readBytes, readHistory, removeFile, replaceFile, safePath, withLock } from '../../src/node/files';
+import { hashBytes, readBytes, historyEntries, pruneHistory, readHistory, removeFile, replaceFile, safePath, withLock } from '../../src/node/files';
 
 let dir: string;
 let ctx: { root: string; deskId: string };
@@ -174,4 +174,29 @@ test('replace verifies a rename that reports a failure after publishing', async 
     expect((await replaceFile(ctx, 'a.md', Buffer.from('new'), hashBytes(Buffer.from('before')))).ok).toBe(true);
     expect(await fs.readFile(file, 'utf8')).toBe('new');
   } finally { spy.mockRestore(); syncBuiltinESMExports(); }
+});
+
+test('history forgets after 90 days or over the size limit, but keeps a removed file', async () => {
+  const write = async (name: string, text: string, expected: string | null) => {
+    const bytes = Buffer.from(text);
+    expect((await replaceFile(ctx, name, bytes, expected)).ok).toBe(true);
+    return hashBytes(bytes);
+  };
+  await withLock(ctx.deskId, async () => {
+    const gone = await write('gone.md', 'removed words', null);
+    expect((await removeFile(ctx, 'gone.md', gone)).ok).toBe(true);
+    let version = await write('a.md', 'one', null);
+    version = await write('a.md', 'two', version);
+    await write('a.md', 'three', version);
+    expect((await historyEntries(ctx)).map(e => [e.path, e.why])).toEqual([['gone.md', 'removed'], ['a.md', 'changed'], ['a.md', 'changed']]);
+
+    // Too big: oldest first, but the removed file stays.
+    await pruneHistory(ctx, 'removed words'.length + 3);
+    expect((await historyEntries(ctx)).map(e => e.version)).toEqual([gone, hashBytes(Buffer.from('two'))]);
+    expect(await readHistory(ctx, hashBytes(Buffer.from('one')))).toBeNull();
+
+    await pruneHistory(ctx, 1e9, Date.now() + 91 * 86_400_000);
+    expect(await historyEntries(ctx)).toEqual([]);
+    expect(await readHistory(ctx, gone)).toBeNull();
+  });
 });

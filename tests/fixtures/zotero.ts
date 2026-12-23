@@ -50,7 +50,7 @@ export function makeZoteroDatabase(folder: string): DatabaseSync {
     INSERT INTO itemAttachments VALUES (6,1),(10,2),(12,1);
     INSERT INTO itemAnnotations VALUES
       (7,6,1,'Invented highlight','Idea','#ffd400','iv','00002','{"pageIndex":2}'),
-      (8,6,3,NULL,'Picture','#f19837','1','00003','{"pageIndex":3}'),
+      (8,6,3,NULL,'Picture','#f19837','1','00003','{"pageIndex":3,"rects":[[30.4,40.6,90,95]]}'),
       (9,6,1,'Deleted',NULL,'#ffd400','1','00004','{"pageIndex":3}'),
       (11,10,4,NULL,'Ink','#2ea8e5','2','00001','{"pageIndex":1}'),
       (13,12,1,'Deleted attachment',NULL,'#ffd400','1','00005','{"pageIndex":4}');

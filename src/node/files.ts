@@ -6,12 +6,25 @@ import * as fs from 'node:fs/promises';
 import { homedir, platform } from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import type { Result, Version } from '../shared/types';
+import type { HistoryReason, Result, Version } from '../shared/types';
 
 export interface FileContext {
   root: string;
   deskId: string;
+  /** Why history keeps what this context overwrites or removes; omit for the user's own change or removal. */
+  why?: HistoryReason;
 }
+/** One line of `history.jsonl`, beside the content in `history/<version>`. */
+export interface HistoryEntry {
+  id: string;
+  at: string;
+  why: HistoryReason;
+  path: string;
+  version: Version;
+}
+const DAY = 86_400_000;
+export const HISTORY_DAYS = 90;
+export const HISTORY_BYTES = 500 * 1024 * 1024;
 
 export function stateDir(): string {
   return process.env.THESIS_DESK_STATE || (platform() === 'win32'
@@ -197,8 +210,68 @@ export async function readHistory(ctx: FileContext, version: Version): Promise<B
     throw error;
   });
 }
-async function preserve(ctx: FileContext, old: { bytes: Buffer; version: Version }): Promise<void> {
+const historyLog = (deskId: string) => path.join(deskStateDir(deskId), 'history.jsonl');
+/** Oldest first. A line cut off by a crash is skipped. */
+export async function historyEntries(ctx: FileContext): Promise<HistoryEntry[]> {
+  const text = await fs.readFile(historyLog(ctx.deskId), 'utf8').catch(error => {
+    if (isMissing(error)) return '';
+    throw error;
+  });
+  return text.split('\n').flatMap(line => {
+    try { return line ? [JSON.parse(line) as HistoryEntry] : []; } catch { return []; }
+  });
+}
+/**
+ * Drop what is older than 90 days, then the oldest until under the size limit. The newest version of a
+ * file that is gone from the desk stays for the whole 90 days, whatever the size. Call inside withLock.
+ */
+export async function pruneHistory(ctx: FileContext, limit = HISTORY_BYTES, now = Date.now()): Promise<void> {
+  const dir = path.join(deskStateDir(ctx.deskId), 'history');
+  const names = await fs.readdir(dir).catch(error => {
+    if (isMissing(error)) return [];
+    throw error;
+  });
+  const all = await historyEntries(ctx);
+  let entries = all.filter(e => now - Date.parse(e.at) < HISTORY_DAYS * DAY);
+  const newest = new Map(entries.map(e => [e.path, e.version]));
+  const held = new Set<Version>();
+  for (const [rel, version] of newest) {
+    if (!await readBytes(ctx.root, rel).catch(() => null)) held.add(version);
+  }
+  const used = new Map(entries.map(e => [e.version, Date.parse(e.at)]));
+  const files: { version: string; size: number; at: number }[] = [];
+  for (const version of names.filter(name => /^[a-f0-9]{64}$/.test(name))) {
+    const stat = await fs.stat(path.join(dir, version));
+    const at = used.get(version);
+    // Copies without a log line (sync safety copies, older installs) age by file time.
+    if (at === undefined && now - stat.mtimeMs >= HISTORY_DAYS * DAY) await fs.rm(path.join(dir, version), { force: true });
+    else files.push({ version, size: stat.size, at: at ?? stat.mtimeMs });
+  }
+  let total = files.reduce((sum, file) => sum + file.size, 0);
+  for (const file of files.sort((a, b) => a.at - b.at)) {
+    if (total <= limit) break;
+    if (held.has(file.version)) continue;
+    await fs.rm(path.join(dir, file.version), { force: true });
+    total -= file.size;
+    entries = entries.filter(e => e.version !== file.version);
+  }
+  if (entries.length !== all.length) {
+    await atomicWrite(historyLog(ctx.deskId), Buffer.from(entries.map(e => JSON.stringify(e) + '\n').join('')));
+  }
+}
+const pruned = new Map<string, number>();
+/** Keep the old bytes. With `why`, also list them in "Older versions". */
+async function preserve(ctx: FileContext, rel: string, old: { bytes: Buffer; version: Version }, why?: HistoryReason): Promise<void> {
   await atomicWrite(path.join(deskStateDir(ctx.deskId), 'history', old.version), old.bytes);
+  if (!why) return;
+  const entry: HistoryEntry = { id: randomUUID(), at: new Date().toISOString(), why, path: rel, version: old.version };
+  // The leading newline ends any line a crash cut off.
+  await fs.appendFile(historyLog(ctx.deskId), '\n' + JSON.stringify(entry) + '\n');
+  // Once a day is plenty; failing to tidy must never stop a save.
+  if (Date.now() - (pruned.get(ctx.deskId) ?? 0) > DAY) {
+    pruned.set(ctx.deskId, Date.now());
+    await pruneHistory(ctx).catch(() => undefined);
+  }
 }
 function changed(): Result<never> {
   return { ok: false, problem: { code: 'changed', message: 'File changed. Reload and try again.' } };
@@ -212,7 +285,7 @@ export async function replaceFile(ctx: FileContext, rel: string, bytes: Buffer, 
     const old = await readBytes(ctx.root, rel);
     if ((old?.version ?? null) !== expected) return changed();
     const identity = old ? await fs.lstat(file) : null;
-    if (old) await preserve(ctx, old);
+    if (old) await preserve(ctx, rel, old, old.version === hashBytes(bytes) ? undefined : ctx.why ?? 'changed');
     const pending = path.join(deskStateDir(ctx.deskId), 'pending', hashBytes(Buffer.from(rel + ':' + hashBytes(bytes))));
     await atomicWrite(pending, Buffer.from(JSON.stringify({ rel, expected, version: hashBytes(bytes), bytes: bytes.toString('base64') })));
     await atomicWrite(file, bytes, async () => {
@@ -231,14 +304,14 @@ export async function removeFile(ctx: FileContext, rel: string, expected: Versio
   try {
     const old = await readBytes(ctx.root, rel);
     if (!old || old.version !== expected) return changed();
-    await preserve(ctx, old);
+    await preserve(ctx, rel, old, ctx.why ?? 'removed');
     const file = await safePath(ctx.root, rel);
     const staged = path.join(path.dirname(file), '.thesis-desk-tmp-remove-' + expected + '-' + randomUUID());
     await fs.rename(file, staged);
     const moved = await readBytes(path.dirname(staged), path.basename(staged));
     if (!moved) throw new Error('Removed file is missing');
-    await preserve(ctx, moved);
     if (moved.version !== expected) {
+      await preserve(ctx, rel, moved, ctx.why ?? 'changed');
       if (!await readBytes(ctx.root, rel)) await atomicWrite(file, moved.bytes, async () => !await readBytes(ctx.root, rel), true);
       await fs.rm(staged);
       return changed();

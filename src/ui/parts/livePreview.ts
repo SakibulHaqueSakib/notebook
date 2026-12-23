@@ -7,7 +7,7 @@ import { syntaxTree } from '@codemirror/language';
 import type { Range } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { changeTask } from '../../core/tasks';
-import { today } from './format';
+import { DATE_MARK, dateWords, today } from './format';
 
 class Tick extends WidgetType {
   constructor(
@@ -40,6 +40,20 @@ class Tick extends WidgetType {
   }
 }
 
+class Words extends WidgetType {
+  constructor(readonly words: string) {
+    super();
+  }
+  override eq(other: Words) {
+    return other.words === this.words;
+  }
+  toDOM() {
+    const span = document.createElement('span');
+    span.textContent = this.words;
+    return span;
+  }
+}
+
 class Bullet extends WidgetType {
   toDOM() {
     const dot = document.createElement('span');
@@ -66,6 +80,12 @@ function marks(view: EditorView): DecorationSet {
   };
 
   for (const { from, to } of view.visibleRanges) {
+    for (const match of doc.sliceString(from, to).matchAll(DATE_MARK)) {
+      const at = from + match.index;
+      // Code keeps what was typed.
+      if (/Code/.test(syntaxTree(view.state).resolveInner(at, 1).name)) continue;
+      hide(at, at + match[0].length, Decoration.replace({ widget: new Words(dateWords(match[0])) }));
+    }
     syntaxTree(view.state).iterate({
       from,
       to,

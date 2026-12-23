@@ -11,7 +11,7 @@ export interface Route {
   /** The open paper (`papers`). */
   paper?: PaperRef;
   /** A part of `settings` to show first. */
-  section?: 'sync' | 'conflicts';
+  section?: 'sync' | 'conflicts' | 'history';
 }
 
 export type QuickKind = 'task' | 'thought' | 'meeting' | 'work';

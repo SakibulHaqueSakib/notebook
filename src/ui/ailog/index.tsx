@@ -6,13 +6,12 @@ import {
   Empty,
   ErrorLine,
   flushAll,
+  moment,
   noteRoute,
   notify,
   report,
   Screen,
-  shortDate,
   Tag,
-  today,
   useApp,
   useData,
 } from '../parts';
@@ -29,15 +28,6 @@ const loadLog = async (desk: Desk) => {
   return { entries, changes, checks, access: settings.agentAccess };
 };
 
-/** `Today, 09:18`, or the date with the time. */
-function when(moment: string): string {
-  const d = new Date(moment);
-  const two = (n: number) => String(n).padStart(2, '0');
-  const day = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
-  const name = day === today() ? 'Today' : day === today(-1) ? 'Yesterday' : shortDate(day);
-  return `${name}, ${two(d.getHours())}:${two(d.getMinutes())}`;
-}
-
 function Entry({ entry, checks, shown }: { entry: AiLogEntry; checks: Task[]; shown: boolean }) {
   const { desk } = useApp();
   useEffect(() => {
@@ -46,7 +36,7 @@ function Entry({ entry, checks, shown }: { entry: AiLogEntry; checks: Task[]; sh
   return (
     <li className={shown ? 'ai-log-row is-shown-entry' : 'ai-log-row'} data-entry={entry.id}>
       <time className="ai-log-time" dateTime={entry.when}>
-        {when(entry.when)}
+        {moment(entry.when)}
       </time>
       <div>
         {entry.project && <Tag>{entry.project}</Tag>}
@@ -80,7 +70,7 @@ function Change({ change }: { change: Activity }) {
   return (
     <li className={change.undone ? 'ai-log-row is-undone' : 'ai-log-row'}>
       <time className="ai-log-time" dateTime={change.at}>
-        {when(change.at)}
+        {moment(change.at)}
       </time>
       <div>
         <p className="ai-log-summary">{change.summary}</p>

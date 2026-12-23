@@ -108,8 +108,9 @@ test('keeps multi-paragraph comments and pictures without links, and drops templ
   await mkdir(join(source, 'PhD/Papers'), { recursive: true });
   await mkdir(join(source, 'literature_notes/images'), { recursive: true });
   for (const n of [1, 2, 3]) await writeFile(join(source, 'literature_notes/images/image-' + n + '-x1-y1.png'), Buffer.from([n]));
-  await writeFile(join(source, 'PhD/Papers/example.md'), '---\ntitle: Example\ncitekey: example\n---\n![[Paper links.base#Some view]]\n\n## My notes\n\n## Similar papers\n![[Paper links.base#Other view]]\n\n## To do\n');
+  await writeFile(join(source, 'PhD/Papers/example.md'), '---\ntitle: Example\ncitekey: example\n---\n![[Example.base#Some view]]\n\n## My notes\n\n## Similar papers\n![[Example.base#Other view]]\n\n## To do\n');
   const at = (page: string, key: string) => '[Page ' + page + '](zotero://open-pdf/library/items/ABCDEFGH?page=' + page + '&annotation=' + key + ')';
+  await writeFile(join(source, 'PhD/Start page.md'), 'Invented dashboard\n');
   const picture = (n: number) => '![[literature_notes/images/image-' + n + '-x1-y1.png]]';
   await writeFile(join(source, 'literature_notes/example.md'), [
     'Zotero PDF Link: [PDF](zotero://select/library/items/ABCDEFGH)',
@@ -147,6 +148,7 @@ test('keeps multi-paragraph comments and pictures without links, and drops templ
   expect(result.problems).toEqual([]);
   expect(result.added.pictures).toBe(3);
   expect(result.leftOut).toContainEqual({ path: 'literature_notes/images', message: 'Only the pictures your notes use were brought in.' });
+  expect(result.leftOut).toContainEqual({ path: 'PhD/Start page.md', message: 'Non-paper file not brought in.' });
   expect(result.leftOut).toContainEqual({ path: 'Notes', message: 'Template lines not brought in (1 note).' });
   expect(result.leftOut).toContainEqual({ path: 'Notes', message: 'Dashboard views not brought in (1 note).' });
   const paper = (await indexWorkspace(ctx)).notes.find(n => n.kind === 'paper')!;
@@ -159,5 +161,7 @@ test('keeps multi-paragraph comments and pictures without links, and drops templ
   ]);
   expect(data.annotations[2]!.link).toMatch(/items\/ABCDEFGH\?page=2&annotation=0[A-Z0-9]{7}$/);
   expect(paper.body).toContain('Typed by hand after a picture');
-  for (const gone of ['Paper links', 'Similar papers', 'yellow-', 'blue-', '###', 'Related::', 'Zotero PDF Link']) expect(paper.body).not.toContain(gone);
+  const later = await withLock(ctx.deskId, () => runVaultImport(ctx, source));
+  expect(later.leftOut).toContainEqual({ path: 'literature_notes/images', message: 'Only the pictures your notes use were brought in.' });
+  for (const gone of ['.base', 'Similar papers', 'yellow-', 'blue-', '###', 'Related::', 'Zotero PDF Link']) expect(paper.body).not.toContain(gone);
 });

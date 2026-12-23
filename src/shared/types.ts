@@ -81,6 +81,32 @@ export interface BrokenFile {
   message: string;
 }
 
+// ---------- Older versions ----------
+
+/** Why a version was put into history. */
+export type HistoryReason = 'changed' | 'removed' | 'sync' | 'agent';
+
+/** A note as it was before it was changed or removed. */
+export interface OldVersion {
+  id: string;
+  noteId: NoteId;
+  kind: NoteKind;
+  /** The note's title now, or what it was called when it went. */
+  title: string;
+  /** When it stopped being the current version. */
+  at: IsoDateTime;
+  why: HistoryReason;
+  /** No note on the desk has this id now; restoring creates it again. */
+  gone: boolean;
+}
+
+/** What to paste into each MCP client. */
+export interface AgentSetup {
+  claudeCode: string;
+  claudeDesktop: string;
+  codex: string;
+}
+
 // ---------- Tasks ----------
 
 /** `ai` = a check the user has to do, written as a task line in an AI log note. */
@@ -570,6 +596,14 @@ export interface Desk {
   /** User only, never an agent tool. The file goes to local history. */
   removeNote(id: NoteId, version: Version): Promise<Result>;
 
+  // Older versions: user only, never an agent tool
+  /** Newest first. `null` = every note. */
+  listHistory(noteId: NoteId | null): Promise<OldVersion[]>;
+  /** `text` is the body without the properties block. */
+  readOldVersion(id: string): Promise<(OldVersion & { text: string }) | null>;
+  /** Puts it back; a current version goes into history first, a removed note is created again. */
+  restoreVersion(id: string): Promise<Result<Note>>;
+
   // Tasks
   listTasks(filter: TaskFilter): Promise<Task[]>;
   addTask(task: NewTask): Promise<Result<Task>>;
@@ -625,6 +659,8 @@ export interface Desk {
   listAiLog(): Promise<AiLogEntry[]>;
   logDone(entry: NewAiLogEntry): Promise<Result<AiLogEntry>>;
   listActivity(): Promise<Activity[]>;
+  /** For Settings: the commands of this installed app. */
+  getAgentSetup(): Promise<AgentSetup>;
   undoActivity(id: string): Promise<Result>;
 
   // Sync

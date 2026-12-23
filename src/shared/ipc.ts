@@ -57,6 +57,9 @@ export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
   search: z.tuple([str]),
   readNote: z.tuple([id]),
   removeNote: z.tuple([id, str]),
+  listHistory: z.tuple([id.nullable()]),
+  readOldVersion: z.tuple([id]),
+  restoreVersion: z.tuple([id]),
 
   listTasks: z.tuple([
     z.strictObject({
@@ -158,6 +161,7 @@ export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
     z.strictObject({ done: id, check: str.optional(), project: str.optional() }),
   ]),
   listActivity: nothing,
+  getAgentSetup: nothing,
   undoActivity: z.tuple([id]),
 
   getSyncState: nothing,

@@ -4,8 +4,11 @@ import MarkdownIt from 'markdown-it';
 import { useMemo, type MouseEvent } from 'react';
 import { useApp } from './context';
 import { report } from './data';
+import { dateWords } from './format';
 
 const markdown = new MarkdownIt({ html: false });
+// Plain text only: code keeps what was typed.
+markdown.renderer.rules['text'] = (tokens, i) => markdown.utils.escapeHtml(dateWords(tokens[i]?.content ?? ''));
 // A picture becomes its description: nothing is ever fetched.
 markdown.renderer.rules['image'] = (tokens, i) => markdown.utils.escapeHtml(tokens[i]?.content ?? '');
 

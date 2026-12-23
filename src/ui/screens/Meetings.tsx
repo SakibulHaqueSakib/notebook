@@ -37,7 +37,7 @@ export function Meetings() {
               value={meeting.title}
               className="editor-title-input"
             />
-            <NoteMenu screen="meetings" kind="meeting" note={meeting} />
+            <NoteMenu kind="meeting" note={meeting} />
           </div>
           <div className="props-strip">
             <div className="prop-field">

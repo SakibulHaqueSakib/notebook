@@ -254,6 +254,8 @@ test('real process kills after each durable sync step converge and retain each v
     for (const rel of ['b.md', 'e.md']) expect(await readBytes(ctx.root, rel)).toBeNull();
     const trash = path.join(remoteRoot, '.thesis-desk-trash');
     for (const name of await fs.readdir(trash)) {
+      // A kill during a write leaves its temp file; those are ignored everywhere.
+      if (name.startsWith('.thesis-desk-tmp-')) continue;
       if (name.startsWith('pending-')) {
         expect(await readBytes(trash, name + '/data')).toBeNull();
       } else expect(hashBytes(await fs.readFile(path.join(trash, name)))).toBe(name);

@@ -8,9 +8,10 @@ import { mergePapers, parseZoteroKey, zoteroKey, zoteroLink } from '../core/pape
 import { searchNotes } from '../core/search';
 import { annotationLink } from '../core/highlights';
 import { deskIdForVersion, LOOSE_TASKS_ID } from '../shared/app';
-import type { Activity, AiLogEntry, BodyEdit, Desk, ImportedNote, LineRef, Meeting, Note, PaperCard, PaperPage, PaperRef, ProblemCode, PropertyEdit, ReferenceToExplore, Result, Task, Thought, WorkItem, WorkspaceSettings } from '../shared/types';
-import { atomicWrite, deskStateDir, isMissing, readBytes, readHistory, removeFile, replaceFile, withLock } from './files';
-import type { FileContext } from './files';
+import type { Activity, AiLogEntry, BodyEdit, Desk, ImportedNote, LineRef, Meeting, Note, OldVersion, PaperCard, PaperPage, PaperRef, ProblemCode, PropertyEdit, ReferenceToExplore, Result, Task, Thought, WorkItem, WorkspaceSettings } from '../shared/types';
+import { atomicWrite, deskStateDir, historyEntries, isMissing, readBytes, readHistory, removeFile, replaceFile, withLock } from './files';
+import type { FileContext, HistoryEntry } from './files';
+import { mcpSetup } from '../agent/setup';
 import { indexWorkspace, newWorkspace, openWorkspace, watchWorkspace } from './workspace';
 import type { WorkspaceIndex } from './workspace';
 import { readSettings, saveSettings } from './settings';
@@ -82,7 +83,7 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
     if (!sync || key !== syncKey) {
       sync?.stop();
       syncKey = key;
-      sync = new SyncService(ctx, { deviceName: settings.deviceName, target: settings.storage, onChange: notify, oneDrive: oneDrive ? target => oneDrive.remote(target.path) : undefined });
+      sync = new SyncService(ctx && { ...ctx, why: 'sync' }, { deviceName: settings.deviceName, target: settings.storage, onChange: notify, oneDrive: oneDrive ? target => oneDrive.remote(target.path) : undefined });
       if (who === 'user' && settings.storage) sync.start();
     }
     return sync;
@@ -114,7 +115,7 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
       return await withLock(ctx.deskId, async () => {
         const active = await context();
         if (active?.deskId !== ctx.deskId || active.root !== ctx.root) return changed();
-        const result = await fn(ctx, await indexWorkspace(ctx));
+        const result = await fn(who === 'agent' ? { ...ctx, why: 'agent' } : ctx, await indexWorkspace(ctx));
         if (result.ok) { notify(); sync?.localChanged(); }
         return result;
       });
@@ -161,7 +162,8 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
     if (await readBytes(ctx.root, path)) return fail('exists', 'A note already has that name.');
     const version = await replaceFile(ctx, path, Buffer.from(raw), null);
     if (!version.ok) return version;
-    const removed = await removeFile(ctx, n.path, n.version);
+    // A rename is a change of this note, not a removal.
+    const removed = await removeFile({ ...ctx, why: ctx.why ?? 'changed' }, n.path, n.version);
     if (!removed.ok) { await removeFile(ctx,path,version.value); return removed; }
     await activity(ctx,path,n.id,n.version,version.value,n.path);
     return ok(parseNote(path,raw,version.value)!);
@@ -262,7 +264,77 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
       return result.ok ? ok(tasksIn(result.value).find(t => t.ref.line === ref.line)!) : result;
     });
   }
+  // Which note a kept copy is. Its bytes never change, so each is read once.
+  const kept = new Map<string, Pick<ParsedNote, 'id' | 'kind' | 'title'> | null>();
+  async function keptNote(ctx: FileContext, e: HistoryEntry) {
+    const key = e.path + ':' + e.version;
+    let note = kept.get(key);
+    if (note === undefined) {
+      const bytes = await readHistory(ctx, e.version);
+      const parsed = bytes && parseNote(e.path, bytes.toString('utf8'), e.version);
+      note = parsed ? { id: parsed.id, kind: parsed.kind, title: parsed.title } : null;
+      kept.set(key, note);
+    }
+    return note;
+  }
+  /** null for what is not a note, or no longer kept. */
+  async function oldVersion(ctx: FileContext, e: HistoryEntry, idx: WorkspaceIndex): Promise<OldVersion | null> {
+    const note = await keptNote(ctx, e);
+    if (!note) return null;
+    const current = find(idx, note.id);
+    return { id: e.id, noteId: note.id, kind: note.kind, title: current?.title ?? note.title, at: e.at, why: e.why, gone: !current };
+  }
+  /** A removed paper took its highlights with it: bring the newest ones back too. */
+  async function restoreHighlights(ctx: FileContext, entries: HistoryEntry[], from: string, to: string, id: string) {
+    const last = entries.findLast(e => e.path === highlightsPath(from));
+    const bytes = last && await readHistory(ctx, last.version);
+    if (bytes && importedData(bytes, id) && !await readBytes(ctx.root, highlightsPath(to))) await replaceFile(ctx, highlightsPath(to), bytes, null);
+  }
   const desk: Desk = {
+    async listHistory(noteId) {
+      const ctx = await context(); if (!ctx) return [];
+      const idx = await indexWorkspace(ctx);
+      const found: OldVersion[] = [];
+      for (const entry of (await historyEntries(ctx)).reverse()) {
+        const version = await oldVersion(ctx, entry, idx);
+        if (version && (!noteId || version.noteId === noteId)) found.push(version);
+      }
+      return found;
+    },
+    async readOldVersion(id) {
+      const ctx = await context(); if (!ctx) return null;
+      const entry = (await historyEntries(ctx)).find(e => e.id === id);
+      const view = entry && await oldVersion(ctx, entry, await indexWorkspace(ctx));
+      const bytes = view && await readHistory(ctx, entry.version);
+      const note = bytes && parseNote(entry.path, bytes.toString('utf8'), entry.version);
+      return note ? { ...view, text: note.body } : null;
+    },
+    async restoreVersion(id) {
+      if (who === 'agent') return fail('notAllowed', 'Only the user can restore.');
+      return mutate(async (ctx, idx) => {
+        const gone = () => fail('notFound', 'That older version is no longer kept.');
+        const entries = await historyEntries(ctx);
+        const entry = entries.find(e => e.id === id);
+        const bytes = entry && await readHistory(ctx, entry.version);
+        const old = bytes && parseNote(entry.path, bytes.toString('utf8'), entry.version);
+        if (!entry || !bytes || !old) return gone();
+        const current = find(idx, old.id);
+        let path = current?.path ?? entry.path;
+        if (!current) {
+          // Also covers two files sharing this id: a third would not help.
+          if (idx.broken.some(b => b.path === entry.path)) return fail('brokenFile', 'The file of that note cannot be read. Fix it first.');
+          if (await readBytes(ctx.root, path)) path = path.replace(/\.md$/, ' ' + randomUUID().slice(0, 8) + '.md');
+        }
+        const saved = await replaceFile(ctx, path, bytes, current?.version ?? null);
+        if (!saved.ok) return saved;
+        if (!current && old.kind === 'paper') await restoreHighlights(ctx, entries, entry.path, path, old.id);
+        return ok(noteView(visible(ctx, parseNote(path, bytes.toString('utf8'), saved.value)!)));
+      });
+    },
+    async getAgentSetup() {
+      const { claudeCode, claudeDesktop, codex } = mcpSetup();
+      return { claudeCode, claudeDesktop, codex };
+    },
     async getSettings() {
       const settings = await readSettings();
       const ctx = settings.folder ? await openWorkspace(settings.folder).catch(() => null) : null;
@@ -447,7 +519,7 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
     async logDone(e) { return mutate(async ctx => { const r = await add(ctx,'AI log',e.done,{ when: new Date().toISOString(), done: e.done, check: e.check ?? '', project: e.project ?? '' }, e.check ? '- [ ] '+e.check+'\n' : ''); return r.ok ? ok(ai(r.value)) : r; }); },
     async listActivity() {
       const ctx = await context(); if (!ctx) return [];
-      return Promise.all((await records(ctx)).reverse().map(async r => ({ id:r.id, at:r.at, summary:r.summary,path:r.path,noteId:r.noteId,undone:r.undone,canUndo: !r.undone && ((await readBytes(ctx.root,r.path))?.version ?? null) === r.after && (!r.renamedFrom || !await readBytes(ctx.root,r.renamedFrom)) })));
+      return Promise.all((await records(ctx)).reverse().map(async r => ({ id:r.id, at:r.at, summary:r.summary,path:r.path,noteId:r.noteId,undone:r.undone,canUndo: !r.undone && (!r.before || await readHistory(ctx,r.before) !== null) && ((await readBytes(ctx.root,r.path))?.version ?? null) === r.after && (!r.renamedFrom || !await readBytes(ctx.root,r.renamedFrom)) })));
     },
     async undoActivity(id) {
       if (who === 'agent') return fail('notAllowed','Only the user can undo changes.');

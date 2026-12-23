@@ -7,6 +7,7 @@ import { makeZoteroDatabase } from '../fixtures/zotero';
 import { checkZotero, listZoteroCollections, listZoteroPapers, preparePaperNotes, writePreparedPaperNotes } from '../../src/node/zotero';
 import { withLock } from '../../src/node/files';
 import { annotationLink, highlightColor } from '../../src/core/highlights';
+import type { ImportedNote } from '../../src/shared/types';
 
 let folder: string;
 beforeEach(async () => { folder = await mkdtemp(join(tmpdir(), 'td-zotero-test-')); });
@@ -81,6 +82,23 @@ describe('Zotero', () => {
     expect(second.imported.annotations[2]?.picture).toBe(name);
     expect(second.missingPictures).toHaveLength(2);
     expect(second).toMatchObject({ added: 0, changed: 0, removed: 0 });
+  });
+
+  it('keeps an imported picture visible through updates, without a double', async () => {
+    makeZoteroDatabase(folder).close();
+    const result = await checkZotero(folder);
+    if (!result.ok) throw new Error(result.problem.message);
+    const name = `${'a'.repeat(64)}-image-4-x30-y41.png`;
+    const previous: ImportedNote = { paperId: 'paper-test', importedAt: '2026-01-01T00:00:00.000Z', tags: [], annotations: [{
+      key: '0INVENTD', attachment: { groupId: null, key: 'FILE0001' }, type: 'image', color: 'yellow', colorHex: '#ffd400', text: '', comment: '',
+      pageLabel: '4', sortIndex: '00000000', link: '', picture: name, tags: [],
+    }] };
+    const ref = [{ groupId: 42, key: 'TEST0002' }];
+    const first = await preparePaperNotes(result.value, ref, 'paper-test', previous);
+    expect(first.imported.annotations.filter((a) => a.picture).map((a) => [a.key, a.picture])).toEqual([['ANNO0002', name]]);
+    expect(first).toMatchObject({ added: 2, changed: 1, removed: 0 });
+    const second = await preparePaperNotes(result.value, ref, 'paper-test', first.imported);
+    expect(second.imported.annotations).toEqual(first.imported.annotations);
   });
 
   it('refuses a missing database, missing columns and corrupt bytes', async () => {

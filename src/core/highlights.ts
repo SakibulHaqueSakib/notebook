@@ -60,3 +60,52 @@ export function annotationChanges(previous: ZoteroAnnotation[], next: ZoteroAnno
   }
   return { added, changed, removed: old.size };
 }
+
+const showsPicture = (a: ZoteroAnnotation) => a.type === 'image' || a.type === 'ink';
+const sameFile = (a: ZoteroAnnotation, b: ZoteroAnnotation) => zoteroKey(a.attachment) === zoteroKey(b.attachment);
+
+/**
+ * Pictures brought in from old notes have no Zotero key: theirs is made up and starts with 0, which no real key does.
+ * Gives each one to the Zotero annotation it shows, and keeps the rest while it may be the only picture of its figure.
+ * `corners` is the lower left corner of Zotero's picture annotations, by identity. `next` is filled in place.
+ * Returns the whole new list, and which new key took the place of each old entry.
+ */
+export function carryImportedPictures(previous: ZoteroAnnotation[], next: ZoteroAnnotation[], corners: Record<string, [number, number]>) {
+  const before = new Map(previous.map((a) => [annotationIdentity(a), a.picture]));
+  for (const a of next) a.picture ??= before.get(annotationIdentity(a)) ?? null;
+  // The old names say where the figure is: `...-<page>-x<left>-y<bottom>.png`.
+  const waiting = previous.filter((a) => a.key.startsWith('0') && a.picture).map((a) => {
+    const name = /-(\d+|undefined)-x(-?\d+)-y(-?\d+)\.\w+$/.exec(a.picture!);
+    return { a, page: Number(name?.[1] ?? a.pageLabel) || null, corner: name ? [Number(name[2]), Number(name[3])] as const : null };
+  });
+  const replaced = new Map<string, string>();
+  const free = new Set(next.filter((a) => showsPicture(a) && !before.get(annotationIdentity(a))));
+  const near = (w: (typeof waiting)[number]) => [...free].filter((a) => sameFile(a, w.a) && (w.page === null || a.page === w.page));
+  const give = (w: (typeof waiting)[number], to: ZoteroAnnotation) => {
+    to.picture ??= w.a.picture;
+    replaced.set(annotationIdentity(w.a), to.key);
+    free.delete(to);
+  };
+  for (const w of waiting) {
+    if (!w.corner) continue;
+    const found = near(w).find((a) => corners[annotationIdentity(a)]?.every((value, i) => Math.abs(value - w.corner![i]!) <= 1));
+    if (found) give(w, found);
+  }
+  // A name without a position: only when there is exactly one on each side of that page.
+  for (const w of waiting) {
+    if (w.corner || w.page === null) continue;
+    const candidates = near(w);
+    const rivals = waiting.filter((o) => !o.corner && o.page === w.page && sameFile(o.a, w.a));
+    if (candidates.length === 1 && rivals.length === 1) give(w, candidates[0]!);
+  }
+  const annotations = [...next];
+  for (const { a, page } of waiting) {
+    if (replaced.has(annotationIdentity(a))) continue;
+    const there = next.filter((x) => showsPicture(x) && sameFile(x, a) && (page === null || x.page === page));
+    // Once Zotero shows its own picture for everything on the page, this one would be a double.
+    if (there.length && there.every((x) => x.picture?.includes(`-${x.key}-`))) continue;
+    // Zotero sorts by page, position in the text, height: put it at the end of its page.
+    annotations.push(page === null ? a : { ...a, sortIndex: `${String(page - 1).padStart(5, '0')}|999999|99999` });
+  }
+  return { annotations, replaced };
+}

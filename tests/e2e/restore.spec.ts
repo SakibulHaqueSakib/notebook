@@ -1,0 +1,160 @@
+/**
+ * Older versions, the narrow paper page, readable dates and the agent setup, on the real desk in a
+ * throwaway folder. `SHOTS=1` also saves pictures of them.
+ */
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { mcpSetup } from '../../src/agent/setup';
+import type { Desk } from '../../src/shared/types';
+import { launch } from './launch';
+
+let app: ElectronApplication;
+let page: Page;
+let close: () => Promise<void>;
+let folder: string;
+let fake: string | undefined;
+
+const desk = <T>(run: (desk: Desk, arg: string) => Promise<T>, arg = ''): Promise<T> =>
+  page.evaluate(`(${run.toString()})(window.desk, ${JSON.stringify(arg)})`);
+const nav = (name: RegExp) => page.getByRole('navigation', { name: 'Screens' }).getByRole('button', { name }).click();
+const button = (name: string) => page.getByRole('button', { name, exact: true });
+const editor = () => page.getByRole('textbox', { name: 'Note text' });
+
+async function shot(name: string) {
+  if (!process.env['SHOTS']) return;
+  const before = page.viewportSize()!;
+  for (const width of [1000, 1600]) {
+    await page.setViewportSize({ width, height: 860 });
+    for (const theme of ['light', 'dark'] as const) {
+      await desk((d, t) => d.updateSettings({ theme: t as 'light' }), theme);
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: resolve('.agents/shots', `${name}-${width}-${theme}.png`) });
+    }
+  }
+  await desk((d) => d.updateSettings({ theme: 'system' }));
+  await page.setViewportSize(before);
+}
+
+test.beforeEach(async () => {
+  fake = process.env['THESIS_DESK_FAKE'];
+  process.env['THESIS_DESK_FAKE'] = '0';
+  // What an AppImage sets: an invented program path, so no path of this computer is in a picture.
+  process.env['APPIMAGE'] = '/opt/thesis-desk/Thesis Desk.AppImage';
+  ({ app, close } = await launch());
+  page = await app.firstWindow();
+  await page.setViewportSize({ width: 1600, height: 860 });
+  folder = mkdtempSync(join(tmpdir(), 'thesis-desk-restore-'));
+  await desk(async (d, path) => {
+    await d.createDesk(path);
+    await d.updateSettings({ setupDone: true });
+  }, join(folder, 'desk'));
+  await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
+});
+
+test.afterEach(async () => {
+  await close();
+  delete process.env['APPIMAGE'];
+  rmSync(folder, { recursive: true, force: true });
+  if (fake === undefined) delete process.env['THESIS_DESK_FAKE'];
+  else process.env['THESIS_DESK_FAKE'] = fake;
+});
+
+test('bring back a removed meeting, then an older version of it', async () => {
+  await desk((d) => d.addMeeting({ title: 'Probe review', body: '## Notes\n\nSeals leak.\n' }));
+  await nav(/^Meetings/);
+  await button('More').click();
+  await button('Remove meeting…').click();
+  await expect(page.getByRole('dialog')).toContainText('bring it back for 90 days');
+  await shot('remove');
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect.poll(async () => (await desk((d) => d.listMeetings())).length).toBe(0);
+
+  await page.keyboard.press('Control+,');
+  await button('Older versions').click();
+  await page.getByRole('searchbox', { name: 'Search older versions' }).fill('nothing like this');
+  await expect(page.getByText('Nothing matches.')).toBeVisible();
+  await page.getByRole('searchbox', { name: 'Search older versions' }).fill('probe removed');
+  await page.getByRole('button', { name: /^Probe review.*Removed.*Not on your desk/ }).click();
+  await expect(page.getByRole('region', { name: 'Preview' })).toContainText('Seals leak.');
+  await shot('older-versions');
+  await button('Restore').click();
+  await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Probe review');
+  await expect(editor()).toContainText('Seals leak.');
+
+  // Change it, then go back from the note's own menu.
+  await editor().click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type('Added later.');
+  await button('More').click();
+  await shot('note-menu');
+  await button('Older versions').click();
+  await page.getByRole('button', { name: /^Probe review.*· Changed ·/ }).first().click();
+  await expect(page.getByRole('region', { name: 'Preview' })).not.toContainText('Added later.');
+  await button('Restore').click();
+  await expect(editor()).toContainText('Seals leak.');
+  await expect(editor()).not.toContainText('Added later.');
+  const versions = await desk(async (d) => Promise.all((await d.listHistory(null)).map((v) => d.readOldVersion(v.id))));
+  expect(versions.some((v) => v!.text.includes('Added later.'))).toBe(true);
+});
+
+test('dates in a note read as words; the file keeps them', async () => {
+  const body = '- [ ] Order seals due:2030-01-02\n- [x] Sent done:2030-01-03\n\nRaw `due:2030-01-04` stays.\n';
+  await desk((d, text) => d.addMeeting({ title: 'Dates', body: text }), body);
+  await nav(/^Meetings/);
+  await expect(editor()).toContainText('Order seals due 2 Jan 2030');
+  await expect(editor()).toContainText('Sent done 3 Jan 2030');
+  await expect(editor()).toContainText('due:2030-01-04');
+  await shot('dates');
+  await editor().getByText('Order seals').click();
+  await expect(editor()).toContainText('due:2030-01-02');
+  await button('Read').click();
+  const read = page.locator('.note-text');
+  await expect(read).toContainText('Order seals due 2 Jan 2030');
+  await expect(read).toContainText('due:2030-01-04');
+  expect((await desk((d) => d.listMeetings()))[0]!.body).toBe(body);
+});
+
+test('a narrow paper page has two tabs and remembers the last', async () => {
+  const root = (await desk((d) => d.getSettings())).folder!;
+  writeFileSync(join(root, 'Papers', 'p.md'), '---\nid: p1\ntitle: Invented probe drift\nstatus: reading\n---\n## My notes\n\nUseful.\n');
+  const mine = page.getByRole('region', { name: 'My notes' });
+  const theirs = page.getByRole('region', { name: 'Imported notes' });
+  const tabs = page.getByRole('group', { name: 'Part of the paper' });
+  const open = async () => {
+    await nav(/^Papers/);
+    await button('Invented probe drift').click();
+  };
+  await open();
+  await expect(tabs).toBeHidden();
+  await expect(mine).toBeVisible();
+  await expect(theirs).toBeVisible();
+
+  await page.setViewportSize({ width: 1199, height: 800 });
+  await expect(theirs).toBeVisible();
+  await expect(mine).toBeHidden();
+  await shot('paper-highlights');
+  await tabs.getByRole('button', { name: 'My notes' }).click();
+  await expect(theirs).toBeHidden();
+  for (const name of ['My notes', 'To do', 'Similar papers', 'References to explore']) {
+    await expect(page.getByRole('region', { name, exact: true })).toBeVisible();
+  }
+  await shot('paper-notes');
+  await nav(/^Today/);
+  await open();
+  await expect(tabs.getByRole('button', { name: 'My notes' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(mine).toBeVisible();
+});
+
+test('settings show the setup of this program for each client', async () => {
+  await page.keyboard.press('Control+,');
+  const setup = mcpSetup('/opt/thesis-desk/Thesis Desk.AppImage');
+  for (const [name, text] of [['Claude Code', setup.claudeCode], ['Claude Desktop', setup.claudeDesktop], ['Codex', setup.codex]] as const) {
+    await app.evaluate(({ clipboard }) => clipboard.writeText(''));
+    await button(`Copy ${name} setup`).click();
+    await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(text);
+  }
+  await page.getByRole('heading', { name: 'AI agents' }).scrollIntoViewIfNeeded();
+  await shot('agent-setup');
+});

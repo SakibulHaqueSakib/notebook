@@ -69,9 +69,11 @@ test('agents, setup text, legend, theme', async () => {
   await expect.poll(async () => (await settings()).agentAccess).toBe('read');
 
   await app.evaluate(({ clipboard }) => clipboard.writeText(''));
-  await button('Copy').click();
-  const copied = await app.evaluate(({ clipboard }) => clipboard.readText());
-  expect(JSON.parse(copied)).toEqual({ mcpServers: { 'thesis-desk': { command: 'thesis-desk', args: ['mcp'] } } });
+  const setup = await desk((d) => d.getAgentSetup());
+  for (const [name, text] of [['Claude Code', setup.claudeCode], ['Claude Desktop', setup.claudeDesktop], ['Codex', setup.codex]] as const) {
+    await button(`Copy ${name} setup`).click();
+    await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(text);
+  }
 
   const yellow = page.getByRole('textbox', { name: 'Meaning of yellow' });
   await yellow.fill('worth quoting');

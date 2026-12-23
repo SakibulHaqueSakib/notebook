@@ -16,7 +16,7 @@ import {
   useData,
   type FieldName,
 } from '../parts';
-import { NoteEditor, NoteTasks } from './NoteParts';
+import { NoteEditor, NoteMenu, NoteTasks } from './NoteParts';
 
 const load = (desk: Desk) => desk.listWork();
 
@@ -174,7 +174,10 @@ function Detail({ item }: { item: WorkItem }) {
   );
   return (
     <div className="editor-inner">
-      {field('title', 'Title', item.title, 'editor-title-input')}
+      <div className="title-row">
+        {field('title', 'Title', item.title, 'editor-title-input')}
+        <NoteMenu kind="work" note={item} />
+      </div>
       <div className="props-strip">
         <div className="prop-field">
           <span className="prop-label">Status</span>

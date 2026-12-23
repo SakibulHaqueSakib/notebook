@@ -28,4 +28,17 @@ export function ago(moment: string): string {
   return shortDate(moment);
 }
 
+/** `Today, 09:18`, or the date with the time. */
+export function moment(at: string): string {
+  const d = new Date(at);
+  const two = (n: number) => String(n).padStart(2, '0');
+  const day = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+  const name = day === today() ? 'Today' : day === today(-1) ? 'Yesterday' : shortDate(day);
+  return `${name}, ${two(d.getHours())}:${two(d.getMinutes())}`;
+}
+
+/** `due:2030-01-02` in a note reads as "due 2 Jan 2030". Only the look: the text stays. */
+export const DATE_MARK = /(?<=^|\s)(due|done):(\d{4}-\d{2}-\d{2})(?=\s|$)/g;
+export const dateWords = (text: string) => text.replace(DATE_MARK, (_, word: string, date: string) => `${word} ${shortDate(date)}`);
+
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;

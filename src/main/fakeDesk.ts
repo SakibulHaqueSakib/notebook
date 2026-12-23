@@ -13,6 +13,7 @@ import type {
   LineRef,
   Meeting,
   NoteKind,
+  OldVersion,
   PaperCard,
   PaperPage,
   PaperRef,
@@ -315,6 +316,29 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
   /** Callers get copies, as they would over IPC. */
   const copy = <T>(value: T): T => structuredClone(value);
 
+  // ----- older versions: meetings, thoughts and work only -----
+  type Kept = { id: string; title: string; body: string };
+  const history: (OldVersion & { text: string; restore: () => void })[] = [];
+  const keep = <T extends Kept>(items: T[], item: T, why: OldVersion['why']) => {
+    const before = structuredClone(item);
+    const list: Kept[] = items;
+    history.unshift({
+      id: nextId('old'), noteId: item.id, kind: list === meetings ? 'meeting' : list === thoughts ? 'thought' : 'work',
+      title: item.title, at: new Date().toISOString(), why, gone: false, text: item.body,
+      restore: () => {
+        const index = items.findIndex((i) => i.id === before.id);
+        if (index >= 0) keep(items, items[index]!, 'changed');
+        const next = { ...before, version: bump() };
+        if (index >= 0) items[index] = next;
+        else items.push(next);
+      },
+    });
+  };
+  const view = ({ id, noteId, kind, title, at, why }: OldVersion): OldVersion => ({
+    id, noteId, kind, title, at, why,
+    gone: ![...work, ...meetings, ...thoughts].some((n) => n.id === noteId),
+  });
+
   // ----- tasks -----
   const sourceOf = (noteId: string): Task['source'] => {
     const note = findNote(noteId);
@@ -358,7 +382,7 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
   };
 
   /** Apply a patch to a meeting, thought or work item, refusing a stale body. */
-  function update<T extends { id: string; body: string; version: string }>(
+  function update<T extends { id: string; title: string; body: string; version: string }>(
     items: T[],
     id: string,
     { body, version, expected, deskId, ...fields }: { body?: { text: string; version: string }; version?: string; expected?: string; deskId?: string } & object,
@@ -372,6 +396,7 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
       const actual = item[key];
       if ((Array.isArray(actual) ? actual.join(', ') : String(actual ?? '')) !== expected) return stale();
     } else if (version !== undefined && version !== item.version) return stale();
+    keep(items, item, 'changed');
     Object.assign(item, fields);
     Object.assign(item, { ...(body ? { body: body.text } : {}), version: bump() });
     return changed(copy(item));
@@ -503,11 +528,30 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
         const index = items.findIndex((i) => i.id === id);
         if (index < 0) continue;
         if (items[index]?.version !== version) return stale();
+        keep<Kept>(items, items[index], 'removed');
         items.splice(index, 1);
         return changed(null);
       }
       return gone();
     },
+
+    listHistory: async (noteId) => history.filter((v) => !noteId || v.noteId === noteId).map(view),
+    readOldVersion: async (id) => {
+      const found = history.find((v) => v.id === id);
+      return found ? { ...view(found), text: found.text } : null;
+    },
+    restoreVersion: async (id) => {
+      const found = history.find((v) => v.id === id);
+      if (!found) return gone();
+      found.restore();
+      return changed(findNote(found.noteId)!);
+    },
+    // Made up: the real commands need the installed app's path.
+    getAgentSetup: async () => ({
+      claudeCode: "claude mcp add --transport stdio thesis-desk -- '/demo/thesis-desk' mcp",
+      claudeDesktop: JSON.stringify({ mcpServers: { 'thesis-desk': { command: '/demo/thesis-desk', args: ['mcp'] } } }, null, 2),
+      codex: '[mcp_servers.thesis-desk]\ncommand = "/demo/thesis-desk"\nargs = ["mcp"]',
+    }),
 
     listTasks: async ({ sources, includeDone }) =>
       tasks

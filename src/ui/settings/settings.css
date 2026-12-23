@@ -1,6 +1,6 @@
 .setting-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
 .setting-help, .setting-row > div:first-child { overflow-wrap: anywhere; min-width: 0; }
-.setup-text { margin: 0; padding: var(--space-3); background: var(--bg-subtle); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); overflow-x: auto; user-select: all; }
+.setup-text { margin: 0; padding: var(--space-3); background: var(--bg-subtle); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
 .legend-editor-name { text-transform: capitalize; }
 .import-counts { list-style: none; padding: 0; }
 .import-preview { overflow-wrap: anywhere; }
@@ -21,3 +21,11 @@ fieldset.choice-list { margin: 0 0 var(--space-5); padding: 0; }
 .choice-radio { flex: none; }
 .firstrun-or { margin: var(--space-4) 0 0; }
 .firstrun-or-actions { margin-bottom: var(--space-5); overflow-wrap: anywhere; }
+
+/* Older versions */
+.old-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: var(--space-5); align-items: start; margin-top: var(--space-3); }
+.old-grid > * { min-width: 0; }
+.old-grid .link-choice[aria-current] { background: var(--bg-subtle); font-weight: var(--weight-semibold); }
+.old-grid > section { position: sticky; top: 0; }
+.old-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); overflow-wrap: anywhere; }
+.diff-body.old-text { max-height: 60vh; white-space: normal; font-family: var(--font-sans); }

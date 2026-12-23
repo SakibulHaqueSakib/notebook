@@ -52,3 +52,12 @@ button.side-row-title { padding: 0; border: 0; background: transparent; text-ali
 button.side-row-title:hover { color: var(--accent); text-decoration: underline; }
 .add-line { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
 .add-line .input, .add-line .select { min-width: 0; flex: 1; }
+
+.paper-tabs { display: none; }
+@media (max-width: 1199px) {
+  .paper-tabs { display: flex; padding: var(--space-3) var(--space-4) 0; }
+  .paper-body-grid[data-tab] { grid-template-columns: minmax(0, 1fr); padding: var(--space-4); }
+  .paper-body-grid[data-tab] > .paper-side-col { padding-left: 0; border-left: 0; }
+  .paper-body-grid[data-tab='highlights'] > .paper-side-col,
+  .paper-body-grid[data-tab='notes'] > section { display: none; }
+}

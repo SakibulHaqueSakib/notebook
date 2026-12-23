@@ -34,7 +34,7 @@ async function scan(source: string, problems: VaultProblem[], leftOut: VaultProb
         if (entry.isDirectory() && kind !== 'highlights') await folder(rel, kind);
         else if (entry.isFile() && /\.md$/i.test(entry.name)) files.push({ path: rel, kind });
         else if (entry.isSymbolicLink()) problems.push({ path: rel, message: 'Link skipped.' });
-        else if (kind === 'highlights') leftOut.push({ path: rel, message: entry.isDirectory() ? 'Folder not brought in.' : 'Non-paper file not brought in.' });
+        else if (!entry.name.startsWith('.')) leftOut.push({ path: rel, message: entry.isDirectory() ? 'Folder not brought in.' : 'Non-paper file not brought in.' });
       }
     } catch (e) { if (!isMissing(e)) problems.push({ path, message: 'Cannot read folder.' }); }
   }
@@ -44,6 +44,11 @@ async function scan(source: string, problems: VaultProblem[], leftOut: VaultProb
   try { if ((await lstat(join(source, loose))).isFile()) files.push({ path: loose, kind: 'tasks' }); }
   catch (e) { if (!isMissing(e)) problems.push({ path: loose, message: 'Cannot find tasks.' }); }
   await folder('literature_notes', 'highlights');
+  // Whatever else sits beside those folders is not read, and is said so.
+  const known = new Set([...Object.keys(folders), 'Tasks.md', 'PhD', 'literature_notes']);
+  for (const entry of await readdir(join(source, prefix), { withFileTypes: true }).catch(() => [])) {
+    if (!known.has(entry.name) && !entry.name.startsWith('.')) leftOut.push({ path: prefix + entry.name, message: entry.isDirectory() ? 'Folder not brought in.' : 'Non-paper file not brought in.' });
+  }
   const result: SourceFile[] = [];
   let next = 0;
   await Promise.all(Array.from({ length: 6 }, async () => {
@@ -91,7 +96,6 @@ async function plan(ctx: FileContext, input: string) {
   const virtual = new Map<string, Output>();
   const omitted = new Map<string, number>(); // message -> notes, so the report has one line for each
   const omit = (message: string) => omitted.set(message, (omitted.get(message) ?? 0) + 1);
-  const usedPictures: string[] = [];
   async function output(item: Item, path: string, bytes: Buffer, append = false) {
     const old = virtual.get(path);
     const disk = old ? null : await readBytes(root, path);
@@ -190,7 +194,7 @@ async function plan(ctx: FileContext, input: string) {
         const props = paperProps(p, stem(f.path), target.id);
         const unmapped = list(p['similar']).filter(s => !targets.has(wikiTarget(s)));
         // The old dashboard drew these views itself; here they would only clutter My notes.
-        let content = body.replace(/^!\[\[Paper links\.base(?:#[^\]\n]*)?\]\][ \t]*(?:\r?\n|$)/gm, '');
+        let content = body.replace(/^!\[\[[^\]\n]*\.base(?:#[^\]\n]*)?\]\][ \t]*(?:\r?\n|$)/gm, '');
         if (content !== body) {
           omit('Dashboard views not brought in.');
           content = content.replace(/^## Similar papers[ \t]*\r?\n(?=\s*(?:## |$(?![\s\S])))/m, '');
@@ -241,7 +245,6 @@ async function plan(ctx: FileContext, input: string) {
             const annotation = lit.imported.annotations.find(a => annotationIdentity(a) === identity);
             if (annotation) annotation.picture = name;
             (item.extra ??= []).push('pictures');
-            usedPictures.push(full.slice(source.length + 1).split(sep).join('/'));
           } catch { leftOut.push({ path, message: 'Cannot read picture.' }); }
         }
         const path = 'Highlights/' + basename(target.path, '.md') + '.json';
@@ -292,8 +295,11 @@ async function plan(ctx: FileContext, input: string) {
     }
   }
   for (const [message, count] of omitted) leftOut.push({ path: 'Notes', message: message.replace(/\.$/, '') + ' (' + count + (count === 1 ? ' note).' : ' notes).') });
+  // Also on a later run, when those notes are already there.
+  const embedded = files.filter(f => f.kind === 'highlights' && (linked.has(f) || records[key(f)]))
+    .flatMap(f => [...f.bytes.toString().matchAll(/!\[\[([^\]\n]+\.(?:png|jpe?g|webp))\]\]/gi)].flatMap(m => [m[1]!, dirname(f.path) + '/' + m[1]!]));
   for (const entry of leftOut) {
-    if (entry.message === 'Folder not brought in.' && usedPictures.some(p => p.startsWith(entry.path + '/'))) entry.message = 'Only the pictures your notes use were brought in.';
+    if (entry.message === 'Folder not brought in.' && embedded.some(p => p.startsWith(entry.path + '/'))) entry.message = 'Only the pictures your notes use were brought in.';
   }
   return { source, stateFile, records, items, toAdd, alreadyThere, problems, leftOut };
 }

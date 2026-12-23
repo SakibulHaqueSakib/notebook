@@ -2277,19 +2277,6 @@ dialog.modal-dialog::backdrop {
     padding: var(--space-4);
   }
 
-  .paper-body-grid {
-    grid-template-columns: minmax(0, 1fr);
-    padding: var(--space-4);
-    gap: var(--space-5);
-  }
-
-  .paper-side-col {
-    padding-left: 0;
-    padding-top: var(--space-5);
-    border-left: 0;
-    border-top: 1px solid var(--border-subtle);
-  }
-
   .papers-toolbar,
   .papers-list-scroll {
     padding-left: var(--space-4);

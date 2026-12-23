@@ -246,3 +246,52 @@ it('scopes the empty version of a Zotero paper without a desk file', async () =>
   await user.openDesk(join(temp,'a'));
   expect(await user.saveMyNotes(ref,{text:'Only desk A',version:before.myNotesVersion})).toMatchObject({ok:true});
 });
+
+it('lists, reads and restores older versions, also of a removed note', async () => {
+  const desk = createDesk({who:'user'}), root = join(temp,'desk');
+  expect((await desk.createDesk(root)).ok).toBe(true);
+  const made = await desk.addThought({title:'Idea', body:'first'});
+  if (!made.ok) throw new Error();
+  const id = made.value.id;
+  const edited = await desk.updateThought(id, {body:{text:'second', version:made.value.version}});
+  if (!edited.ok) throw new Error();
+  const [older] = await desk.listHistory(id);
+  expect(older).toMatchObject({title:'Idea', kind:'thought', why:'changed', gone:false});
+  expect(await desk.readOldVersion(older!.id)).toMatchObject({text:'first'});
+
+  // Over an existing note: the current version goes into history first.
+  expect(await desk.restoreVersion(older!.id)).toMatchObject({ok:true, value:{id, body:'first'}});
+  expect((await desk.readOldVersion((await desk.listHistory(id))[0]!.id))!.text).toBe('second');
+
+  // A rename is a change, and restoring keeps the new name.
+  const now = (await desk.readNote(id))!;
+  expect((await desk.updateThought(id, {title:'Better idea', version:now.version})).ok).toBe(true);
+  expect((await desk.listHistory(id))[0]).toMatchObject({why:'changed', title:'Better idea', gone:false});
+
+  expect((await desk.removeNote(id, (await desk.readNote(id))!.version)).ok).toBe(true);
+  const removed = (await desk.listHistory(null)).find(v => v.noteId === id)!;
+  expect(removed).toMatchObject({why:'removed', gone:true});
+  expect(await desk.restoreVersion(removed.id)).toMatchObject({ok:true, value:{id, body:'first', path:'Thoughts/Better idea.md'}});
+  expect((await desk.listHistory(id))[0]!.gone).toBe(false);
+});
+
+it('brings a removed paper back with its highlights, and marks agent changes', async () => {
+  const user = createDesk({who:'user'}), root = join(temp,'desk');
+  expect((await user.createDesk(root)).ok).toBe(true);
+  await writeFile(join(root,'Papers','p.md'), '---\nid: p1\ntitle: A paper\n---\n## My notes\n\nmine\n');
+  const highlights = JSON.stringify({paperId:'p1', importedAt:'2030-01-01T00:00:00Z', tags:[], annotations:[]});
+  await writeFile(join(root,'Highlights','p.json'), highlights);
+  expect((await user.removeNote('p1', (await user.readNote('p1'))!.version)).ok).toBe(true);
+  const [removed] = await user.listHistory('p1');
+  expect((await user.restoreVersion(removed!.id)).ok).toBe(true);
+  expect(await readFile(join(root,'Highlights','p.json'),'utf8')).toBe(highlights);
+
+  expect((await user.updateSettings({agentAccess:'write'})).ok).toBe(true);
+  const agent = createDesk({who:'agent'});
+  expect((await agent.addPaperNote({id:'p1'}, 'from the agent')).ok).toBe(true);
+  expect((await user.listHistory('p1'))[0]).toMatchObject({why:'agent'});
+  // User only.
+  expect(await agent.restoreVersion(removed!.id)).toMatchObject({ok:false, problem:{code:'notAllowed'}});
+  expect(await agent.listHistory(null)).toMatchObject({ok:false});
+  expect(await agent.readOldVersion(removed!.id)).toMatchObject({ok:false});
+});

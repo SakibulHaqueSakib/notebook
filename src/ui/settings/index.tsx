@@ -1,22 +1,32 @@
 /** Settings. The conflict screen lives under it (`route.section === 'conflicts'`). */
 import { useState, type ReactNode } from 'react';
-import { APP_NAME, CLI_NAME } from '../../shared/app';
-import type { Desk, Legend, SyncState, Theme, WorkspaceSettings } from '../../shared/types';
+import { APP_NAME } from '../../shared/app';
+import type { AgentSetup, Desk, Legend, SyncState, Theme, WorkspaceSettings } from '../../shared/types';
 import { ago, Button, copyText, ErrorLine, Field, notify, plural, report, Screen, Segmented, useApp, useData } from '../parts';
 import { COLORS, swatch } from '../papers/Highlights';
 import { Conflicts } from './Conflicts';
+import { History } from './History';
 import { StoragePicker } from './StoragePicker';
 import { VaultImport } from './VaultImport';
 import { AGENT_CHOICES, friendlyName } from './words';
 import './settings.css';
 
 const loadAll = async (desk: Desk, version: () => Promise<string>) => {
-  const [settings, sync, zotero] = await Promise.all([desk.getSettings(), desk.getSyncState(), desk.getZoteroStatus()]);
-  return { settings, sync, zotero, version: await version() };
+  const [settings, sync, zotero, setup] = await Promise.all([
+    desk.getSettings(),
+    desk.getSyncState(),
+    desk.getZoteroStatus(),
+    desk.getAgentSetup(),
+  ]);
+  return { settings, sync, zotero, setup, version: await version() };
 };
 
-/** What an MCP client needs to reach the desk. */
-const SETUP = JSON.stringify({ mcpServers: { [CLI_NAME]: { command: CLI_NAME, args: ['mcp'] } } }, null, 2);
+/** Where each MCP client takes its setup. */
+const CLIENTS = [
+  ['claudeCode', 'Claude Code', 'Run this in a terminal.'],
+  ['claudeDesktop', 'Claude Desktop', 'Add this to claude_desktop_config.json.'],
+  ['codex', 'Codex', 'Add this to ~/.codex/config.toml.'],
+] as const;
 
 function Section({ title, about, children }: { title: string; about?: string; children: ReactNode }) {
   return (
@@ -95,7 +105,7 @@ function Storage({ settings, sync }: { settings: WorkspaceSettings; sync: SyncSt
   );
 }
 
-function Agents({ settings }: { settings: WorkspaceSettings }) {
+function Agents({ settings, setup }: { settings: WorkspaceSettings; setup: AgentSetup }) {
   const { desk } = useApp();
   const chosen = AGENT_CHOICES.find(([value]) => value === settings.agentAccess)!;
   return (
@@ -108,12 +118,16 @@ function Agents({ settings }: { settings: WorkspaceSettings }) {
           onChange={(agentAccess) => void desk.updateSettings({ agentAccess }).then(report)}
         />
       </Row>
-      <Row label="Set up an MCP client" help="Paste this into the client's server settings.">
-        <Button onClick={() => copyText(SETUP)}>Copy</Button>
-      </Row>
-      <pre className="setup-text mono">
-        {SETUP}
-      </pre>
+      {CLIENTS.map(([key, name, help]) => (
+        <div key={key}>
+          <Row label={name} help={help}>
+            <Button aria-label={`Copy ${name} setup`} onClick={() => copyText(setup[key])}>
+              Copy
+            </Button>
+          </Row>
+          <pre className="setup-text mono">{setup[key]}</pre>
+        </div>
+      ))}
     </Section>
   );
 }
@@ -150,11 +164,12 @@ const THEMES: readonly (readonly [Theme, string])[] = [
 ];
 
 export default function Settings() {
-  const { desk, shell, route } = useApp();
+  const { desk, shell, route, go } = useApp();
   // `shell` never changes, so neither does this.
   const [load] = useState(() => (d: Desk) => loadAll(d, () => shell.appVersion()));
   const { data, failed } = useData(load);
   if (route.section === 'conflicts') return <Conflicts />;
+  if (route.section === 'history') return <History key={route.id} noteId={route.id ?? null} />;
   const settings = data?.settings;
   const chooseZotero = async () => {
     const zoteroFolder = await shell.pickFolder();
@@ -166,7 +181,7 @@ export default function Settings() {
       {data && settings && (
         <div className="settings-wrap">
           <Storage settings={settings} sync={data.sync} />
-          <Agents settings={settings} />
+          <Agents settings={settings} setup={data.setup} />
           <Section title="Zotero and highlight colours" about="Zotero is only read, never changed.">
             {data.zotero.problem && <ErrorLine>{data.zotero.problem.message}</ErrorLine>}
             <Row
@@ -187,6 +202,11 @@ export default function Settings() {
                 <LegendName key={color} color={color} legend={settings.legend} />
               ))}
             </div>
+          </Section>
+          <Section title="Older versions">
+            <Row label="Changed and removed notes" help="Kept for 90 days on this computer.">
+              <Button onClick={() => go({ screen: 'settings', section: 'history' })}>Older versions</Button>
+            </Row>
           </Section>
           <Section title="Look">
             <Row label="Theme">

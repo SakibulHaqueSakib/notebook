@@ -20,14 +20,12 @@ import {
   type EditorLine,
 } from '../parts';
 
-/** A small menu with "Remove", which asks once. There is no way back in the app, and it says so. */
+/** "Older versions", and for meetings and thoughts "Remove", which asks once. */
 export function NoteMenu({
-  screen,
   kind,
   note,
 }: {
-  screen: 'meetings' | 'thoughts';
-  kind: 'meeting' | 'thought';
+  kind: 'meeting' | 'thought' | 'work' | 'paper';
   note: { id: NoteId; title: string };
 }) {
   const { desk, go } = useApp();
@@ -35,10 +33,15 @@ export function NoteMenu({
   const stuck = useStuckDrafts();
   /** The version being asked about: a note that changes meanwhile is not removed. */
   const [asking, setAsking] = useState<string | null>(null);
-  const drafts = ([undefined, 'title', 'with'] as const).map(
-    (field) => noteDraft(desk, kind, note.id, note.title, field).draftId,
-  );
+  const removable = kind === 'meeting' || kind === 'thought' ? kind : null;
+  const drafts = removable
+    ? ([undefined, 'title', 'with'] as const).map((field) => noteDraft(desk, removable, note.id, note.title, field).draftId)
+    : [];
 
+  const older = async () => {
+    await flushAll();
+    go({ screen: 'settings', section: 'history', id: note.id });
+  };
   const ask = async () => {
     await flushAll();
     const now = await desk.readNote(note.id);
@@ -49,7 +52,7 @@ export function NoteMenu({
     if (!report(await desk.removeNote(note.id, version))) return;
     drafts.forEach(discardDraft);
     notify('Removed.');
-    go({ screen });
+    go({ screen: `${removable!}s` });
   };
 
   return (
@@ -58,19 +61,24 @@ export function NoteMenu({
         More
       </button>
       <div id={menu} popover="auto" className="menu-popover">
-        <button
-          type="button"
-          className="btn btn-ghost btn-sm"
-          popoverTarget={menu}
-          popoverTargetAction="hide"
-          onClick={() => {
-            // Words that could not be saved would be lost with the note.
-            if (stuck.some((d) => drafts.includes(d.key))) notify('Some words in this note are not saved yet. Save them first.');
-            else void ask();
-          }}
-        >
-          Remove {kind}…
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => void older()}>
+          Older versions
         </button>
+        {removable && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            popoverTarget={menu}
+            popoverTargetAction="hide"
+            onClick={() => {
+              // Words that could not be saved would be lost with the note.
+              if (stuck.some((d) => drafts.includes(d.key))) notify('Some words in this note are not saved yet. Save them first.');
+              else void ask();
+            }}
+          >
+            Remove {kind}…
+          </button>
+        )}
       </div>
       {asking !== null && (
         <Dialog label={`Remove ${kind}`} onClose={() => setAsking(null)}>
@@ -78,7 +86,7 @@ export function NoteMenu({
             <h2 className="modal-title">Remove “{note.title}”?</h2>
           </div>
           <div className="modal-body">
-            <p>The {kind} and the tasks in it leave your desk. You cannot undo this in the app.</p>
+            <p>The {kind} and the tasks in it leave your desk. You can bring it back for 90 days: Settings, Older versions.</p>
           </div>
           <div className="modal-footer">
             <span />

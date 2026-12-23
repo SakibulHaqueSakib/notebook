@@ -12,6 +12,7 @@ import {
   plural,
   report,
   SectionHead,
+  Segmented,
   StatusMark,
   Tag,
   TaskRow,
@@ -19,6 +20,7 @@ import {
   useData,
   type Saved,
 } from '../parts';
+import { NoteMenu } from '../screens/NoteParts';
 import { AddLine, ImportButton, StatusPicker, ZoteroButton } from './bits';
 import { Highlights } from './Highlights';
 
@@ -157,6 +159,13 @@ function Similar({ page, paperRef }: { page: Page; paperRef: PaperRef }) {
   );
 }
 
+/** Below 1200 px only one half shows. The choice is remembered on this computer. */
+const TABS = [
+  ['highlights', 'Highlights'],
+  ['notes', 'My notes'],
+] as const;
+type Tab = (typeof TABS)[number][0];
+
 export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
   const { desk, go } = useApp();
   const load = useCallback(
@@ -165,6 +174,7 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
   );
   const { data, failed } = useData(load);
   const { data: settings } = useData(loadSettings);
+  const [tab, setTab] = useState<Tab>(() => (localStorage.getItem('paperTab') === 'notes' ? 'notes' : 'highlights'));
   const back = (
     <Button variant="ghost" small icon="back" onClick={() => go({ screen: 'papers' })}>
       Papers
@@ -202,6 +212,7 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
           {paper.newNotes && <Tag accent>New in Zotero</Tag>}
           {fromZotero && <ImportButton paperRef={paperRef} hasNotes={paper.hasNotes} small={false} />}
           <ZoteroButton text link={paper.zoteroLink} />
+          {paper.id && <NoteMenu kind="paper" note={{ id: paper.id, title: paper.title }} />}
         </div>
       </header>
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
@@ -220,7 +231,18 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
             <Tags page={page} paperRef={paperRef} />
           </div>
         </div>
-        <div className="paper-body-grid">
+        <div className="paper-tabs">
+          <Segmented
+            label="Part of the paper"
+            options={TABS}
+            value={tab}
+            onChange={(next) => {
+              localStorage.setItem('paperTab', next);
+              setTab(next);
+            }}
+          />
+        </div>
+        <div className="paper-body-grid" data-tab={tab}>
           <section aria-label="Imported notes">
             <SectionHead title="Imported notes">
               {imported && plural(imported.annotations.length, 'highlight')}
