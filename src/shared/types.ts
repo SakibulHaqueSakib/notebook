@@ -345,6 +345,8 @@ export interface PaperPage {
   /** Includes links made from either side. */
   similar: PaperCard[];
   toExplore: ReferenceToExplore[];
+  /** Code blocks under To explore, as typed: shown, not edited here. */
+  exploreCode: string;
 }
 
 export interface ZoteroCollection {

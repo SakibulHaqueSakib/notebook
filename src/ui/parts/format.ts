@@ -11,9 +11,10 @@ const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 
 
 /**
  * A date as typed: `24 Dec`, `24/12` (day first), `2026-12-24`, `today`, `tomorrow`. `''` stays `''`;
- * null if it is not a date. Without a year it is the one nearest to today.
+ * null if it is not a date. Without a year it is the one nearest to `near`: the date being
+ * corrected, or else today.
  */
-export function parseDate(typed: string, now = new Date()): IsoDate | null {
+export function parseDate(typed: string, now = new Date(), near = now): IsoDate | null {
   const text = typed.trim().toLowerCase();
   if (!text) return '';
   const two = (n: number) => String(n).padStart(2, '0');
@@ -35,10 +36,10 @@ export function parseDate(typed: string, now = new Date()): IsoDate | null {
   else if ((m = /^([a-z]+)\.? (\d\d?)(?:,? (\d{4}))?$/.exec(text))) found = [Number(m[2]), month(m[1]!), m[3]];
   if (!found) return null;
   const [day, mon, year] = found;
-  const near = [-1, 0, 1].map((step) => now.getFullYear() + step);
-  const years = year ? [year.length === 2 ? 2000 + Number(year) : Number(year)] : near;
+  const around = [-1, 0, 1].map((step) => near.getFullYear() + step);
+  const years = year ? [year.length === 2 ? 2000 + Number(year) : Number(year)] : around;
   const dates = years.flatMap((y) => at(y, mon, day) ?? []);
-  dates.sort((a, b) => Math.abs(a.getTime() - now.getTime()) - Math.abs(b.getTime() - now.getTime()));
+  dates.sort((a, b) => Math.abs(a.getTime() - near.getTime()) - Math.abs(b.getTime() - near.getTime()));
   return dates[0] ? iso(dates[0]) : null;
 }
 

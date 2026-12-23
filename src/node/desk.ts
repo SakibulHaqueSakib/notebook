@@ -242,10 +242,14 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
     const target = paperSection(n.body, 'To explore');
     return target ? lines(n.body).filter(l => !l.fenced && l.start >= target.start && l.start < target.end && l.text.trim()).map(l => ({ ref: { noteId: n.id, line: l.line, text: l.text }, text: l.text.replace(/^\s*-\s+/, ''), paperId: n.id, paperTitle: n.title })) : [];
   };
+  const exploreCode = (n: ParsedNote) => {
+    const target = paperSection(n.body, 'To explore');
+    return target ? lines(n.body).filter(l => l.fenced && l.start >= target.start && l.start < target.end).map(l => l.text).join('\n') : '';
+  };
   async function page(ctx: FileContext, idx: WorkspaceIndex, n: ParsedNote): Promise<PaperPage> {
     const target = paperSection(n.body, 'My notes');
     const similar = idx.notes.filter(p => p.kind === 'paper' && p.id !== n.id && (arr(n, 'similar').includes(p.id) || arr(p, 'similar').includes(n.id)));
-    return { paper: await card(ctx, n), myNotes: target ? n.body.slice(target.start, target.end) : '', myNotesVersion: versionOf(ctx, n), imported: await imported(ctx, n), tasks: tasksIn(n), similar: await Promise.all(similar.map(p => card(ctx,p))), toExplore: explore(n) };
+    return { paper: await card(ctx, n), myNotes: target ? n.body.slice(target.start, target.end) : '', myNotesVersion: versionOf(ctx, n), imported: await imported(ctx, n), tasks: tasksIn(n), similar: await Promise.all(similar.map(p => card(ctx,p))), toExplore: explore(n), exploreCode: exploreCode(n) };
   }
   async function editPaper(ref: PaperRef, edit: (n: ParsedNote, ctx: FileContext) => string | null, deskId?: string, existingVersion?: string): Promise<Result<PaperPage>> {
     return mutate(async (ctx, idx) => {
@@ -294,9 +298,9 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
     const current = find(idx, note.id);
     return { id: e.id, noteId: note.id, kind: note.kind, title: current?.title ?? note.title, at: e.at, why: e.why, gone: !current };
   }
-  /** A removed paper took its highlights with it: bring the newest ones of that paper back too. */
+  /** Highlights that are gone, with their paper or by a sync: bring the newest ones of that paper back. */
   async function restoreHighlights(ctx: FileContext, entries: HistoryEntry[], from: string, to: string, id: string) {
-    for (const entry of entries.filter(e => e.path === highlightsPath(from)).reverse()) {
+    for (const entry of entries.filter(e => e.path === highlightsPath(from) || e.path === highlightsPath(to)).reverse()) {
       const bytes = await readHistory(ctx, entry.version);
       if (!bytes || !importedData(bytes, id)) continue;
       if (!await readBytes(ctx.root, highlightsPath(to))) await replaceFile(ctx, highlightsPath(to), bytes, null);
@@ -360,7 +364,7 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
         }
         const saved = await replaceFile(ctx, path, bytes, current?.version ?? null);
         if (!saved.ok) return saved;
-        if (!current && old.kind === 'paper') await restoreHighlights(ctx, entries, originalPath(entry.path), path, old.id);
+        if (old.kind === 'paper') await restoreHighlights(ctx, entries, originalPath(entry.path), path, old.id);
         return ok(noteView(visible(ctx, parseNote(path, bytes.toString('utf8'), saved.value)!)));
       });
     },
@@ -442,7 +446,7 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
       if (n) return page(ctx,idx,n);
       const group=copies(ref), p=group?.[0];
       if(!p || !group) return null;
-      return { paper:{id:null,title:p.title,authors:p.authors,year:p.year,venue:p.venue,doi:p.doi,zoteroKeys:group.map(c=>c.ref),citekeys:group.flatMap(c=>c.citekey?[c.citekey]:[]),status:null,tags:[],why:'',added:null,hasNotes:false,newNotes:group.some(c=>c.annotationCount>0),zoteroLink:p.link},myNotes:'',myNotesVersion:versionOf(ctx),imported:null,tasks:[],similar:[],toExplore:[] };
+      return { paper:{id:null,title:p.title,authors:p.authors,year:p.year,venue:p.venue,doi:p.doi,zoteroKeys:group.map(c=>c.ref),citekeys:group.flatMap(c=>c.citekey?[c.citekey]:[]),status:null,tags:[],why:'',added:null,hasNotes:false,newNotes:group.some(c=>c.annotationCount>0),zoteroLink:p.link},myNotes:'',myNotesVersion:versionOf(ctx),imported:null,tasks:[],similar:[],toExplore:[],exploreCode:'' };
     },
     async updatePaper(ref, { expected, ...p }) { return mutate(async (ctx, idx) => {
       // The screen names the one value it showed: a newer one is not overwritten.

@@ -3,14 +3,15 @@ import * as fs from 'node:fs/promises';
 import mutableFs from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
-import { hashBytes, readBytes, readHistory } from '../../src/node/files';
+import { hashBytes, pruneHistory, readBytes, readHistory } from '../../src/node/files';
 import { FolderRemote, listFolder } from '../../src/node/remotes/folder';
 import type { Remote, RemoteFile } from '../../src/node/remotes/folder';
 import { createDesk } from '../../src/node/desk';
 import { saveSettings } from '../../src/node/settings';
-import { parseNote } from '../../src/core/notes';
+import { lines, parseNote } from '../../src/core/notes';
+import { tasksIn } from '../../src/core/tasks';
 import { downloadDesk, SyncService } from '../../src/node/sync';
-import { bytes, ctx, dir, marker, put, remoteRoot, service, setup, target, equalFolders } from './syncDesk';
+import { bytes, ctx, del, dir, marker, put, remoteRoot, service, setup, target, equalFolders } from './syncDesk';
 
 test('first preview is read only; first connection keeps both versions; later conflict resolution syncs', async () => {
   await put(ctx, 'a.md', 'local');
@@ -426,4 +427,101 @@ test('keep both twice over the same words still works', async () => {
   await put(ctx, 'Meetings/a (copy ' + found!.copyVersion.slice(0, 6) + ').md', note('an earlier copy').replace('m1', 'm2'));
   await keepBoth(sync);
   expect((await listFolder(ctx.root)).filter(name => name.startsWith('Meetings/'))).toHaveLength(3);
+});
+
+test.each(['removed here, edited there', 'edited here, removed there'])('a paper %s is kept with its highlights', async which => {
+  const paper = (words: string) => '---\nid: p1\ntitle: Invented drift\n---\n## My notes\n' + words + '\n';
+  const highlights = '{"importedAt":"2030-01-01"}';
+  await put(ctx, 'Papers/drift.md', paper('before'));
+  await put(ctx, 'Highlights/drift.json', highlights);
+  const sync = await setup();
+  if (which === 'removed here, edited there') {
+    await del(ctx, 'Papers/drift.md');
+    await del(ctx, 'Highlights/drift.json');
+    await fs.writeFile(path.join(remoteRoot, 'Papers/drift.md'), paper('after'));
+  } else {
+    await put(ctx, 'Papers/drift.md', paper('after'));
+    await fs.unlink(path.join(remoteRoot, 'Papers/drift.md'));
+    await fs.unlink(path.join(remoteRoot, 'Highlights/drift.json'));
+  }
+  expect((await sync.syncNow()).ok).toBe(true);
+  for (const root of [ctx.root, remoteRoot]) {
+    expect(await text(root, 'Papers/drift.md')).toBe(paper('after'));
+    expect(await text(root, 'Highlights/drift.json')).toBe(highlights);
+  }
+});
+
+/** "Keep both" on the loose tasks: `synced` keeps the name, `other` is added. */
+async function bothLists(synced: string, other: string): Promise<string> {
+  const sync = await conflictOn('Tasks.md', other, synced);
+  await keepBoth(sync);
+  return (await text(ctx.root, 'Tasks.md'))!;
+}
+const lineBefore = (list: string, words: string, like: RegExp) =>
+  list.slice(0, list.indexOf(words)).split('\n').slice(0, -1).filter(line => like.test(line)).at(-1);
+
+test('keep both on tasks leaves a sub-task under its parent', async () => {
+  const list = await bothLists('- [ ] Order parts\n- [ ] Call lab\n- [ ] Book room\n', '- [ ] Order parts\n  - [ ] M3 screws\n- [ ] Call lab\n');
+  expect(lineBefore(list, 'M3 screws', /./)).toBe('- [ ] Order parts');
+});
+test('keep both on tasks leaves a task under its heading', async () => {
+  const list = await bothLists('## Lab\n- [ ] a\n## Home\n- [ ] h\n', '## Lab\n- [ ] a\n- [ ] new lab task\n## Home\n- [ ] h\n');
+  expect(lineBefore(list, 'new lab task', /^## /)).toBe('## Lab');
+});
+test.each(['\n', '\r\n'])('keep both on tasks adds nothing inside a code block left open (%j)', async eol => {
+  const list = await bothLists(['- [ ] a', '```', 'code', ''].join(eol), ['- [ ] a', '- [ ] extra task', ''].join(eol));
+  expect(tasksIn(parseNote('Tasks.md', list, '')!).map(t => t.text)).toEqual(['a', 'extra task']);
+  expect(lines(list).filter(line => line.fenced).map(line => line.text)).toEqual(['```', 'code', '```']);
+});
+
+test('a change made elsewhere while a slower file still travels is seen by the next automatic run', async () => {
+  await put(ctx, 'a.md', 'one');
+  await put(ctx, 'b.md', 'one');
+  await setup();
+  await put(ctx, 'a.md', 'two');
+  await put(ctx, 'b.md', 'two');
+  const remote = new FolderRemote(remoteRoot);
+  const replace = remote.replace.bind(remote);
+  remote.replace = async (rel, contents, expected) => {
+    if (rel !== 'b.md') return replace(rel, contents, expected);
+    // Long after a.md has arrived, the other computer changes it.
+    await new Promise(resolve => setTimeout(resolve, 100));
+    await fs.writeFile(path.join(remoteRoot, 'a.md'), 'from the other computer');
+    return replace(rel, contents, expected);
+  };
+  const sync = service({ target: target(), remote: () => remote });
+  expect((await sync.syncNow(false)).ok).toBe(true);
+  expect((await sync.syncNow(false)).ok).toBe(true);
+  expect(await text(ctx.root, 'a.md')).toBe('from the other computer');
+});
+
+test('typing on while a conflict is settled on slow storage makes one copy', async () => {
+  await put(ctx, 'm.md', 'base');
+  await setup();
+  await put(ctx, 'm.md', 'mine');
+  await fs.writeFile(path.join(remoteRoot, 'm.md'), 'theirs');
+  const remote = new FolderRemote(remoteRoot);
+  const replace = remote.replace.bind(remote);
+  let saves = 0;
+  remote.replace = async (...args) => {
+    if (saves < 4) await put(ctx, 'm.md', 'typed ' + ++saves);
+    return replace(...args);
+  };
+  const sync = service({ target: target(), remote: () => remote });
+  for (let pass = 0; pass < 6; pass++) expect((await sync.syncNow()).ok).toBe(true);
+  expect(await sync.listConflicts()).toMatchObject([{ copyText: 'mine' }]);
+  await equalFolders(ctx.root, remoteRoot);
+});
+
+test('a removal that arrived by sync stays for 90 days though its name is used again', async () => {
+  await put(ctx, 'Weekly.md', 'last week');
+  await setup();
+  // The desk marks what sync replaces.
+  const sync = new SyncService({ ...ctx, why: 'sync' }, { deviceName: 'test', target: target() });
+  await fs.unlink(path.join(remoteRoot, 'Weekly.md'));
+  expect((await sync.syncNow()).ok).toBe(true);
+  await put(ctx, 'Weekly.md', 'next week');
+  await put(ctx, 'Weekly.md', 'next week, edited');
+  await pruneHistory(ctx, 1);
+  expect(await readHistory(ctx, hashBytes(bytes('last week')))).toEqual(bytes('last week'));
 });

@@ -21,6 +21,8 @@ export function DateInput({
   onCommit: (value: string) => void;
 }) {
   const field = useRef<HTMLInputElement>(null);
+  const words = useRef<HTMLInputElement>(null);
+  const read = (text: string) => parseDate(text, new Date(), value ? new Date(`${value}T12:00:00`) : undefined);
   const shown = value ? shortDate(value) : '';
   const [typed, setTyped] = useState<string | null>(null);
   const classes = value ? className : `${className} is-empty`;
@@ -31,7 +33,7 @@ export function DateInput({
       setTyped(null);
       return true;
     }
-    const date = parseDate(typed);
+    const date = read(typed);
     if (date === null) return box.reportValidity();
     setTyped(null);
     if (date !== value) onCommit(date);
@@ -41,6 +43,7 @@ export function DateInput({
   return (
     <span className="date-field">
       <input
+        ref={words}
         type="text"
         className={`${classes} date-text`}
         aria-label={label}
@@ -51,7 +54,7 @@ export function DateInput({
         onFocus={(event) => event.target.select()}
         onChange={(event) => {
           setTyped(event.target.value);
-          event.target.setCustomValidity(parseDate(event.target.value) === null ? HELP : '');
+          event.target.setCustomValidity(read(event.target.value) === null ? HELP : '');
         }}
         onBlur={(event) => void commit(event.currentTarget)}
         onKeyDown={(event) => {
@@ -85,6 +88,8 @@ export function DateInput({
         value={value}
         onChange={(event) => {
           setTyped(null);
+          // The words that were not a date are gone: a form around them may save again.
+          words.current?.setCustomValidity('');
           onCommit(event.target.value);
         }}
       />

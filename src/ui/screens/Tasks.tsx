@@ -71,7 +71,7 @@ export function Tasks() {
               </div>
               <ul className="rows">
                 {tasks.map((task) => (
-                  <li key={`${task.ref.noteId}:${task.ref.line}`}>
+                  <li key={`${task.ref.noteId}:${task.ref.line}:${task.text}`}>
                     <TaskRow task={task} staysWhenDone={showDone} />
                   </li>
                 ))}

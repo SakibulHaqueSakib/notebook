@@ -5,7 +5,7 @@ import { atomicWrite, deskStateDir, hashBytes, isMissing, readBytes, replaceFile
 import type { FileContext } from './files';
 import { checkFileNames, checkNames, conflictPath, FolderRemote, listFolder } from './remotes/folder';
 import type { Remote, RemoteFile } from './remotes/folder';
-import { kindOf, parseNote, setProperty } from '../core/notes';
+import { closeFence, kindOf, parseNote, setProperty } from '../core/notes';
 import { removalLimit, syncPlan } from '../core/syncPlan';
 import type { ConflictChoice, Result, StoragePreview, StorageTarget, SyncConflict, SyncState, Version } from '../shared/types';
 import { refuseNewer } from './workspace';
@@ -69,6 +69,13 @@ const version = (file: RemoteFile | null) => file?.version ?? null;
 const action = (p: Plan) => syncPlan(p.rel, p.base, version(p.local), version(p.remote));
 const removes = (p: Plan) => ['removeLocal', 'removeRemote'].includes(action(p));
 function plans(local: Snapshot, remote: Snapshot, base: Base): Plan[] {
+  // A paper removed on one side and edited on the other is kept, so its highlights are too: they
+  // are planned as never agreed. Dropped from the base itself, so a stopped run plans the same.
+  for (const [rel, agreed] of Object.entries(base.files)) {
+    const paper = /^Papers\/([^/]+)\.md$/.exec(rel)?.[1];
+    const here = local.get(rel)?.version, there = remote.get(rel)?.version;
+    if (paper && !here !== !there && (here ?? there) !== agreed) delete base.files['Highlights/' + paper + '.json'];
+  }
   const names = [...new Set([...local.keys(), ...remote.keys(), ...Object.keys(base.files)])].sort();
   checkFileNames(names);
   return names.filter(rel => rel !== 'desk.json').map(rel => ({
@@ -85,17 +92,23 @@ function importedAt(file: RemoteFile): string {
 function bothTasks(kept: string, other: string): string {
   const spare = new Map<string, number>();
   for (const line of kept.split(/\r?\n/)) spare.set(line, (spare.get(line) ?? 0) + 1);
-  // Leaving lines out of a fenced block would break it, so such a file is added whole.
-  const fenced = /^ {0,3}(```|~~~)/m.test(other);
-  const added = other.replace(/^\uFEFF/, '').split(/\r?\n/).filter(line => {
+  const text = other.replace(/^\uFEFF/, '');
+  // Leaving lines out would take a line from its code block, heading or parent task: such a file is added whole.
+  const whole = /^(```|~~~|#{1,6}\s|[ \t]+\S)/m.test(text);
+  const added = text.split(/\r?\n/).filter(line => {
     const left = spare.get(line) ?? 0;
     spare.set(line, left - 1);
-    return fenced || left <= 0;
+    return whole || left <= 0;
   });
   while (added.length && !added.at(-1)) added.pop();
   if (!added.length) return kept;
   const eol = kept.includes('\r\n') ? '\r\n' : '\n';
-  return (kept && !kept.endsWith('\n') ? kept + eol : kept) + added.join(eol) + eol;
+  let head = kept && !kept.endsWith('\n') ? kept + eol : kept;
+  // A code block left open would swallow what is added.
+  const open = head.replace(/\r?\n$/, '');
+  const closed = closeFence(open);
+  if (closed !== open) head += closed.slice(open.length + 1) + eol;
+  return head + added.join(eol) + eol;
 }
 function conflictInfo(copyPath: string): { path: string; device: string; at: string } | null {
   const match = /^(.*) \(conflict (.+) (\d{4}-\d{2}-\d{2}) (\d{2})(\d{2}) [a-f0-9]{6}\)(\.[^/]*)?$/.exec(copyPath);
@@ -350,22 +363,19 @@ export class SyncService {
       } while (index < list.length && batch.length < 6);
       if (batch.length) {
         const localFiles = await withLock(ctx.deskId, () => Promise.all(batch.map(p => readBytes(ctx.root, p.rel))));
+        // Hints of our own uploads, asked at once: after the whole group they could name what another computer wrote meanwhile.
+        const sent = new Map<string, string>();
         const results = await Promise.allSettled(batch.map(async (p, i) => {
           const local = localFiles[i]!;
           const other = await readRemote(remote, p.rel);
           if (version(local) !== version(p.local) || version(other) !== version(p.remote)) return undefined;
           p.local = local;
           p.remote = other;
-          return this.apply(remote, p, data, base).catch(cause => {
+          return this.apply(remote, p, data, base, sent).catch(cause => {
             if (cause instanceof Moved) return undefined;
             throw cause;
           });
         }));
-        const present = batch.filter((_p, i) => {
-          const result = results[i];
-          return result?.status === 'fulfilled' && !!result.value;
-        });
-        const hints = await remote.hints?.(present.map(p => p.rel));
         await withLock(ctx.deskId, async () => {
           let baseChanged = false;
           for (const [i, result] of results.entries()) {
@@ -378,7 +388,9 @@ export class SyncService {
               continue;
             }
             if (base.hints) {
-              if (agreed && hints?.[p.rel] !== undefined) base.hints[p.rel] = { hint: hints[p.rel]!, version: agreed };
+              // What we did not upload is as the scan found it, with the hint from before it was read.
+              const hint = sent.get(p.rel) ?? (agreed === version(p.remote) ? base.hints[p.rel]?.hint : undefined);
+              if (agreed && hint !== undefined) base.hints[p.rel] = { hint, version: agreed };
               else delete base.hints[p.rel];
             }
             if (agreed === p.base) continue;
@@ -414,7 +426,7 @@ export class SyncService {
     } catch (cause) { return this.fail(cause); }
   }
   private pendingSignature: string | null = null;
-  private async apply(remote: Remote, p: Plan, data: { local: Snapshot; remote: Snapshot }, base: Base): Promise<Version | null> {
+  private async apply(remote: Remote, p: Plan, data: { local: Snapshot; remote: Snapshot }, base: Base, sent: Map<string, string>): Promise<Version | null> {
     const ctx = this.context();
     const localWrite = async (rel: string, bytes: Buffer, expected: Version | null) => {
       await withLock(ctx.deskId, async () => written(await replaceFile(ctx, rel, bytes, expected)));
@@ -423,6 +435,8 @@ export class SyncService {
     const remoteWrite = async (rel: string, bytes: Buffer, expected: RemoteFile | null) => {
       await atomicWrite(path.join(deskStateDir(ctx.deskId), 'history', hashBytes(bytes)), bytes);
       if (!await remote.replace(rel, bytes, expected)) throw new Error('Storage file changed: ' + rel);
+      const hint = (await remote.hints?.([rel]).catch(() => undefined))?.[rel];
+      if (hint !== undefined) sent.set(rel, hint);
       await this.step('remote replace');
     };
     // What both sides hold once this is done. That is the new base, whatever is typed in the meantime.
@@ -435,7 +449,7 @@ export class SyncService {
         agreed = version(p.remote);
         break;
       case 'removeLocal':
-        await withLock(ctx.deskId, async () => written(await removeFile(ctx, p.rel, p.local!.version)));
+        await withLock(ctx.deskId, async () => written(await removeFile({ ...ctx, why: 'removed' }, p.rel, p.local!.version)));
         await this.step('local remove');
         agreed = null;
         break;
@@ -467,13 +481,19 @@ export class SyncService {
         const localCopy = await readBytes(ctx.root, copy);
         const remoteCopy = await readRemote(remote, copy);
         if (localCopy && localCopy.version !== local.version || remoteCopy && remoteCopy.version !== local.version) throw new Error('Conflict file changed: ' + copy);
-        if (!localCopy) await localWrite(copy, local.bytes, null);
+        // Our side first, in one quick step: words typed while the copy travels then go on top of
+        // the synced note, instead of starting the conflict again with another copy.
+        await withLock(ctx.deskId, async () => {
+          if ((await readBytes(ctx.root, p.rel))?.version !== local.version) throw new Moved();
+          if (!localCopy) written(await replaceFile(ctx, copy, local.bytes, null));
+          written(await replaceFile(ctx, p.rel, other.bytes, local.version));
+        });
+        await this.step('local replace');
         if (!remoteCopy) await remoteWrite(copy, local.bytes, null);
         if (version(await readBytes(ctx.root, copy)) !== local.version ||
             version(await readRemote(remote, copy)) !== local.version) throw new Error('Conflict copy changed: ' + copy);
         base.files[copy] = local.version;
         await withLock(ctx.deskId, () => this.saveBase(base));
-        await localWrite(p.rel, other.bytes, local.version);
         agreed = other.version;
         break;
       }

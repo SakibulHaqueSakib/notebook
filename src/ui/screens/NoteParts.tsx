@@ -126,7 +126,7 @@ export function NoteTasks({ noteId }: { noteId: NoteId }) {
       <SectionHead title="Tasks in this note">{tasks.filter((t) => !t.done).length} open</SectionHead>
       <List>
         {tasks.map((task) => (
-          <li key={task.ref.line}>
+          <li key={`${task.ref.line}:${task.text}`}>
             <TaskRow task={task} source={false} staysWhenDone />
           </li>
         ))}

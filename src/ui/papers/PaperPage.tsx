@@ -21,6 +21,7 @@ import {
   useData,
   type Saved,
 } from '../parts';
+import { NoteText } from '../parts/NoteText';
 import { NoteMenu } from '../screens/NoteParts';
 import { AddLine, ImportButton, StatusPicker, ZoteroButton } from './bits';
 import { Highlights } from './Highlights';
@@ -314,6 +315,7 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
                   </li>
                 ))}
               </ul>
+              {page.exploreCode && <NoteText text={page.exploreCode} />}
               <AddLine label="Add a reference" add={(text) => desk.addToExplore(paperRef, text)} />
             </section>
           </div>

@@ -453,6 +453,7 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
       tasks: tasks.filter((t) => t.noteId === id).map(toTask),
       similar: papers.filter((p) => linked.includes(p.id as string)),
       toExplore: toExplore.filter((e) => e.paperId === id).map(explored),
+      exploreCode: '',
     });
   };
   const zoteroPaper = (card: PaperCard, ref: ZoteroRef): ZoteroPaper => ({

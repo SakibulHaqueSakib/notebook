@@ -395,3 +395,24 @@ it('says plainly why a desk cannot be made', async () => {
   const { desk, root } = await freshDesk();
   expect(await desk.createDesk(root)).toMatchObject({ok:false, problem:{message:'Choose an empty folder.'}});
 });
+
+it('brings highlights that are gone back with an older version of their paper', async () => {
+  const { desk, root } = await freshDesk();
+  await writeFile(join(root,'Papers','p.md'), paperFile('p1'));
+  await writeFile(join(root,'Highlights','p.json'), highlightsOf('p1'));
+  expect((await desk.addPaperNote({id:'p1'}, 'more')).ok).toBe(true);
+  // What a sync on the other computer did: the highlights went, the paper stayed.
+  const ctx = await openWorkspace(root);
+  expect((await withLock(ctx.deskId, () => removeFile(ctx, 'Highlights/p.json', hashBytes(Buffer.from(highlightsOf('p1')))))).ok).toBe(true);
+  const [older] = await desk.listHistory('p1');
+  expect((await desk.restoreVersion(older!.id)).ok).toBe(true);
+  expect(await readFile(join(root,'Highlights','p.json'),'utf8')).toBe(highlightsOf('p1'));
+});
+
+it('gives the paper page the code blocks under To explore', async () => {
+  const { desk, root } = await freshDesk();
+  await writeFile(join(root,'Papers','p.md'), paperFile('p1', '## My notes\n```\nnot this\n```\n## To explore\n- A method\n\n```py\nfit(x)\n```\n- A survey\n'));
+  const page = (await desk.getPaper({id:'p1'}))!;
+  expect(page.toExplore.map(item => item.text)).toEqual(['A method', 'A survey']);
+  expect(page.exploreCode).toBe('```py\nfit(x)\n```');
+});

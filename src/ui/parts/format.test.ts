@@ -13,6 +13,13 @@ test('reads typed dates', () => {
   ]) expect(parseDate(typed!, now), typed).toBe(date);
 });
 
+test('without a year, a date already there says which year is meant', () => {
+  const started = new Date(2026, 0, 5, 12);
+  expect(parseDate('6 Jan', now, started)).toBe('2026-01-06');
+  expect(parseDate('28 Dec', now, started)).toBe('2025-12-28');
+  expect(parseDate('tomorrow', now, started)).toBe('2026-12-25');
+});
+
 test('refuses what is not a date', () => {
   for (const typed of ['31/2', '29 Feb 2027', '12', 'Friday-ish', '24/13', '0/1', '24 Decxyz', '2026-13-01']) {
     expect(parseDate(typed, now), typed).toBeNull();
