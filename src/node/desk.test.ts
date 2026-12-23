@@ -486,3 +486,31 @@ it('reads stored and linked PDFs by annotation count, and clears a full text req
   expect(await agent.savePaperSummary(paper, 'fullText', source, 'Old source')).toMatchObject({ ok: true, value: { waiting: true } });
   expect(await user.getPaper(paper)).toMatchObject({ summaries: { fullText: { outOfDate: true } } });
 });
+
+it('keeps paper attachments through an external rename, update, removal and restore', async () => {
+  const { desk, root } = await freshDesk();
+  const ref = { id: 'p1' };
+  await writeFile(join(root, 'Papers', 'p.md'), paperFile('p1'));
+  await writeFile(join(root, 'Highlights', 'p.json'), highlightsOf('p1'));
+  const source = await desk.getPaperNotes(ref);
+  if (!source.ok) throw new Error(source.problem.message);
+  expect((await desk.savePaperSummary(ref, 'notes', source.value.source, 'Invented summary')).ok).toBe(true);
+  await rename(join(root, 'Papers', 'p.md'), join(root, 'Papers', 'new.md'));
+  expect(await desk.getPaper(ref)).toMatchObject({ imported: { paperId: 'p1' }, summaries: { notes: { text: 'Invented summary' } } });
+  expect((await desk.savePaperSummary(ref, 'notes', source.value.source, 'Updated summary')).ok).toBe(true);
+  expect(await desk.search('Invented summary')).toEqual([]);
+  expect((await desk.removeNote('p1', (await desk.readNote('p1'))!.version)).ok).toBe(true);
+  expect(await desk.search('Updated summary')).toEqual([]);
+  await expect(readFile(join(root, 'Highlights', 'p.json'))).rejects.toMatchObject({ code: 'ENOENT' });
+  expect((await desk.restoreVersion((await desk.listHistory('p1'))[0]!.id)).ok).toBe(true);
+  expect(await desk.getPaper(ref)).toMatchObject({ imported: { paperId: 'p1' }, summaries: { notes: { text: 'Updated summary' } } });
+});
+
+it('restores paper words without restoring old AI requests', async () => {
+  const { desk, root } = await freshDesk();
+  const ref = { id: 'p1' };
+  await writeFile(join(root, 'Papers', 'p.md'), paperFile('p1', '## My notes\nold', 'aiNotes: wanted\n'));
+  expect((await desk.updatePaper(ref, { aiNotes: null, aiFullText: 'wanted' })).ok).toBe(true);
+  expect((await desk.restoreVersion((await desk.listHistory('p1'))[0]!.id)).ok).toBe(true);
+  expect(await desk.getPaper(ref)).toMatchObject({ paper: { aiNotes: null, aiFullText: 'wanted' } });
+});

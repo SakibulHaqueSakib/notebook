@@ -558,3 +558,24 @@ test('first upload reports completed files and lets a local save finish while th
   try { expect(nextRun).not.toHaveBeenCalled(); }
   finally { sync.stop(); }
 });
+
+test('manual state reports an invalid local file', async () => {
+  await setup();
+  const sync = service({ target: target(), manual: true });
+  await fs.symlink('desk.json', path.join(ctx.root, 'odd.md'));
+  expect(await sync.getSyncState()).toMatchObject({ status: 'error', problem: { code: 'storage' } });
+});
+
+test('valid legend wins over malformed JSON on either side', async () => {
+  const rel = 'Highlights/legend.json';
+  await put(ctx, rel, JSON.stringify({ importedAt: '2030-01-01T00:00:00Z' }));
+  const sync = await setup();
+  for (const badLocal of [true, false]) {
+    const valid = JSON.stringify({ importedAt: badLocal ? '2031-01-01T00:00:00Z' : '2032-01-01T00:00:00Z' });
+    await put(ctx, rel, badLocal ? '{' : valid);
+    await fs.writeFile(path.join(remoteRoot, rel), badLocal ? valid : '{');
+    expect((await sync.syncNow()).ok).toBe(true);
+    expect((await readBytes(ctx.root, rel))?.bytes.toString()).toBe(valid);
+    expect(await fs.readFile(path.join(remoteRoot, rel), 'utf8')).toBe(valid);
+  }
+});

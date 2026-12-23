@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { appendFile, mkdir, readFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, readdir } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { appendPaperSection, appendSection, createNote, lines, newline, originalPath, paperSection, paperSectionText, parseNote, setBody, setProperty, unsetProperty } from '../core/notes';
 import type { ParsedNote, Properties } from '../core/notes';
@@ -10,7 +10,7 @@ import { similarPairs } from '../core/graph';
 import { annotationLink } from '../core/highlights';
 import { deskIdForVersion, LOOSE_TASKS_ID } from '../shared/app';
 import type { SummaryKind, PaperNotesSource, Activity, AiLogEntry, BodyEdit, Desk, ImportedNote, LineRef, Meeting, Note, NotesImport, OldVersion, PaperCard, PaperPage, PaperRef, ProblemCode, PropertyEdit, ReferenceToExplore, Result, Task, Thought, WorkItem, WorkspaceSettings } from '../shared/types';
-import { atomicWrite, deskStateDir, historyEntries, isMissing, readBytes, readHistory, removeFile, replaceFile, withLock } from './files';
+import { atomicWrite, deskStateDir, historyEntries, isMissing, readBytes, readHistory, removeFile, replaceFile, safePath, withLock } from './files';
 import type { FileContext, HistoryEntry } from './files';
 import { mcpSetup } from '../agent/setup';
 import { addEditLine, writePlace } from '../core/drafts';
@@ -254,12 +254,25 @@ export function createDesk({ who, oneDrive, googleDrive }: { who: 'user' | 'agen
     }
     catch { return null; }
   }
-  async function imported(ctx: FileContext, n: ParsedNote): Promise<ImportedNote | null> {
-    try {
-      const data = await readBytes(ctx.root, highlightsPath(n.path));
-      return data ? importedData(data.bytes, n.id) : null;
-    } catch { return null; }
+  async function ownedHighlights(ctx: FileContext, n: ParsedNote) {
+    const preferred = highlightsPath(n.path);
+    const first = await readBytes(ctx.root, preferred).catch(() => null);
+    if (first && importedData(first.bytes, n.id)) return { ...first, path: preferred };
+    const paths = (await readdir(await safePath(ctx.root, 'Highlights')).catch(() => []))
+      .filter(name => name.endsWith('.json') && !name.includes('(conflict ') && name !== 'legend.json')
+      .map(name => 'Highlights/' + name).filter(path => path !== preferred);
+    for (const path of paths) {
+      const data = await readBytes(ctx.root, path).catch(() => null);
+      if (data && importedData(data.bytes, n.id)) return { ...data, path };
+    }
+    return null;
   }
+  async function imported(ctx: FileContext, n: ParsedNote): Promise<ImportedNote | null> {
+    const data = await ownedHighlights(ctx, n);
+    return data ? importedData(data.bytes, n.id) : null;
+  }
+  const paperSummary = (idx: WorkspaceIndex, n: ParsedNote, of: SummaryKind) =>
+    idx.notes.find(s => s.kind === 'summary' && s.properties['paper'] === n.id && s.properties['of'] === of);
   async function card(ctx: FileContext, n: ParsedNote): Promise<PaperCard> {
     const keys = arr(n, 'zoteroKeys').map(parseZoteroKey).filter(k => zoteroLink(k) !== null);
     const importedNote = await imported(ctx,n);
@@ -310,7 +323,7 @@ export function createDesk({ who, oneDrive, googleDrive }: { who: 'user' | 'agen
     const similar = idx.notes.filter(p => p.kind === 'paper' && p.id !== n.id && (arr(n, 'similar').includes(p.id) || arr(p, 'similar').includes(n.id)));
     const summaries: PaperPage['summaries'] = {};
     for (const of of summaryKinds) {
-      const summary = idx.notes.find(s => s.kind === 'summary' && s.path === summaryPath(n.path, of) && s.properties['paper'] === n.id);
+      const summary = paperSummary(idx, n, of);
       if (summary) summaries[of] = { text: summary.body, at: str(summary, 'at'), source: str(summary, 'source'), outOfDate: of === 'notes' ? str(summary, 'source') !== (await notesSource(ctx, n)).source : !!snapshot && !await fullSourceMatches(ctx, n, str(summary, 'source'), false) };
     }
     return { summaries, paper: await card(ctx, n), myNotes: target ? n.body.slice(target.start, target.end) : '', myNotesVersion: versionOf(ctx, n), imported: await imported(ctx, n), tasks: tasksIn(n), similar: await Promise.all(similar.map(p => card(ctx,p))), toExplore: explore(n), exploreCode: exploreCode(n) };
@@ -363,10 +376,11 @@ export function createDesk({ who, oneDrive, googleDrive }: { who: 'user' | 'agen
     return { id: e.id, noteId: note.id, kind: note.kind, title: current?.title ?? note.title, at: e.at, why: e.why, gone: !current };
   }
   /** Highlights that are gone, with their paper or by a sync: bring the newest ones of that paper back. */
-  async function restoreHighlights(ctx: FileContext, entries: HistoryEntry[], from: string, to: string, id: string) {
-    for (const entry of entries.filter(e => e.path === highlightsPath(from) || e.path === highlightsPath(to)).reverse()) {
+  async function restoreHighlights(ctx: FileContext, entries: HistoryEntry[], note: ParsedNote, to: string) {
+    if (await ownedHighlights(ctx, note)) return;
+    for (const entry of entries.filter(e => /^Highlights\/[^/]+\.json$/.test(e.path)).reverse()) {
       const bytes = await readHistory(ctx, entry.version);
-      if (!bytes || !importedData(bytes, id)) continue;
+      if (!bytes || !importedData(bytes, note.id)) continue;
       if (!await readBytes(ctx.root, highlightsPath(to))) await replaceFile(ctx, highlightsPath(to), bytes, null);
       return;
     }
@@ -406,8 +420,9 @@ export function createDesk({ who, oneDrive, googleDrive }: { who: 'user' | 'agen
       if (await stale()) return changed();
       const ensured = await ensurePaper(ctx,idx,ref); if (!ensured.ok) return ensured;
       const n = ensured.value;
-      const path = highlightsPath(n.path);
-      const old = await readBytes(ctx.root,path);
+      const owned = await ownedHighlights(ctx, n);
+      const path = owned?.path ?? highlightsPath(n.path);
+      const old = owned ?? await readBytes(ctx.root,path);
       const previous = old ? importedData(old.bytes, n.id) : null;
       if (old && !previous) return fail('invalid', 'Highlights belong to another paper or cannot be read.');
       const prepared = await zotero.preparePaperNotes(source,(await card(ctx,n)).zoteroKeys,n.id,previous);
@@ -470,9 +485,10 @@ export function createDesk({ who, oneDrive, googleDrive }: { who: 'user' | 'agen
         const gone = () => fail('notFound', 'That older version is no longer kept.');
         const entries = await historyEntries(ctx);
         const entry = entries.find(e => e.id === id);
-        const bytes = entry && await readHistory(ctx, entry.version);
+        if (!entry) return gone();
+        let bytes = await readHistory(ctx, entry.version);
         const old = bytes && parseKept(entry.path, bytes, entry.version);
-        if (!entry || !bytes || !old) return gone();
+        if (!bytes || !old) return gone();
         const current = find(idx, old.id);
         let path = current?.path ?? originalPath(entry.path);
         if (!current) {
@@ -484,16 +500,26 @@ export function createDesk({ who, oneDrive, googleDrive }: { who: 'user' | 'agen
           }
           if (await taken(ctx, old, path)) path = path.replace(/\.md$/, ' ' + old.id.slice(0, 8) + '.md');
         }
+        if (old.kind === 'paper') {
+          let restored = old;
+          for (const key of ['aiNotes', 'aiFullText']) {
+            const wanted = current?.properties[key] === 'wanted';
+            const raw = wanted ? setProperty(restored, key, 'wanted') : unsetProperty(restored, key);
+            restored = parseNote(path, raw, old.version)!;
+          }
+          bytes = Buffer.from(restored.raw);
+        }
         const saved = await replaceFile(ctx, path, bytes, current?.version ?? null);
         if (!saved.ok) return saved;
         if (old.kind === 'paper') {
-          await restoreHighlights(ctx, entries, originalPath(entry.path), path, old.id);
+          await restoreHighlights(ctx, entries, old, path);
           for (const of of summaryKinds) {
             const destination = summaryPath(path, of);
-            if (await readBytes(ctx.root, destination)) continue;
-            for (const e of entries.filter(e => e.path === summaryPath(originalPath(entry.path), of)).reverse()) {
+            if (paperSummary(idx, old, of) || await readBytes(ctx.root, destination)) continue;
+            for (const e of entries.filter(e => e.path.startsWith('Summaries/')).reverse()) {
               const bytes = await readHistory(ctx, e.version);
-              if (bytes && parseNote(e.path, bytes.toString(), e.version)?.properties['paper'] === old.id) {
+              const summary = bytes && parseNote(originalPath(e.path), bytes.toString(), e.version);
+              if (bytes && summary && summary.properties['paper'] === old.id && summary.properties['of'] === of) {
                 await replaceFile(ctx, destination, bytes, null); break;
               }
             }
@@ -534,7 +560,8 @@ export function createDesk({ who, oneDrive, googleDrive }: { who: 'user' | 'agen
     async readNote(id) { const n = find(await index(), id); return n ? noteView(n) : null; },
     async search(query) {
       const idx = await index();
-      return searchNotes(idx.notes, query).map(hit => {
+      const papers = new Set(idx.notes.filter(n => n.kind === 'paper').map(n => n.id));
+      return searchNotes(idx.notes.filter(n => n.kind !== 'summary' || papers.has(str(n, 'paper'))), query).map(hit => {
         const summary = idx.notes.find(n => n.id === hit.id && n.kind === 'summary');
         return summary ? { ...hit, paperId: str(summary, 'paper') } : hit;
       });
@@ -543,14 +570,12 @@ export function createDesk({ who, oneDrive, googleDrive }: { who: 'user' | 'agen
       if (who === 'agent') return fail('notAllowed', 'Agents cannot remove notes.');
       return mutate(async (ctx, idx) => { const n = find(idx, id); if (!n) return missing(); if (!matches(ctx, n, version)) return changed();
         if (n.kind === 'paper') for (const of of summaryKinds) {
-          const summary = idx.notes.find(s => s.path === summaryPath(n.path, of) && s.properties['paper'] === n.id);
+          const summary = paperSummary(idx, n, of);
           if (summary) { const removed = await removeFile(ctx, summary.path, summary.version); if (!removed.ok) return removed; }
         }
-        const path = highlightsPath(n.path);
-        const data = n.kind === 'paper' ? await readBytes(ctx.root, path) : null;
-        let owned = false;
-        try { owned = !!data && (JSON.parse(data.bytes.toString()) as Partial<ImportedNote>).paperId === n.id; } catch { /* Keep broken files. */ }
-        if (data && owned) {
+        const data = n.kind === 'paper' ? await ownedHighlights(ctx, n) : null;
+        if (data) {
+          const path = data.path;
           const removed = await removeFile(ctx, path, data.version);
           if (!removed.ok) return removed;
           const result = await removeFile(ctx, n.path, n.version);
@@ -635,8 +660,8 @@ export function createDesk({ who, oneDrive, googleDrive }: { who: 'user' | 'agen
     async savePaperSummary(ref, of, source, text) {
       return mutate(async (ctx, idx) => {
         const n = paperNote(idx, ref); if (!n) return missing();
-        const path = summaryPath(n.path, of);
-        const old = idx.notes.find(s => s.path === path && s.kind === 'summary' && s.properties['paper'] === n.id);
+        const old = paperSummary(idx, n, of);
+        const path = old?.path ?? summaryPath(n.path, of);
         if (!old && await readBytes(ctx.root, path)) return fail('brokenFile', 'Cannot read the existing summary.');
         const raw = createNote({ id: old?.id ?? randomUUID(), paper: n.id, of, at: new Date().toISOString(), source }, text);
         const saved = await write(ctx, path, raw, old ?? null); if (!saved.ok) return saved;

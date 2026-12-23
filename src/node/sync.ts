@@ -85,11 +85,13 @@ function plans(local: Snapshot, remote: Snapshot, base: Base): Plan[] {
     rel, local: local.get(rel) ?? null, remote: remote.get(rel) ?? null, base: Object.hasOwn(base.files, rel) ? base.files[rel] ?? null : null,
   }));
 }
-function importedAt(file: RemoteFile): string {
-  const value: unknown = JSON.parse(file.bytes.toString('utf8'));
-  if (typeof value !== 'object' || value === null || !('importedAt' in value) ||
-    typeof value.importedAt !== 'string' || !Number.isFinite(Date.parse(value.importedAt))) throw new Error('Invalid import time');
-  return value.importedAt;
+function importedAt(file: RemoteFile): number {
+  try {
+    const value: unknown = JSON.parse(file.bytes.toString('utf8'));
+    if (typeof value !== 'object' || value === null || !('importedAt' in value) ||
+      typeof value.importedAt !== 'string' || !Number.isFinite(Date.parse(value.importedAt))) throw new Error('Invalid import time');
+    return Date.parse(value.importedAt);
+  } catch { return -Infinity; }
 }
 /** Keep both for the loose tasks: one list, with the lines only the other side has added at the end. */
 function bothTasks(kept: string, other: string): string {
@@ -260,7 +262,7 @@ export class SyncService {
     const entries = await parallel(names, async rel => {
       const cached = base?.hints?.[rel];
       // Cached hashes are used only for planning. Changed paths are read before applying.
-      if (!full && rel !== 'desk.json' && hints && cached && cached.hint === hints[rel] &&
+      if (!full && rel !== 'desk.json' && hints && cached && hints[rel] !== undefined && cached.hint === hints[rel] &&
           cached.version === local.get(rel)?.version && cached.version === base?.files[rel]) {
         return [rel, { bytes: Buffer.alloc(0), version: cached.version }] as const;
       }
@@ -282,12 +284,14 @@ export class SyncService {
       // The pending count uses only local data, including when cloud sign-in has expired.
       let remote: Remote | null = null;
       try { remote = this.remote(this.target); } catch { /* Use the last local base. */ }
-      const base = await this.loadBase(remote);
-      const local = await snapshot(await listFolder(ctx.root), rel => readBytes(ctx.root, rel));
-      const names = new Set([...local.keys(), ...Object.keys(base.files)]);
-      names.delete('desk.json');
-      const waiting = [...names].filter(rel => version(local.get(rel) ?? null) !== (base.files[rel] ?? null)).length;
-      return { ...this.state, waiting, conflicts: [...local.keys()].filter(rel => conflictInfo(rel)).length };
+      try {
+        const base = await this.loadBase(remote);
+        const local = await snapshot(await listFolder(ctx.root), rel => readBytes(ctx.root, rel));
+        const names = new Set([...local.keys(), ...Object.keys(base.files)]);
+        names.delete('desk.json');
+        const waiting = [...names].filter(rel => version(local.get(rel) ?? null) !== (base.files[rel] ?? null)).length;
+        return { ...this.state, waiting, conflicts: [...local.keys()].filter(rel => conflictInfo(rel)).length };
+      } catch (cause) { return { ...this.state, status: 'error', problem: { code: 'storage', message: message(cause) } }; }
     }
     return { ...this.state };
   }
@@ -491,7 +495,7 @@ export class SyncService {
       case 'highlights': {
         const local = p.local!;
         const other = p.remote!;
-        if (Date.parse(importedAt(local)) > Date.parse(importedAt(other))) {
+        if (importedAt(local) > importedAt(other)) {
           await atomicWrite(path.join(deskStateDir(ctx.deskId), 'history', other.version), other.bytes);
           await this.step('history');
           await remoteWrite(p.rel, local.bytes, other);

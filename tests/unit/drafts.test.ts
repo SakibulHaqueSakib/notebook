@@ -255,3 +255,21 @@ describe.skipIf(!latex)('with a real latexmk', () => {
     expect(value(await running)).toMatchObject({ ok: false, problems: [{ message: 'Stopped.' }] });
   }, 60_000);
 });
+
+test.skipIf(!latex || !await sandbox())('boxed builds allow shared inputs', async () => {
+  const out = path.join(dir, 'boxed-build');
+  await write('shared/macros.tex', '\\newcommand{\\sharedword}{Shared}\n');
+  await write('nested/main.tex', '\\documentclass{article}\n\\input{../shared/macros}\n\\begin{document}\\sharedword\\end{document}\n');
+  const request = { folder: paper, main: 'nested/main.tex', engine: 'pdflatex' as const, subfolders: [], dir: out, pdf: path.join(out, 'x.pdf'), signal: new AbortController().signal };
+  expect(await makePdf(request)).toMatchObject({ ok: true });
+}, 120_000);
+
+test.skipIf(!latex || !await sandbox() || !await findProgram('lualatex'))('boxed Lua cannot see the app environment', async () => {
+  const out = path.join(dir, 'boxed-lua');
+  const request = { folder: paper, main: 'nested/main.tex', engine: 'lualatex' as const, subfolders: [], dir: out, pdf: path.join(out, 'x.pdf'), signal: new AbortController().signal };
+  process.env.NOTEBOOK_TEST_SECRET = 'INVENTEDENVSECRET';
+  try {
+    await write('nested/main.tex', '\\documentclass{article}\n\\begin{document}\n\\directlua{local f=io.open("/proc/1/environ"); if f and f:read("*a"):find("NOTEBOOK_TEST_SECRET") then tex.error("Leaked environment") end}\nHello.\\end{document}\n');
+    expect(await makePdf({ ...request, engine: 'lualatex' })).toMatchObject({ ok: true });
+  } finally { delete process.env.NOTEBOOK_TEST_SECRET; }
+}, 120_000);

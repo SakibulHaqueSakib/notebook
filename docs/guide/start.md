@@ -6,13 +6,13 @@ Notebook keeps your tasks, work, meetings, thoughts, papers, and AI logs as plai
 
 - **Linux (`.deb`)**: Open the `.deb` package with your software installer, or run:
   ```sh
-  sudo apt install ./notebook-0.1.0-amd64.deb
+  sudo apt install ./notebook-0.2.0-amd64.deb
   ```
   This installs the app and puts the `notebook` command on your `PATH`.
 - **Linux (`.AppImage`)**: Make the file executable and run it:
   ```sh
-  chmod +x notebook-0.1.0-x86_64.AppImage
-  ./notebook-0.1.0-x86_64.AppImage
+  chmod +x notebook-0.2.0-x86_64.AppImage
+  ./notebook-0.2.0-x86_64.AppImage
   ```
 - **Windows (`.exe`) and macOS (`.dmg`)**: Installers are built automatically, but are not yet code-signed or tested on those systems. Your system may ask you to confirm opening an unsigned app.
 
