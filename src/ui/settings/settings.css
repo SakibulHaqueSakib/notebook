@@ -1,12 +1,22 @@
 .setting-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
 .setting-help, .setting-row > div:first-child { overflow-wrap: anywhere; min-width: 0; }
+.setting-row--stack { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+.storage-picker { display: flex; flex-direction: column; gap: var(--space-3); }
+.storage-provider { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); background: var(--bg-canvas); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); }
+.storage-provider-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
+.storage-provider-title { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); font-size: var(--text-sm); }
+.storage-note, .storage-status { margin: 0; }
+.storage-picker .import-preview { margin: 0; font-size: var(--text-sm); }
+.storage-picker .import-preview p { margin: var(--space-1) 0 var(--space-3); }
+.storage-picker .import-preview > .btn + .btn { margin-left: var(--space-2); }
+.storage-preview-name { display: block; color: var(--text-primary); }
 .setup-text { margin: 0; padding: var(--space-3); background: var(--bg-subtle); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
 .setup-box { margin-top: var(--space-3); padding: var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); }
 .setup-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2); }
 .import-counts { list-style: none; padding: 0; }
 .import-preview { overflow-wrap: anywhere; }
 .problem-list { margin: var(--space-2) 0; padding-left: var(--space-4); max-height: 240px; overflow-y: auto; }
-.folder-list { display: flex; flex-wrap: wrap; gap: var(--space-2); list-style: none; margin: 0 0 var(--space-2); padding: 0; }
+.folder-list { display: flex; flex-wrap: wrap; gap: var(--space-2); list-style: none; margin: 0; padding: 0; }
 .conflict-list { list-style: none; margin: 0; padding: 0; }
 .conflict { margin-bottom: var(--space-6); }
 .conflict .diff-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

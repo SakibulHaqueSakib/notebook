@@ -7,7 +7,6 @@ import {
   Dialog,
   Editor,
   Empty,
-  ErrorLine,
   Field,
   List,
   moment,
@@ -61,7 +60,11 @@ export function DraftPageView({ id }: { id: NoteId }) {
         </Button>
       }
     >
-      {page === null && <Empty>That draft is no longer there.</Empty>}
+      {page === null && (
+        <div className="screen-scroll">
+          <Empty>That draft is no longer there.</Empty>
+        </div>
+      )}
       {page && (
         <div className="draft-page">
           <Head page={page} work={work ?? []} />
@@ -96,8 +99,8 @@ function Head({ page, work }: { page: DraftPage; work: WorkItem[] }) {
   const { desk } = useApp();
   const draft = page.draft;
   const change = (patch: Parameters<Desk['updateDraft']>[1]) => void desk.updateDraft(draft.id, { ...patch, version: draft.version }).then(report);
-  const select = <T extends string>(label: string, value: T, options: [T, string][], key: 'kind' | 'status' | 'work') => (
-    <label className="prop-field">
+  const select = <T extends string>(label: string, value: T, options: [T, string][], key: 'kind' | 'status' | 'work', wide = false) => (
+    <label className={wide ? 'prop-field prop-field--work' : 'prop-field'}>
       <span className="prop-label">{label}</span>
       <select className="select" value={value} onChange={(e) => change({ [key]: e.target.value })}>
         {options.map(([option, text]) => (
@@ -119,13 +122,19 @@ function Head({ page, work }: { page: DraftPage; work: WorkItem[] }) {
         {select('Status', draft.status, STATUSES, 'status')}
         <div className="prop-field prop-field--wide">
           <span className="prop-label">Where it goes</span>
-          <Field {...noteDraft(desk, 'draft', draft.id, draft.title, 'venue')} label="Where it goes" value={draft.venue} className="input" />
+          <Field
+            {...noteDraft(desk, 'draft', draft.id, draft.title, 'venue')}
+            label="Where it goes"
+            placeholder="Journal, conference, or chapter"
+            value={draft.venue}
+            className="input"
+          />
         </div>
-        <div className="prop-field">
+        <div className="prop-field prop-field--due">
           <span className="prop-label">Due</span>
           <DateInput value={draft.due ?? ''} label="Due" onCommit={(due) => change({ due: due || null })} />
         </div>
-        {select('Work item', draft.work, [['', 'None'], ...work.map((w): [string, string] => [w.id, w.title])], 'work')}
+        {select('Work item', draft.work, [['', 'None'], ...work.map((w): [string, string] => [w.id, w.title])], 'work', true)}
       </div>
     </div>
   );
@@ -170,7 +179,6 @@ function Edits({
   return (
     <div className="task-section">
       <SectionHead title="Edits">{open.length} open</SectionHead>
-      {rows(open)}
       <form className="edit-form" onSubmit={add}>
         <input ref={input} className="input edit-text" aria-label="What to change" placeholder="What to change" value={text} onChange={(e) => setText(e.target.value)} />
         <div className="edit-place">
@@ -194,14 +202,16 @@ function Edits({
               onChange={(e) => setAt({ file: at.file, line: Math.max(0, Math.floor(Number(e.target.value))) || null })}
             />
           )}
-          <Button type="submit" small>
-            Add edit
-          </Button>
+          <Button type="submit">Add edit</Button>
         </div>
-        {at && <span className="section-meta">About {placeWords(at)}</span>}
       </form>
+      {open.length === 0 ? (
+        <Empty>{page.found ? 'No open edits yet. Write one above, or click a line number in Files.' : 'No open edits yet.'}</Empty>
+      ) : (
+        <div className="draft-edits-list">{rows(open)}</div>
+      )}
       {done.length > 0 && (
-        <details>
+        <details className="draft-done">
           <summary className="section-meta">Done ({done.length})</summary>
           {rows(done)}
         </details>
@@ -246,65 +256,84 @@ function Right({ page, view, setView, onEdit }: { page: DraftPage; view: View; s
 
   return (
     <section className="draft-right" aria-label="PDF and files">
-      <div className="draft-folder">
-        {page.found ? (
+      {page.found ? (
+        <div className="draft-folder">
           <span className="mono draft-path" title={page.folder!}>
             {page.folder}
           </span>
-        ) : (
-          <span className="draft-missing">
-            <strong>{page.folder || page.versions.length ? 'Not on this computer' : 'No LaTeX folder yet'}</strong>
-            <span className="section-meta">{page.folder ? `${page.folder} is not there.` : 'Choose the folder with the LaTeX files.'}</span>
-          </span>
-        )}
-        <Button small icon="folder" variant={page.found ? undefined : 'primary'} onClick={() => void choose()}>
-          Choose folder
-        </Button>
-        {page.found && (
-          <Button small icon="external" onClick={() => done(shell.openDraftFolder(id))}>
-            Open folder
-          </Button>
-        )}
-      </div>
-      {page.found && (
-        <div className="draft-make">
-          <label className="draft-main">
-            Main file
-            <select className="select" value={page.main ?? ''} onChange={(e) => set({ main: e.target.value })}>
-              {!page.main && <option value="">None found</option>}
-              {page.files.filter((f) => /\.(tex|ltx)$/i.test(f.file)).map((f) => (
-                <option key={f.file} value={f.file}>
-                  {f.file}
-                </option>
-              ))}
-            </select>
-          </label>
-          <select className="select" aria-label="LaTeX program" value={page.engine} onChange={(e) => set({ engine: e.target.value as DraftPage['engine'] })}>
-            {ENGINES.map((engine) => (
-              <option key={engine}>{engine}</option>
-            ))}
-          </select>
-          {making ? (
-            <Button onClick={() => done(desk.cancelDraftPdf(id))}>Cancel</Button>
-          ) : (
-            <Button variant="primary" disabled={!page.main} onClick={() => void make()}>
-              Make PDF
+          <span className="draft-folder-actions">
+            <Button small variant="ghost" icon="folder" onClick={() => void choose()}>
+              Choose folder
             </Button>
-          )}
-          <Button onClick={() => setKeeping(true)}>Keep a version</Button>
+            <Button small variant="ghost" icon="external" onClick={() => done(shell.openDraftFolder(id))}>
+              Open folder
+            </Button>
+          </span>
+        </div>
+      ) : (
+        <div className={page.folder ? 'draft-callout draft-callout--warn' : 'draft-callout'}>
+          <div className="draft-missing">
+            <strong>{page.folder || page.versions.length ? 'Not on this computer' : 'No LaTeX folder yet'}</strong>
+            <span className="draft-callout-desc">
+              {page.folder ? (
+                <>
+                  <span className="mono">{page.folder}</span> is not there.
+                </>
+              ) : (
+                'Choose the folder with your LaTeX files to view files, make PDFs, and keep versions.'
+              )}
+            </span>
+          </div>
+          <Button small icon="folder" variant="primary" onClick={() => void choose()}>
+            Choose folder
+          </Button>
         </div>
       )}
-      {page.found && !page.boxed && <p className="section-meta">LaTeX is not walled off on this computer. Only make PDFs of files you trust.</p>}
+      {page.found && (
+        <div className="draft-make">
+          <div className="draft-make-inputs">
+            <label className="draft-main">
+              <span className="draft-main-label">Main file</span>
+              <select className="select" value={page.main ?? ''} onChange={(e) => set({ main: e.target.value })}>
+                {!page.main && <option value="">None found</option>}
+                {page.files.filter((f) => /\.(tex|ltx)$/i.test(f.file)).map((f) => (
+                  <option key={f.file} value={f.file}>
+                    {f.file}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <select className="select" aria-label="LaTeX program" value={page.engine} onChange={(e) => set({ engine: e.target.value as DraftPage['engine'] })}>
+              {ENGINES.map((engine) => (
+                <option key={engine}>{engine}</option>
+              ))}
+            </select>
+          </div>
+          <div className="draft-make-actions">
+            <Button onClick={() => setKeeping(true)}>Keep a version</Button>
+            {making ? (
+              <Button onClick={() => done(desk.cancelDraftPdf(id))}>Cancel</Button>
+            ) : (
+              <Button variant="primary" disabled={!page.main} onClick={() => void make()}>
+                Make PDF
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+      {page.found && !page.boxed && <p className="draft-notice">LaTeX is not walled off on this computer. Only make PDFs of files you trust.</p>}
       <div role="status">
-        {making && <p className="section-meta">Making the PDF…</p>}
+        {making && <p className="draft-notice">Making the PDF…</p>}
         {!making && page.found && page.build && !page.build.ok && (
           <div className="build-problems">
-            <ErrorLine>The last PDF had problems ({moment(page.build.at)}).</ErrorLine>
+            <p className="build-problems-head" role="alert">
+              The last PDF had problems ({moment(page.build.at)}).
+            </p>
             <ul>
               {problems.map((p, i) => (
                 <li key={i}>
                   {p.file ? (
-                    <button type="button" className="link" onClick={() => setView({ tab: 'files', place: { file: p.file!, line: p.line }, kept: null })}>
+                    <button type="button" className="link mono" onClick={() => setView({ tab: 'files', place: { file: p.file!, line: p.line }, kept: null })}>
                       {placeWords({ file: p.file, line: p.line })}
                     </button>
                   ) : null}{' '}
@@ -332,18 +361,20 @@ function Right({ page, view, setView, onEdit }: { page: DraftPage; view: View; s
           </span>
         )}
         {view.tab === 'pdf' && !kept && page.pdfFile && (
-          <Button small onClick={() => set({ pdf: null })}>
-            Choose the PDF automatically
+          <Button small variant="ghost" onClick={() => set({ pdf: null })}>
+            Use automatic PDF
           </Button>
         )}
       </div>
       {kept && view.tab !== 'versions' && (
-        <p className="kept-note">
-          Kept version “{kept.label}”, {moment(kept.at)}.{' '}
+        <div className="kept-note">
+          <span>
+            Kept version “{kept.label}”, {moment(kept.at)}.
+          </span>
           <Button small onClick={() => setView({ ...view, kept: null, place: null })}>
             Back to now
           </Button>
-        </p>
+        </div>
       )}
       <div className="draft-view">
         {view.tab === 'pdf' &&
@@ -352,7 +383,7 @@ function Right({ page, view, setView, onEdit }: { page: DraftPage; view: View; s
           ) : page.pdf ? (
             <Pdf id={id} kept={null} file={null} version={page.pdf.version} />
           ) : (
-            <Empty>No PDF yet.{page.found && ' Press Make PDF.'}</Empty>
+            <Empty>{page.found ? 'No PDF yet. Press Make PDF.' : 'No PDF yet. Choose a LaTeX folder above, then press Make PDF.'}</Empty>
           ))}
         {view.tab === 'files' && (
           <Files page={page} kept={view.kept} place={view.place} onOpen={(place) => setView({ ...view, place })} onEdit={view.kept ? undefined : onEdit} />

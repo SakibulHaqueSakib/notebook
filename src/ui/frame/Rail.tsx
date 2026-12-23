@@ -101,11 +101,28 @@ export function Rail({ onSearch }: { onSearch: () => void }) {
         </button>
       )}
       <div className="rail-footer">
-        <button type="button" className="sync-pill" data-sync={look} onClick={() => go({ screen: 'settings', section: 'sync' })}>
-          <span className="sync-dot" aria-hidden="true" />
-          <span>{label}</span>
-        </button>
-        {data?.sync.waiting !== undefined && <Button small onClick={() => void desk.syncNow().then(report)}>Sync</Button>}
+        <div className="rail-sync" style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-1)' }}>
+          <button
+            type="button"
+            className="sync-pill"
+            data-sync={look}
+            style={{ flex: 1, minWidth: 0, width: 'auto' }}
+            onClick={() => go({ screen: 'settings', section: 'sync' })}
+          >
+            <span className="sync-dot" aria-hidden="true" />
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
+          </button>
+          {data?.sync.waiting !== undefined && (
+            <Button
+              small
+              variant={data.sync.waiting > 0 ? undefined : 'ghost'}
+              disabled={data.sync.status === 'syncing'}
+              onClick={() => void desk.syncNow().then(report)}
+            >
+              Sync
+            </Button>
+          )}
+        </div>
         {item('settings', 'settings', 'Settings')}
       </div>
     </aside>

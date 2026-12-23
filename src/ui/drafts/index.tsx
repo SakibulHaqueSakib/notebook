@@ -1,16 +1,12 @@
 /** The user's own papers and reports: a list by status, and a page for each. */
 import type { Desk, DraftNote } from '../../shared/types';
-import { Button, Empty, List, plural, report, Screen, shortDate, useApp, useData } from '../parts';
+import { Button, DueLabel, List, plural, report, Screen, Tag, useApp, useData } from '../parts';
 import { DraftPageView } from './DraftPage';
 import './drafts.css';
 import { KINDS, STATUSES } from './words';
 
 const load = (desk: Desk) => desk.listDrafts();
-
-const about = (d: DraftNote) =>
-  [KINDS.find(([k]) => k === d.kind)![1], d.venue, d.due && `due ${shortDate(d.due)}`, d.openEdits && plural(d.openEdits, 'open edit')]
-    .filter(Boolean)
-    .join(' · ');
+const kindLabel = (kind: DraftNote['kind']) => KINDS.find(([k]) => k === kind)![1];
 
 function DraftList() {
   const { desk, go } = useApp();
@@ -23,14 +19,26 @@ function DraftList() {
   return (
     <Screen
       title="Drafts"
-      subtitle={data && plural(data.length, 'draft')}
+      subtitle={data && data.length > 0 ? plural(data.length, 'draft') : undefined}
       actions={
-        <Button variant="primary" icon="plus" onClick={add}>
-          New draft
-        </Button>
+        data?.length !== 0 && (
+          <Button variant="primary" icon="plus" onClick={add}>
+            New draft
+          </Button>
+        )
       }
     >
-      {data?.length === 0 && <Empty>No drafts yet. Add the paper or report you are writing.</Empty>}
+      {data?.length === 0 && (
+        <div className="empty-state">
+          <h2 className="empty-title">No drafts yet</h2>
+          <p className="empty-desc">Keep your own papers, reports, thesis chapters and slides alongside their LaTeX files and PDF.</p>
+          <div className="empty-actions">
+            <Button variant="primary" icon="plus" onClick={add}>
+              New draft
+            </Button>
+          </div>
+        </div>
+      )}
       {STATUSES.map(([status, label]) => {
         const drafts = data?.filter((d) => d.status === status);
         if (!drafts?.length) return null;
@@ -44,8 +52,15 @@ function DraftList() {
               {drafts.map((draft) => (
                 <li key={draft.id}>
                   <button type="button" data-row className="draft-row" onClick={() => go({ screen: 'drafts', id: draft.id })}>
-                    <span className="draft-row-title">{draft.title}</span>
-                    <span className="section-meta num">{about(draft)}</span>
+                    <span className="draft-row-main">
+                      <span className="draft-row-title">{draft.title}</span>
+                      {draft.venue && <span className="draft-row-venue">{draft.venue}</span>}
+                    </span>
+                    <span className="draft-row-meta num">
+                      <Tag>{kindLabel(draft.kind)}</Tag>
+                      {draft.openEdits > 0 && <span className="section-meta">{plural(draft.openEdits, 'open edit')}</span>}
+                      <DueLabel due={draft.due} />
+                    </span>
                   </button>
                 </li>
               ))}
