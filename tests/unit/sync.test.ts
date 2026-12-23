@@ -101,7 +101,7 @@ test('case and Unicode collisions and unsafe names stop before writes', async ()
   await fs.writeFile(path.join(remoteRoot, 'e\u0301.md'), 'two');
   expect((await service().connectStorage(target())).ok).toBe(false);
   await fs.unlink(path.join(remoteRoot, 'e\u0301.md'));
-  await fs.symlink(ctx.root, path.join(remoteRoot, 'unsafe'));
+  await fs.symlink(ctx.root, path.join(remoteRoot, 'unsafe'), 'junction');
   expect((await service().connectStorage(target())).ok).toBe(false);
 });
 test('newer highlight import wins with older bytes in history', async () => {

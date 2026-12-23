@@ -1,8 +1,9 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { constants } from 'node:fs';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import * as fs from 'node:fs/promises';
+import { connect, createServer } from 'node:net';
 import { homedir, platform } from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -134,6 +135,24 @@ export async function publishTemp(temp: string, file: string, bytes: Buffer, gua
   if (!await hasPublished(file, bytes)) throw new Overtaken(file);
 }
 
+// Windows gives a start time only through PowerShell, a second for every save. There the owner of a
+// lock holds a named pipe instead: it goes with the process, so a reused pid cannot pass for it.
+const pipeName = (token: string) => '\\\\.\\pipe\\notebook-lock-' + token;
+let ownPipe: Promise<string> | undefined;
+function holdPipe(): Promise<string> {
+  return ownPipe ??= new Promise((resolve, reject) => {
+    const token = randomBytes(12).toString('hex');
+    const server = createServer(socket => socket.destroy()).on('error', reject);
+    server.listen(pipeName(token), () => { server.unref(); resolve(token); });
+  });
+}
+function pipeHeld(token: string): Promise<boolean> {
+  return new Promise(resolve => {
+    const socket = connect(pipeName(token), () => { socket.destroy(); resolve(true); });
+    // Anything but "no such pipe" (busy, not allowed) means somebody holds it.
+    socket.on('error', (error: NodeJS.ErrnoException) => resolve(error.code !== 'ENOENT'));
+  });
+}
 async function processStart(pid: number): Promise<string> {
   if (platform() === 'linux') {
     const [stat, boot] = await Promise.all([
@@ -142,14 +161,12 @@ async function processStart(pid: number): Promise<string> {
     ]);
     return hashBytes(Buffer.from(boot + stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19])).slice(0, 24);
   }
-  const run = promisify(execFile);
-  const { stdout } = platform() === 'win32'
-    ? await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '(Get-Process -Id ' + pid + ').StartTime.ToFileTimeUtc()'])
-    : await run('ps', ['-p', String(pid), '-o', 'lstart=']);
+  const { stdout } = await promisify(execFile)('ps', ['-p', String(pid), '-o', 'lstart=']);
   if (!stdout.trim()) throw new Error('Process start time is unavailable');
   return hashBytes(Buffer.from(stdout.trim())).slice(0, 24);
 }
 async function alive(pid: number, start: string): Promise<boolean> {
+  if (platform() === 'win32') return pipeHeld(start);
   try {
     process.kill(pid, 0);
     return await processStart(pid) === start;
@@ -162,7 +179,7 @@ export async function withLock<T>(deskId: string, fn: () => Promise<T>): Promise
   const dir = deskStateDir(deskId);
   await fs.mkdir(dir, { recursive: true });
   const lock = path.join(dir, 'lock');
-  const owner = process.pid + '-' + await processStart(process.pid) + '-' + randomUUID();
+  const owner = process.pid + '-' + await (platform() === 'win32' ? holdPipe() : processStart(process.pid)) + '-' + randomUUID();
   const candidate = path.join(dir, owner);
   await fs.mkdir(candidate);
   await fs.writeFile(path.join(candidate, owner), '');

@@ -34,7 +34,7 @@ test('version checks and history preserve replaced and removed bytes', async () 
   });
 });
 test('unsafe paths fail', async () => {
-  await fs.symlink(dir, path.join(ctx.root, 'link'));
+  await fs.symlink(dir, path.join(ctx.root, 'link'), 'junction');
   for (const name of ['../escape', '/absolute', 'link/file', 'CON.md', 'a\\b', 'a.']) {
     await expect(safePath(ctx.root, name)).rejects.toThrow();
   }
@@ -54,6 +54,23 @@ test('a stale lock with a reused PID is reclaimed', async () => {
   await fs.writeFile(path.join(lock, process.pid + '-old-start-stale-owner'), '');
   await expect(withLock(ctx.deskId, async () => 'acquired')).resolves.toBe('acquired');
 });
+
+test('separate processes take the lock one at a time', async () => {
+  const moduleUrl = new URL('../../src/node/files.ts', import.meta.url).href;
+  const counter = path.join(dir, 'counter');
+  await fs.writeFile(counter, '0');
+  const script = `import { withLock } from ${JSON.stringify(moduleUrl)};
+    import { readFile, writeFile } from 'node:fs/promises';
+    for (let i = 0; i < 25; i++) await withLock('test', async () => {
+      const n = Number(await readFile(${JSON.stringify(counter)}, 'utf8'));
+      await writeFile(${JSON.stringify(counter)}, String(n + 1));
+    });`;
+  const exits = Array.from({ length: 4 }, () => once(spawn(process.execPath, ['--input-type=module', '-e', script], {
+    env: { ...process.env, NOTEBOOK_STATE: path.join(dir, 'state') }, stdio: ['ignore', 'ignore', 'inherit'],
+  }), 'exit'));
+  expect((await Promise.all(exits)).map(([code]) => code)).toEqual([0, 0, 0, 0]);
+  expect(await fs.readFile(counter, 'utf8')).toBe('100');
+}, 60_000);
 
 test('a crashed process releases its lock for the next caller', async () => {
   const moduleUrl = new URL('../../src/node/files.ts', import.meta.url).href;
