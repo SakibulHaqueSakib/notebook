@@ -1,6 +1,6 @@
 // Writes THIRD-PARTY-LICENSES.txt for what the installers ship: the production packages
-// (electron-builder packs exactly those), the two build tools that leave code in the
-// screens, and Electron with its Chromium, Node and ffmpeg. `npm run dist` runs this.
+// (electron-builder packs exactly those), the two build tools and the PDF viewer that leave
+// code in the screens, and Electron with its Chromium, Node and ffmpeg. `npm run dist` runs this.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -10,7 +10,7 @@ const read = path => readFileSync(new URL(path, root), 'utf8').replace(/\r\n?/g,
 const lock = JSON.parse(read('package-lock.json')).packages;
 
 const paths = Object.keys(lock).filter(path => path.startsWith('node_modules/') && !lock[path].dev);
-paths.push('node_modules/vite', 'node_modules/rolldown');
+paths.push('node_modules/vite', 'node_modules/rolldown', 'node_modules/pdfjs-dist');
 
 const sections = new Map();
 for (const path of paths) {

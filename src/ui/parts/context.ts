@@ -1,13 +1,15 @@
 /** What every screen needs: the desk, the app-only calls, and where we are. */
 import { createContext, useContext } from 'react';
-import type { Desk, NoteId, NoteKind, PaperRef, Shell } from '../../shared/types';
+import type { Desk, EditPlace, NoteId, NoteKind, PaperRef, Shell } from '../../shared/types';
 
-export type ScreenName = 'today' | 'tasks' | 'papers' | 'work' | 'meetings' | 'thoughts' | 'ailog' | 'settings';
+export type ScreenName = 'today' | 'tasks' | 'papers' | 'work' | 'meetings' | 'thoughts' | 'ailog' | 'drafts' | 'settings';
 
 export interface Route {
   screen: ScreenName;
-  /** The open note: work, meeting or thought. */
+  /** The open note: work, meeting, thought or draft. */
   id?: NoteId;
+  /** A file of the open draft to show, at that line. */
+  place?: EditPlace;
   /** The open paper (`papers`). */
   paper?: PaperRef;
   /** Show the graph, with this paper in the middle (`papers`). */
@@ -49,6 +51,8 @@ export function noteRoute(kind: NoteKind, id: NoteId, paperId?: NoteId): Route {
       return { screen: 'papers', paper: { id } };
     case 'aiLog':
       return { screen: 'ailog', id };
+    case 'draft':
+      return { screen: 'drafts', id };
     case 'tasks':
       return { screen: 'tasks' };
   }

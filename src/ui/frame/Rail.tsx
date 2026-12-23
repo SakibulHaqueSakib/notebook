@@ -80,6 +80,7 @@ export function Rail({ onSearch }: { onSearch: () => void }) {
         {item('tasks', 'tasks', 'Tasks', data?.tasks)}
         {item('papers', 'papers', 'Papers', data?.papers)}
         {item('work', 'work', 'Work', data?.work)}
+        {item('drafts', 'drafts', 'Drafts')}
         {item('meetings', 'meetings', 'Meetings')}
         {item('thoughts', 'thoughts', 'Thoughts')}
         {item('ailog', 'ailog', 'AI log', undefined, data?.aiChecks ? `${data.aiChecks} to check` : undefined)}

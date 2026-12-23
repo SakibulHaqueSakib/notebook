@@ -69,14 +69,20 @@ export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
   listTasks: z.tuple([
     z.strictObject({
       sources: z
-        .array(z.enum(['loose', 'thought', 'meeting', 'work', 'paper', 'ai']))
+        .array(z.enum(['loose', 'thought', 'meeting', 'work', 'paper', 'ai', 'draft']))
         .optional(),
       includeDone: z.boolean().optional(),
     }),
   ]),
   addTask: z.tuple([
     z
-      .strictObject({ text: id, due: date.optional(), noteId: id.optional(), paper: paperRef.optional() })
+      .strictObject({
+        text: id,
+        due: date.optional(),
+        noteId: id.optional(),
+        paper: paperRef.optional(),
+        at: z.strictObject({ file: id, line: z.int().positive().nullable() }).optional(),
+      })
       .refine((task) => !(task.noteId && task.paper), 'Give a note or a paper, not both.'),
   ]),
   setTaskDone: z.tuple([lineRef, z.boolean()]),
@@ -200,6 +206,35 @@ export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
   approveRemovals: z.tuple([id]),
   listConflicts: nothing,
   resolveConflict: z.tuple([id, z.enum(['original', 'copy', 'both']), str.nullable(), str]),
+
+  listDrafts: nothing,
+  addDraft: z.tuple([z.strictObject({ title: id })]),
+  updateDraft: z.tuple([
+    id,
+    z.strictObject({
+      ...propertyEdit,
+      title: id.optional(),
+      kind: z.enum(['paper', 'report', 'thesis', 'slides', 'other']).optional(),
+      status: z.enum(['writing', 'review', 'submitted', 'done']).optional(),
+      venue: str.optional(),
+      due: date.nullable().optional(),
+      work: str.optional(),
+      body: bodyEdit.optional(),
+    }),
+  ]),
+  getDraft: z.tuple([id]),
+  linkDraftFolder: z.tuple([id, id]),
+  setDraftFiles: z.tuple([
+    id,
+    z.strictObject({ main: id.optional(), pdf: id.nullable().optional(), engine: z.enum(['pdflatex', 'xelatex', 'lualatex']).optional() }),
+  ]),
+  readDraftFile: z.tuple([id, id, id.nullable()]),
+  editDraftFile: z.tuple([id, z.strictObject({ file: id, oldText: id, newText: str, version: str })]),
+  makeDraftPdf: z.tuple([id]),
+  cancelDraftPdf: z.tuple([id]),
+  getDraftPdf: z.tuple([id, id.nullable(), id.nullable()]),
+  keepDraftVersion: z.tuple([id, str]),
+  compareDraftVersions: z.tuple([id, id, id]),
 };
 
 export const shellArgs: ArgSchemas<Shell, keyof Shell> = {
@@ -208,4 +243,5 @@ export const shellArgs: ArgSchemas<Shell, keyof Shell> = {
   pickCopy: z.tuple([z.boolean()]),
   suggestedFolder: nothing,
   appVersion: nothing,
+  openDraftFolder: z.tuple([id]),
 };

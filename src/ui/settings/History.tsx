@@ -12,6 +12,7 @@ const KIND: Record<NoteKind, string> = {
   summary: 'Summary',
   aiLog: 'AI log',
   tasks: 'Task list',
+  draft: 'Draft',
 };
 const WHY: Record<OldVersion['why'], string> = {
   changed: 'Changed',

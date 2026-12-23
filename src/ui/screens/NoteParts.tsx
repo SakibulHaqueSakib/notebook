@@ -25,9 +25,10 @@ const WHAT = {
   thought: ['thought', 'The thought and the tasks in it leave your desk.'],
   work: ['work', 'The work item and the tasks in it leave your desk.'],
   paper: ['paper', 'The paper, your notes on it and its highlights leave your desk. Zotero is not changed.'],
+  draft: ['draft', 'The draft, its notes and edits leave your desk. Your LaTeX folder and kept versions stay.'],
 } as const;
-const SCREEN = { meeting: 'meetings', thought: 'thoughts', work: 'work', paper: 'papers' } as const;
-const FIELDS = { meeting: [undefined, 'title', 'with'], thought: [undefined, 'title'], work: [undefined, 'title', 'about', 'area'] } as const;
+const SCREEN = { meeting: 'meetings', thought: 'thoughts', work: 'work', paper: 'papers', draft: 'drafts' } as const;
+const FIELDS = { meeting: [undefined, 'title', 'with'], thought: [undefined, 'title'], work: [undefined, 'title', 'about', 'area'], draft: [undefined, 'title', 'venue'] } as const;
 
 /** "Older versions", and "Remove", which asks once. */
 export function NoteMenu({

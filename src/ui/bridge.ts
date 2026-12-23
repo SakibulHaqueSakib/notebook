@@ -18,6 +18,7 @@ export async function connect(): Promise<{ desk: Desk; shell: Shell }> {
       pickCopy: async () => '/demo/Notebook.zip',
       suggestedFolder: async () => '/demo/Notebook',
       appVersion: async () => 'dev',
+      openDraftFolder: async () => ({ ok: true, value: null }),
     },
   };
 }

@@ -13,6 +13,8 @@ All notable changes to Notebook are listed here.
 - **When to sync**: automatic, or only when you press Sync. Set on each computer.
 - **Google Drive**, in builds that have a Google client ID.
 - **Save a copy** and **Bring in a copy**: the whole desk as one ZIP file.
+- **Drafts**: track the papers and reports you write in LaTeX. Link a folder, keep edits (with file and line) and notes, read the files, make the PDF and see it inside the app, keep versions and compare them.
+- **Drafts for AI agents**: six new tools to read a draft, change its files, make its PDF and tick its edits, with undo.
 
 ### Changed
 
@@ -23,6 +25,10 @@ All notable changes to Notebook are listed here.
 ### Fixed
 
 - West of Greenwich, **New highlights** could stay after an update: Zotero’s times are now read as UTC.
+
+### Known limits
+
+- LaTeX is walled off only on Linux with `bubblewrap`. Elsewhere the draft page warns, and AI agents cannot make PDFs.
 
 ## 0.1.0 — Unreleased
 

@@ -19,7 +19,7 @@ export function refuseNewer(version: unknown): void {
   if (typeof version === 'number' && version > DESK_VERSION) throw new NewerDeskError();
 }
 
-const folders = ['Thoughts', 'Meetings', 'Work', 'Papers', 'AI log', 'Summaries'];
+const folders = ['Thoughts', 'Meetings', 'Work', 'Papers', 'AI log', 'Summaries', 'Drafts'];
 export async function openWorkspace(folder: string): Promise<FileContext> {
   const root = resolve(folder);
   const data = await readBytes(root, 'desk.json');
@@ -74,9 +74,10 @@ export async function indexWorkspace(ctx: FileContext): Promise<WorkspaceIndex> 
   });
   return { notes: valid.sort((a,b) => a.path.localeCompare(b.path)), broken };
 }
-export function watchWorkspace(ctx: FileContext, listener: () => void): () => void {
+export function watchWorkspace(ctx: Pick<FileContext, 'root'>, listener: () => void, wanted?: (name: string) => boolean): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const watcher = watch(ctx.root, { recursive: true, persistent: false }, () => {
+  const watcher = watch(ctx.root, { recursive: true, persistent: false }, (_event, name) => {
+    if (wanted && name && !wanted(name)) return;
     clearTimeout(timer);
     timer = setTimeout(listener, 100);
     timer.unref();

@@ -1,0 +1,374 @@
+.draft-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  width: 100%;
+  padding: var(--space-2);
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: left;
+  cursor: pointer;
+}
+.draft-row:hover {
+  background: var(--bg-hover);
+}
+.draft-row-title {
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.draft-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.draft-head {
+  padding: var(--space-3) var(--space-5) 0;
+}
+.draft-head .editor-title-input {
+  padding-bottom: 0;
+}
+/* One row where it fits: the page below needs the height. */
+.draft-head .props-strip {
+  display: flex;
+  flex-wrap: wrap;
+  margin-bottom: 0;
+  padding: var(--space-2) 0;
+  border-bottom: 0;
+}
+.draft-head .prop-field {
+  flex: 1 1 110px;
+}
+.draft-head .prop-field--wide {
+  flex-grow: 2;
+}
+.draft-head .date-btn.is-empty {
+  opacity: 1;
+}
+.draft-make .select {
+  width: auto;
+}
+.draft-cols {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  min-height: 0;
+  border-top: 1px solid var(--border-subtle);
+}
+.draft-left {
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-3) var(--space-5) var(--space-5);
+  border-right: 1px solid var(--border-subtle);
+}
+.draft-notes {
+  margin-top: var(--space-5);
+}
+.place-link .source-name {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  max-width: 24ch;
+}
+
+.edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-2) 0;
+}
+.edit-place {
+  display: flex;
+  gap: var(--space-2);
+}
+.edit-place .select {
+  flex: 1;
+  min-width: 0;
+}
+.edit-line {
+  width: 6em;
+}
+
+.draft-right {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 0;
+  padding: var(--space-3) var(--space-4);
+}
+.draft-folder,
+.draft-make,
+.draft-tabs,
+.draft-file-bar,
+.compare-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.draft-path,
+.draft-missing {
+  flex: 1;
+  min-width: 0;
+}
+.draft-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+.draft-missing {
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+.draft-main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.draft-main .select {
+  max-width: 22ch;
+  min-width: 0;
+}
+.build-problems {
+  max-height: 8.5em;
+  overflow: auto;
+}
+.build-problems ul {
+  margin: 0;
+  padding-left: var(--space-4);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+.kept-note {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.draft-view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 160px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.draft-view > .empty-line {
+  padding: var(--space-3);
+}
+.draft-file {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.draft-file-bar {
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.draft-file-bar .select {
+  min-width: 0;
+  max-width: 100%;
+}
+.draft-lines {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  margin: 0;
+  padding: var(--space-2) 0;
+  list-style: none;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+.draft-lines li {
+  display: flex;
+  gap: var(--space-2);
+}
+.draft-lines li.is-shown {
+  background: var(--bg-selected);
+}
+.draft-lines code {
+  flex: 1;
+  min-width: 0;
+  padding-right: var(--space-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: inherit;
+}
+.line-number {
+  flex: none;
+  width: 4.5ch;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--text-muted);
+  font: inherit;
+  text-align: right;
+}
+button.line-number {
+  cursor: pointer;
+}
+button.line-number:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.draft-versions {
+  flex: 1;
+  overflow: auto;
+  padding: var(--space-2) var(--space-3) var(--space-3);
+}
+.version-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.version-name {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.compare-bar {
+  align-items: flex-end;
+  margin-top: var(--space-3);
+}
+.compare-bar .prop-field {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.diff-file {
+  margin: var(--space-3) 0 var(--space-1);
+  font-size: var(--text-sm);
+}
+.diff-lines {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+.diff-line {
+  display: grid;
+  grid-template-columns: 2ch minmax(0, 1fr);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.diff-line ins,
+.diff-line del {
+  text-decoration: none;
+}
+.diff-line--add {
+  background: var(--hl-green-bg);
+}
+.diff-line--remove {
+  background: var(--hl-red-bg);
+}
+.diff-line--gap {
+  color: var(--text-muted);
+}
+
+.pdf-view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.pdf-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: var(--text-sm);
+}
+.pdf-page,
+.pdf-zoom {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.pdf-page .input {
+  width: 4.5em;
+}
+.pdf-pages {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-3);
+  background: var(--bg-canvas);
+}
+/* A page is paper: white in both themes, like the file itself. */
+.pdf-page-box {
+  position: relative;
+  margin: 0 auto var(--space-3);
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--border-subtle);
+}
+.pdf-page-box canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+/* From pdf.js's viewer: unseen words over the picture, to select and to be read aloud. */
+.textLayer {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+.textLayer :is(span, br) {
+  position: absolute;
+  white-space: pre;
+  color: transparent;
+  cursor: text;
+  transform-origin: 0 0;
+}
+.textLayer > :not(.markedContent),
+.textLayer .markedContent span:not(.markedContent) {
+  --font-height: 0;
+  --scale-x: 1;
+  --rotate: 0deg;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+.textLayer .markedContent {
+  display: contents;
+}
+
+@media (max-width: 1180px) {
+  .draft-cols {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  }
+  .draft-head,
+  .draft-left {
+    padding-left: var(--space-3);
+    padding-right: var(--space-3);
+  }
+  .draft-right {
+    padding: var(--space-2) var(--space-3);
+  }
+  /* A narrow column: the place and date go under the words. */
+  .draft-left .task-row {
+    grid-template-columns: 18px minmax(0, 1fr);
+    row-gap: 2px;
+  }
+  .draft-left .task-meta {
+    grid-column: 2;
+    flex-wrap: wrap;
+  }
+}

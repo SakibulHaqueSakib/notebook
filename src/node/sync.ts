@@ -367,8 +367,9 @@ export class SyncService {
       if (await readRemote(remote, p.rel)) throw new Error('Storage listing missed ' + p.rel);
     });
     const removalPlans = list.filter(removes);
+    // The many files of kept draft versions must not raise how much may go without asking.
     const signature = JSON.stringify(removalPlans.map(p => [p.rel, action(p), p.base, version(p.local), version(p.remote)]));
-    if (removalPlans.length > removalLimit(list.length) && this.approval !== signature) {
+    if (removalPlans.length > removalLimit(list.filter(p => !p.rel.startsWith('Drafts/versions/')).length) && this.approval !== signature) {
       const runId = randomUUID();
       this.pendingSignature = signature;
       this.approval = null;

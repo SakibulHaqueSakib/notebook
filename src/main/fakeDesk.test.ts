@@ -4,8 +4,8 @@ import { createFakeDesk } from './fakeDesk';
 test('holds the data the screens are designed against', async () => {
   const desk = createFakeDesk();
   const tasks = await desk.listTasks({ includeDone: true });
-  expect(tasks).toHaveLength(30);
-  expect(new Set(tasks.map((t) => t.source.kind))).toEqual(new Set(['loose', 'thought', 'meeting', 'work', 'paper', 'ai']));
+  expect(tasks).toHaveLength(32);
+  expect(new Set(tasks.map((t) => t.source.kind))).toEqual(new Set(['loose', 'thought', 'meeting', 'work', 'paper', 'ai', 'draft']));
   expect((await desk.listPapers({})).filter((p) => p.hasNotes)).toHaveLength(12);
   expect(await desk.listZoteroCollections()).toHaveLength(15);
   expect(await desk.listWork()).toHaveLength(8);

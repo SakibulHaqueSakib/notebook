@@ -12,6 +12,7 @@ const FILTERS: [Filter, string][] = [
   ['paper', 'Papers'],
   ['ai', 'AI checks'],
   ['thought', 'Thoughts'],
+  ['draft', 'Drafts'],
   ['loose', SOURCE_LABEL.loose],
 ];
 

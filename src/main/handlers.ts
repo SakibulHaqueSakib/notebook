@@ -18,6 +18,7 @@ const folderArgs: { [M in DeskMethod]?: (...args: Parameters<Desk[M]>) => (strin
   connectStorage: (target) => [inFolder(target)],
   previewVaultImport: (source) => [source],
   runVaultImport: (source) => [source],
+  linkDraftFolder: (_id, folder) => [folder],
   updateSettings: (patch) => [patch.zoteroFolder, patch.linkedPdfFolder],
 };
 
@@ -58,6 +59,12 @@ export function serve(desk: Desk): void {
     },
     suggestedFolder: async () => approve(join(app.getPath('home'), APP_NAME)),
     appVersion: async () => app.getVersion(),
+    // The page names only the draft; the folder is the one remembered for it.
+    openDraftFolder: async (id) => {
+      const draft = await desk.getDraft(id);
+      const problem = draft?.folder && draft.found ? await shell.openPath(draft.folder) : 'The folder is not on this computer.';
+      return problem ? { ok: false, problem: { code: 'storage', message: problem } } : { ok: true, value: null };
+    },
   };
 
   const handle = (channel: string, schema: { parse(value: unknown): unknown[] }, method: AnyMethod) => {

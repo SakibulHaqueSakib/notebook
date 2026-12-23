@@ -55,6 +55,19 @@ Four columns: **Now**, **Next**, **Later**, **Done**. Drag a card, use its statu
 - **As a list** shows the same links in words, for the keyboard and screen readers.
 - Dots stay where they are while you work. They are arranged afresh when you restart the app.
 
+## Drafts
+
+For the papers and reports you write in LaTeX. **Drafts** lists them by status; **New draft** adds one.
+
+- **Folder:** press **Choose folder** and pick the folder with the LaTeX files. Your files stay there; you write in your own editor, and **Open folder** takes you to them. The folder is remembered on this computer only. On another computer the page says **Not on this computer**; notes, edits and kept versions still work.
+- **Edits:** type what needs changing, and pick a file and line if you like. In **Files**, press a line number to write an edit about that line. Edits are tasks, so they also show under **Tasks**, with the place as a link.
+- **Make PDF** needs `latexmk` (it comes with TeX Live, MacTeX and MiKTeX). Your own build files are not touched. Problems are listed with file and line.
+- **Keep a version** copies the LaTeX files and the PDF into your desk, at most 50 MB. Kept versions never change. Open one, or compare the text of two.
+
+On Linux with `bubblewrap` installed, LaTeX is walled off: it can read only your draft's folder and the TeX installation. Elsewhere the page warns you, because a LaTeX file you did not write could read your files; there, only you can press **Make PDF**, not an AI agent.
+
+With **Can read and change**, an AI agent can read a draft, do its open edits, make the PDF, tick them and write to the AI log. **Undo** in the AI log puts a file back while nothing else has changed it. An agent cannot choose or change the folder.
+
 ## Meetings, thoughts, and AI log
 
 - **Meetings** and **Thoughts** open a list beside the Markdown editor. Meetings include **Date**, **With** (comma-separated names), and starter sections (**Notes**, **Decided**, **To do**).
@@ -82,7 +95,7 @@ Every overwrite or removal keeps the previous copy on this computer for **90 day
 | --- | --- |
 | `Ctrl+K` | Search notes and run commands (`Check Zotero`, `Sync now`) |
 | `Ctrl+N` | Quick add (Task, Thought, Meeting, Work; `Enter` saves, `Ctrl+Enter` saves a Thought) |
-| `Ctrl+1` … `Ctrl+7` | Switch screens (Today, Tasks, Papers, Work, Meetings, Thoughts, AI log) |
+| `Ctrl+1` … `Ctrl+8` | Switch screens (Today, Tasks, Papers, Work, Meetings, Thoughts, AI log, Drafts) |
 | `Ctrl+,` | Open Settings |
 | `Ctrl+Shift+T` | Turn the current editor line into a task |
 | `↑` / `↓` | Move between rows in lists, tasks, and the collection tree |
