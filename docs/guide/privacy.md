@@ -31,7 +31,7 @@ Pressing **Install Docling** in **Settings → Full paper reading** downloads Py
 ### 3. AI agents you allow
 
 - Agent access starts **Off**.
-- If you choose **Can read** or **Can read and change**, any AI client you connect (such as Claude Code, Claude Desktop, or Codex) can read your notes, summaries, paper text, or linked draft files through the local CLI or MCP server and **send what it reads to its AI provider**.
+- If you choose **Can read** or **Can read and change**, any AI client you connect (such as Claude, Codex, or Antigravity) can read your notes, summaries, paper text, or linked draft files through the local CLI or MCP server and **send what it reads to its AI provider**.
 - Notebook returns desk text in separate data fields and marks it as data, but cannot control where a connected AI client sends it.
 - The switch is checked on every tool call, including inside a running MCP session.
 

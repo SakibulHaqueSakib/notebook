@@ -549,8 +549,8 @@ export function createDesk({ who, oneDrive, googleDrive }: { who: 'user' | 'agen
       });
     },
     async getAgentSetup() {
-      const { claudeCode, claudeDesktop, codex } = mcpSetup();
-      return { claudeCode, claudeDesktop, codex };
+      const { claudeCode, antigravity, claudeDesktop, codex } = mcpSetup();
+      return { claudeCode, antigravity, claudeDesktop, codex };
     },
     async getSettings() {
       const settings = await readSettings();

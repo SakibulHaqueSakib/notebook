@@ -72,7 +72,7 @@ test('agents, setup text, legend, theme', async () => {
 
   await app.evaluate(({ clipboard }) => clipboard.writeText(''));
   const setup = await desk((d) => d.getAgentSetup());
-  for (const [name, text] of [['Claude Code', setup.claudeCode], ['Claude Desktop', setup.claudeDesktop], ['Codex', setup.codex]] as const) {
+  for (const [name, text] of [['Claude Code', setup.claudeCode], ['Claude Desktop', setup.claudeDesktop], ['Codex', setup.codex], ['Antigravity', setup.antigravity], ['Other apps', setup.claudeDesktop]] as const) {
     await page.getByRole('group', { name: 'Set up' }).getByRole('button', { name, exact: true }).click();
     await button(`Copy ${name} setup`).click();
     await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(text);

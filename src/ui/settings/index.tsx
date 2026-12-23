@@ -22,11 +22,13 @@ const loadAll = async (desk: Desk, version: () => Promise<string>) => {
   return { settings, sync, zotero, setup, version: await version() };
 };
 
-/** Where each MCP client takes its setup. */
+/** Where each MCP client takes its setup. "Other" is the block Claude Desktop uses. */
 const CLIENTS = [
   ['claudeCode', 'Claude Code', 'Run this in a terminal.'],
   ['claudeDesktop', 'Claude Desktop', 'Add this to claude_desktop_config.json.'],
   ['codex', 'Codex', 'Add this to ~/.codex/config.toml.'],
+  ['antigravity', 'Antigravity', 'For Gemini. Run this in a terminal; the Antigravity app and agy share it.'],
+  ['other', 'Other apps', 'For any AI app that takes MCP servers. Add this where it lists them.'],
 ] as const;
 
 function Section({ title, about, children }: { title: string; about?: string; children: ReactNode }) {
@@ -130,8 +132,9 @@ function Storage({ settings, sync }: { settings: WorkspaceSettings; sync: SyncSt
 function Agents({ settings, setup }: { settings: WorkspaceSettings; setup: AgentSetup }) {
   const { desk } = useApp();
   const chosen = AGENT_CHOICES.find(([value]) => value === settings.agentAccess)!;
-  const [client, setClient] = useState<keyof AgentSetup>('claudeCode');
+  const [client, setClient] = useState<(typeof CLIENTS)[number][0]>('claudeCode');
   const [, name, help] = CLIENTS.find(([key]) => key === client)!;
+  const text = setup[client === 'other' ? 'claudeDesktop' : client];
   return (
     <Section title="AI agents">
       <Row label="Agent access" help={chosen[2]}>
@@ -146,12 +149,12 @@ function Agents({ settings, setup }: { settings: WorkspaceSettings; setup: Agent
         <div className="setup-box">
           <div className="setup-head">
             <Segmented label="Set up" options={CLIENTS.map(([key, label]) => [key, label] as const)} value={client} onChange={setClient} />
-            <Button aria-label={`Copy ${name} setup`} onClick={() => copyText(setup[client])}>
+            <Button aria-label={`Copy ${name} setup`} onClick={() => copyText(text)}>
               Copy
             </Button>
           </div>
           <p className="setting-help">{help}</p>
-          <pre className="setup-text mono">{setup[client]}</pre>
+          <pre className="setup-text mono">{text}</pre>
         </div>
       )}
     </Section>

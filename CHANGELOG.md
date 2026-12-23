@@ -10,6 +10,7 @@ All notable changes to Notebook are listed here.
 - **Edit meanings** next to a paper’s colour chips, as well as in Settings.
 - **Check Zotero** on a paper page, with the time of the last check.
 - **For AI** on a paper page: tick **Summarise my notes** or **Read and summarise the full paper**, and the next AI agent that connects does it. Full papers are read through Docling, on this computer.
+- Setup text for **Antigravity** (Gemini) and for other AI apps, next to Claude and Codex.
 - **When to sync**: automatic, or only when you press Sync. Set on each computer.
 - **Google Drive**, in builds that have a Google client ID.
 - **Save a copy** and **Bring in a copy**: the whole desk as one ZIP file.

@@ -6,6 +6,7 @@ export function mcpSetup(command = process.env.APPIMAGE || process.execPath) {
   return {
     command, args,
     claudeCode: 'claude mcp add --transport stdio notebook -- ' + quote(command) + ' mcp',
+    antigravity: 'agy mcp add notebook -- ' + quote(command) + ' mcp',
     claudeDesktop: config,
     codex: '[mcp_servers.notebook]\ncommand = ' + JSON.stringify(command) + '\nargs = ["mcp"]',
   };

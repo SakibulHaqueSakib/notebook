@@ -152,7 +152,7 @@ test('settings show the setup of this program for each client', async () => {
   await desk((d) => d.updateSettings({ agentAccess: 'read' }));
   await page.keyboard.press('ControlOrMeta+,');
   const setup = mcpSetup('/opt/notebook/Notebook.AppImage');
-  for (const [name, text] of [['Claude Code', setup.claudeCode], ['Claude Desktop', setup.claudeDesktop], ['Codex', setup.codex]] as const) {
+  for (const [name, text] of [['Claude Code', setup.claudeCode], ['Claude Desktop', setup.claudeDesktop], ['Codex', setup.codex], ['Antigravity', setup.antigravity], ['Other apps', setup.claudeDesktop]] as const) {
     await app.evaluate(({ clipboard }) => clipboard.writeText(''));
     await page.getByRole('group', { name: 'Set up' }).getByRole('button', { name, exact: true }).click();
     await button(`Copy ${name} setup`).click();

@@ -105,6 +105,8 @@ export interface OldVersion {
 /** What to paste into each MCP client. */
 export interface AgentSetup {
   claudeCode: string;
+  antigravity: string;
+  /** The usual `mcpServers` block; most other apps take it too. */
   claudeDesktop: string;
   codex: string;
 }

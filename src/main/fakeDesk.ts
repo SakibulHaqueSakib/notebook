@@ -589,6 +589,7 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
     // Made up: the real commands need the installed app's path.
     getAgentSetup: async () => ({
       claudeCode: "claude mcp add --transport stdio notebook -- '/demo/notebook' mcp",
+      antigravity: "agy mcp add notebook -- '/demo/notebook' mcp",
       claudeDesktop: JSON.stringify({ mcpServers: { 'notebook': { command: '/demo/notebook', args: ['mcp'] } } }, null, 2),
       codex: '[mcp_servers.notebook]\ncommand = "/demo/notebook"\nargs = ["mcp"]',
     }),
