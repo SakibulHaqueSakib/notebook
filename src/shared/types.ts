@@ -349,6 +349,25 @@ export interface PaperPage {
   exploreCode: string;
 }
 
+/** A paper on the desk, as the graph draws it. */
+export interface GraphPaper {
+  id: NoteId;
+  title: string;
+  authors: string[];
+  year: number | null;
+  status: PaperStatus | null;
+  /** The user's tags. */
+  tags: string[];
+  /** The paper's Zotero tags, as of its last notes import. */
+  zoteroTags: string[];
+}
+
+export interface PaperGraph {
+  papers: GraphPaper[];
+  /** Similar papers: each pair once, whichever side made the link. */
+  similar: [NoteId, NoteId][];
+}
+
 export interface ZoteroCollection {
   ref: ZoteroRef;
   /** null = top level of its library. */
@@ -635,6 +654,8 @@ export interface Desk {
   /** Only papers with imported notes or a status. */
   listPapers(filter: PaperFilter): Promise<PaperCard[]>;
   getPaper(ref: PaperRef): Promise<PaperPage | null>;
+  /** Every paper with a file on the desk, with its tags and links. */
+  getPaperGraph(): Promise<PaperGraph>;
   updatePaper(ref: PaperRef, patch: PaperPatch): Promise<Result<PaperCard>>;
   saveMyNotes(ref: PaperRef, edit: BodyEdit): Promise<Result<PaperPage>>;
   /** Appends to My notes. */

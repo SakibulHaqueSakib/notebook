@@ -31,6 +31,11 @@ button.tree-twist { cursor: pointer; }
 .readonly-strip { margin-top: 0; }
 .readonly-words { display: inline-flex; align-items: center; gap: 6px; }
 
+.legend-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.legend-editor-name { text-transform: capitalize; }
+.meanings-hint { margin: var(--space-3) 0 0; font-size: var(--text-sm); color: var(--text-secondary); }
+.modal-body .meanings-hint { margin: 0; }
+.modal-body .legend-editor-grid { grid-template-columns: minmax(0, 1fr); margin: 0; overflow-y: auto; max-height: calc(100vh - 280px); padding: 2px; }
 .legend-word, .hl-kind { display: inline-block; }
 .legend-word::first-letter, .hl-kind::first-letter { text-transform: uppercase; }
 

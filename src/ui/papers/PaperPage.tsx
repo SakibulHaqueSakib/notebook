@@ -212,6 +212,11 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
         <div className="topbar-actions">
           {imported && <span className="section-meta">Updated {ago(imported.importedAt)}</span>}
           {paper.newNotes && <Tag accent>New highlights</Tag>}
+          {paper.id && (
+            <Button variant="ghost" onClick={() => go({ screen: 'papers', graph: paper.id! })}>
+              Show in graph
+            </Button>
+          )}
           {fromZotero && <ImportButton paperRef={paperRef} hasNotes={paper.hasNotes} small={false} />}
           <ZoteroButton text link={paper.zoteroLink} />
           {paper.id && <NoteMenu kind="paper" note={{ id: paper.id, title: paper.title }} drafts={[currentDraftKey(draftId)]} />}

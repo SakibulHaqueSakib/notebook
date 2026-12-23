@@ -134,6 +134,8 @@ async function plan(ctx: FileContext, input: string) {
       return !!bytes && parseNote(path, bytes.toString(), '')?.id === id;
     }
     if (folder !== 'Papers') return true;
+    // Its highlights would be the desk's colour meanings (`legend.ts`).
+    if (fold(file) === 'legend.md') return false;
     const kept = await readBytes(root, 'Highlights/' + basename(file, '.md') + '.json');
     return !kept || kept.bytes.toString().includes(`"paperId": "${id}"`);
   }

@@ -6,6 +6,7 @@ import type { ParsedNote, Properties } from '../core/notes';
 import { changeLine, changeTask, tasksIn } from '../core/tasks';
 import { mergePapers, parseZoteroKey, zoteroKey, zoteroLink } from '../core/papers';
 import { searchNotes } from '../core/search';
+import { similarPairs } from '../core/graph';
 import { annotationLink } from '../core/highlights';
 import { deskIdForVersion, LOOSE_TASKS_ID } from '../shared/app';
 import type { Activity, AiLogEntry, BodyEdit, Desk, ImportedNote, LineRef, Meeting, Note, OldVersion, PaperCard, PaperPage, PaperRef, ProblemCode, PropertyEdit, ReferenceToExplore, Result, Task, Thought, WorkItem, WorkspaceSettings } from '../shared/types';
@@ -15,6 +16,7 @@ import { mcpSetup } from '../agent/setup';
 import { indexWorkspace, newWorkspace, openWorkspace, watchWorkspace } from './workspace';
 import type { WorkspaceIndex } from './workspace';
 import { readSettings, saveSettings } from './settings';
+import { readLegend, writeLegend } from './legend';
 import { downloadDesk, SyncService } from './sync';
 import type { OneDriveAuth } from './onedriveAuth';
 import { FolderRemote } from './remotes/folder';
@@ -151,7 +153,8 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
   async function add(ctx: FileContext, folder: string, title: string, props: Properties, body: string): Promise<Result<ParsedNote>> {
     const id = randomUUID();
     let path = folder + '/' + name(title) + '.md';
-    if (await readBytes(ctx.root, path) || (folder === 'Papers' && await readBytes(ctx.root, highlightsPath(path)))) path = folder + '/' + name(title) + ' ' + id.slice(0, 8) + '.md';
+    // A paper called "legend" would get the colour meanings' file as its highlights.
+    if (await readBytes(ctx.root, path) || (folder === 'Papers' && (name(title).toLowerCase() === 'legend' || await readBytes(ctx.root, highlightsPath(path))))) path = folder + '/' + name(title) + ' ' + id.slice(0, 8) + '.md';
     return write(ctx, path, createNote({ id, ...props }, body), null);
   }
   async function patch(ctx: FileContext, n: ParsedNote, p: Properties, body?: BodyEdit, title?: string): Promise<Result<ParsedNote>> {
@@ -375,11 +378,19 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
     async getSettings() {
       const settings = await readSettings();
       const ctx = settings.folder ? await openWorkspace(settings.folder).catch(() => null) : null;
-      return { ...settings, deskId: ctx?.deskId ?? null, oneDriveAvailable: !!oneDrive, oneDriveAccount: await oneDrive?.accountName() ?? null };
+      // An unreadable desk file must not stop the app from opening.
+      const legend = ctx ? await readLegend(ctx, settings.legend).catch(() => settings.legend) : settings.legend;
+      return { ...settings, legend, deskId: ctx?.deskId ?? null, oneDriveAvailable: !!oneDrive, oneDriveAccount: await oneDrive?.accountName() ?? null };
     },
-    async updateSettings(p) {
+    async updateSettings({ legend, ...p }) {
       if (who === 'agent') return fail('notAllowed', 'Agents cannot change settings.');
-      try { const settings = (await saveSettings(p))!; invalidateZotero(settings.zoteroFolder); notify(); return ok(settings); } catch { return fail('storage', 'Could not save settings.'); }
+      // The colour meanings belong to the desk; the rest to this computer.
+      if (legend) { const saved = await mutate(ctx => writeLegend(ctx, legend)); if (!saved.ok) return saved; }
+      try {
+        const settings = (await saveSettings(p))!; invalidateZotero(settings.zoteroFolder); notify();
+        const ctx = await context();
+        return ok(ctx ? { ...settings, legend: await readLegend(ctx, settings.legend) } : settings);
+      } catch { return fail('storage', 'Could not save settings.'); }
     },
     async createDesk(folder) {
       if (who === 'agent') return fail('notAllowed', 'Agents cannot open desks.');
@@ -447,6 +458,15 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
       const group=copies(ref), p=group?.[0];
       if(!p || !group) return null;
       return { paper:{id:null,title:p.title,authors:p.authors,year:p.year,venue:p.venue,doi:p.doi,zoteroKeys:group.map(c=>c.ref),citekeys:group.flatMap(c=>c.citekey?[c.citekey]:[]),status:null,tags:[],why:'',added:null,hasNotes:false,newNotes:group.some(c=>c.annotationCount>0),zoteroLink:p.link},myNotes:'',myNotesVersion:versionOf(ctx),imported:null,tasks:[],similar:[],toExplore:[],exploreCode:'' };
+    },
+    async getPaperGraph() {
+      const ctx = await context(); if (!ctx) return { papers: [], similar: [] };
+      const notes = (await indexWorkspace(ctx)).notes.filter(n => n.kind === 'paper');
+      const papers = await Promise.all(notes.map(async n => {
+        const tags = (await imported(ctx, n))?.tags;
+        return { id: n.id, title: n.title, authors: arr(n, 'authors'), year: n.properties['year'] as number | null ?? null, status: nullable(n, 'status') as PaperCard['status'], tags: arr(n, 'tags'), zoteroTags: Array.isArray(tags) ? tags : [] };
+      }));
+      return { papers, similar: similarPairs(notes.map(n => ({ id: n.id, similar: arr(n, 'similar') }))) };
     },
     async updatePaper(ref, { expected, ...p }) { return mutate(async (ctx, idx) => {
       // The screen names the one value it showed: a newer one is not overwritten.
@@ -652,7 +672,7 @@ export function createDesk({ who, oneDrive }: { who: 'user' | 'agent'; oneDrive?
     if (who === 'agent') return fail('notAllowed','Agents cannot open desks.');
     try { const ctx = await openWorkspace(folder); const settings = (await saveSettings({folder:ctx.root,storage:null}))!; await watchCurrent(); await syncService(); notify(); return ok(settings); } catch(error) { return fail('storage',reason(error)); }
   }
-  const reads = new Set<keyof Desk>(['overview', 'search', 'readNote', 'listTasks', 'listWork', 'listMeetings', 'listThoughts', 'listPapers', 'getPaper', 'getHighlightPicture', 'getZoteroStatus', 'listZoteroCollections', 'listZoteroPapers', 'listAiLog', 'listBrokenFiles', 'listActivity', 'getSyncState', 'listConflicts']);
+  const reads = new Set<keyof Desk>(['overview', 'search', 'readNote', 'listTasks', 'listWork', 'listMeetings', 'listThoughts', 'listPapers', 'getPaper', 'getPaperGraph', 'getHighlightPicture', 'getZoteroStatus', 'listZoteroCollections', 'listZoteroPapers', 'listAiLog', 'listBrokenFiles', 'listActivity', 'getSyncState', 'listConflicts']);
   const writes = new Set<keyof Desk>(['addTask', 'setTaskDone', 'setTaskDue', 'makeTask', 'addWork', 'updateWork', 'addMeeting', 'updateMeeting', 'addThought', 'updateThought', 'updatePaper', 'saveMyNotes', 'addPaperNote', 'addToExplore', 'removeToExplore', 'setSimilar', 'importPaperNotes', 'logDone', 'syncNow']);
   return new Proxy(desk, {
     get(target, property: keyof Desk) {

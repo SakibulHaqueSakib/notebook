@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Button, ErrorLine } from './bits';
 import { flushDraft, resolveDraft, typeDraft, useDraft, type DraftSpec } from './drafts';
 
-export function Field({ label, value, className, ...spec }: DraftSpec & { label: string; value: string; className: string }) {
+export function Field({ label, value, className, placeholder, ...spec }: DraftSpec & { label: string; value: string; className: string; placeholder?: string }) {
   const draft = useDraft(spec, { text: value, version: '' });
   // While the cursor is in it, the field shows what was typed, not the desk's tidied form.
   const [typed, setTyped] = useState<string | null>(null);
@@ -13,6 +13,7 @@ export function Field({ label, value, className, ...spec }: DraftSpec & { label:
         type="text"
         className={className}
         aria-label={label}
+        placeholder={placeholder}
         value={typed ?? draft.text}
         onFocus={() => setTyped(draft.text)}
         onBlur={() => {

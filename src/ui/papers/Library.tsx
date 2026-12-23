@@ -1,5 +1,5 @@
 /** The tree, and next to it the papers on your desk or in one collection. */
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import type { Desk, PaperCard, PaperRef, PaperStatus, ZoteroPaper, ZoteroRef } from '../../shared/types';
 import { ago, Button, Empty, ErrorLine, plural, report, Screen, Segmented, Tag, useApp, useData } from '../parts';
 import { ImportButton, StatusPicker, ZoteroButton } from './bits';
@@ -125,7 +125,7 @@ const FILTERS = [
   ['read', 'Read'],
 ] as const;
 
-export function Library() {
+export function Library({ switcher }: { switcher?: ReactNode }) {
   const { desk, go } = useApp();
   const { data, failed } = useData(loadLibrary);
   const [view, setView] = useState(() => localStorage.getItem(VIEW) ?? '');
@@ -216,6 +216,7 @@ export function Library() {
       }
       actions={
         <>
+          {switcher}
           {zotero?.checkedAt && <span className="section-meta num">Checked {ago(zotero.checkedAt)}</span>}
           <Button icon="refresh" disabled={checking || !zotero?.folder} onClick={check}>
             {checking ? 'Checking…' : 'Check Zotero'}

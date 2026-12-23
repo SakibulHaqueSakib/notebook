@@ -131,6 +131,7 @@ export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
 
   listPapers: z.tuple([z.strictObject({ status: paperStatus.optional() })]),
   getPaper: z.tuple([paperRef]),
+  getPaperGraph: nothing,
   updatePaper: z.tuple([
     paperRef,
     z.strictObject({

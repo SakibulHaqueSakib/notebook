@@ -3,6 +3,7 @@
  * browser (`npm run dev:web`), so: no Node, no Electron. Changes last until reload.
  * ponytail: stands in for the real desk, so no parsing or files; delete once `src/node/desk.ts` exists.
  */
+import { similarPairs } from '../core/graph';
 import { annotationLink, zoteroLink } from '../core/highlights';
 import { LOOSE_TASKS_ID } from '../shared/app';
 import type {
@@ -637,6 +638,16 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
     getPaper: async (ref) => {
       const card = peek(ref);
       return card ? page(card) : null;
+    },
+    getPaperGraph: async () => {
+      const own = papers.filter((p) => p.id);
+      return copy({
+        papers: own.map((p, i) => ({
+          id: p.id as string, title: p.title, authors: p.authors, year: p.year, status: p.status, tags: p.tags,
+          zoteroTags: p.hasNotes && i % 3 === 0 ? ['Hydrology'] : [],
+        })),
+        similar: similarPairs(own.map((p) => ({ id: p.id as string, similar: similar.filter(([a]) => a === p.id).map(([, b]) => b) }))),
+      });
     },
     updatePaper: async (ref, { status, tags, why }) => {
       const result = editPaper(ref, (card) => {
