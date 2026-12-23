@@ -117,7 +117,7 @@ function conflictInfo(copyPath: string): { path: string; device: string; at: str
 }
 
 /** Download and verify a whole desk before publishing the local folder or its base. */
-export async function downloadDesk(remote: Remote, folder: string): Promise<Result<FileContext>> {
+export async function downloadDesk(remote: Remote, folder: string, keepBase = false): Promise<Result<FileContext>> {
   let staging: string | undefined;
   try {
     const root = path.resolve(folder);
@@ -150,7 +150,7 @@ export async function downloadDesk(remote: Remote, folder: string): Promise<Resu
       if ((await fs.readdir(root)).length) return error('Choose an empty folder.', 'invalid');
       await fs.rmdir(root);
       await fs.rename(ctx.root, root);
-      await atomicWrite(path.join(deskStateDir(id), 'base.json'), Buffer.from(JSON.stringify(base)));
+      if (!keepBase) await atomicWrite(path.join(deskStateDir(id), 'base.json'), Buffer.from(JSON.stringify(base)));
       return ok(finalCtx);
     });
   } catch (cause) { return error(message(cause)); }
@@ -159,6 +159,8 @@ export async function downloadDesk(remote: Remote, folder: string): Promise<Resu
 
 export interface SyncOptions {
   deviceName: string;
+  manual?: boolean;
+  temporaryBase?: boolean;
   target?: StorageTarget | null;
   /** Called on state changes and after each completed file. */
   onChange?: () => void;
@@ -166,6 +168,7 @@ export interface SyncOptions {
   /** Optional provider factory for OneDrive or tests. */
   remote?: (target: StorageTarget) => Remote;
   oneDrive?: (target: StorageTarget) => Remote;
+  googleDrive?: (target: StorageTarget) => Remote;
   /** Test interruption hook, called after each durable mutation. */
   afterStep?: (step: string) => void | Promise<void>;
 }
@@ -177,6 +180,7 @@ export class SyncService {
   private approval: string | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   private pending: ReturnType<typeof setTimeout> | null = null;
+  private changesDuringConnection = false;
   constructor(private readonly ctx: FileContext | null, private readonly options: SyncOptions) {
     this.target = options.target ?? null;
     this.state = { status: this.target ? 'idle' : 'off', lastSyncAt: null, problem: null, removals: null, conflicts: 0 };
@@ -187,6 +191,10 @@ export class SyncService {
   }
   private remote(target: StorageTarget): Remote {
     if (this.options.remote) return this.options.remote(target);
+    if (target.kind === 'googledrive') {
+      if (!this.options.googleDrive) throw new Error('Google Drive is not available');
+      return this.options.googleDrive(target);
+    }
     if (target.kind === 'onedrive') {
       if (!this.options.oneDrive) throw new Error('OneDrive is not available');
       return this.options.oneDrive(target);
@@ -206,11 +214,13 @@ export class SyncService {
   }
   private async step(name: string): Promise<void> { await this.options.afterStep?.(name); }
   private baseFile(): string { return path.join(deskStateDir(this.context().deskId), 'base.json'); }
-  private async loadBase(remote: Remote): Promise<Base> {
-    const empty: Base = { deskId: this.context().deskId, remoteId: remote.id, files: Object.create(null) as Record<string, Version> };
+  private copyBase: Base | undefined;
+  private async loadBase(remote: Remote | null): Promise<Base> {
+    const empty: Base = { deskId: this.context().deskId, remoteId: remote?.id ?? '', files: Object.create(null) as Record<string, Version> };
+    if (this.options.temporaryBase) return this.copyBase ?? empty;
     try {
       const raw = JSON.parse(await fs.readFile(this.baseFile(), 'utf8')) as Base;
-      if (raw.deskId !== empty.deskId || raw.remoteId !== remote.id) return empty;
+      if (raw.deskId !== empty.deskId || (remote && raw.remoteId !== remote.id)) return empty;
       for (const [rel, hash] of Object.entries(raw.files)) {
         if (!/^[a-f0-9]{64}$/.test(hash)) throw new Error('Invalid sync base');
         empty.files[rel] = hash;
@@ -221,7 +231,8 @@ export class SyncService {
     } catch (cause) { if (isMissing(cause)) return empty; throw cause; }
   }
   private async saveBase(base: Base): Promise<void> {
-    await atomicWrite(this.baseFile(), Buffer.from(JSON.stringify(base)));
+    if (this.options.temporaryBase) this.copyBase = base;
+    else await atomicWrite(this.baseFile(), Buffer.from(JSON.stringify(base)));
     await this.step('base');
   }
   private async verifySeparate(remote: Remote): Promise<void> {
@@ -232,7 +243,7 @@ export class SyncService {
     }
   }
   private progress(completed: number, total: number, phase: 'scan' | 'apply'): void {
-    if (this.state.status === 'syncing') this.update({ progress: { completed, total, text: 'Syncing ' + completed + ' of ' + total } });
+    if (this.state.status === 'syncing') this.update({ progress: { completed, total, text: (phase === 'scan' ? 'Checking ' : 'Syncing ') + completed + ' of ' + total + ' files' } });
     this.options.onProgress?.(completed, total, phase);
   }
   private async scan(remote: Remote, base?: Base, force = true): Promise<{ local: Snapshot; remote: Snapshot }> {
@@ -262,7 +273,21 @@ export class SyncService {
     }
     return { local, remote: remoteFiles };
   }
-  async getSyncState(): Promise<SyncState> { return { ...this.state }; }
+  async getSyncState(): Promise<SyncState> {
+    if (this.options.manual && this.target && this.ctx && this.state.status !== 'syncing') {
+      const ctx = this.ctx;
+      // The pending count uses only local data, including when cloud sign-in has expired.
+      let remote: Remote | null = null;
+      try { remote = this.remote(this.target); } catch { /* Use the last local base. */ }
+      const base = await this.loadBase(remote);
+      const local = await snapshot(await listFolder(ctx.root), rel => readBytes(ctx.root, rel));
+      const names = new Set([...local.keys(), ...Object.keys(base.files)]);
+      names.delete('desk.json');
+      const waiting = [...names].filter(rel => version(local.get(rel) ?? null) !== (base.files[rel] ?? null)).length;
+      return { ...this.state, waiting, conflicts: [...local.keys()].filter(rel => conflictInfo(rel)).length };
+    }
+    return { ...this.state };
+  }
   async previewStorage(target: StorageTarget): Promise<Result<StoragePreview>> {
     try {
       const remote = this.remote(target);
@@ -351,6 +376,7 @@ export class SyncService {
     // Independent paths use a small batch so a slow mount can make progress on
     // other files. Process conflicts alone because they can create a second path.
     let index = 0;
+    this.progress(0, list.length, 'apply');
     while (index < list.length) {
       const batch: Plan[] = [];
       do {
@@ -561,14 +587,21 @@ export class SyncService {
       });
     } catch (cause) { return error(message(cause)); }
   }
-  start(): void {
-    if (this.timer) return;
-    if (this.target) void this.syncNow(false);
+  start(alreadySynced = false): void {
+    if (this.options.manual || this.timer) return;
+    if (this.target && !alreadySynced) void this.syncNow(false);
     this.timer = setInterval(() => { if (this.target) void this.syncNow(false); }, 600_000);
     this.timer.unref();
+    if (alreadySynced && this.changesDuringConnection) this.localChanged();
+    this.changesDuringConnection = false;
   }
   localChanged(): void {
-    if (!this.target || !this.timer) return;
+    if (this.options.manual) return;
+    if (!this.timer) {
+      if (this.running) this.changesDuringConnection = true;
+      return;
+    }
+    if (!this.target) return;
     if (this.pending) clearTimeout(this.pending);
     this.pending = setTimeout(() => {
       this.pending = null;

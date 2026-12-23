@@ -308,6 +308,8 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
     zoteroFolder: empty ? null : '/demo/Zotero',
     storage: empty ? null : { kind: 'folder', path: '/demo/Cloud/Notebook' },
     oneDriveAvailable: true,
+    googleDriveAvailable: true,
+    googleDriveAccount: null,
     oneDriveAccount: null,
   };
   let zotero: ZoteroStatus = { folder: settings.zoteroFolder, checkedAt: empty ? null : at(0, '09:00'), papersWithNewNotes: empty ? 0 : 2, problem: null };
@@ -486,6 +488,7 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
     problem: null,
     removals: null,
     conflicts: conflicts.length,
+    waiting: settings.syncMode === 'manual' && settings.storage ? 0 : undefined,
   });
   const counts = (n: number): VaultCounts => ({ thoughts: n * 5, meetings: n * 4, work: n * 6, papers: n * 12, toExplore: n * 3, aiLog: n * 7, tasks: n * 30, highlights: n * 140, pictures: n * 2 });
   const problems = [{ path: 'PhD/Meetings/broken.md', message: 'The properties at the top cannot be read.' }];
@@ -749,6 +752,10 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
       setSettings({ storage: null });
       return ok(syncState());
     },
+    signInGoogleDrive: async () => { setSettings({ googleDriveAccount: 'Signed in' }); return ok('Signed in'); },
+    signOutGoogleDrive: async () => { setSettings({ googleDriveAccount: null }); return ok(null); },
+    listGoogleDriveFolders: async () => ok([{ id: 'demo-drive-id', name: 'Notebook' }]),
+    createGoogleDriveFolder: async () => ok('new-demo-drive-id'),
     signInOneDrive: async () => {
       setSettings({ oneDriveAccount: 'demo@university.example' });
       return ok('demo@university.example');
@@ -758,6 +765,9 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
       return ok(null);
     },
     listOneDriveFolders: async (path) => ok(path ? [] : ['Documents', 'Notebook']),
+    saveCopy: async () => ok(null),
+    previewCopy: async () => ok({ upload: 0, download: 5, differ: 1, remoteIsNew: false }),
+    bringCopy: async (_file, folder) => { if (folder) setSettings({ folder }); return ok(null); },
     syncNow: async () => {
       if (!settings.storage) return fail('notAllowed', 'Connect storage first.');
       lastSyncAt = new Date().toISOString();

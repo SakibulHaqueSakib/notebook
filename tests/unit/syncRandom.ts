@@ -3,7 +3,7 @@ import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { historyEntries, readBytes, readHistory } from '../../src/node/files';
 import type { FileContext } from '../../src/node/files';
-import { FolderRemote, listFolder } from '../../src/node/remotes/folder';
+import { FolderRemote, listFolder, type Remote } from '../../src/node/remotes/folder';
 import { createDesk } from '../../src/node/desk';
 import { saveSettings } from '../../src/node/settings';
 import { SyncService } from '../../src/node/sync';
@@ -17,7 +17,7 @@ const ROUNDS = 100;
  * Both computers save Tasks.md, papers and meetings, also while files travel; conflicts are decided at random.
  * After every round each version ever saved is on a desk, in a conflict, in Older versions or in the storage trash.
  */
-export const randomRounds = (start: number) => test('two computers, seeded rounds with typing during transfers: every version stays findable (seed ' + start + ')', async () => {
+export const randomRounds = (start: number, alternative?: { remote: () => Remote; bytes: () => Buffer[] }) => test('two computers, seeded rounds with typing during transfers: every version stays findable (seed ' + start + ')', async () => {
   const other: FileContext = { deskId: ctx.deskId, root: path.join(dir, 'other') };
   await fs.mkdir(other.root);
   await fs.writeFile(path.join(other.root, 'desk.json'), marker);
@@ -53,7 +53,7 @@ export const randomRounds = (start: number) => test('two computers, seeded round
   const desks: ReturnType<typeof createDesk>[] = [];
   for (const [index, context] of contexts.entries()) {
     use(index);
-    const remote = new FolderRemote(remoteRoot);
+    const remote = alternative?.remote() ?? new FolderRemote(remoteRoot);
     const read = remote.read.bind(remote);
     const replace = remote.replace.bind(remote);
     const interrupt = async () => { if (typing === index && random(5) === 0) await type(index); };
@@ -103,13 +103,14 @@ export const randomRounds = (start: number) => test('two computers, seeded round
   async function findable(round: number): Promise<void> {
     const found = new Set<string>();
     const add = (list: string[]) => { for (const token of list) found.add(token); };
-    for (const root of [...contexts.map(c => c.root), remoteRoot]) {
+    for (const root of [...contexts.map(c => c.root), ...(alternative ? [] : [remoteRoot])]) {
       for (const entry of await fs.readdir(root, { recursive: true })) {
         if (entry.startsWith('.notebook-trash')) continue;
         expect(path.basename(entry), 'round ' + round).not.toMatch(/^\.notebook-tmp-|\.tmp$/);
       }
       for (const rel of await listFolder(root)) add(tokens((await readBytes(root, rel))!.bytes));
     }
+    if (alternative) for (const bytes of alternative.bytes()) add(tokens(bytes));
     const trash = path.join(remoteRoot, '.notebook-trash');
     for (const name of await fs.readdir(trash).catch(() => [])) {
       if (/^[a-f0-9]{64}$/.test(name)) add(words.get(name) ?? words.set(name, tokens(await fs.readFile(path.join(trash, name)))).get(name)!);
@@ -132,8 +133,17 @@ export const randomRounds = (start: number) => test('two computers, seeded round
     for (const index of [0, 1, 0]) await syncComputer(index, true);
     while (await resolve(0)) { /* until none are left */ }
     for (const index of [0, 1, 0]) await syncComputer(index, true);
-    await equalFolders(ctx.root, remoteRoot);
-    await equalFolders(other.root, remoteRoot);
+    if (alternative) {
+      const remote = alternative.remote();
+      const names = await remote.list();
+      for (const context of contexts) {
+        expect(await listFolder(context.root)).toEqual(names);
+        for (const rel of names) expect((await readBytes(context.root, rel))?.version).toBe((await remote.read(rel))?.version);
+      }
+    } else {
+      await equalFolders(ctx.root, remoteRoot);
+      await equalFolders(other.root, remoteRoot);
+    }
   }
 
   for (let round = 0; round < ROUNDS; round++) {

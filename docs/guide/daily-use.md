@@ -76,3 +76,11 @@ Every overwrite or removal keeps the previous copy on this computer for **90 day
 | `↑` / `↓` | Move between rows in lists, tasks, and the collection tree |
 | `←` / `→` | Move a focused Work card between columns; open/close a Zotero collection |
 | `Esc` | Close a dialog or clear a filter box |
+
+## Storage and copies
+
+In Settings, choose **When to sync**. Automatic sends changes as you work. **Only when I press Sync** waits until you press Sync in the sidebar. The sidebar counts local files waiting to sync. During a first upload you can keep working. The sidebar shows how many files have synced. Agents cannot start a manual sync.
+
+If enabled in your build, sign in to Google Drive, choose a Notebook folder or make a new one, and review the preview before connecting.
+
+**Save a copy** creates a ZIP containing the desk files. **Bring in a copy** previews what will be brought in, keeps both versions of different notes, and never removes files. Choose a new location for a ZIP during first run. If you already have a desk open, only copies of that desk can be brought in.

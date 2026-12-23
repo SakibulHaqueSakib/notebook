@@ -4,6 +4,7 @@ import { APP_NAME } from '../../shared/app';
 import type { AgentAccess, Desk, WorkspaceSettings } from '../../shared/types';
 import { Button, ErrorLine, Icon, report, useApp, useData } from '../parts';
 import { Place, StoragePicker } from '../settings/StoragePicker';
+import { CopyPicker } from '../settings/CopyPicker';
 import { VaultImport } from '../settings/VaultImport';
 import { AGENT_CHOICES } from '../settings/words';
 import '../settings/settings.css';
@@ -14,11 +15,12 @@ const loadSettings = async (desk: Desk) => {
 };
 
 const STEPS = ['Your desk', 'Storage', 'Zotero', 'Agents'];
-type Start = 'new' | 'open' | 'synced' | 'vault';
+type Start = 'new' | 'open' | 'synced' | 'vault' | 'copy';
 const STARTS: [Start, string, string][] = [
   ['new', 'Start a new desk', 'An empty desk for your notes, on this computer.'],
   ['open', 'Open a desk on this computer', 'You already have a desk folder here.'],
   ['synced', 'Open a synced desk', 'Your desk is in cloud storage or a synced folder.'],
+  ['copy', 'Bring in a copy', 'Open a desk saved as a ZIP file.'],
   ['vault', 'Bring in an Obsidian vault', 'Copies your notes into a new desk. The vault is only read.'],
 ];
 
@@ -129,6 +131,7 @@ function Steps({ settings, zoteroFolder }: { settings: WorkspaceSettings; zotero
             <Choices label="How to start" choices={STARTS} value={start} onChange={setStart} />
           </Step>
         )}
+        {step === 0 && sub === 'copy' && <Step title="Bring in a copy" about="Choose a saved desk." foot={back()}><CopyPicker firstRun onDone={next} /></Step>}
         {step === 0 && sub === 'new' && (
           <Step
             title="Where should your desk go?"

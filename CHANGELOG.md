@@ -2,6 +2,12 @@
 
 All notable changes to Notebook are listed here.
 
+## 0.2.0
+
+- Choose automatic or manual sync on each computer.
+- Connect Google Drive when the build has a Google desktop client ID.
+- Save and bring in desk copies as ZIP files.
+
 ## 0.1.0 — Unreleased
 
 First version of Notebook.

@@ -1,6 +1,6 @@
 import { APP_NAME } from '../../shared/app';
 import type { Desk, SyncState } from '../../shared/types';
-import { ago, Icon, plural, useApp, useData, type IconName, type ScreenName } from '../parts';
+import { ago, Button, Icon, plural, report, useApp, useData, type IconName, type ScreenName } from '../parts';
 
 const loadCounts = async (desk: Desk) => {
   const [overview, tasks, papers, sync] = await Promise.all([
@@ -19,18 +19,19 @@ const loadCounts = async (desk: Desk) => {
   };
 };
 
-function syncLabel({ status, conflicts, lastSyncAt }: SyncState): [look: string, text: string] {
+function syncLabel({ status, conflicts, lastSyncAt, waiting, progress }: SyncState): [look: string, text: string] {
   if (status === 'off') return ['offline', 'Not synced'];
   if (status === 'error') return ['error', 'Sync stopped'];
   if (status === 'needsApproval') return ['conflict', 'Sync needs you'];
+  if (waiting !== undefined && status === 'idle') return [conflicts ? 'conflict' : 'ok', plural(waiting, 'change') + ' waiting'];
   if (conflicts) return ['conflict', plural(conflicts, 'sync conflict')];
   if (status === 'offline') return ['offline', 'Offline'];
-  if (status === 'syncing') return ['ok', 'Syncing…'];
+  if (status === 'syncing') return ['ok', progress?.text ?? 'Syncing…'];
   return ['ok', lastSyncAt ? `Synced · ${ago(lastSyncAt)}` : 'Not synced yet'];
 }
 
 export function Rail({ onSearch }: { onSearch: () => void }) {
-  const { route, go, quickAdd } = useApp();
+  const { route, go, quickAdd, desk } = useApp();
   const { data } = useData(loadCounts);
   const [look, label] = data ? syncLabel(data.sync) : ['ok', ''];
 
@@ -88,6 +89,7 @@ export function Rail({ onSearch }: { onSearch: () => void }) {
           <span className="sync-dot" aria-hidden="true" />
           <span>{label}</span>
         </button>
+        {data?.sync.waiting !== undefined && <Button small onClick={() => void desk.syncNow().then(report)}>Sync</Button>}
         {item('settings', 'settings', 'Settings')}
       </div>
     </aside>

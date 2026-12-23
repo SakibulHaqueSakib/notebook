@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { APP_NAME } from '../shared/app';
 import { createFakeDesk } from './fakeDesk';
 import { createDesk } from '../node/desk';
+import { GoogleDriveAuth } from '../node/googledriveAuth';
 import { OneDriveAuth } from '../node/onedriveAuth';
 import { readSettings } from '../node/settings';
 import { NewerDeskError, openWorkspace } from '../node/workspace';
@@ -66,13 +67,17 @@ if (nodeMode) {
           return;
         }
         const clientId = (import.meta as ImportMeta & { env: Record<string, string | undefined> }).env.MAIN_VITE_NOTEBOOK_ONEDRIVE_CLIENT_ID;
-        const oneDrive = clientId ? new OneDriveAuth(clientId, {
+        const tokenStorage = {
           available: async () => await safeStorage.isAsyncEncryptionAvailable() &&
             (process.platform !== 'linux' || !['basic_text', 'unknown'].includes(safeStorage.getSelectedStorageBackend())),
-          encrypt: text => safeStorage.encryptStringAsync(text),
-          decrypt: async bytes => (await safeStorage.decryptStringAsync(bytes)).result,
-        }, url => shell.openExternal(url)) : undefined;
-        serve(process.env.NOTEBOOK_FAKE === '1' ? createFakeDesk() : createDesk({ who: 'user', oneDrive }));
+          encrypt: (text: string) => safeStorage.encryptStringAsync(text),
+          decrypt: async (bytes: Buffer) => (await safeStorage.decryptStringAsync(bytes)).result,
+        };
+        const oneDrive = clientId ? new OneDriveAuth(clientId, tokenStorage, url => shell.openExternal(url)) : undefined;
+        const env = (import.meta as ImportMeta & { env: Record<string, string | undefined> }).env;
+        const googleId = env.MAIN_VITE_NOTEBOOK_GOOGLE_CLIENT_ID;
+        const googleDrive = googleId ? new GoogleDriveAuth(googleId, env.MAIN_VITE_NOTEBOOK_GOOGLE_CLIENT_SECRET ?? '', tokenStorage, url => shell.openExternal(url)) : undefined;
+        serve(process.env.NOTEBOOK_FAKE === '1' ? createFakeDesk() : createDesk({ who: 'user', oneDrive, googleDrive }));
         createWindow();
         app.on('activate', () => {
           if (BrowserWindow.getAllWindows().length === 0) createWindow();

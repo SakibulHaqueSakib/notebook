@@ -35,6 +35,7 @@ const names = z.array(str);
 const storageTarget = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('folder'), path: id }),
   z.strictObject({ kind: z.literal('onedrive'), path: str }),
+  z.strictObject({ kind: z.literal('googledrive'), path: id }),
 ]);
 
 export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
@@ -42,6 +43,7 @@ export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
   updateSettings: z.tuple([
     z.strictObject({
       setupDone: z.boolean().optional(),
+      syncMode: z.enum(['automatic', 'manual']).optional(),
       deviceName: id.optional(),
       theme: z.enum(['system', 'light', 'dark']).optional(),
       agentAccess: z.enum(['off', 'read', 'write']).optional(),
@@ -172,8 +174,15 @@ export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
   disconnectStorage: nothing,
   openSyncedDesk: z.tuple([storageTarget, id]),
   signInOneDrive: nothing,
+  signInGoogleDrive: nothing,
+  signOutGoogleDrive: nothing,
+  listGoogleDriveFolders: nothing,
+  createGoogleDriveFolder: nothing,
   signOutOneDrive: nothing,
   listOneDriveFolders: z.tuple([str]),
+  saveCopy: z.tuple([id]),
+  previewCopy: z.tuple([id]),
+  bringCopy: z.tuple([id, id.nullable()]),
   syncNow: nothing,
   approveRemovals: z.tuple([id]),
   listConflicts: nothing,
@@ -183,6 +192,7 @@ export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
 export const shellArgs: ArgSchemas<Shell, keyof Shell> = {
   openLink: z.tuple([str]),
   pickFolder: nothing,
+  pickCopy: z.tuple([z.boolean()]),
   suggestedFolder: nothing,
   appVersion: nothing,
 };

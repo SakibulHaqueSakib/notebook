@@ -1,7 +1,7 @@
 /** Choose where to sync: look first (counts), then confirm. Also used to fetch a desk on first run. */
 import { useEffect, useState } from 'react';
-import type { StoragePreview, StorageTarget, WorkspaceSettings } from '../../shared/types';
-import { Button, ErrorLine, plural, report, useApp } from '../parts';
+import type { Desk, StoragePreview, StorageTarget, WorkspaceSettings } from '../../shared/types';
+import { Button, ErrorLine, plural, report, useApp, useData } from '../parts';
 
 function OneDrive({ account, choose }: { account: string | null; choose: (target: StorageTarget) => void }) {
   const { desk } = useApp();
@@ -64,6 +64,23 @@ function OneDrive({ account, choose }: { account: string | null; choose: (target
   );
 }
 
+function GoogleDrive({ account, choose, mode }: { account: string | null; choose: (target: StorageTarget) => void; mode: 'connect' | 'open' }) {
+  const { desk } = useApp();
+  const [folders, setFolders] = useState<{ id: string; name: string }[] | null>(null);
+  const load = async () => {
+    const result = await desk.listGoogleDriveFolders();
+    if (report(result)) setFolders(result.value);
+  };
+  if (!account) return <Button onClick={() => void desk.signInGoogleDrive().then(async r => { if (report(r)) await load(); })}>Sign in to Google Drive</Button>;
+  return <div className="onedrive">
+    <p className="section-meta">{account} · <button type="button" className="link" onClick={() => void desk.signOutGoogleDrive().then(report)}>Sign out</button></p>
+    {folders === null ? <Button onClick={() => void load()}>Find Google Drive desks</Button> : <ul className="folder-list">
+      {folders.map(folder => <li key={folder.id}><Button icon="folder" small onClick={() => choose({ kind: 'googledrive', path: folder.id })}>{folder.name} · {folder.id.slice(-6)}</Button></li>)}
+    </ul>}
+    {mode === 'connect' && <Button onClick={() => void desk.createGoogleDriveFolder().then(r => { if (report(r)) choose({ kind: 'googledrive', path: r.value }); })}>New Google Drive folder</Button>}
+  </div>;
+}
+
 /** The place for a new desk: the suggested folder (made if it is not there), or another one. */
 export function Place({ disabled, onChoose }: { disabled?: boolean; onChoose: (folder: string) => void }) {
   const { shell } = useApp();
@@ -86,6 +103,8 @@ export function Place({ disabled, onChoose }: { disabled?: boolean; onChoose: (f
   );
 }
 
+const loadSync = (desk: Desk) => desk.getSyncState();
+
 /** `connect`: the open desk. `open`: bring the desk found there down to this computer. */
 export function StoragePicker({
   settings,
@@ -100,6 +119,7 @@ export function StoragePicker({
   const [found, setFound] = useState<{ target: StorageTarget; preview: StoragePreview } | null>(null);
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
+  const { data: sync } = useData(loadSync);
 
   const look = async (target: StorageTarget) => {
     setProblem('');
@@ -162,10 +182,14 @@ export function StoragePicker({
           <Button disabled={busy} icon="folder" onClick={() => void pick()}>
             Choose a synced folder
           </Button>
+          {settings.googleDriveAvailable && <GoogleDrive account={settings.googleDriveAccount ?? null} mode={mode} choose={t => void look(t)} />}
           {settings.oneDriveAvailable && <OneDrive account={settings.oneDriveAccount} choose={(t) => void look(t)} />}
         </div>
       )}
-      {busy && <p className="section-meta" role="status">Working…</p>}
+      {busy && <p className="section-meta" role="status">
+        {sync?.status === 'syncing' ? sync.progress?.text ?? 'Syncing…' : 'Working…'}
+        {mode === 'connect' && found && ' You can keep working while this runs.'}
+      </p>}
     </div>
   );
 }

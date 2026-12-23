@@ -133,7 +133,8 @@ test('AI log: tick a check and undo a change', async () => {
 test('first run with the real desk: new desk, skip, agents off', async () => {
   await start(false);
   await expect(heading('Choose how to start')).toBeVisible();
-  await expect(page.getByRole('radio')).toHaveCount(4);
+  await expect(page.getByRole('radio')).toHaveCount(5);
+  await expect(page.getByRole('radio', { name: /^Bring in a copy/ })).toBeVisible();
   const found: string[] = [];
   await axe('first run', found);
   await button('Continue').click();

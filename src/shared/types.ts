@@ -471,7 +471,7 @@ export type Theme = 'system' | 'light' | 'dark';
 export type AgentAccess = 'off' | 'read' | 'write';
 
 /** Where the desk syncs to. `path` is a local folder, or a folder inside OneDrive. */
-export type StorageTarget = { kind: 'folder'; path: string } | { kind: 'onedrive'; path: string };
+export type StorageTarget = { kind: 'folder'; path: string } | { kind: 'onedrive'; path: string } | { kind: 'googledrive'; path: string };
 
 /** Settings of this computer. Not synced. */
 export interface WorkspaceSettings {
@@ -488,15 +488,18 @@ export interface WorkspaceSettings {
   legend: Legend;
   zoteroFolder: string | null;
   storage: StorageTarget | null;
+  syncMode?: 'automatic' | 'manual';
   /** False when the build has no app registration id: hide OneDrive. */
   oneDriveAvailable: boolean;
   oneDriveAccount: string | null;
+  googleDriveAvailable?: boolean;
+  googleDriveAccount?: string | null;
 }
 
 export type SettingsPatch = Partial<
   Pick<
     WorkspaceSettings,
-    'setupDone' | 'deviceName' | 'theme' | 'agentAccess' | 'legend' | 'zoteroFolder'
+    'setupDone' | 'deviceName' | 'theme' | 'agentAccess' | 'legend' | 'zoteroFolder' | 'syncMode'
   >
 >;
 
@@ -509,6 +512,7 @@ export interface SyncState {
   /** Set when status is `needsApproval`: the run stopped before removing many files. */
   removals: { runId: string; paths: string[] } | null;
   conflicts: number;
+  waiting?: number;
   progress?: { completed: number; total: number; text: string };
 }
 
@@ -686,9 +690,16 @@ export interface Desk {
   openSyncedDesk(target: StorageTarget, folder: string): Promise<Result<WorkspaceSettings>>;
   /** Sign in using the system browser. Value: the account name. */
   signInOneDrive(): Promise<Result<string>>;
+  signInGoogleDrive(): Promise<Result<string>>;
+  signOutGoogleDrive(): Promise<Result>;
+  listGoogleDriveFolders(): Promise<Result<{ id: string; name: string }[]>>;
+  createGoogleDriveFolder(): Promise<Result<string>>;
   signOutOneDrive(): Promise<Result>;
   /** Folder names directly under `path` (`''` = top). */
   listOneDriveFolders(path: string): Promise<Result<string[]>>;
+  saveCopy(file: string): Promise<Result>;
+  previewCopy(file: string): Promise<Result<StoragePreview>>;
+  bringCopy(file: string, folder: string | null): Promise<Result>;
   syncNow(): Promise<Result<SyncState>>;
   /** Go ahead with the removals a run stopped on. */
   approveRemovals(runId: string): Promise<Result<SyncState>>;
@@ -706,6 +717,7 @@ export interface Shell {
   openLink(url: string): Promise<Result>;
   /** System folder picker; null if cancelled. */
   pickFolder(): Promise<string | null>;
+  pickCopy(save: boolean): Promise<string | null>;
   /** Where a new desk can go without being picked: a folder with the app's name in the home folder. */
   suggestedFolder(): Promise<string>;
   appVersion(): Promise<string>;
