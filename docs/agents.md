@@ -32,7 +32,7 @@ Claude Code:
 claude mcp add --transport stdio notebook -- notebook mcp
 ```
 
-Antigravity (Gemini), for the app and the `agy` command line:
+Antigravity (Gemini models), with its `agy` command line:
 
 ```sh
 agy mcp add notebook -- notebook mcp

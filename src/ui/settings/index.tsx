@@ -27,7 +27,7 @@ const CLIENTS = [
   ['claudeCode', 'Claude Code', 'Run this in a terminal.'],
   ['claudeDesktop', 'Claude Desktop', 'Add this to claude_desktop_config.json.'],
   ['codex', 'Codex', 'Add this to ~/.codex/config.toml.'],
-  ['antigravity', 'Antigravity', 'For Gemini. Run this in a terminal; the Antigravity app and agy share it.'],
+  ['antigravity', 'Antigravity', 'For Gemini models. Run this in a terminal.'],
   ['other', 'Other apps', 'For any AI app that takes MCP servers. Add this where it lists them.'],
 ] as const;
 
