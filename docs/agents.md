@@ -20,6 +20,8 @@ notebook complete_task --help
 
 The command-specific help describes the JSON input. Lists accept `limit` and `offset` and return the next offset when more items are available.
 
+On a Mac the command is inside the app: use `/Applications/Notebook.app/Contents/MacOS/Notebook` in place of `notebook`, here and in the settings below. **Settings** shows the setup text with the right path.
+
 ## MCP
 
 The installed executable starts an MCP server over standard input and output with the argument `mcp`. It can run alongside the desktop app. Use the full path to the AppImage or installed executable on systems where the command is unavailable on PATH.

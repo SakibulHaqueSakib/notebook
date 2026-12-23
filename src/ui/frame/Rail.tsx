@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { APP_NAME } from '../../shared/app';
 import type { Desk, SyncState } from '../../shared/types';
-import { ago, Button, Icon, onPhone, plural, report, useApp, useData, type IconName, type ScreenName } from '../parts';
+import { ago, Button, Icon, MOD, onPhone, plural, report, useApp, useData, type IconName, type ScreenName } from '../parts';
 
 const loadCounts = async (desk: Desk) => {
   const [overview, tasks, papers, sync] = await Promise.all([
@@ -78,9 +78,9 @@ export function Rail({ onSearch }: { onSearch: () => void }) {
             <Icon name="search" small />
             Search
           </span>
-          <span className="kbd">Ctrl+K</span>
+          <span className="kbd">{MOD}K</span>
         </button>
-        <button type="button" className="rail-add-btn" onClick={() => quickAdd()} aria-label="Quick add (Ctrl+N)" title="Quick add (Ctrl+N)">
+        <button type="button" className="rail-add-btn" onClick={() => quickAdd()} aria-label={`Quick add (${MOD}N)`} title={`Quick add (${MOD}N)`}>
           <Icon name="plus" small />
         </button>
       </div>

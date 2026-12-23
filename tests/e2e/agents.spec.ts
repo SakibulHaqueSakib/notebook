@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import electron from 'electron';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
@@ -30,7 +31,8 @@ test('agents use stdio, share a desk and obey live access levels', async () => {
       clients.push(client);
       const packaged = process.env.NOTEBOOK_TEST_BINARY;
       await client.connect(new StdioClientTransport({
-        command: packaged || resolve('node_modules/electron/dist/electron'),
+        // In Node, the electron package is the path of its program on this system.
+        command: packaged || (electron as unknown as string),
         args: packaged ? ['mcp'] : [resolve('.'), 'mcp'],
         env, stderr: 'inherit',
       }));

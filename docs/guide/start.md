@@ -17,7 +17,17 @@ Notebook keeps your tasks, work, drafts, meetings, thoughts, papers, and AI logs
   ./notebook-0.2.0-x86_64.AppImage
   ```
   Ubuntu 23.10 and later block the sandbox an AppImage needs; use the `.deb` there.
-- **Windows (`.exe`) and macOS (`.dmg`)**: installers are built automatically in CI, but are unsigned and have not yet been tested on those systems. Your system may ask you to confirm opening an unsigned app.
+- **macOS (`.dmg`)**: Take `arm64` for a Mac with an Apple chip, `x64` for an Intel Mac. Open the `.dmg` and drag **Notebook** into **Applications**. The app is not signed by an Apple developer account, so macOS stops it the first time:
+  1. Open **Notebook** from Applications. macOS says it cannot check the app. Click **Done**, not **Move to Trash**.
+  2. Open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to the line about Notebook.
+  3. Click **Open** and confirm. From then on it opens like any other app.
+
+  If macOS says instead that the app is damaged, and you trust where you got it, run this once in Terminal and open it again:
+  ```sh
+  xattr -dr com.apple.quarantine /Applications/Notebook.app
+  ```
+  Wherever this guide says `Ctrl`, press `⌘` on a Mac.
+- **Windows (`.exe`)**: The installer is built automatically, but is not yet code-signed or tested on Windows. Your system may ask you to confirm opening an unsigned app.
 
 ## 2. First run
 

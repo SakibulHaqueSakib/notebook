@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from 'react';
 import { APP_NAME } from '../../shared/app';
 import type { AgentAccess, Desk, WorkspaceSettings } from '../../shared/types';
-import { Button, ErrorLine, Icon, onPhone, report, useApp, useData } from '../parts';
+import { Button, ErrorLine, Icon, MOD, onPhone, report, useApp, useData } from '../parts';
 import { Place, StoragePicker } from '../settings/StoragePicker';
 import { CopyPicker } from '../settings/CopyPicker';
 import { VaultImport } from '../settings/VaultImport';
@@ -287,7 +287,7 @@ function Steps({ settings, zoteroFolder }: { settings: WorkspaceSettings; zotero
         {step === STEPS.length && (
           <Step
             title="Your desk is ready"
-            about="Ctrl+N adds something. Ctrl+K searches."
+            about={`${MOD}N adds something. ${MOD}K searches.`}
             foot={
               <>
                 <span />

@@ -76,17 +76,21 @@ test('dates: no mm/dd/yyyy, the picker works with the keyboard', async () => {
   await nav(/^Meetings/);
   const meeting = (await desk((d) => d.listMeetings()))[0]!;
   const button = page.getByRole('button', { name: /^Date: \d{1,2} [A-Z][a-z]{2,3}/ });
-  await button.focus();
-  await page.keyboard.press('Enter');
-  // Let the picker open, then: one day on, choose.
-  await page.waitForTimeout(500);
-  await page.keyboard.press('ArrowRight');
-  await page.keyboard.press('Enter');
   const next = new Date(`${meeting.date}T12:00:00Z`);
   next.setUTCDate(next.getUTCDate() + 1);
-  await expect
-    .poll(async () => (await desk((d) => d.listMeetings())).find((m) => m.id === meeting.id)?.date)
-    .toBe(next.toISOString().slice(0, 10));
+  const saved = async () => (await desk((d) => d.listMeetings())).find((m) => m.id === meeting.id)?.date;
+  // Nothing tells when the system's picker is open. On a busy computer the keys can come too early: once more then.
+  await expect(async () => {
+    if (await saved() === meeting.date) {
+      await page.keyboard.press('Escape');
+      await button.focus();
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(500);
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('Enter');
+    }
+    await expect.poll(saved, { timeout: 1500 }).toBe(next.toISOString().slice(0, 10));
+  }).toPass({ timeout: 15_000 });
   await expect(button).toBeFocused();
 });
 
@@ -211,7 +215,7 @@ test('words that will not save can be copied', async () => {
   await expect(editor()).toBeVisible();
   await answer('desk:updateMeeting', { ok: false, problem: { code: 'storage', message: 'The disk is full.' } });
   await editor().click();
-  await page.keyboard.press('Control+End');
+  await page.keyboard.press('ControlOrMeta+End');
   await page.keyboard.type('Keep me safe.');
   await page.getByRole('button', { name: 'Show', exact: true }).click();
   await app.evaluate(({ clipboard }) => clipboard.writeText(''));

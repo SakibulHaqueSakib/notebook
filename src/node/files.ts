@@ -48,6 +48,12 @@ export function hashBytes(bytes: Buffer): Version {
 export function isMissing(error: unknown): boolean {
   return (error as NodeJS.ErrnoException).code === 'ENOENT';
 }
+/** True when `root` holds nothing but the file Finder drops into folders, which is then cleared away. */
+export async function emptyFolder(root: string): Promise<boolean> {
+  if ((await fs.readdir(root)).some(name => name !== '.DS_Store')) return false;
+  await fs.rm(path.join(root, '.DS_Store'), { force: true });
+  return true;
+}
 export function validateRelative(rel: string): void {
   if (rel.split('/').some(part => !part || part === '.' || part === '..' ||
       /[<>:"\\|?*]/.test(part) || [...part].some(char => char.charCodeAt(0) < 32) || /[. ]$/.test(part) ||
@@ -164,7 +170,9 @@ async function processStart(pid: number): Promise<string> {
   const run = promisify(execFile);
   const { stdout } = platform() === 'win32'
     ? await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '(Get-Process -Id ' + pid + ').StartTime.ToFileTimeUtc()'])
-    : await run('ps', ['-p', String(pid), '-o', 'lstart=']);
+    // `ps` writes the time in the caller's zone and language. Both are fixed here, or two processes
+    // that were started differently disagree and one takes the other's lock.
+    : await run('/bin/ps', ['-p', String(pid), '-o', 'lstart='], { env: { LC_ALL: 'C', TZ: 'UTC0' } });
   if (!stdout.trim()) throw new Error('Process start time is unavailable');
   return hashBytes(Buffer.from(stdout.trim())).slice(0, 24);
 }

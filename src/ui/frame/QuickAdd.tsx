@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Desk, NoteKind, Result } from '../../shared/types';
-import { Button, DateInput, Dialog, ErrorLine, noteRoute, notify, Segmented, today, useApp, useData, type QuickKind } from '../parts';
+import { Button, DateInput, Dialog, ErrorLine, MOD, noteRoute, notify, Segmented, today, useApp, useData, type QuickKind } from '../parts';
 
 const KEY = 'notebook:quickadd';
 const BLANK = { kind: 'task' as QuickKind, text: '', due: '', where: '' };
@@ -126,7 +126,7 @@ export function QuickAdd({ kind, onClose }: { kind?: QuickKind; onClose: () => v
           {problem && <ErrorLine>{problem}</ErrorLine>}
         </div>
         <div className="modal-footer">
-          <span className="section-meta">{form.kind === 'thought' ? 'Ctrl+Enter saves' : 'Enter saves'}</span>
+          <span className="section-meta">{form.kind === 'thought' ? `${MOD}Enter saves` : 'Enter saves'}</span>
           <span className="empty-actions">
             <Button onClick={onClose}>Cancel</Button>
             <Button type="submit" variant="primary" disabled={!form.text.trim() || busy}>

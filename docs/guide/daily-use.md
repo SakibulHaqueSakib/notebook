@@ -107,7 +107,7 @@ Use **Drafts** to track papers, reports, thesis chapters, or slides you write in
 | --- | --- |
 | `Ctrl+K` | Search notes and run commands (`Check Zotero`, `Sync now`) |
 | `Ctrl+N` | Quick add (Task, Thought, Meeting, Work; `Enter` saves, `Ctrl+Enter` saves a Thought) |
-| `Ctrl+1` … `Ctrl+8` | Switch screens: 1 Today, 2 Tasks, 3 Papers, 4 Work, 5 Meetings, 6 Thoughts, 7 AI log, 8 Drafts |
+| `Ctrl+1` … `Ctrl+8` | Switch screens: 1 Today, 2 Tasks, 3 Papers, 4 Work, 5 Drafts, 6 Meetings, 7 Thoughts, 8 AI log |
 | `Ctrl+,` | Open Settings |
 | `Ctrl+Shift+T` | Turn the current editor line into a task |
 | `↑` / `↓` | Move between rows in lists, tasks, and the Zotero collection tree |

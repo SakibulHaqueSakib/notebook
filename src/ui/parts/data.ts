@@ -50,6 +50,10 @@ const listen = (listener: () => void) => {
   return () => void listeners.delete(listener);
 };
 
+export const MAC = navigator.platform.startsWith('Mac');
+/** The shortcut key as written on this computer: "Ctrl+" or the Mac's command sign. */
+export const MOD = MAC ? '⌘' : 'Ctrl+';
+
 export function notify(text: string): void {
   message = text;
   clearTimeout(timer);
@@ -77,5 +81,5 @@ export function copyText(text: string): void {
   document.addEventListener('copy', put);
   const done = document.execCommand('copy');
   document.removeEventListener('copy', put);
-  notify(done ? 'Copied.' : 'Could not copy. Select the text and press Ctrl+C.');
+  notify(done ? 'Copied.' : `Could not copy. Select the text and press ${MOD}C.`);
 }

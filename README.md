@@ -19,7 +19,7 @@ The **AppImage** is for systems that let ordinary programs build a sandbox. Ubun
 do not: there the AppImage says so and stops. It never switches the sandbox off to get by.
 `notebook-….AppImage mcp` and `--help` still work.
 
-Windows and macOS installers are built by CI. They are unsigned and have not been run yet.
+Windows and macOS installers are built by CI. They are not signed with a developer certificate. The macOS app is built and tested on GitHub's Macs: push to the branch `mac`. The Windows installer has not been run yet.
 
 ## Build
 

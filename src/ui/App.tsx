@@ -8,6 +8,7 @@ import {
   AppContext,
   connectDrafts,
   flushAll,
+  MAC,
   noteDraftFor,
   notify,
   useApp,
@@ -49,8 +50,8 @@ const SCREENS: Record<ScreenName, ComponentType> = {
   drafts: Drafts,
   settings: Settings,
 };
-/** Ctrl+1 … Ctrl+8 */
-const ORDER: ScreenName[] = ['today', 'tasks', 'papers', 'work', 'meetings', 'thoughts', 'ailog', 'drafts'];
+/** Ctrl+1 … Ctrl+8 (Cmd on a Mac), in the order of the left bar. */
+const ORDER: ScreenName[] = ['today', 'tasks', 'papers', 'work', 'drafts', 'meetings', 'thoughts', 'ailog'];
 
 /** A screen that breaks must not take the rest of the window with it. */
 class Guard extends Component<{ children: ReactNode }, { broken: boolean }> {
@@ -86,7 +87,8 @@ function Frame() {
   useEffect(() => {
     if (!ready) return;
     const onKey = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+      // On a Mac, Ctrl+K and Ctrl+N edit text.
+      if (!(MAC ? event.metaKey : event.ctrlKey) || event.altKey || event.shiftKey) return;
       const screen = ORDER[Number(event.key) - 1] ?? (event.key === ',' ? 'settings' : undefined);
       const key = event.key.toLowerCase();
       if (!screen && key !== 'k' && key !== 'n') return;

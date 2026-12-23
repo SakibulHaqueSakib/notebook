@@ -114,7 +114,7 @@ test('write an edit about a line, make the PDF, tick it and keep a version', asy
     }
 
     // Under Tasks the place is a link, not text, and leads back to the line.
-    await page.keyboard.press('Control+2');
+    await page.keyboard.press('ControlOrMeta+2');
     await expect(page.getByRole('checkbox', { name: 'Say how many' })).toBeVisible();
     await expect(page.getByText('at:chapters')).toHaveCount(0);
     await page.getByRole('button', { name: 'intro.tex, line 2' }).click();

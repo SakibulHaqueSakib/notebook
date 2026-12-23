@@ -27,7 +27,7 @@ test('manual sync and ZIP copy preview, then bring in', async () => {
     await pick(app, page, local);
     await desk(async (d, path) => { await d.createDesk(path); await d.updateSettings({ setupDone: true }); }, local);
     await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
-    await page.keyboard.press('Control+,');
+    await page.keyboard.press('ControlOrMeta+,');
     await expect(button('Only when I press Sync')).toBeVisible();
     await button('Only when I press Sync').click();
     await pick(app, page, remote);
@@ -79,7 +79,7 @@ test('a slow first upload shows progress while you keep working', async () => {
       };
       process.getBuiltinModule('node:module').syncBuiltinESMExports();
     }, remote);
-    await page.keyboard.press('Control+,');
+    await page.keyboard.press('ControlOrMeta+,');
     await pick(app, page, remote);
     // Open the actual storage picker and confirm. Its promise stays in the background after navigation.
     await page.getByRole('button', { name: 'Choose a synced folder' }).click();

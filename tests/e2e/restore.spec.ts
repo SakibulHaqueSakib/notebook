@@ -72,7 +72,7 @@ test('bring back a removed meeting, then an older version of it', async () => {
   await page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click();
   await expect.poll(async () => (await desk((d) => d.listMeetings())).length).toBe(0);
 
-  await page.keyboard.press('Control+,');
+  await page.keyboard.press('ControlOrMeta+,');
   await button('Older versions').click();
   await page.getByRole('searchbox', { name: 'Search older versions' }).fill('nothing like this');
   await expect(page.getByText('Nothing matches.')).toBeVisible();
@@ -86,7 +86,7 @@ test('bring back a removed meeting, then an older version of it', async () => {
 
   // Change it, then go back from the note's own menu.
   await editor().click();
-  await page.keyboard.press('Control+End');
+  await page.keyboard.press('ControlOrMeta+End');
   await page.keyboard.type('Added later.');
   await button('More').click();
   await shot('note-menu');
@@ -150,7 +150,7 @@ test('a narrow paper page has two tabs and remembers the last', async () => {
 
 test('settings show the setup of this program for each client', async () => {
   await desk((d) => d.updateSettings({ agentAccess: 'read' }));
-  await page.keyboard.press('Control+,');
+  await page.keyboard.press('ControlOrMeta+,');
   const setup = mcpSetup('/opt/notebook/Notebook.AppImage');
   for (const [name, text] of [['Claude Code', setup.claudeCode], ['Claude Desktop', setup.claudeDesktop], ['Codex', setup.codex]] as const) {
     await app.evaluate(({ clipboard }) => clipboard.writeText(''));
@@ -189,7 +189,7 @@ test('a work item and a paper are removed and brought back; search finds old wor
   await expect.poll(async () => (await desk((d) => d.listPapers({}))).length).toBe(0);
   expect(existsSync(join(root, 'Highlights', 'sealed.json'))).toBe(false);
 
-  await page.keyboard.press('Control+,');
+  await page.keyboard.press('ControlOrMeta+,');
   await button('Older versions').click();
   const search = page.getByRole('searchbox', { name: 'Search older versions' });
   // A word only an older version holds, beside one from its title.
@@ -199,7 +199,7 @@ test('a work item and a paper are removed and brought back; search finds old wor
   await button('Restore').click();
   await expect(editor()).toContainText('Gaskets are torn.');
 
-  await page.keyboard.press('Control+,');
+  await page.keyboard.press('ControlOrMeta+,');
   await button('Older versions').click();
   await search.fill('keep this');
   await page.getByRole('button', { name: /^Sealed probes.*Removed/ }).click();
@@ -232,7 +232,7 @@ test('a date can be typed beside the picker', async () => {
   await expect.poll(due).toBeNull();
 
   // In quick add, Enter takes the date first and saves second.
-  await page.keyboard.press('Control+n');
+  await page.keyboard.press('ControlOrMeta+n');
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('textbox', { name: 'Task', exact: true }).fill('Call the workshop');
   const date = dialog.getByRole('textbox', { name: 'Due date' });
