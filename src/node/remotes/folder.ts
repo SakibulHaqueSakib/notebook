@@ -1,7 +1,7 @@
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { atomicWrite, hashBytes, isMissing, readBytes, safePath, validateRelative, publishTemp, writeStagingFile } from '../files';
+import { atomicWrite, hashBytes, isMissing, readBytes, rename, safePath, validateRelative, publishTemp, writeStagingFile } from '../files';
 import { ignoredPath } from '../../core/syncPlan';
 import type { Version } from '../../shared/types';
 
@@ -114,7 +114,7 @@ export class FolderRemote implements Remote {
       if (previous && previous.version !== moved.version) throw new Error('Damaged storage history: ' + trashRel);
       if (!previous) {
         const data = await safePath(this.root, staging + '/data');
-        try { await fs.rename(data, trash); }
+        try { await rename(data, trash); }
         catch (error) {
           if ((await this.read(trashRel))?.version !== moved.version) throw error;
         }
@@ -166,7 +166,7 @@ export class FolderRemote implements Remote {
     const meta: Move = { rel, expected: expected.version, at: new Date().toISOString() };
     await writeStagingFile(path.join(path.dirname(stagePath), 'move.json'), Buffer.from(JSON.stringify(meta)));
     await this.afterStep?.('remote trash prepare');
-    try { await fs.rename(await safePath(this.root, rel), stagePath); }
+    try { await rename(await safePath(this.root, rel), stagePath); }
     catch (error) {
       // A mount can complete the rename and still report a failure.
       if (await this.read(staging + '/data')) return this.finishTrash(staging, meta);

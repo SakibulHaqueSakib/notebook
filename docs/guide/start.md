@@ -27,7 +27,7 @@ Notebook keeps your tasks, work, drafts, meetings, thoughts, papers, and AI logs
   xattr -dr com.apple.quarantine /Applications/Notebook.app
   ```
   Wherever this guide says `Ctrl`, press `⌘` on a Mac.
-- **Windows (`.exe`)**: The installer is built automatically, but is not yet code-signed or tested on Windows. Your system may ask you to confirm opening an unsigned app.
+- **Windows (`.exe`)**: Installs for you alone, without administrator rights. It is not signed, so Windows may ask you to confirm the first time (**More info**, then **Run anyway**).
 
 ## 2. First run
 

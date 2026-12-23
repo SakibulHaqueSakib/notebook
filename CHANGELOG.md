@@ -61,10 +61,10 @@ First version of Notebook. Runs on Linux and macOS; on a Mac the shortcuts use `
 - **Sync**: Local-first sync via a synced folder or OneDrive (Microsoft Graph, enabled when built with a client ID). Content-hash planning, first-connection preview, conflict viewer (**Keep both** / **Keep the synced one** / **Keep the one from \<device\>**), mass-removal approval, and crash-safe write ordering.
 - **Obsidian vault import**: One-time, repeatable read-only import with preview and report. Brings in notes, tasks, paper notes, highlights, and pictures without duplicating on repeat runs.
 - **AI agents**: Bundled CLI (`notebook`) and stdio MCP server (`notebook mcp`) with 17 tools, **Off** / **Can read** / **Can read and change** access switch, per-change undo in **AI log**, and copyable setup snippets for Claude Code, Claude Desktop, and Codex.
-- **Packaging**: Linux `AppImage` and `deb` installers built and verified; Windows (`nsis`) and macOS (`dmg`) build targets configured in CI.
+- **Packaging**: Linux `AppImage` and `deb` installers built and verified; Windows (`nsis`) installer built and tested on Windows 11 in a virtual machine; macOS (`dmg`) build target configured.
 
 ### Known limits
 
-- Windows and macOS installers are configured in CI and unsigned; they have not yet been tested on those systems.
+- Windows and macOS installers are unsigned; the macOS one has not been tested.
 - No automatic updates or code signing in this version.
 - OneDrive sync runs in the desktop app; the CLI/MCP `sync_now` tool supports synced folders only.

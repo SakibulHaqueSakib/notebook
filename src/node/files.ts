@@ -1,8 +1,9 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { constants } from 'node:fs';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import * as fs from 'node:fs/promises';
+import { connect, createServer } from 'node:net';
 import { homedir, platform } from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -110,6 +111,21 @@ export async function writeStagingFile(file: string, bytes: Buffer): Promise<voi
   try { await handle.writeFile(bytes); await handle.sync(); }
   finally { await handle.close(); }
 }
+/** Windows refuses to replace or move a file that another program has open, often only for a moment. */
+function isHeld(error: unknown): boolean {
+  return platform() === 'win32' && ['EPERM', 'EACCES', 'EBUSY'].includes((error as NodeJS.ErrnoException).code || '');
+}
+/** Rename, trying again for some seconds while the file is held. `guard` must still hold before each new try. */
+export async function rename(from: string, to: string, guard?: () => Promise<boolean>): Promise<void> {
+  for (let wait = 25; ; wait *= 2) {
+    try { return await fs.rename(from, to); }
+    catch (error) {
+      if (!isHeld(error) || wait > 1600) throw error;
+      await delay(wait);
+      if (guard && !await guard()) throw new FileChanged();
+    }
+  }
+}
 export async function atomicWrite(file: string, bytes: Buffer, guard?: () => Promise<boolean>, createOnly = false): Promise<void> {
   await fs.mkdir(path.dirname(file), { recursive: true });
   const temp = path.join(path.dirname(file), '.notebook-tmp-' + randomUUID());
@@ -120,7 +136,7 @@ export async function atomicWrite(file: string, bytes: Buffer, guard?: () => Pro
     if (guard && !await guard()) throw new FileChanged();
     if (createOnly) await publishTemp(temp, file, bytes, guard);
     else {
-      try { await fs.rename(temp, file); }
+      try { await rename(temp, file, guard); }
       catch (error) { if (!await hasPublished(file, bytes)) throw error; }
       if (!await hasPublished(file, bytes)) throw new Overtaken(file);
     }
@@ -146,7 +162,7 @@ export async function publishTemp(temp: string, file: string, bytes: Buffer, gua
       throw error;
     }
     if (guard && !await guard()) throw new FileChanged();
-    try { await fs.rename(temp, file); }
+    try { await rename(temp, file, guard); }
     catch (error) {
       if (!await hasPublished(file, bytes)) {
         await dropPartial(file, bytes);
@@ -157,6 +173,24 @@ export async function publishTemp(temp: string, file: string, bytes: Buffer, gua
   if (!await hasPublished(file, bytes)) throw new Overtaken(file);
 }
 
+// Windows gives a start time only through PowerShell, a second for every save. There the owner of a
+// lock holds a named pipe instead: it goes with the process, so a reused pid cannot pass for it.
+const pipeName = (token: string) => '\\\\.\\pipe\\notebook-lock-' + token;
+let ownPipe: Promise<string> | undefined;
+function holdPipe(): Promise<string> {
+  return ownPipe ??= new Promise((resolve, reject) => {
+    const token = randomBytes(12).toString('hex');
+    const server = createServer(socket => socket.destroy()).on('error', reject);
+    server.listen(pipeName(token), () => { server.unref(); resolve(token); });
+  });
+}
+function pipeHeld(token: string): Promise<boolean> {
+  return new Promise(resolve => {
+    const socket = connect(pipeName(token), () => { socket.destroy(); resolve(true); });
+    // Anything but "no such pipe" (busy, not allowed) means somebody holds it.
+    socket.on('error', (error: NodeJS.ErrnoException) => resolve(error.code !== 'ENOENT'));
+  });
+}
 async function processStart(pid: number): Promise<string> {
   // The phone's app is one process, with a new number at every start (src/android/globals.ts).
   if (platform() === 'android') return 'app';
@@ -167,16 +201,14 @@ async function processStart(pid: number): Promise<string> {
     ]);
     return hashBytes(Buffer.from(boot + stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19])).slice(0, 24);
   }
-  const run = promisify(execFile);
-  const { stdout } = platform() === 'win32'
-    ? await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '(Get-Process -Id ' + pid + ').StartTime.ToFileTimeUtc()'])
-    // `ps` writes the time in the caller's zone and language. Both are fixed here, or two processes
-    // that were started differently disagree and one takes the other's lock.
-    : await run('/bin/ps', ['-p', String(pid), '-o', 'lstart='], { env: { LC_ALL: 'C', TZ: 'UTC0' } });
+  // `ps` writes the time in the caller's zone and language. Both are fixed here, or two processes
+  // that were started differently disagree and one takes the other's lock.
+  const { stdout } = await promisify(execFile)('/bin/ps', ['-p', String(pid), '-o', 'lstart='], { env: { LC_ALL: 'C', TZ: 'UTC0' } });
   if (!stdout.trim()) throw new Error('Process start time is unavailable');
   return hashBytes(Buffer.from(stdout.trim())).slice(0, 24);
 }
 async function alive(pid: number, start: string): Promise<boolean> {
+  if (platform() === 'win32') return pipeHeld(start);
   try {
     process.kill(pid, 0);
     return await processStart(pid) === start;
@@ -189,7 +221,7 @@ export async function withLock<T>(deskId: string, fn: () => Promise<T>): Promise
   const dir = deskStateDir(deskId);
   await fs.mkdir(dir, { recursive: true });
   const lock = path.join(dir, 'lock');
-  const owner = process.pid + '-' + await processStart(process.pid) + '-' + randomUUID();
+  const owner = process.pid + '-' + await (platform() === 'win32' ? holdPipe() : processStart(process.pid)) + '-' + randomUUID();
   const candidate = path.join(dir, owner);
   await fs.mkdir(candidate);
   await fs.writeFile(path.join(candidate, owner), '');
@@ -298,7 +330,9 @@ function changed(): Result<never> {
   return { ok: false, problem: { code: 'changed', message: 'File changed. Reload and try again.' } };
 }
 function failed(error: unknown): Result<never> {
-  return { ok: false, problem: { code: 'storage', message: error instanceof Error ? error.message : 'File write failed' } };
+  const message = isHeld(error) ? 'Another program has this file open. Close it there and try again.'
+    : error instanceof Error ? error.message : 'File write failed';
+  return { ok: false, problem: { code: 'storage', message } };
 }
 export async function replaceFile(ctx: FileContext, rel: string, bytes: Buffer, expected: Version | null): Promise<Result<Version>> {
   try {
@@ -336,7 +370,7 @@ export async function removeFile(ctx: FileContext, rel: string, expected: Versio
     await preserve(ctx, rel, old, ctx.why ?? 'removed');
     const file = await safePath(ctx.root, rel);
     const staged = path.join(path.dirname(file), '.notebook-tmp-remove-' + expected + '-' + randomUUID());
-    await fs.rename(file, staged);
+    await rename(file, staged);
     const moved = await readBytes(path.dirname(staged), path.basename(staged));
     if (!moved) throw new Error('Removed file is missing');
     if (moved.version !== expected) {

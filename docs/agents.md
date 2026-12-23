@@ -22,6 +22,13 @@ The command-specific help describes the JSON input. Lists accept `limit` and `of
 
 On a Mac the command is inside the app: use `/Applications/Notebook.app/Contents/MacOS/Notebook` in place of `notebook`, here and in the settings below. **Settings** shows the setup text with the right path.
 
+On Windows the command line is its own program inside the installed app, `%LOCALAPPDATA%\Programs\notebook\resources\bin\notebook.exe`. Use its full path; `Notebook.exe` itself is the window, and a prompt does not wait for it. Windows PowerShell drops the double quotes of JSON, so put `--%` before the command and write each quote inside the JSON as `\"`:
+
+```powershell
+$notebook = "$env:LOCALAPPDATA\Programs\notebook\resources\bin\notebook.exe"
+& $notebook --% add_task "{\"text\":\"Review draft\"}" --json
+```
+
 ## MCP
 
 The installed executable starts an MCP server over standard input and output with the argument `mcp`. It can run alongside the desktop app. Use the full path to the AppImage or installed executable on systems where the command is unavailable on PATH.

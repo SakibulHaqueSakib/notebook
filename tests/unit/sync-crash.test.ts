@@ -61,8 +61,10 @@ test('real process kills after each durable sync step converge and retain each v
     child.stderr.on('data', chunk => { stderr += String(chunk); });
     const [code, signal] = await once(child, 'exit') as [number | null, NodeJS.Signals | null];
     if (stop === Infinity) expect(code, stderr).toBe(0);
-    else expect(signal, stderr).toBe('SIGKILL');
+    // Windows has no signals: a killed process just ends with 1.
+    else expect(process.platform === 'win32' ? code : signal, stderr).toBe(process.platform === 'win32' ? 1 : 'SIGKILL');
     const steps = Number(await fs.readFile(countFile, 'utf8'));
+    if (stop !== Infinity) expect(steps, stderr).toBe(stop);
     const resumed = service({ target: target() });
     expect((await resumed.syncNow()).ok).toBe(true);
     await equalFolders(ctx.root, remoteRoot);

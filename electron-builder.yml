@@ -2,6 +2,8 @@
 extends: ./scripts/names.cjs
 # No native modules (node:sqlite is built in), so nothing to rebuild.
 npmRebuild: false
+# Windows only: adds the command line program (scripts/windows-cli.cs).
+afterPack: scripts/windows-cli.cjs
 directories:
   output: release
 files:
