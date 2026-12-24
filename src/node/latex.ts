@@ -4,7 +4,7 @@
  * inside bubblewrap, which shows it only TeX, the linked folder (read only) and the build folder.
  */
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
-import { constants } from 'node:fs';
+import { constants, realpath as realpathCb } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import { homedir, platform } from 'node:os';
 import path from 'node:path';
@@ -14,12 +14,20 @@ import type { BuildProblem, DraftBuild, LatexEngine } from '../shared/types';
 const LIMIT = 120_000;
 const FLAG: Record<LatexEngine, string> = { pdflatex: '-pdf', xelatex: '-pdfxe', lualatex: '-pdflua' };
 
+/** Like `fs.realpath`, but expands Windows 8.3 short names (e.g. `TESTER~1`) too. */
+export const realpath = (file: string): Promise<string> =>
+  platform() === 'win32'
+    ? new Promise((done, fail) => realpathCb.native(file, (error, resolved) => error ? fail(error) : done(resolved)))
+    : fs.realpath(file);
+
 export async function findProgram(name: string): Promise<string | null> {
   const dirs = (process.env.PATH ?? '').split(path.delimiter).map(dir => dir.replace(/^"(.*)"$/, '$1')).filter(dir => path.isAbsolute(dir));
   // An app started from the dock or Start menu may not get the shell's PATH.
   if (platform() === 'darwin') dirs.push('/Library/TeX/texbin');
   if (platform() === 'win32') {
     if (process.env.APPDATA) dirs.push(path.join(process.env.APPDATA, 'TinyTeX', 'bin', 'windows'));
+    // TinyTeX installs to ProgramData when APPDATA contains spaces or non-ASCII characters.
+    if (process.env.ProgramData) dirs.push(path.join(process.env.ProgramData, 'TinyTeX', 'bin', 'windows'));
     if (process.env.LOCALAPPDATA) dirs.push(path.join(process.env.LOCALAPPDATA, 'Programs', 'MiKTeX', 'miktex', 'bin', 'x64'));
     if (process.env.ProgramFiles) dirs.push(path.join(process.env.ProgramFiles, 'MiKTeX', 'miktex', 'bin', 'x64'));
   }
@@ -52,11 +60,11 @@ export function allowedToolFolder(folder: string, home: string, protectedFolders
 /** Folders a build may see, read only. */
 async function toolFolders(program: string, desk: string): Promise<string[]> {
   const home = homedir();
-  const real = (file: string) => fs.realpath(file).catch(() => path.resolve(file));
+  const real = (file: string) => realpath(file).catch(() => path.resolve(file));
   const protectedFolders = await Promise.all([stateDir(), desk, path.join(home, '.config')].flatMap(dir => [Promise.resolve(path.resolve(dir)), real(dir)]));
   const folders = ['/usr', '/bin', '/sbin', '/lib', '/lib32', '/lib64', '/opt', '/etc/alternatives', '/etc/fonts', '/etc/texmf',
     '/etc/papersize', '/etc/ld.so.cache', '/etc/perl', '/var/lib/texmf', path.join(home, 'texmf'), path.join(home, '.fonts'), path.join(home, '.local/share/fonts')];
-  for (const file of [program, await fs.realpath(program)]) {
+  for (const file of [program, await realpath(program)]) {
     if (!file.startsWith('/usr/')) folders.push(texRoot(file, home));
   }
   const allowed = (folder: string) => allowedToolFolder(folder, home, protectedFolders);
@@ -133,7 +141,7 @@ export async function makePdf({ folder, desk, main, engine, subfolders, dir, pdf
 
   const mainDir = path.posix.dirname(main) === '.' ? '' : path.posix.dirname(main);
   await fs.mkdir(dir, { recursive: true });
-  const out = path.join(await fs.realpath(dir), 'out');
+  const out = path.join(await realpath(dir), 'out');
   const home = path.join(path.dirname(out), 'home');
   await fs.mkdir(home, { recursive: true });
   for (const sub of ['', ...subfolders]) await fs.mkdir(path.join(out, sub), { recursive: true });
@@ -147,7 +155,7 @@ export async function makePdf({ folder, desk, main, engine, subfolders, dir, pdf
   const texBin = path.dirname(latexmk);
   const spawnEnv: NodeJS.ProcessEnv = bwrap ? {} : { ...process.env, ...env };
   if (bwrap) {
-    if (!allowedToolFolder(await fs.realpath(folder), homedir(), [await fs.realpath(desk), path.resolve(stateDir()), await fs.realpath(stateDir())])) throw new CannotBuild("Choose a folder outside the desk and the app’s own files.");
+    if (!allowedToolFolder(await realpath(folder), homedir(), [await realpath(desk), path.resolve(stateDir()), await realpath(stateDir())])) throw new CannotBuild("Choose a folder outside the desk and the app’s own files.");
     command = bwrap;
     Object.assign(env, { openin_any: 'a', PATH: texBin + ':/usr/bin:/bin', HOME: home, TEXMFHOME: path.join(homedir(), 'texmf'), TEXMFVAR: path.join(home, 'var'), LANG: 'C.UTF-8' });
     spawnEnv.PATH = env.PATH;
@@ -192,11 +200,18 @@ export async function makePdf({ folder, desk, main, engine, subfolders, dir, pdf
     const synctex = await made(jobName + '.synctex.gz');
     const beside = pdf.replace(/\.pdf$/, '.synctex.gz');
     // The app and an agent may finish at once. Rather no data for a moment than that of another PDF.
-    await withLock('__pdf__', async () => {
-      await fs.rm(beside, { force: true });
-      await atomicWrite(pdf, bytes);
-      if (synctex) await atomicWrite(beside, synctex);
-    });
+    try {
+      await withLock('__pdf__', async () => {
+        await fs.rm(beside, { force: true });
+        await atomicWrite(pdf, bytes);
+        if (synctex) await atomicWrite(beside, synctex);
+      });
+    } catch (error) {
+      if (platform() === 'win32' && ['EPERM', 'EACCES', 'EBUSY'].includes((error as NodeJS.ErrnoException).code ?? '')) {
+        throw new CannotBuild('Another program has this PDF open. Close it there and try again.');
+      }
+      throw error;
+    }
   }
   const at = new Date().toISOString();
   if (ended.stopped) return { at, ok: false, problems: [{ file: null, line: null, message: ended.stopped }] };
@@ -228,7 +243,7 @@ export async function askSynctex({ data, packed, desk, dir, page, x, y }: Syncte
   if (!synctex) throw new CannotBuild('synctex is not installed. It is a part of TeX Live and MiKTeX.');
   await fs.mkdir(dir, { recursive: true });
   // A copy: synctex may delete data that it takes for old. The PDF only has to be there; it is not read.
-  const own = await fs.mkdtemp(path.join(await fs.realpath(dir), 'ask-'));
+  const own = await fs.mkdtemp(path.join(await realpath(dir), 'ask-'));
   try {
     await fs.writeFile(path.join(own, 'page.synctex' + (packed ? '.gz' : '')), data);
     await fs.writeFile(path.join(own, 'page.pdf'), '');

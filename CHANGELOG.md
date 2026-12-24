@@ -17,6 +17,7 @@ All notable changes to Notebook are listed here.
 
 ### Fixed
 
+- Windows: LaTeX and SyncTeX find TinyTeX when it is installed in `ProgramData`, expand 8.3 short paths (such as `TESTER~1`) when matching SyncTeX files and checking linked folders, and show a plain message if another program has the PDF open.
 - Words can be selected where they are on PDF pages that lie on their side.
 - Dark mode: the grey words on the search result under the mouse are easier to read.
 - macOS: `Shift+F10` opens the menu of the focused row, as on Windows and Linux.

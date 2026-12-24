@@ -91,11 +91,11 @@ test('Ctrl+click a word of the PDF: its file, line and word', async () => {
     await expect(pages).toBeVisible();
 
     // Second column, zoomed. "probe" is there three times: the right one is marked.
-    await click(page, 'marker50x');
+    await click(page, 'marker40x');
     await expect(page.getByRole('combobox', { name: 'File', exact: true })).toHaveValue('chapters/first part.tex');
-    await expect(shown(page)).toContainText('marker50x');
+    await expect(shown(page)).toContainText('marker40x');
     await expect(shown(page)).toBeInViewport();
-    expect(await marked(page)).toEqual(['marker50x']);
+    expect(await marked(page)).toEqual(['marker40x']);
     const middle = await page.evaluate(() => {
       const list = document.querySelector('.draft-lines')!.getBoundingClientRect();
       const row = document.querySelector('.draft-lines .is-shown')!.getBoundingClientRect();
@@ -249,6 +249,7 @@ test('change a file in the app: nothing typed is lost, and nothing of another pr
     await expect(state).toHaveText('Saved');
     await editor.focus();
     await page.keyboard.press('ControlOrMeta+z');
+    await page.keyboard.press('ControlOrMeta+Home');
     await expect(editor).toContainText('elsewhere1x');
     await expect(state).toHaveText('Saved');
 

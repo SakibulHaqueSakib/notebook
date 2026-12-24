@@ -272,10 +272,18 @@ describe.skipIf(!latex)('with a real latexmk', () => {
     expect((await user.getDraft(id))!.pdf).toMatchObject({ made: true });
 
     await write('chapters/intro.tex', 'One.\n\\nosuchthing\n');
-    const build = value(await agent.makeDraftPdf(id));
-    expect(build.ok).toBe(false);
-    expect(build.problems).toContainEqual({ file: 'chapters/intro.tex', line: 2, message: 'Undefined control sequence.' });
-    expect((await user.getDraft(id))!.build).toEqual(build);
+    if (await sandbox()) {
+      const build = value(await agent.makeDraftPdf(id));
+      expect(build.ok).toBe(false);
+      expect(build.problems).toContainEqual({ file: 'chapters/intro.tex', line: 2, message: 'Undefined control sequence.' });
+      expect((await user.getDraft(id))!.build).toEqual(build);
+    } else {
+      expect(await agent.makeDraftPdf(id)).toMatchObject({ ok: false, problem: { code: 'notAllowed' } });
+      const build = value(await user.makeDraftPdf(id));
+      expect(build.ok).toBe(false);
+      expect(build.problems).toContainEqual({ file: 'chapters/intro.tex', line: 2, message: 'Undefined control sequence.' });
+      expect((await user.getDraft(id))!.build).toEqual(build);
+    }
   }, 120_000);
 
   test('a hostile file and latexmkrc cannot run a program or read outside the folder', async () => {
@@ -286,14 +294,18 @@ describe.skipIf(!latex)('with a real latexmk', () => {
     await write('.latexmkrc', rc);
     await write('chapters/intro.tex', 'x\n');
     const boxed = !!await sandbox();
-    // Without the walls, the flags still refuse these.
+    // Without the walls, the flags still refuse writes and commands; TeX Live 2026 made openin_any a no-op.
     const reads = [
-      `\\openin1=${outside} \\ifeof1 blocked\\else\\read1 to\\x \\x\\fi`,
-      '\\openin2=../outside.tex \\ifeof2 blocked\\else\\read2 to\\y \\y\\fi',
       `\\immediate\\write18{touch ${ran('write18')}}`,
       `\\openout3=${ran('openout')} \\immediate\\write3{x}`,
-      // pdfTeX reads any file it is told to embed: only the walls stop this.
-      ...boxed ? [`\\pdfobj stream file {${outside}}\\pdfrefobj\\pdflastobj`, `\\input{|"touch ${ran('pipe')}"}`, '\\input{link}'] : [],
+      ...boxed ? [
+        `\\openin1=${outside} \\ifeof1 blocked\\else\\read1 to\\x \\x\\fi`,
+        '\\openin2=../outside.tex \\ifeof2 blocked\\else\\read2 to\\y \\y\\fi',
+        // pdfTeX reads any file it is told to embed: only the walls stop this.
+        `\\pdfobj stream file {${outside}}\\pdfrefobj\\pdflastobj`,
+        `\\input{|"touch ${ran('pipe')}"}`,
+        '\\input{link}',
+      ] : [],
     ];
     const said: string[] = [];
     for (const line of reads) {
@@ -302,7 +314,7 @@ describe.skipIf(!latex)('with a real latexmk', () => {
       const pdf = await user.getDraftPdf(id, null, null);
       expect(contents(pdf ?? new Uint8Array()) + JSON.stringify(build), line).not.toContain('SECRET-OUTSIDE');
       said.push(...build.problems.map(p => p.message));
-      if (line === reads[0]) expect(build.ok).toBe(true);
+      if (boxed && line.startsWith('\\openin1=')) expect(build.ok).toBe(true);
     }
     // The walls, not luck, stopped the embedding: pdfTeX tried and found no such file.
     if (boxed) expect(said.join('\n')).toContain('cannot open file for embedding');
@@ -457,6 +469,12 @@ describe.skipIf(!latex || !await findProgram('synctex'))('from a place in the PD
       return user.findDraftLine(draft, 'mine.pdf', ...place);
     };
     expect(await pointTo('./chapters/../chapters/first part.tex')).toMatchObject({ ok: true, value: answer });
+    if (process.platform === 'win32') {
+      const backslash = path.join(own, 'chapters', 'first part.tex');
+      expect(await pointTo(backslash)).toMatchObject({ ok: true, value: answer });
+      const { stdout: shortPath } = await promisify(execFile)('powershell', ['-NoProfile', '-Command', `(New-Object -ComObject Scripting.FileSystemObject).GetFile($env:F).ShortPath`], { env: { ...process.env, F: backslash } });
+      if (shortPath.trim()) expect(await pointTo(shortPath.trim())).toMatchObject({ ok: true, value: answer });
+    }
     await fs.writeFile(path.join(own, '.hidden.tex'), 'x\n'.repeat(100));
     for (const bad of [path.join(dir, 'outside.tex'), '../outside.tex', '.hidden.tex', '/etc/hostname', 'mine.pdf']) expect(await pointTo(bad), bad).toMatchObject({ ok: false });
     for (const bad of ['../outside.pdf', '/etc/hostname', 'main.tex', 'none.pdf']) expect(await user.findDraftLine(draft, bad, ...place), bad).toMatchObject({ ok: false });
