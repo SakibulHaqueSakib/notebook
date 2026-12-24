@@ -8,6 +8,7 @@ All notable changes to Notebook are listed here.
 
 - **Summaries** in the left bar lists what AI agents summed up, for all papers, with the paper one click away. Search opens a summary there too. `Ctrl+9` goes to it.
 - **Open paper text** and **Show in folder** on a paper open the Markdown file, and the folder with its pictures, that Docling made of the PDF.
+- On a paper’s page: Zotero tags beside your own, **Related in Zotero** under Similar papers (open or **Add to similar**), and **BibTeX** with **Copy**.
 
 ### Changed
 

@@ -443,3 +443,72 @@ test('AI summary request can be set and cleared on a paper', async () => {
   await request.click();
   await expect(request).not.toBeChecked();
 });
+
+test('paper page shows Zotero tags, related papers, and BibTeX across widths', async () => {
+  await row(FIRST).getByRole('button', { name: FIRST, exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: FIRST })).toBeVisible();
+
+  // Zotero tags: deduplicated against user's own tags ("methods"), quiet without ×, "+2 more" expands.
+  const zoteroTags = page.getByRole('group', { name: 'From Zotero' });
+  await expect(zoteroTags).toBeVisible();
+  await expect(zoteroTags.locator('.tag-zotero')).toHaveCount(8);
+  await expect(zoteroTags.getByText('methods', { exact: true })).toHaveCount(0);
+  await expect(zoteroTags.locator('.tag-remove')).toHaveCount(0);
+  await expect(zoteroTags.getByText('monitoring', { exact: true })).toHaveCount(0);
+  const more = zoteroTags.getByRole('button', { name: /\+2 more/ });
+  await more.focus();
+  await page.keyboard.press('Enter');
+  await expect(zoteroTags.locator('.tag-zotero')).toHaveCount(10);
+  await expect(zoteroTags.getByText('monitoring', { exact: true })).toBeVisible();
+
+  // Related in Zotero: already-similar paper-1 is omitted; desk paper and unread Zotero paper show.
+  const related = page.getByRole('group', { name: 'Related in Zotero' });
+  await expect(related).toBeVisible();
+  const secondTitle = (await desk((d) => d.getPaper({ id: 'paper-1' })))!.paper.title;
+  const fifthTitle = (await desk((d) => d.getPaper({ id: 'paper-4' })))!.paper.title;
+  const unreadRelated = 'An unread paper about field sensors, part 1';
+  await expect(related.getByRole('button', { name: secondTitle, exact: true })).toHaveCount(0);
+  await expect(related.getByRole('button', { name: fifthTitle, exact: true })).toBeVisible();
+  await expect(related.getByRole('button', { name: unreadRelated, exact: true })).toBeVisible();
+
+  // Opening a Zotero-only related paper opens it by its Zotero ref.
+  await related.getByRole('button', { name: unreadRelated, exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: unreadRelated })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'BibTeX' }).getByText('Press Check Zotero to get it.')).toBeVisible();
+
+  // Return to FIRST and promote paper-4 to similar: it moves out of Related in Zotero.
+  await page.getByRole('button', { name: 'Papers', exact: true }).click();
+  await row(FIRST).getByRole('button', { name: FIRST, exact: true }).click();
+  await related.getByRole('button', { name: `Add ${fifthTitle} to similar` }).click();
+  await expect.poll(async () => (await firstPaper())?.similar.map((p) => p.id)).toContain('paper-4');
+  await expect(related.getByRole('button', { name: fifthTitle, exact: true })).toHaveCount(0);
+
+  // BibTeX block: mono, selectable, scrollable, Copy copies the text.
+  const bibtexSection = page.getByRole('region', { name: 'BibTeX' });
+  await expect(bibtexSection).toBeVisible();
+  const bibCode = bibtexSection.locator('pre.bibtex-block');
+  await expect(bibCode).toContainText('@article{okafor2012,');
+  await expect(bibCode).toContainText(`title = {${FIRST}}`);
+  await bibtexSection.getByRole('button', { name: 'Copy', exact: true }).click();
+  await expect(page.getByText('Copied.')).toBeVisible();
+
+  // Narrow tab layout (< 1200 px) holds Zotero tags, Related in Zotero, and BibTeX.
+  await page.setViewportSize({ width: 900, height: 820 });
+  await page.getByRole('group', { name: 'Part of the paper' }).getByRole('button', { name: 'My notes' }).click();
+  await expect(zoteroTags).toBeVisible();
+  await expect(related).toBeVisible();
+  await expect(bibCode).toBeVisible();
+
+  // Paper from Zotero without BibTeX shows the hint; paper not from Zotero shows no BibTeX section.
+  await page.setViewportSize({ width: 1280, height: 820 });
+  const zoteroNoBib = (await desk((d) => d.getPaper({ id: 'paper-12' })))!.paper.title;
+  const nonZotero = (await desk((d) => d.getPaper({ id: 'paper-11' })))!.paper.title;
+  await page.getByRole('button', { name: 'Papers', exact: true }).click();
+  await row(zoteroNoBib).getByRole('button', { name: zoteroNoBib, exact: true }).click();
+  await expect(page.getByRole('region', { name: 'BibTeX' }).getByText('Press Check Zotero to get it.')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'BibTeX' }).getByRole('button', { name: 'Copy' })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Papers', exact: true }).click();
+  await row(nonZotero).getByRole('button', { name: nonZotero, exact: true }).click();
+  await expect(page.getByRole('region', { name: 'BibTeX' })).toHaveCount(0);
+});
