@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { appendFile, mkdir, readFile, readdir } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
-import { appendPaperSection, appendSection, createNote, fileTitle, lines, newline, originalPath, paperSection, paperSectionText, parseNote, setBody, setProperty, unsetProperty } from '../core/notes';
+import { appendPaperSection, appendSection, createNote, fileTitle, lines, newline, originalPath, ownId, paperSection, paperSectionText, parseNote, setBody, setProperty, unsetProperty } from '../core/notes';
 import type { ParsedNote, Properties } from '../core/notes';
 import { changeLine, changeTask, tasksIn } from '../core/tasks';
 import { mergePapers, parseZoteroKey, zoteroKey, zoteroLink } from '../core/papers';
@@ -43,16 +43,16 @@ const day = (offset = 0) => {
 const str = (n: ParsedNote, key: string): string => { const value = n.properties[key]; return typeof value === 'string' ? value : ''; };
 const arr = (n: ParsedNote, key: string) => (n.properties[key] ?? []) as string[];
 const nullable = (n: ParsedNote, key: string) => str(n, key) || null;
-const noteView = ({ id, kind, title, path, body, version, properties }: ParsedNote): Note => ({
-  id, kind, title, path, body, version, ...(kind === 'summary' ? { paperId: String(properties['paper']) } : {}),
+const noteView = ({ id, twin, kind, title, path, body, version, properties }: ParsedNote): Note => ({
+  id, twin, kind, title, path, body, version, ...(kind === 'summary' ? { paperId: String(properties['paper']) } : {}),
 });
 const work = (n: ParsedNote): WorkItem => {
   const tasks = tasksIn(n);
-  return { id: n.id, title: n.title, status: str(n, 'status') as WorkItem['status'], about: str(n, 'about'), area: str(n, 'area'), started: nullable(n, 'started'), finished: nullable(n, 'finished'), body: n.body, version: n.version, openTasks: tasks.filter(t => !t.done).length, doneTasks: tasks.filter(t => t.done).length };
+  return { id: n.id, twin: n.twin, title: n.title, status: str(n, 'status') as WorkItem['status'], about: str(n, 'about'), area: str(n, 'area'), started: nullable(n, 'started'), finished: nullable(n, 'finished'), body: n.body, version: n.version, openTasks: tasks.filter(t => !t.done).length, doneTasks: tasks.filter(t => t.done).length };
 };
-const thought = (n: ParsedNote): Thought => ({ id: n.id, title: n.title, date: str(n, 'date'), body: n.body, version: n.version });
+const thought = (n: ParsedNote): Thought => ({ id: n.id, twin: n.twin, title: n.title, date: str(n, 'date'), body: n.body, version: n.version });
 const meeting = (n: ParsedNote): Meeting => ({ ...thought(n), with: arr(n, 'with') });
-const ai = (n: ParsedNote): AiLogEntry => ({ id: n.id, when: str(n, 'when'), done: str(n, 'done'), check: str(n, 'check'), project: str(n, 'project') });
+const ai = (n: ParsedNote): AiLogEntry => ({ id: n.id, twin: n.twin, when: str(n, 'when'), done: str(n, 'done'), check: str(n, 'check'), project: str(n, 'project') });
 const fold = (value: string) => value.normalize('NFC').toLowerCase();
 /** Existing entry in the same folder matching `rel` regardless of capitals or Unicode form. */
 async function matchInFolder(root: string, rel: string): Promise<string | null> {
@@ -121,10 +121,12 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange }: {
     await googleDrive?.accountName();
     const key = syncIdentity(ctx, settings);
     if (!sync || key !== syncKey) {
+      const samePlace = syncKey.startsWith(JSON.stringify([ctx, settings.storage]).slice(0, -1) + ',');
+      const lastSyncAt = samePlace ? sync?.lastSyncAt : null;
       sync?.stop();
       syncKey = key;
       const service = new SyncService(ctx && { ...ctx, why: 'sync' }, {
-        deviceName: settings.deviceName, manual: settings.syncMode === 'manual', target: settings.storage,
+        deviceName: settings.deviceName, manual: settings.syncMode === 'manual', target: settings.storage, lastSyncAt,
         onChange: state => {
           if (state.status === 'syncing') activeSyncs.add(service);
           else activeSyncs.delete(service);
@@ -204,7 +206,7 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange }: {
     if (!result.ok) return result;
     const note = parseNote(path, raw, result.value)!;
     await activity(ctx, path, note.id, old?.version ?? null, result.value);
-    return ok(note);
+    return ok(old ? { ...note, id: old.id, twin: old.twin } : note);
   }
   async function existsCaseInsensitive(ctx: FileContext, path: string): Promise<boolean> {
     return !!(await matchInFolder(ctx.root, path) || await readBytes(ctx.root, path));
@@ -244,6 +246,7 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange }: {
     const raw = body ? setBody(current, body.text) : current.raw;
     if (!parseNote(path, raw, n.version)) return fail('invalid', 'Choose a valid note name.');
     if (path === n.path) return write(ctx, path, raw, n);
+    if (n.twin) return fail('invalid', 'This note is in two files. First choose which one to keep, in Settings → Sync conflicts.');
     if (await existsCaseInsensitive(ctx, path)) return fail('exists', 'A note already has that name.');
     const version = await replaceFile(ctx, path, Buffer.from(raw), null);
     if (!version.ok) return version;
@@ -328,23 +331,23 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange }: {
     const preferred = highlightsPath(n.path);
     const matched = await matchInFolder(ctx.root, preferred).catch(() => null) ?? preferred;
     const first = await readBytes(ctx.root, matched).catch(() => null);
-    if (first && importedData(first.bytes, n.id)) return { ...first, path: matched };
-    const path = (await highlightOwners(ctx).catch(() => null))?.get(n.id);
+    if (first && importedData(first.bytes, ownId(n.id))) return { ...first, path: matched };
+    const path = (await highlightOwners(ctx).catch(() => null))?.get(ownId(n.id));
     const data = path ? await readBytes(ctx.root, path).catch(() => null) : null;
-    return path && data && importedData(data.bytes, n.id) ? { ...data, path } : null;
+    return path && data && importedData(data.bytes, ownId(n.id)) ? { ...data, path } : null;
   }
   async function imported(ctx: FileContext, n: ParsedNote): Promise<ImportedNote | null> {
     const data = await ownedHighlights(ctx, n);
-    return data ? importedData(data.bytes, n.id) : null;
+    return data ? importedData(data.bytes, ownId(n.id)) : null;
   }
   const paperSummary = (idx: WorkspaceIndex, n: ParsedNote, of: SummaryKind) =>
-    idx.notes.find(s => s.kind === 'summary' && s.properties['paper'] === n.id && s.properties['of'] === of);
+    idx.notes.find(s => s.kind === 'summary' && s.properties['paper'] === ownId(n.id) && s.properties['of'] === of);
   async function card(ctx: FileContext, n: ParsedNote): Promise<PaperCard> {
     const keys = arr(n, 'zoteroKeys').map(parseZoteroKey).filter(k => zoteroLink(k) !== null);
     const importedNote = await imported(ctx,n);
     const group = snapshot?.merged.find(group => group.some(p => keys.some(k => zoteroKey(k) === zoteroKey(p.ref))));
     const allKeys = [...new Map([...keys,...(group?.map(p=>p.ref) ?? [])].map(k=>[zoteroKey(k),k])).values()];
-    return { aiNotes: nullable(n, 'aiNotes') as PaperCard['aiNotes'], aiFullText: nullable(n, 'aiFullText') as PaperCard['aiFullText'], id: n.id, title: n.title, authors: arr(n, 'authors'), year: n.properties['year'] as number | null ?? null, venue: str(n, 'venue'), doi: str(n, 'doi'), zoteroKeys: allKeys, citekeys: arr(n, 'citekeys'), status: nullable(n, 'status') as PaperCard['status'], tags: arr(n, 'tags'), why: str(n, 'why'), added: nullable(n, 'added'), hasNotes: !!importedNote, newNotes: !!group?.some(p => p.annotationCount > 0 && (!importedNote || Date.parse(p.modifiedAt) > Date.parse(importedNote.importedAt))), zoteroLink: keys[0] ? zoteroLink(keys[0]) : null };
+    return { aiNotes: nullable(n, 'aiNotes') as PaperCard['aiNotes'], aiFullText: nullable(n, 'aiFullText') as PaperCard['aiFullText'], id: n.id, twin: n.twin, title: n.title, authors: arr(n, 'authors'), year: n.properties['year'] as number | null ?? null, venue: str(n, 'venue'), doi: str(n, 'doi'), zoteroKeys: allKeys, citekeys: arr(n, 'citekeys'), status: nullable(n, 'status') as PaperCard['status'], tags: arr(n, 'tags'), why: str(n, 'why'), added: nullable(n, 'added'), hasNotes: !!importedNote, newNotes: !!group?.some(p => p.annotationCount > 0 && (!importedNote || Date.parse(p.modifiedAt) > Date.parse(importedNote.importedAt))), zoteroLink: keys[0] ? zoteroLink(keys[0]) : null };
   }
   function copies(ref: PaperRef) {
     return 'zotero' in ref ? snapshot?.merged.find(group => group.some(p => zoteroKey(p.ref) === zoteroKey(ref.zotero))) : undefined;
@@ -386,7 +389,7 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange }: {
   }
   async function page(ctx: FileContext, idx: WorkspaceIndex, n: ParsedNote): Promise<PaperPage> {
     const target = paperSection(n.body, 'My notes');
-    const similar = idx.notes.filter(p => p.kind === 'paper' && p.id !== n.id && (arr(n, 'similar').includes(p.id) || arr(p, 'similar').includes(n.id)));
+    const similar = idx.notes.filter(p => p.kind === 'paper' && p.id !== n.id && (arr(n, 'similar').includes(p.id) || arr(p, 'similar').includes(ownId(n.id))));
     const summaries: PaperPage['summaries'] = {};
     for (const of of summaryKinds) {
       const summary = paperSummary(idx, n, of);
@@ -498,9 +501,9 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange }: {
       const clash = owned ? null : await matchInFolder(ctx.root, path);
       if (!owned && !clash && fold(n.path.split('/').at(-1)!.slice(0, -3)) === 'legend') path = highlightsPath(n.path.replace(/\.md$/, ' ' + n.id.slice(0, 8) + '.md'));
       const old = owned ?? await readBytes(ctx.root, clash ?? path);
-      const previous = old ? importedData(old.bytes, n.id) : null;
+      const previous = old ? importedData(old.bytes, ownId(n.id)) : null;
       if (old && !previous) return fail('invalid', 'Highlights belong to another paper or cannot be read.');
-      const prepared = await zotero.preparePaperNotes(source,(await card(ctx,n)).zoteroKeys,n.id,previous);
+      const prepared = await zotero.preparePaperNotes(source,(await card(ctx,n)).zoteroKeys,ownId(n.id),previous);
       if (await stale()) return changed();
       for (const picture of prepared.pictures) {
         const path = 'Highlights/pictures/'+picture.name;
@@ -533,7 +536,7 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange }: {
       const found: OldVersion[] = [];
       for (const entry of (await historyEntries(ctx)).reverse()) {
         const version = await oldVersion(ctx, entry, idx);
-        if (version && (!noteId || version.noteId === noteId)) found.push(version);
+        if (version && (!noteId || version.noteId === ownId(noteId))) found.push(version);
       }
       return found;
     },
@@ -565,15 +568,11 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange }: {
         let bytes = await readHistory(ctx, entry.version);
         const old = bytes && parseKept(entry.path, bytes, entry.version);
         if (!bytes || !old) return gone();
-        const current = find(idx, old.id);
+        // Of two files of one note, the one it was in.
+        const current = idx.notes.find(n => ownId(n.id) === old.id && n.path === originalPath(entry.path)) ?? find(idx, old.id);
         let path = current?.path ?? originalPath(entry.path);
         if (!current) {
           if (idx.broken.some(b => b.path === path)) return fail('brokenFile', 'The file of that note cannot be read. Fix it first.');
-          // Two files that already share this id: a third would not help.
-          for (const broken of idx.broken) {
-            const there = await readBytes(ctx.root, broken.path).catch(() => null);
-            if (there && parseNote(broken.path, there.bytes.toString('utf8'), '')?.id === old.id) return fail('brokenFile', 'Two files already hold this note. Fix them first.');
-          }
           if (await taken(ctx, old, path)) path = path.replace(/\.md$/, ' ' + old.id.slice(0, 8) + '.md');
         }
         if (old.kind === 'paper') {
@@ -646,6 +645,8 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange }: {
     async removeNote(id, version) {
       if (who === 'agent') return fail('notAllowed', 'Agents cannot remove notes.');
       return mutate(async (ctx, idx) => { const n = find(idx, id); if (!n) return missing(); if (!matches(ctx, n, version)) return changed();
+        // The other file of this note keeps what belongs to it.
+        if (n.twin) return removeFile(ctx, n.path, n.version);
         if (n.kind === 'paper') for (const of of summaryKinds) {
           const summary = paperSummary(idx, n, of);
           if (summary) { const removed = await removeFile(ctx, summary.path, summary.version); if (!removed.ok) return removed; }
@@ -661,7 +662,12 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange }: {
         }
         return removeFile(ctx, n.path, n.version); }, deskIdForVersion(version) ?? undefined);
     },
-    async listTasks(filter) { return (await index()).notes.flatMap(tasksIn).filter(t => (filter.includeDone || !t.done) && (!filter.sources || filter.sources.includes(t.source.kind))); },
+    async listTasks(filter) {
+      const { notes } = await index();
+      // The same task in the second file of a note is not a second task.
+      const first = new Map(notes.filter(n => n.twin && n.id === ownId(n.id)).map(n => [n.id, new Set(tasksIn(n).map(t => t.text))]));
+      return notes.flatMap(n => n.id === ownId(n.id) ? tasksIn(n) : tasksIn(n).filter(t => !first.get(ownId(n.id))?.has(t.text))).filter(t => (filter.includeDone || !t.done) && (!filter.sources || filter.sources.includes(t.source.kind)));
+    },
     async addTask(task) {
       if (/[\r\n]/.test(task.text) || !task.text.trim()) return fail('invalid', 'Enter one line.');
       return mutate(async (ctx, idx) => {
@@ -696,7 +702,7 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange }: {
       const ctx = await context(); if (!ctx) return [];
       const idx = await indexWorkspace(ctx);
       const cards = await Promise.all(idx.notes.filter(n => n.kind === 'paper').map(n => card(ctx, n)));
-      return mergePapers(cards).filter(p => (p.hasNotes || p.status || p.aiNotes || p.aiFullText || idx.notes.some(n => n.kind === 'summary' && n.properties['paper'] === p.id)) && (!filter.status || p.status === filter.status));
+      return mergePapers(cards).filter(p => (p.hasNotes || p.status || p.aiNotes || p.aiFullText || idx.notes.some(n => n.kind === 'summary' && n.properties['paper'] === ownId(p.id ?? ''))) && (!filter.status || p.status === filter.status));
     },
     async doclingStatus() { return fulltext.fullTextStatus((await readSettings()).doclingPath); },
     async installDocling() {
@@ -759,7 +765,7 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange }: {
         if (of === 'fullText' && source === (await notesSource(ctx, n)).source) return fail('invalid', 'That source is from get_paper_notes. For a full paper summary use the source that get_paper_text returned.');
         // Before anything is written: a Zotero that cannot be read is its own problem, not a changed paper.
         const fullMatches = of === 'fullText' && await fullSourceMatches(ctx, n, source);
-        const raw = createNote({ id: old?.id ?? randomUUID(), paper: n.id, of, at: new Date().toISOString(), source }, text);
+        const raw = createNote({ id: ownId(old?.id ?? randomUUID()), paper: ownId(n.id), of, at: new Date().toISOString(), source }, text);
         const saved = await write(ctx, path, raw, old ?? null); if (!saved.ok) return saved;
         const current = paperNote(await indexWorkspace(ctx), ref);
         const waiting = !current || (of === 'notes' ? (await notesSource(ctx, current)).source !== source : !fullMatches);
@@ -808,10 +814,10 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange }: {
       const r = await write(ctx, n.path, raw, n); return r.ok ? ok(null) : r;
     }); },
     async setSimilar(a,b,similar) { return mutate(async (ctx, idx) => {
-      const l = await ensurePaper(ctx,idx,a); if (!l.ok) return l; const rr = await ensurePaper(ctx,await indexWorkspace(ctx),b); if (!rr.ok) return rr; const left = l.value, right = rr.value; if (left.id === right.id) return missing();
-      const r = await patch(ctx,left,{ similar: similar ? [...new Set([...arr(left,'similar'),right.id])] : arr(left,'similar').filter(id => id !== right.id) });
+      const l = await ensurePaper(ctx,idx,a); if (!l.ok) return l; const rr = await ensurePaper(ctx,await indexWorkspace(ctx),b); if (!rr.ok) return rr; const left = l.value, right = rr.value, [leftId, rightId] = [ownId(left.id), ownId(right.id)]; if (leftId === rightId) return missing();
+      const r = await patch(ctx,left,{ similar: similar ? [...new Set([...arr(left,'similar'),rightId])] : arr(left,'similar').filter(id => id !== rightId) });
       if (!r.ok) return r;
-      if (!similar && arr(right,'similar').includes(left.id)) { const r2 = await patch(ctx,right,{ similar: arr(right,'similar').filter(id => id !== left.id) }); if (!r2.ok) return r2; }
+      if (!similar && arr(right,'similar').includes(leftId)) { const r2 = await patch(ctx,right,{ similar: arr(right,'similar').filter(id => id !== leftId) }); if (!r2.ok) return r2; }
       return ok(null);
     }); },
     async getHighlightPicture(file) { const ctx = await context(); if (!ctx || !/^[^/\\]+\.(png|jpe?g|webp)$/i.test(file)) return null; try { const data = await readBytes(ctx.root,'Highlights/pictures/'+file); return data ? 'data:image/'+(file.match(/\.jpe?g$/i) ? 'jpeg' : file.split('.').at(-1))+';base64,'+data.bytes.toString('base64') : null; } catch { return null; } },

@@ -15,7 +15,7 @@ import { indexWorkspace, openWorkspace } from './workspace';
 let temp: string;
 beforeEach(async () => { temp = await mkdtemp(join(tmpdir(), 'desk-test-')); vi.stubEnv('NOTEBOOK_STATE',join(temp,'state')); });
 afterEach(async () => { vi.unstubAllEnvs(); await rm(temp,{recursive:true,force:true}); });
-it('serializes task writes, refuses stale references, watches edits, and hides broken ids', async () => {
+it('serializes task writes, refuses stale references, watches edits, and shows two files of one note', async () => {
   const desk = createDesk({who:'user'});
   const root = join(temp,'desk');
   expect((await desk.createDesk(root)).ok).toBe(true);
@@ -34,8 +34,9 @@ it('serializes task writes, refuses stale references, watches edits, and hides b
     await vi.waitFor(()=>expect(notified).toBe(true));
     expect(await desk.readNote('duplicate')).toMatchObject({body:'Made outside'});
     await writeFile(join(root,'Thoughts','Two.md'),note);
-    expect(await desk.readNote('duplicate')).toBeNull();
-    expect(await desk.listBrokenFiles()).toHaveLength(2);
+    expect(await desk.readNote('duplicate')).toMatchObject({title:'One',twin:'One.md'});
+    expect((await desk.listThoughts()).map(t=>t.twin).sort()).toEqual(['One.md','Two.md']);
+    expect(await desk.listBrokenFiles()).toEqual([]);
   } finally { unsubscribe(); }
 });
 it('indexes a thousand invented notes within two seconds', async () => {
@@ -339,7 +340,7 @@ it('brings highlights back also when another paper used the file name since', as
   expect(await readFile(join(root,'Highlights','same.json'),'utf8')).toBe(highlightsOf('p2'));
 });
 
-it('does not restore a note whose id two files already share', async () => {
+it('restores a note that is in two files into one of them, not into a third', async () => {
   const { desk, root } = await freshDesk();
   const note = '---\nid: tid\ndate: 2030-01-01\n---\ntext';
   await writeFile(join(root,'Thoughts','Original.md'), note);
@@ -347,8 +348,8 @@ it('does not restore a note whose id two files already share', async () => {
   const [old] = await desk.listHistory('tid');
   await rename(join(root,'Thoughts','Original.md'), join(root,'Thoughts','Renamed1.md'));
   await writeFile(join(root,'Thoughts','Renamed2.md'), note);
-  expect(await desk.restoreVersion(old!.id)).toMatchObject({ok:false, problem:{code:'brokenFile'}});
-  expect(await desk.listBrokenFiles()).toHaveLength(2);
+  expect(await desk.restoreVersion(old!.id)).toMatchObject({ok:true, value:{path:'Thoughts/Renamed1.md'}});
+  expect(await desk.listThoughts()).toHaveLength(2);
 });
 
 it('refuses a paper change made from a page that is out of date', async () => {

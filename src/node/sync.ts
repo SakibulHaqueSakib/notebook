@@ -6,9 +6,10 @@ import { atomicWrite, deskStateDir, emptyFolder, hashBytes, isMissing, readBytes
 import type { FileContext } from './files';
 import { checkFileFolder, checkFileNames, checkNames, conflictPath, FOLDER_BATCH_SIZE, FolderRemote, listFolder, nameClashes } from './remotes/folder';
 import type { Remote, RemoteFile } from './remotes/folder';
-import { closeFence, kindOf, parseNote, setProperty } from '../core/notes';
+import { closeFence, kindOf, parseNote } from '../core/notes';
 import { removalLimit, syncPlan } from '../core/syncPlan';
 import type { ConflictChoice, Result, StoragePreview, StorageTarget, SyncConflict, SyncState, Version } from '../shared/types';
+import { asOwnNote, listTwins, resolveTwin, stillWanted, withoutRenames, type ReadSide } from './sameNote';
 import { refuseNewer } from './workspace';
 
 export type { Remote, RemoteFile } from './remotes/folder';
@@ -17,7 +18,7 @@ type Base = { deskId: string; remoteId: string; files: Record<string, Version>; 
 export type Snapshot = Map<string, RemoteFile>;
 const WEEK = 7 * 86_400_000;
 const NOTHING = Buffer.alloc(0);
-type Plan = { rel: string; local: RemoteFile | null; remote: RemoteFile | null; base: Version | null };
+export type Plan = { rel: string; local: RemoteFile | null; remote: RemoteFile | null; base: Version | null };
 /** A file changed after it was planned: its path is left for the next pass. */
 class Moved extends Error {}
 function written(result: Result<unknown>): void {
@@ -76,18 +77,6 @@ const action = (p: Plan) => syncPlan(p.rel, p.base, version(p.local), version(p.
 const removes = (p: Plan) => ['removeLocal', 'removeRemote'].includes(action(p));
 const clashMessage = (pairs: [string, string][]) => 'Names differ only by case or Unicode: ' + pairs.map(([a, b]) => a + ', ' + b).join('; ');
 function plans(local: Snapshot, remote: Snapshot, base: Base, clashing: Set<string> = new Set()): Plan[] {
-  // A paper removed on one side and edited on the other is kept, so its highlights are too: they
-  // are planned as never agreed. Dropped from the base itself, so a stopped run plans the same.
-  for (const [rel, agreed] of Object.entries(base.files)) {
-    if (clashing.has(rel)) continue;
-    const paper = /^Papers\/([^/]+)\.md$/.exec(rel)?.[1];
-    const here = local.get(rel)?.version, there = remote.get(rel)?.version;
-    if (paper && !here !== !there && (here ?? there) !== agreed) {
-      for (const side of ['Highlights/' + paper + '.json', 'Summaries/' + paper + ' (notes).md', 'Summaries/' + paper + ' (full text).md']) {
-        if (!clashing.has(side)) delete base.files[side];
-      }
-    }
-  }
   const live = [...new Set([...local.keys(), ...remote.keys()])].filter(rel => !clashing.has(rel)).sort();
   checkFileNames(live);
   const names = [...new Set([...live, ...Object.keys(base.files).filter(rel => !clashing.has(rel))])].sort();
@@ -199,6 +188,8 @@ export interface SyncOptions {
    */
   agreed?: (local: Snapshot, remote: Snapshot) => Promise<Record<string, Version>>;
   target?: StorageTarget | null;
+  /** From the service before this one, when only a setting changed. */
+  lastSyncAt?: string | null;
   /** Called on state changes and after each completed file. */
   onChange?: (state: SyncState) => void;
   onProgress?: (completed: number, total: number, phase: 'scan' | 'apply') => void;
@@ -224,8 +215,9 @@ export class SyncService {
   private changesDuringConnection = false;
   constructor(private readonly ctx: FileContext | null, private readonly options: SyncOptions) {
     this.target = options.target ?? null;
-    this.state = { status: this.target ? 'idle' : 'off', lastSyncAt: null, problem: null, removals: null, conflicts: 0 };
+    this.state = { status: this.target ? 'idle' : 'off', lastSyncAt: options.lastSyncAt ?? null, problem: null, removals: null, conflicts: 0 };
   }
+  get lastSyncAt(): string | null { return this.state.lastSyncAt; }
   private update(patch: Partial<SyncState>): void {
     this.state = { ...this.state, ...patch };
     this.options.onChange?.(this.state);
@@ -342,11 +334,11 @@ export class SyncService {
         const names = new Set([...local.keys(), ...Object.keys(base.files)]);
         names.delete('desk.json');
         const waiting = [...names].filter(rel => version(local.get(rel) ?? null) !== (base.files[rel] ?? null)).length;
-        return { ...this.state, waiting, conflicts: [...local.keys()].filter(rel => conflictInfo(rel)).length };
+        return { ...this.state, waiting, conflicts: (await this.listConflicts()).length };
       } catch (cause) { return { ...this.state, status: 'error', problem: { code: 'storage', message: message(cause) } }; }
     }
     // No storage, but a copy by hand can leave conflicts too.
-    if (!this.target && this.ctx) return { ...this.state, conflicts: (await listFolder(this.ctx.root).catch(() => [])).filter(rel => conflictInfo(rel)).length };
+    if (!this.target && this.ctx) return { ...this.state, conflicts: (await this.listConflicts().catch(() => [])).length };
     return { ...this.state };
   }
   async previewStorage(target: StorageTarget): Promise<Result<StoragePreview>> {
@@ -427,6 +419,11 @@ export class SyncService {
     const base = await this.loadBase(remote);
     const data = await this.scan(remote, base, force || (scheduled && Date.now() - (base.lastFull ?? 0) >= WEEK), !this.options.agreed, marker);
     if (this.options.agreed) Object.assign(base.files, await this.options.agreed(data.local, data.remote));
+    const read: ReadSide = async (p, side) => (side === 'local' || version(p.local) === version(p.remote) ? await readBytes(ctx.root, p.rel) : await readRemote(remote, p.rel))?.bytes ?? null;
+    const wanted = this.options.agreed ? [] : await stillWanted(plans(data.local, data.remote, base, data.clashing), read);
+    // Dropped from the base itself and saved, so that a stopped run plans the same.
+    for (const rel of wanted) delete base.files[rel];
+    if (wanted.length) await withLock(ctx.deskId, () => this.saveBase(base));
     const list = plans(data.local, data.remote, base, data.clashing).filter(p => !this.options.agreed || !['upload', 'removeRemote'].includes(action(p)));
     // A listing omission must never be interpreted as a deletion.
     await parallel(list.filter(p => p.base && !p.remote), async p => {
@@ -434,17 +431,20 @@ export class SyncService {
       if (!missing) throw new Error('Storage listing missed ' + p.rel);
     });
     const removalPlans = list.filter(removes);
-    const work = list.filter(p => action(p) !== 'equal' || p.base !== version(p.local));
+    // Removals last: a renamed note is there under its new name before the old one goes.
+    const work = list.filter(p => action(p) !== 'equal' || p.base !== version(p.local)).sort((a, b) => Number(removes(a)) - Number(removes(b)));
     const count = work.filter(p => action(p) !== 'equal').length;
     const verb = work.every(p => ['equal', 'upload', 'removeRemote'].includes(action(p))) ? 'Sending'
       : work.every(p => ['equal', 'download', 'removeLocal'].includes(action(p))) ? 'Receiving' : 'Syncing';
     // The many files of kept draft versions must not raise how much may go without asking.
     const signature = JSON.stringify(removalPlans.map(p => [p.rel, action(p), p.base, version(p.local), version(p.remote)]));
-    if (removalPlans.length > removalLimit(list.filter(p => !p.rel.startsWith('Drafts/versions/')).length) && this.approval !== signature) {
+    const limit = removalLimit(list.filter(p => !p.rel.startsWith('Drafts/versions/')).length);
+    const asked = removalPlans.length > limit && this.approval !== signature ? await withoutRenames(removalPlans, list, read) : [];
+    if (asked.length > limit) {
       const runId = randomUUID();
       this.pendingSignature = signature;
       this.approval = null;
-      this.update({ progress: undefined, status: 'needsApproval', removals: { runId, paths: removalPlans.map(p => p.rel) } });
+      this.update({ progress: undefined, status: 'needsApproval', removals: { runId, paths: asked.map(p => p.rel) } });
       return ok(await this.getSyncState());
     }
     this.approval = null;
@@ -635,12 +635,21 @@ export class SyncService {
       if (!copy) continue;
       conflicts.push({ id: copyPath, copyPath, ...info, text: original?.bytes.toString('utf8') ?? '', copyText: copy.bytes.toString('utf8'), version: version(original), copyVersion: copy.version });
     }
-    return conflicts;
+    return [...conflicts, ...await listTwins(this.ctx)];
   }
   async resolveConflict(id: string, choice: ConflictChoice, expected: Version | null, copyVersion: Version): Promise<Result> {
     try {
       const ctx = this.context();
       return await withLock(ctx.deskId, async () => {
+        const twin = (await listTwins(ctx)).find(c => c.id === id);
+        if (twin) {
+          if (twin.version !== expected || twin.copyVersion !== copyVersion) return error('Conflict changed. Reload and try again.', 'changed');
+          unwrap(await resolveTwin(ctx, twin, choice));
+          this.update({ conflicts: (await this.listConflicts()).length });
+          this.localChanged();
+          return ok(null);
+        }
+        if (id.startsWith('twin:')) return error('Conflict changed. Reload and try again.', 'changed');
         const info = conflictInfo(id);
         if (!info) return error('Invalid conflict', 'invalid');
         const copy = await readBytes(ctx.root, id);
@@ -665,14 +674,8 @@ export class SyncService {
             const raw = bytes.toString('utf8');
             const note = parseNote(name, raw, copy.version);
             if (!note || !Buffer.from(raw).equals(bytes)) return error('Cannot read conflict note properties.', 'invalid');
-            let text = setProperty(note, 'id', randomUUID());
-            if (note.kind === 'paper') {
-              // Zotero and its highlights stay with the original; the copy is told apart by its title.
-              for (const [key, value] of [['title', note.title + ' (' + label + ')'], ['zoteroKeys', []]] as const) {
-                if (note.properties[key] !== undefined) text = setProperty(parseNote(name, text, copy.version)!, key, value);
-              }
-            }
-            bytes = Buffer.from(text);
+            // Told apart by its title, also where that is not the file's name.
+            bytes = Buffer.from(asOwnNote(note, name, randomUUID(), note.properties['title'] === undefined ? null : note.title + ' (' + label + ')'));
           }
           unwrap(await replaceFile(ctx, name, bytes, null));
         }
