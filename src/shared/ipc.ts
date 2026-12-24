@@ -246,4 +246,6 @@ export const shellArgs: ArgSchemas<Shell, keyof Shell> = {
   suggestedFolder: nothing,
   appVersion: nothing,
   openDraftFolder: z.tuple([id]),
+  openDraftPdfWindow: z.tuple([id, id.nullable(), id.nullable()]),
+  setFullScreen: z.tuple([z.boolean()]),
 };

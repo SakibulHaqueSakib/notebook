@@ -29,6 +29,8 @@ const shell: Shell = {
   pickCopy: async () => null,
   pickProgram: async () => null,
   openDraftFolder: async () => ({ ok: false, problem: { code: 'notAllowed', message: 'Draft folders are on the computer.' } }),
+  openDraftPdfWindow: async () => ({ ok: false, problem: { code: 'notAllowed', message: 'Separate windows are on the computer.' } }),
+  setFullScreen: async () => undefined,
   /** A free place, or a desk that a first run cut short had already made. */
   async suggestedFolder() {
     for (let n = 1; ; n++) {

@@ -67,3 +67,60 @@ it('takes a program to run only from the file dialog', async () => {
   expect(await call('desk:updateSettings', { doclingPath: '/invented/bin/docling' })).toMatchObject({ ok: true });
   expect(await call('desk:updateSettings', { doclingPath: null })).toMatchObject({ ok: true });
 });
+
+it('opens a draft PDF window only for an existing draft and PDF, and toggles full screen on the sender window', async () => {
+  const desk = createFakeDesk();
+  const baseGetDraft = desk.getDraft.bind(desk);
+  const openPdfWindow = vi.fn();
+  const setFullScreen = vi.fn();
+  const electron = await import('electron');
+  Object.assign(electron.BrowserWindow, {
+    fromWebContents: () => ({ setFullScreen, isFullScreen: () => false }),
+  });
+
+  desk.getDraft = async (id) => {
+    const page = await baseGetDraft(id);
+    if (!page) return null;
+    return {
+      ...page,
+      pdf: { version: 'v1', at: '2026-12-24T00:00:00Z', made: true },
+      files: [...page.files, { file: 'extra.pdf', size: 120, text: false }],
+      versions: [{ name: 'kept-1', label: 'Sent to Sam', at: '2026-12-24T00:00:00Z', files: ['main.tex'], hasPdf: true }],
+    };
+  };
+  serve(desk, { openPdfWindow });
+  const event = { sender, senderFrame: sender.mainFrame };
+  const call = (channel: string, ...args: unknown[]) => handlers.get(channel)!(event, ...args);
+
+  expect(await call('shell:openDraftPdfWindow', 'missing', null, null)).toMatchObject({ ok: false, problem: { code: 'notFound' } });
+  expect(await call('shell:openDraftPdfWindow', 'draft-0', 'no-such-version', null)).toMatchObject({ ok: false, problem: { code: 'notFound' } });
+  expect(await call('shell:openDraftPdfWindow', 'draft-0', null, 'main.tex')).toMatchObject({ ok: false, problem: { code: 'notFound' } });
+  expect(openPdfWindow).not.toHaveBeenCalled();
+
+  expect(await call('shell:openDraftPdfWindow', 'draft-0', null, null)).toMatchObject({ ok: true });
+  expect(openPdfWindow).toHaveBeenLastCalledWith({
+    draftId: 'draft-0',
+    kept: null,
+    file: null,
+    title: 'Probe drift over a season',
+  });
+
+  expect(await call('shell:openDraftPdfWindow', 'draft-0', 'kept-1', null)).toMatchObject({ ok: true });
+  expect(openPdfWindow).toHaveBeenLastCalledWith({
+    draftId: 'draft-0',
+    kept: 'kept-1',
+    file: null,
+    title: 'Probe drift over a season — Sent to Sam',
+  });
+
+  expect(await call('shell:openDraftPdfWindow', 'draft-0', null, 'extra.pdf')).toMatchObject({ ok: true });
+  expect(openPdfWindow).toHaveBeenLastCalledWith({
+    draftId: 'draft-0',
+    kept: null,
+    file: 'extra.pdf',
+    title: 'Probe drift over a season',
+  });
+
+  await call('shell:setFullScreen', true);
+  expect(setFullScreen).toHaveBeenCalledWith(true);
+});

@@ -20,6 +20,8 @@ export async function connect(): Promise<{ desk: Desk; shell: Shell }> {
       suggestedFolder: async () => '/demo/Notebook',
       appVersion: async () => 'dev',
       openDraftFolder: async () => ({ ok: true, value: null }),
+      openDraftPdfWindow: async () => ({ ok: false, problem: { code: 'notAllowed', message: 'Separate windows work in the desktop app.' } }),
+      setFullScreen: async () => undefined,
     },
   };
 }

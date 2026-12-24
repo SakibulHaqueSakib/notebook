@@ -15,11 +15,13 @@ import {
   report,
   SectionHead,
   Segmented,
+  Splitter,
   StatusMark,
   Tag,
   TaskRow,
   useApp,
   useData,
+  usePane,
   type Saved,
 } from '../parts';
 import { NoteText } from '../parts/NoteText';
@@ -177,6 +179,8 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
   );
   const { data, failed } = useData(load);
   const { data: settings } = useData(loadSettings);
+  const cols = usePane('paper:cols', { mode: 'ratio', defaultSize: 0.604, min: 300, otherMin: 280 });
+  const notesHeight = usePane('paper:notesHeight', { mode: 'px', defaultSize: 260, min: 140, max: 720 });
   const [tab, setTab] = useState<Tab>(() => (localStorage.getItem('paperTab') === 'notes' ? 'notes' : 'highlights'));
   const [noDocling, setNoDocling] = useState(false);
   const wantsFullText = !onPhone && data?.page?.paper.aiFullText === 'wanted';
@@ -270,7 +274,7 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
             }}
           />
         </div>
-        <div className="paper-body-grid" data-tab={tab}>
+        <div className="paper-body-grid" data-tab={tab} style={cols.varStyle('--paper-split')}>
           <section aria-label="Imported notes">
             <SectionHead title="Imported notes">
               {imported && plural(imported.annotations.length, 'highlight')}
@@ -290,25 +294,29 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
               </Empty>
             )}
           </section>
+          <Splitter pane={cols} orientation="vertical" label="Resize imported notes and My notes" />
           <div className="paper-side-col">
-            <section aria-label="My notes">
+            <section className="paper-notes-section" aria-label="My notes" style={notesHeight.varStyle('--paper-notes-h')}>
               <SectionHead title="My notes" />
-              <Editor
-                key={draftId}
-                draftId={draftId}
-                title={paper.title}
-                route={{ screen: 'papers', paper: paperRef }}
-                label="My notes"
-                saved={notes(page)}
-                save={async (edit) => {
-                  const result = await desk.saveMyNotes(paperRef, edit);
-                  return result.ok ? { ok: true, value: notes(result.value) } : result;
-                }}
-                load={async () => {
-                  const now = await desk.getPaper(paperRef);
-                  return now && notes(now);
-                }}
-              />
+              <div className="paper-notes-body">
+                <Editor
+                  key={draftId}
+                  draftId={draftId}
+                  title={paper.title}
+                  route={{ screen: 'papers', paper: paperRef }}
+                  label="My notes"
+                  saved={notes(page)}
+                  save={async (edit) => {
+                    const result = await desk.saveMyNotes(paperRef, edit);
+                    return result.ok ? { ok: true, value: notes(result.value) } : result;
+                  }}
+                  load={async () => {
+                    const now = await desk.getPaper(paperRef);
+                    return now && notes(now);
+                  }}
+                />
+              </div>
+              <Splitter pane={notesHeight} orientation="horizontal" label="Resize My notes" />
             </section>
             <section aria-label="To do">
               <SectionHead title="To do">{page.tasks.filter((t) => !t.done).length || null}</SectionHead>

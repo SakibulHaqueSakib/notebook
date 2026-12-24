@@ -24,11 +24,11 @@ export async function pick(app: ElectronApplication, page: Page, folder: string)
   await page.evaluate(() => (window as unknown as { shell: { pickFolder(): Promise<unknown> } }).shell.pickFolder());
 }
 
-export async function launch(): Promise<{ app: ElectronApplication; close: () => Promise<void> }> {
-  const home = mkdtempSync(join(tmpdir(), 'notebook-e2e-'));
+export async function launch(reuseHome?: string): Promise<{ app: ElectronApplication; close: () => Promise<void> }> {
+  const home = reuseHome ?? mkdtempSync(join(tmpdir(), 'notebook-e2e-'));
   const own = (name: string) => {
     const path = join(home, name);
-    mkdirSync(path, { mode: 0o700 });
+    mkdirSync(path, { mode: 0o700, recursive: true });
     return path;
   };
 
@@ -57,7 +57,7 @@ export async function launch(): Promise<{ app: ElectronApplication; close: () =>
     console.warn('e2e: this system cannot run the Chromium sandbox; starting with --no-sandbox.');
   }
   const app = await _electron.launch({ args, env, chromiumSandbox }).catch(error => {
-    rmSync(home, { recursive: true, force: true });
+    if (!reuseHome) rmSync(home, { recursive: true, force: true });
     throw error;
   });
   // A Mac finds the home folder without HOME; without this a test would write in the real one.
@@ -67,7 +67,7 @@ export async function launch(): Promise<{ app: ElectronApplication; close: () =>
     app,
     close: async () => {
       await app.close();
-      rmSync(home, { recursive: true, force: true });
+      if (!reuseHome) rmSync(home, { recursive: true, force: true });
     },
   };
 }

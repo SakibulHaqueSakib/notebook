@@ -28,6 +28,12 @@ test('wrong, extra and path-like arguments are refused', () => {
   expect(ok(deskArgs.listZoteroPapers, [{ groupId: 0, key: 'COLL0001' }])).toBe(false);
   expect(ok(deskArgs.listZoteroPapers, [{ groupId: null, key: '../bad' }])).toBe(false);
   expect(ok(shellArgs.openLink, [42])).toBe(false);
+  expect(ok(shellArgs.openDraftPdfWindow, ['draft-1', null, null])).toBe(true);
+  expect(ok(shellArgs.openDraftPdfWindow, ['draft-1', 'kept-1', null])).toBe(true);
+  expect(ok(shellArgs.openDraftPdfWindow, ['', null, null])).toBe(false);
+  expect(ok(shellArgs.openDraftPdfWindow, ['draft-1', null, null, 'extra'])).toBe(false);
+  expect(ok(shellArgs.setFullScreen, [true])).toBe(true);
+  expect(ok(shellArgs.setFullScreen, ['yes'])).toBe(false);
 });
 
 test('malformed https links and control characters are refused', () => {

@@ -1,7 +1,7 @@
 /** The tree, and next to it the papers on your desk or in one collection. */
 import { useCallback, useState, type ReactNode } from 'react';
 import type { Desk, PaperCard, PaperRef, PaperStatus, ZoteroPaper, ZoteroRef } from '../../shared/types';
-import { Button, Empty, ErrorLine, onPhone, plural, Screen, Segmented, Tag, useApp, useData } from '../parts';
+import { Button, Empty, ErrorLine, onPhone, plural, Screen, Segmented, Splitter, Tag, useApp, useData, usePane } from '../parts';
 import { CheckZotero, ImportButton, StatusPicker, ZoteroButton } from './bits';
 import { collectionId, Tree } from './Tree';
 
@@ -132,6 +132,7 @@ const FILTERS = [
 export function Library({ switcher }: { switcher?: ReactNode }) {
   const { desk, go } = useApp();
   const { data, failed } = useData(loadLibrary);
+  const treePane = usePane('papers:tree', { mode: 'px', defaultSize: 244, min: 160, max: 440, otherMin: 360 });
   const [view, setView] = useState(() => localStorage.getItem(VIEW) ?? '');
   const [toggled, setToggled] = useState(storedSet);
   const [filter, setFilter] = useState<Filter>('all');
@@ -218,16 +219,21 @@ export function Library({ switcher }: { switcher?: ReactNode }) {
         </>
       )}
     >
-      <div className="papers-split">
+      <div className="papers-split" style={treePane.varStyle('--tree-width')}>
         {/* The collections are in Zotero, on the computer. */}
-        {!onPhone && <Tree
-          collections={data?.collections ?? []}
-          chosen={chosen}
-          toggled={toggled}
-          toggle={toggle}
-          choose={choose}
-          deskCount={cards.length}
-        />}
+        {!onPhone && (
+          <>
+            <Tree
+              collections={data?.collections ?? []}
+              chosen={chosen}
+              toggled={toggled}
+              toggle={toggle}
+              choose={choose}
+              deskCount={cards.length}
+            />
+            <Splitter pane={treePane} orientation="vertical" label="Resize collections sidebar" />
+          </>
+        )}
         <div className="papers-main">
           <div className="papers-toolbar">
             <Segmented label="Show by status" options={FILTERS} value={filter} onChange={setFilter} />

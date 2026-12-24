@@ -1,23 +1,91 @@
 /** A PDF drawn with pdf.js, page by page as they come into view. No scripts, no links, no network. */
 import { getDocument, PDFWorker, TextLayer, type PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import PdfWorker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?worker';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Button, Empty, ErrorLine } from '../parts';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Button, Empty, ErrorLine, onPhone, useApp } from '../parts';
 
 let worker: PDFWorker | undefined;
 
+interface Place {
+  page: number;
+  part: number;
+}
+
 /** Where each PDF was being read, so it is found again after a rebuild or a look at another file. */
-const places = new Map<string, { page: number; part: number }>();
+const places = new Map<string, Place>();
+const PLACES_KEY = 'notebook:pdf:places';
 
-const ZOOM = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
+function readPlace(name: string): Place | undefined {
+  const local = places.get(name);
+  if (local) return local;
+  try {
+    const raw = JSON.parse(localStorage.getItem(PLACES_KEY) ?? '{}') as Record<string, Place>;
+    const saved = raw[name];
+    if (saved && Number.isFinite(saved.page) && Number.isFinite(saved.part)) {
+      places.set(name, saved);
+      return saved;
+    }
+  } catch {
+    // Ignore storage errors.
+  }
+  return undefined;
+}
 
-export function PdfView({ data, name }: { data: Uint8Array; name: string }) {
+function savePlace(name: string, place: Place): void {
+  places.set(name, place);
+  try {
+    const raw = JSON.parse(localStorage.getItem(PLACES_KEY) ?? '{}') as Record<string, Place>;
+    delete raw[name];
+    raw[name] = place;
+    const entries = Object.entries(raw).slice(-20);
+    localStorage.setItem(PLACES_KEY, JSON.stringify(Object.fromEntries(entries)));
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+const ZOOM = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3];
+type ZoomMode = 'width' | 'page' | number;
+
+function isTyping(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && !!target.closest('input, textarea, select, [contenteditable="true"]');
+}
+
+export function PdfView({
+  data,
+  name,
+  onNewWindow,
+  standalone = false,
+}: {
+  data: Uint8Array;
+  name: string;
+  onNewWindow?: () => void;
+  standalone?: boolean;
+}) {
+  const { shell } = useApp();
   const [doc, setDoc] = useState<{ pdf: PDFDocumentProxy; width: number; height: number }>();
   const [failed, setFailed] = useState(false);
-  const [zoom, setZoom] = useState<number | null>(null);
-  const [width, setWidth] = useState(0);
+  const [zoom, setZoom] = useState<ZoomMode>('width');
+  const [boxSize, setBoxSize] = useState({ w: 0, h: 0 });
   const [page, setPage] = useState(1);
+  const [full, setFull] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
+  const fullRef = useRef(false);
+
+  const setFullMode = useCallback(
+    (next: boolean) => {
+      if (onPhone) return;
+      fullRef.current = next;
+      setFull(next);
+      void shell.setFullScreen(next);
+    },
+    [shell],
+  );
+
+  useEffect(() => () => {
+    if (fullRef.current) void shell.setFullScreen(false);
+  }, [shell]);
 
   useEffect(() => {
     let alive = true;
@@ -42,13 +110,21 @@ export function PdfView({ data, name }: { data: Uint8Array; name: string }) {
 
   useEffect(() => {
     const box = scroller.current!;
-    const measure = new ResizeObserver(() => setWidth(box.clientWidth));
+    const measure = new ResizeObserver(() => setBoxSize({ w: box.clientWidth, h: box.clientHeight }));
     measure.observe(box);
     return () => measure.disconnect();
   }, []);
 
   // "Fit width" never blows a narrow page up past its own size by much.
-  const scale = zoom ?? (doc && width ? Math.min(2, Math.max(0.3, (width - 24) / doc.width)) : 1);
+  const scale =
+    typeof zoom === 'number'
+      ? zoom
+      : !doc || !boxSize.w
+        ? 1
+        : zoom === 'page' && boxSize.h
+          ? Math.min(2, Math.max(0.2, Math.min((boxSize.w - 24) / doc.width, (boxSize.h - 24) / doc.height)))
+          : Math.min(2, Math.max(0.3, (boxSize.w - 24) / doc.width));
+
   const pageBoxes = () => [...(scroller.current?.querySelectorAll<HTMLElement>('[data-page]') ?? [])];
 
   const onScroll = () => {
@@ -58,32 +134,109 @@ export function PdfView({ data, name }: { data: Uint8Array; name: string }) {
     while (index + 1 < boxes.length && boxes[index + 1]!.offsetTop <= box.scrollTop + 1) index++;
     const top = boxes[index];
     if (!top) return;
-    places.set(name, { page: index, part: (box.scrollTop - top.offsetTop) / top.offsetHeight });
+    savePlace(name, { page: index, part: (box.scrollTop - top.offsetTop) / top.offsetHeight });
     // The page number is of the page filling the upper third.
     let shown = index;
     while (shown + 1 < boxes.length && boxes[shown + 1]!.offsetTop <= box.scrollTop + box.clientHeight / 3) shown++;
     setPage(shown + 1);
   };
 
-  // After a new document or another size, go back to the same place.
+  // After a new document, another zoom, or entering/leaving full screen, go back to the same place.
   useLayoutEffect(() => {
-    const place = places.get(name);
+    const place = readPlace(name);
     const boxes = pageBoxes();
-    const target = place && boxes[Math.min(place.page, boxes.length - 1)];
-    if (target) scroller.current!.scrollTop = target.offsetTop + place.part * target.offsetHeight;
-  }, [doc, scale, name]);
+    const index = place ? Math.min(place.page, boxes.length - 1) : -1;
+    const target = index >= 0 ? boxes[index] : undefined;
+    if (target && place) {
+      scroller.current!.scrollTop = target.offsetTop + place.part * target.offsetHeight;
+    }
+  }, [doc, scale, name, full]);
 
-  const goTo = (n: number) => {
-    const target = pageBoxes()[Math.min(Math.max(n, 1), doc?.pdf.numPages ?? 1) - 1];
-    if (target) scroller.current!.scrollTop = target.offsetTop;
-  };
-  const step = (by: 1 | -1) => {
-    const next = by > 0 ? ZOOM.find((z) => z > scale + 0.01) : [...ZOOM].reverse().find((z) => z < scale - 0.01);
-    if (next) setZoom(next);
-  };
+  const goTo = useCallback(
+    (n: number) => {
+      const boxes = pageBoxes();
+      const clamped = Math.min(Math.max(n, 1), doc?.pdf.numPages ?? Math.max(1, boxes.length));
+      const target = boxes[clamped - 1];
+      if (!target) return;
+      savePlace(name, { page: clamped - 1, part: 0 });
+      scroller.current!.scrollTop = target.offsetTop;
+      setPage(clamped);
+    },
+    [doc, name],
+  );
+
+  const step = useCallback(
+    (by: 1 | -1) => {
+      const next = by > 0 ? ZOOM.find((z) => z > scale + 0.01) : [...ZOOM].reverse().find((z) => z < scale - 0.01);
+      if (next) setZoom(next);
+    },
+    [scale],
+  );
+
+  // Ctrl+wheel (and trackpad pinch) zooms the PDF instead of the whole window.
+  const stepRef = useRef(step);
+  useEffect(() => {
+    stepRef.current = step;
+  }, [step]);
+
+  useEffect(() => {
+    const box = scroller.current;
+    if (!box) return;
+    const onWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      if (event.deltaY !== 0) stepRef.current(event.deltaY < 0 ? 1 : -1);
+    };
+    box.addEventListener('wheel', onWheel, { passive: false });
+    return () => box.removeEventListener('wheel', onWheel);
+  }, []);
+
+  // Keyboard: F / Esc for full screen, Ctrl +/-/0 for zoom, PageUp/PageDown for pages.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (document.querySelector('dialog[open]')) return;
+      if (event.key === 'Escape' && full) {
+        event.preventDefault();
+        event.stopPropagation();
+        setFullMode(false);
+        return;
+      }
+      const inside = !!root.current?.contains(event.target as Node | null);
+      const typing = isTyping(event.target);
+      if (!onPhone && !event.ctrlKey && !event.metaKey && !event.altKey && !typing && (event.key === 'f' || event.key === 'F')) {
+        event.preventDefault();
+        setFullMode(!full);
+        return;
+      }
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && (full || standalone || inside || !typing)) {
+        if (event.key === '+' || event.key === '=') {
+          event.preventDefault();
+          step(1);
+        } else if (event.key === '-' || event.key === '_') {
+          event.preventDefault();
+          step(-1);
+        } else if (event.key === '0') {
+          event.preventDefault();
+          setZoom('width');
+        }
+        return;
+      }
+      if (!event.ctrlKey && !event.metaKey && !event.altKey && !typing && (full || standalone || inside)) {
+        if (event.key === 'PageDown') {
+          event.preventDefault();
+          goTo(page + 1);
+        } else if (event.key === 'PageUp') {
+          event.preventDefault();
+          goTo(page - 1);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [full, standalone, page, setFullMode, step, goTo]);
 
   return (
-    <div className="pdf-view">
+    <div ref={root} className={full ? 'pdf-view pdf-view--full' : 'pdf-view'}>
       <div className="pdf-tools">
         <label className="pdf-page">
           Page
@@ -107,10 +260,32 @@ export function PdfView({ data, name }: { data: Uint8Array; name: string }) {
           <Button small variant="ghost" aria-label="Zoom in" onClick={() => step(1)}>
             +
           </Button>
-          <Button small aria-pressed={zoom === null} onClick={() => setZoom(null)}>
+          <Button small aria-pressed={zoom === 'width'} onClick={() => setZoom('width')}>
             Fit width
           </Button>
+          <Button small aria-pressed={zoom === 'page'} onClick={() => setZoom('page')}>
+            Fit page
+          </Button>
         </span>
+        {!onPhone && (
+          <span className="pdf-window-actions">
+            <Button
+              small
+              variant="ghost"
+              icon={full ? 'shrink' : 'expand'}
+              aria-pressed={full}
+              title={full ? 'Exit full screen (Esc)' : 'Full screen (F)'}
+              onClick={() => setFullMode(!full)}
+            >
+              {full ? 'Exit full screen' : 'Full screen'}
+            </Button>
+            {onNewWindow && (
+              <Button small variant="ghost" icon="external" onClick={onNewWindow}>
+                New window
+              </Button>
+            )}
+          </span>
+        )}
       </div>
       {failed && <ErrorLine>This PDF could not be shown.</ErrorLine>}
       {!doc && !failed && <Empty>Opening…</Empty>}

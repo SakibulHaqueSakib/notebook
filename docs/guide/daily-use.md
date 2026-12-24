@@ -2,6 +2,8 @@
 
 This page follows the left menu from top to bottom. For setup, see [Getting started](start.md); for sync, copies, conflicts, and older versions, see [Sync, copies, and safety](sync-and-safety.md).
 
+On desktop and laptop computers, you can drag the hairline between sidebars and panes to resize them, or focus a border and use the arrow keys, `Home`, and `End`. Double-click any border to return it to its standard size. Press `Ctrl+B` (`Cmd+B` on macOS), click the sidebar button at the top of the left bar, or drag the left bar narrow to fold it to icons only. Sizes are remembered on this computer.
+
 ## Today
 
 ![Today screen](img/today.png)
@@ -78,10 +80,11 @@ Four columns: **Now**, **Next**, **Later**, and **Done**. Drag a card, use its s
 
 Use **Drafts** to track papers, reports, thesis chapters, or slides you write in LaTeX. Click **New draft** to start one.
 
-- **Metadata:** set **Kind** (Paper, Report, Thesis, Slides, Other), **Status** (Writing, In review, Submitted, Done), **Where it goes**, **Due**, and an optional linked **Work item**.
+- **Metadata:** open **Details** under the draft title to set **Kind** (Paper, Report, Thesis, Slides, Other), **Status** (Writing, In review, Submitted, Done), **Where it goes**, **Due**, and an optional linked **Work item**.
 - **Folder:** click **Choose folder** and pick your LaTeX folder. Your files stay there — keep editing in your own editor, and click **Open folder** to jump to them. The path is remembered on this computer only; on another computer the page says **Not on this computer**, while notes, edits, and kept versions still work.
-- **Edits:** add what needs changing, optionally tied to a file and line. In the **Files** tab, click a line number to write an edit about that line. Edits are tasks, so they also appear under **Tasks** with a link back to the line.
+- **Edits and notes:** drag the borders to resize edits against the PDF or edits against notes. Add what needs changing, optionally tied to a file and line. In the **Files** tab, click a line number to write an edit about that line. Edits are tasks, so they also appear under **Tasks** with a link back to the line.
 - **PDF and Make PDF:** pick **Main file** and the LaTeX program (`pdflatex`, `xelatex`, or `lualatex`), then click **Make PDF** (needs `latexmk`). Your own build files stay untouched, and problems are listed with file and line links. If the PDF is newer in your folder, Notebook shows that one unless you pick it explicitly.
+- **Large PDF & second window:** press **Full screen** (`F`, `Esc` to leave) to fill the screen with the PDF while keeping your page and zoom, or press **New window** to open the PDF in its own window (for example on a second screen). That window updates automatically after **Make PDF** at the same page and also works for a kept version’s PDF. Use **Fit width**, **Fit page**, `Ctrl+wheel`, `Ctrl+` / `Ctrl-` / `Ctrl+0`, and `PageUp` / `PageDown` to read.
 - **Security note:** on Linux with `bubblewrap` installed, LaTeX is walled off so it can read only your draft folder and TeX installation. Elsewhere, the page warns you that an untrusted `.tex` file could read other files, and only you (not an AI agent) can press **Make PDF**.
 - **Versions:** click **Keep a version** to copy the `.tex`, `.bib`, `.sty`, `.cls`, and `.bst` files plus the PDF into `Drafts/versions/` in your desk (up to 50 MB). Kept versions sync and never change; open one or compare the text of two.
 - **AI agents:** with **Can read and change** access, agents can list drafts, read notes/edits/files, make exact text replacements, tick edits done, and run **Make PDF** (when walled off). Agents cannot change the linked folder, and every file edit can be undone in **AI log**.
@@ -109,7 +112,11 @@ Use **Drafts** to track papers, reports, thesis chapters, or slides you write in
 | `Ctrl+N` | Quick add (Task, Thought, Meeting, Work; `Enter` saves, `Ctrl+Enter` saves a Thought) |
 | `Ctrl+1` … `Ctrl+8` | Switch screens: 1 Today, 2 Tasks, 3 Papers, 4 Work, 5 Drafts, 6 Meetings, 7 Thoughts, 8 AI log |
 | `Ctrl+,` | Open Settings |
+| `Ctrl+B` | Fold or expand the left sidebar (desktop) |
 | `Ctrl+Shift+T` | Turn the current editor line into a task |
-| `↑` / `↓` | Move between rows in lists, tasks, and the Zotero collection tree |
-| `←` / `→` | Move a focused Work card between columns; open/close a Zotero collection |
-| `Esc` | Close a dialog or clear a filter box |
+| `F` / `Esc` | Toggle full screen on a draft PDF / leave full screen |
+| `PageUp` / `PageDown` | Previous / next page in a draft PDF |
+| `Ctrl+` / `Ctrl-` / `Ctrl+0` | Zoom in, zoom out, or fit width in a draft PDF |
+| `↑` / `↓` | Move between rows in lists, tasks, and the Zotero collection tree; resize a horizontal pane border |
+| `←` / `→` | Move a focused Work card between columns; open/close a Zotero collection; resize a vertical pane border |
+| `Esc` | Close a dialog, leave PDF full screen, or clear a filter box |
