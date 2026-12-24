@@ -552,3 +552,45 @@ test('typing in a large note with thousands of matches and formulae', async () =
   await says('21,099 found');
   console.log('Large note, find and type (ms)', found - start, Date.now() - found);
 });
+
+test('the closest result comes first on a large desk, once', async () => {
+  test.setTimeout(60_000);
+  const desk = join(folder, 'desk');
+  await goTo('Tasks');
+  for (let i = 0; i < 500; i++) {
+    writeFileSync(join(desk, 'Papers', 'sample-' + i + '.md'), '---\nid: sample-' + i + '\ntitle: Paper ' + i + '\n---\nA reading of amber.tex\n');
+  }
+  writeFileSync(join(desk, 'Tasks.md'), Array.from({ length: 400 }, (_, i) => '- [ ] Test amber.tex sample ' + i + '\n').join(''));
+  for (let d = 0; d < 5; d++) {
+    const path = join(folder, 'Project' + d);
+    mkdirSync(path);
+    for (let n = 0; n < 300; n++) {
+      const file = d === 4 && n === 299 ? 'amber.tex' : 'amber-' + n + '.tex';
+      writeFileSync(join(path, file), 'Invented text.\n');
+    }
+    await pick(app, page, path);
+    await page.evaluate(async ({ path, d }) => {
+      const draft = await window.desk!.addDraft({ title: 'Project ' + d });
+      if (!draft.ok) throw new Error('Cannot create draft');
+      await window.desk!.linkDraftFolder(draft.value.id, path);
+    }, { path, d });
+  }
+  await expect.poll(() => page.evaluate(async () => (await window.desk!.search('amber.tex')).length)).toBeGreaterThanOrEqual(500);
+  await page.evaluate(() => window.desk!.addMeeting({ title: 'Trial title', body: '## Notes\n- [ ] Check the spectrometer\n' }));
+  const start = Date.now();
+  await page.keyboard.press('ControlOrMeta+k');
+  const input = page.getByRole('combobox', { name: /Search notes/ });
+  await input.fill('amber.tex');
+  await expect(page.getByRole('group', { name: 'Draft files' })).toBeVisible();
+  const options = page.getByRole('option');
+  console.log('Large desk, first search (ms)', Date.now() - start);
+  await expect(options.first()).toHaveText(/amber\.tex\s*Project 4/);
+  await input.fill('amber-299.tex');
+  await expect(page.getByRole('group', { name: 'Draft files' }).getByRole('option')).toHaveCount(4);
+  await input.fill('amber.tex sample 399');
+  await expect(options).toHaveText([/sample 399/]);
+  await input.fill('Check the spectrometer');
+  await expect(page.getByRole('option', { name: /Check the spectrometer/ })).toHaveCount(1);
+  await expect(options).toHaveCount(1);
+  await page.keyboard.press('Escape');
+});
