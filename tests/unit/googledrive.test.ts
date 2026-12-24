@@ -121,6 +121,6 @@ test('automatic Drive sync skips unchanged files using listing metadata', async 
   expect(downloads).toContain('a0.md');
   expect(downloads.every(name => name === 'desk.json' || name === 'a0.md')).toBe(true);
   downloads = [];
-  expect((await sync.syncNow()).ok).toBe(true);
+  expect((await sync.syncNow(true)).ok).toBe(true);
   expect(downloads).toContain('a29.md');
 });

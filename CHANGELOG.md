@@ -2,6 +2,21 @@
 
 All notable changes to Notebook are listed here.
 
+## 0.2.1 — 2026-12-24
+
+### Changed
+
+- **Sync reads only what changed.** A press on Sync compares sizes and dates, and reads and sends only the files that differ. **Settings → Check every file** reads them all; automatic sync does so once a week.
+- Sync says how many files it sends or receives, and **Looking at the storage…** before it knows.
+- Closing the app while it syncs asks first.
+- **Find Zotero** reads where Zotero’s own settings say its data folder is. Setup says which folder to pick by hand.
+
+### Fixed
+
+- A slow synced folder no longer leaves the pages of the app blank; they say **Loading…** while they read.
+- A sync that was stopped part way could leave a note missing in the storage, and the next computer to sync took that for a removal. The storage now keeps a record until the new note is there, and other computers put the note back. **Install this version on every computer**: 0.2.0 does not know that record.
+- Files left in the storage by a stopped sync are cleaned up after a day.
+
 ## 0.2.0 — 2026-12-24
 
 ### Added

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { copyFile, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
-import { homedir, tmpdir } from 'node:os';
+import { copyFile, mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
+import { homedir, platform, tmpdir } from 'node:os';
 import { isAbsolute, join, resolve, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { annotationChanges, annotationIdentity, annotationLink, carryImportedPictures, highlightColor, zoteroKey, zoteroLink } from '../core/highlights.ts';
@@ -38,13 +38,27 @@ export async function paperPdfs(snapshot: ZoteroSnapshot, keys: ZoteroRef[], lin
   });
 }
 
-export async function findZotero(): Promise<string | null> {
-  const folder = join(homedir(), 'Zotero');
-  try {
-    return (await stat(join(folder, 'zotero.sqlite'))).isFile() ? folder : null;
-  } catch {
-    return null;
+/** The data folders set in Zotero's own settings, the profile used last first. */
+async function zoteroSettingsFolders(): Promise<string[]> {
+  const profiles = platform() === 'win32' ? join(process.env.APPDATA || join(homedir(), 'AppData', 'Roaming'), 'Zotero', 'Zotero', 'Profiles')
+    : platform() === 'darwin' ? join(homedir(), 'Library', 'Application Support', 'Zotero', 'Profiles')
+      : join(homedir(), '.zotero', 'zotero');
+  const found: { folder: string; at: number }[] = [];
+  for (const name of await readdir(profiles).catch(() => [])) {
+    try {
+      const file = join(profiles, name, 'prefs.js');
+      const value = /^user_pref\("extensions\.zotero\.dataDir", ("(?:[^"\\]|\\.)*")\);/m.exec(await readFile(file, 'utf8'))?.[1];
+      const folder: unknown = value && JSON.parse(value);
+      if (typeof folder === 'string' && isAbsolute(folder)) found.push({ folder, at: (await stat(file)).mtimeMs });
+    } catch { /* Not a profile, or one without a folder of its own. */ }
   }
+  return found.sort((a, b) => b.at - a.at).map(({ folder }) => folder);
+}
+export async function findZotero(): Promise<string | null> {
+  for (const folder of [...await zoteroSettingsFolders(), join(homedir(), 'Zotero')]) {
+    if (await stat(join(folder, 'zotero.sqlite')).then(info => info.isFile(), () => false)) return folder;
+  }
+  return null;
 }
 
 async function fingerprint(path: string): Promise<string | null> {

@@ -235,7 +235,7 @@ export default function Settings() {
             {data.zotero.problem && <ErrorLine>{data.zotero.problem.message}</ErrorLine>}
             {!onPhone && <Row
               label="Zotero folder"
-              help={data.zotero.folder ? <span className="mono">{data.zotero.folder}</span> : 'Not set.'}
+              help={data.zotero.folder ? <span className="mono">{data.zotero.folder}</span> : 'Not set. Pick Zotero’s data folder, the one with zotero.sqlite in it, not the program.'}
             >
               <Button onClick={() => void chooseZotero()}>Choose folder</Button>
               {data.zotero.folder ? (

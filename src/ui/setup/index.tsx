@@ -230,7 +230,7 @@ function Steps({ settings, zoteroFolder }: { settings: WorkspaceSettings; zotero
         {step === 2 && (
           <Step
             title="Find Zotero"
-            about="Your papers and highlights come from Zotero. It is only read."
+            about="Your papers and highlights come from Zotero. It is only read. To choose it yourself, pick Zotero’s data folder, the one with zotero.sqlite in it, not the program."
             foot={
               <>
                 <span />

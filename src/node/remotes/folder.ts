@@ -70,7 +70,7 @@ export function checkFileNames(names: string[]): void {
 }
 // Leave a thread free in Node's default four-thread pool for local work.
 export const FOLDER_BATCH_SIZE = 3;
-export async function listFolder(root: string, allowClashes = false, hints?: Map<string, string>): Promise<string[]> {
+export async function listFolder(root: string, allowClashes = false, hints?: Map<string, string>, leftovers?: string[]): Promise<string[]> {
   const rootStat = await fs.lstat(root);
   if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) throw new Error('Invalid storage folder');
   const files: string[] = [];
@@ -80,8 +80,9 @@ export async function listFolder(root: string, allowClashes = false, hints?: Map
     // readdir with Dirents can enqueue unbounded stats on mounts without entry types.
     for (const dir of dirs) {
       const folder = dir ? await safePath(root, dir) : root;
-      const children = (await fs.readdir(folder)).map(entry => dir ? dir + '/' + entry : entry)
-        .filter(rel => !ignoredPath(rel));
+      const entries = (await fs.readdir(folder)).map(entry => dir ? dir + '/' + entry : entry);
+      leftovers?.push(...entries.filter(rel => path.posix.basename(rel).startsWith('.notebook-tmp-')));
+      const children = entries.filter(rel => !ignoredPath(rel));
       for (let i = 0; i < children.length; i += FOLDER_BATCH_SIZE) {
         await Promise.all(children.slice(i, i + FOLDER_BATCH_SIZE).map(async rel => {
           validateRelative(rel);
@@ -147,8 +148,15 @@ export class FolderRemote implements Remote {
   }
   async list(): Promise<string[]> {
     const hints = new Map<string, string>();
-    const names = await listFolder(this.root, true, hints);
+    const leftovers: string[] = [];
+    const names = await listFolder(this.root, true, hints, leftovers);
     this.listing = hints;
+    // 0.2.0 staged next to the notes. After a day no writer is left, and the desk that wrote it has the words.
+    if (this.owner) for (const rel of leftovers) {
+      const file = await safePath(this.root, rel);
+      const stat = await fs.lstat(file).catch(() => null);
+      if (stat?.isFile() && Date.now() - stat.mtimeMs >= 86_400_000) await fs.rm(file, { force: true });
+    }
     return names;
   }
   async identity(): Promise<string> {

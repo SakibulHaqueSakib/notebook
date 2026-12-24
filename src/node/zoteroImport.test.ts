@@ -63,3 +63,21 @@ test('one press reads Zotero and updates; Update all reads once; an unreadable Z
   expect(await desk.updatePaperNotes([one])).toMatchObject({ ok: false, problem: { code: 'zoteroUnreadable' } });
   expect(await highlights()).toBe(before);
 });
+
+test('Zotero is found where its own settings say, and else in the home folder', async () => {
+  const home = join(dir, 'home'), data = join(dir, process.platform === 'win32' ? 'My papers' : 'My "papers"', 'Zotero data'), usual = join(home, 'Zotero');
+  for (const name of ['HOME', 'USERPROFILE']) vi.stubEnv(name, home);
+  vi.stubEnv('APPDATA', join(home, 'AppData', 'Roaming'));
+  const profile = process.platform === 'win32' ? join(home, 'AppData', 'Roaming', 'Zotero', 'Zotero', 'Profiles', 'x.default')
+    : process.platform === 'darwin' ? join(home, 'Library', 'Application Support', 'Zotero', 'Profiles', 'x.default')
+      : join(home, '.zotero', 'zotero', 'x.default');
+  for (const folder of [profile, usual]) await mkdir(folder, { recursive: true });
+  expect(await zotero.findZotero()).toBeNull();
+  await writeFile(join(usual, 'zotero.sqlite'), '');
+  expect(await zotero.findZotero()).toBe(usual);
+  await writeFile(join(profile, 'prefs.js'), `// Zotero\nuser_pref("extensions.zotero.dataDir", ${JSON.stringify(data)});\nuser_pref("other", 1);\n`);
+  expect(await zotero.findZotero()).toBe(usual);
+  await mkdir(data, { recursive: true });
+  await writeFile(join(data, 'zotero.sqlite'), '');
+  expect(await zotero.findZotero()).toBe(data);
+});

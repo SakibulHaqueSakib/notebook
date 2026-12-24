@@ -366,7 +366,13 @@ test('recovery clears abandoned files owned by this desk and keeps other writers
   await fs.mkdir(legacy);
   await fs.writeFile(path.join(legacy, 'move.json'), JSON.stringify({ rel: 'a.md', expected: hashBytes(bytes('before')) }));
   await fs.utimes(legacy, new Date(0), new Date(0));
+  // 0.2.0 left these next to the notes.
+  const old = path.join(remoteRoot, '.notebook-tmp-old'), fresh = path.join(remoteRoot, '.notebook-tmp-fresh');
+  await fs.writeFile(old, 'after');
+  await fs.utimes(old, new Date(0), new Date(0));
+  await fs.writeFile(fresh, 'being written');
   expect((await service({ target: target() }).syncNow()).ok).toBe(true);
+  expect((await fs.readdir(remoteRoot)).filter(name => name.startsWith('.notebook-tmp-'))).toEqual(['.notebook-tmp-fresh']);
   const remaining = await fs.readdir(trash);
   expect(remaining).toEqual(expect.arrayContaining([other, hashBytes(bytes('before'))]));
   expect(remaining).not.toContain(pending);
