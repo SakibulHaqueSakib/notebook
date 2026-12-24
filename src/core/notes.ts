@@ -31,7 +31,7 @@ function valid(kind: NoteKind, p: Properties): boolean {
   switch (kind) {
     case 'thought': return date(p['date']);
     case 'meeting': return date(p['date']) && optional('with', strings);
-    case 'work': return ['now', 'next', 'later', 'done'].includes(String(p['status'])) && ['about', 'area'].every(k => optional(k, string)) && ['started', 'finished'].every(k => optional(k, date));
+    case 'work': return ['now', 'next', 'later', 'done'].includes(String(p['status'])) && ['about', 'area'].every(k => optional(k, string)) && ['started', 'finished'].every(k => optional(k, date)) && optional('links', strings);
     case 'summary': return string(p['paper']) && ['notes', 'fullText'].includes(String(p['of'])) && string(p['at']) && string(p['source']);
     case 'paper': return optional('aiNotes', v => v === 'wanted') && optional('aiFullText', v => v === 'wanted') && string(p['title']) && ['authors', 'zoteroKeys', 'citekeys', 'tags', 'similar'].every(k => optional(k, strings)) && ['venue', 'doi', 'why'].every(k => optional(k, string)) && optional('year', v => Number.isInteger(v)) && optional('added', date) && optional('status', v => ['planned', 'reading', 'read'].includes(String(v)));
     case 'draft': return optional('kind', v => ['paper', 'report', 'thesis', 'slides', 'other'].includes(String(v))) && optional('status', v => ['writing', 'review', 'submitted', 'done'].includes(String(v))) && ['venue', 'work'].every(k => optional(k, string)) && optional('due', date);

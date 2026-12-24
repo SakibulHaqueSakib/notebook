@@ -45,7 +45,7 @@ check.sh      typecheck, lint, unit tests, build. The gate.
 desk.json                     { "version": 1, "id": "<random desk id>" }
 Thoughts/*.md                 id, date                                   free text
 Meetings/*.md                 id, date, with                             ## Notes  ## Decided  ## To do
-Work/*.md                     id, status, about, area, started, finished free text + ## To do
+Work/*.md                     id, status, about, area, started, finished, links  free text + ## To do
 Papers/<citekey or key>.md    id, title, authors, year, venue, doi, zoteroKeys, citekeys, status, tags, similar, why, added
                               ## My notes  ## To do  ## To explore
 Highlights/<same name>.json   what came from Zotero: highlights, comments, colours, pages, links, picture names, import time
@@ -62,6 +62,8 @@ Tasks.md                      loose tasks
   It may link files and notes of the desk (0.3): `link:~/code/plot.py:40` (any file of the computer, home as `~`, spaces as `%20`,
   optional line; never `\\server` or an address) or `link:desk/<note id>`. Only harmless documents are handed to the system to open;
   code and text are shown in the app; anything else is only shown in its folder. Where a missing file was found is kept per computer.
+  What belongs to a work item (0.4): a task anywhere says so in its own line, `link:desk/<work id>`; papers, notes and files are in the
+  work note's `links`, a list of the same words without `link:` (`desk/<note id>`, `~/code/plot.py`). A draft's `work` counts too.
   A task is addressed by note id + line + exact text. If that line no longer has that text, refuse with `changed` and reload. Never guess.
 - Changing one property or one task replaces only that property's or line's characters (use the YAML parser's source ranges, never
   re-write the whole block). Everything else stays byte for byte: comments, quotes, unknown properties, CRLF, BOM, final newline.

@@ -55,7 +55,7 @@ const noteView = ({ id, twin, kind, title, path, body, version, properties }: Pa
 });
 const work = (n: ParsedNote): WorkItem => {
   const tasks = tasksIn(n);
-  return { id: n.id, twin: n.twin, title: n.title, status: str(n, 'status') as WorkItem['status'], about: str(n, 'about'), area: str(n, 'area'), started: nullable(n, 'started'), finished: nullable(n, 'finished'), body: n.body, version: n.version, openTasks: tasks.filter(t => !t.done).length, doneTasks: tasks.filter(t => t.done).length };
+  return { id: n.id, twin: n.twin, title: n.title, status: str(n, 'status') as WorkItem['status'], about: str(n, 'about'), area: str(n, 'area'), started: nullable(n, 'started'), finished: nullable(n, 'finished'), body: n.body, version: n.version, openTasks: tasks.filter(t => !t.done).length, doneTasks: tasks.filter(t => t.done).length, links: linksIn(arr(n, 'links').map(l => 'link:' + l).join(' ')).links };
 };
 const thought = (n: ParsedNote): Thought => ({ id: n.id, twin: n.twin, title: n.title, date: str(n, 'date'), body: n.body, version: n.version });
 const meeting = (n: ParsedNote): Meeting => ({ ...thought(n), with: arr(n, 'with') });

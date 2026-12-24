@@ -83,6 +83,7 @@ function sample() {
     body: i === 5 ? '' : 'Some notes.\n\n## To do\n',
     version: '1',
     openTasks: 0,
+    links: [],
     doneTasks: 0,
   }));
 
@@ -662,7 +663,7 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
     addWork: async ({ title, status = 'next', about = '', area = '', body = '' }) => {
       const refused = needDesk();
       if (refused) return refused;
-      const item: WorkItem = { id: nextId('work'), title, status, about, area, body, started: status === 'now' ? day(0) : null, finished: null, version: '1', openTasks: 0, doneTasks: 0 };
+      const item: WorkItem = { id: nextId('work'), title, status, about, area, body, started: status === 'now' ? day(0) : null, finished: null, version: '1', openTasks: 0, doneTasks: 0, links: [] };
       work.push(item);
       return changed(copy(item));
     },

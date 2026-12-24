@@ -684,3 +684,10 @@ it('deletes one task line with an undo that refuses once the note has changed; a
   expect(await desk.restoreTask(again.value)).toMatchObject({ok:false,problem:{code:'changed'}});
   expect(await file()).not.toContain('Drop');
 });
+
+it('reads what belongs to a work item, and keeps words that are not a safe link out', async () => {
+  const desk = createDesk({who:'user'}), root = join(temp,'desk');
+  expect((await desk.createDesk(root)).ok).toBe(true);
+  await writeFile(join(root,'Work','Probe.md'),'---\nid: w1\nstatus: now\nlinks:\n  - desk/p1\n  - ~/code/plot.py:40\n  - //server/share\n---\n## To do\n');
+  expect((await desk.listWork())[0]!.links).toEqual([{note:'p1'},{file:'~/code/plot.py',line:40}]);
+});

@@ -196,6 +196,8 @@ export interface WorkItem extends Twin {
   version: Version;
   openTasks: number;
   doneTasks: number;
+  /** Papers, notes and files that belong to this work. A task says so itself, with a link to the work in its own line. */
+  links: TaskLink[];
 }
 
 export interface NewWork {
