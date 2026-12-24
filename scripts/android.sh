@@ -10,7 +10,9 @@ export ANDROID_AVD_HOME="${ANDROID_AVD_HOME:-$ANDROID_HOME/avd}"
 apk=release/notebook-debug.apk
 
 prepare_web() {
-  npx vite build --config vite.android.config.mts --logLevel warn
+  # The build tools for the page have no business with the signing key.
+  env -u ANDROID_KEYSTORE_BASE64 -u ANDROID_KEYSTORE_PASSWORD -u ANDROID_KEY_ALIAS -u ANDROID_KEY_PASSWORD \
+    npx vite build --config vite.android.config.mts --logLevel warn
   mkdir -p release
   cp LICENSE THIRD-PARTY-LICENSES.txt out/android/web/
 }
