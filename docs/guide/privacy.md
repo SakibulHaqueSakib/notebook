@@ -20,8 +20,8 @@ Network access happens only when you use these features:
   - Signing in opens Google's sign-in page in your system browser.
   - Sync uses the Google Drive API with the `drive.file` scope only (files created by Notebook or explicitly shared with it).
 - **OneDrive** (only when built with a OneDrive app ID):
-  - Signing in opens `login.microsoftonline.com` in your system browser.
-  - Sync talks to Microsoft Graph (`graph.microsoft.com`) using delegated permissions `Files.ReadWrite` and `offline_access`.
+  - Signing in opens `login.microsoftonline.com` in your system browser (on Android, returning to `app.notebook://signin`).
+  - Sync talks to Microsoft Graph (`graph.microsoft.com`) and your OneDrive file host (such as `<tenant>-my.sharepoint.com` for university/work accounts) using delegated permissions `Files.ReadWrite`, `offline_access`, `openid`, and `profile`.
   - OneDrive's delta API reads item metadata across your drive to spot changes; only files inside your chosen folder are uploaded or downloaded.
 
 ### 2. Extras you install
@@ -57,12 +57,12 @@ Once installed, PDF reading runs offline on this computer — Notebook never upl
 | **App state folder** (`links.json`) | Where you found a task’s linked file that was not on this computer. | No |
 | **App state folder** (`desks/<deskId>/`) | Local history (`history/`, `history.jsonl`, 90 days / up to 500 MB), sync base (`base.json`), vault import hashes (`import.json`), agent undo log (`activity.jsonl`), draft folder links and build output (`drafts/`), local Docling output (`fulltext/`), lock file. | No |
 | **App state folder** (`google-tokens-<clientId hash>`) | Google Drive sign-in tokens. If your OS has no secure keychain (e.g. Linux without a keyring), tokens stay in memory only until you close the app. | Yes (OS keychain via Electron `safeStorage`) |
-| **App state folder** (`onedrive-tokens-<clientId>`) | OneDrive sign-in tokens, saved only when a secure OS keychain is available. | Yes (OS keychain via Electron `safeStorage`) |
+| **App state folder** (`onedrive-tokens-<clientId>`) | OneDrive sign-in tokens, saved only when a secure keystore is available. | Yes (OS keychain via Electron `safeStorage`, or Android keystore) |
 | **App state folder** (`latex/`, `docling/`, `docling-models/`, `uv/`) | The extras you installed. | No |
 | **App window storage** (Chromium `localStorage`) | Small UI choices (list/graph view, Zotero tags switch, collapsed collections, narrow paper tab) and unsaved editor drafts until written to disk. | No |
 | **System temp folder** (briefly during Zotero checks and reading list refreshes) | Temporary copy of `zotero.sqlite` (and `-wal`), deleted as soon as the check finishes. | No |
 
-On an Android phone, both folders live inside the app's private storage, outside other apps' reach and excluded from Google backup. This test build has no network permission at all.
+On an Android phone, both folders live inside the app's private storage, outside other apps' reach and excluded from Google backup. Builds without a OneDrive app ID do not sync over the network; builds with one contact only Microsoft sign-in and OneDrive storage when you connect it.
 
 App state folder paths:
 

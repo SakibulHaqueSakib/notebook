@@ -8,13 +8,13 @@ Notebook works offline first. Every screen works without a network; sync copies 
 
 Open **Settings → Sync** to choose how and when your desk syncs:
 
-- **When to sync** (per computer):
-  - **Automatic**: syncs at app start, shortly after local changes, every 10 minutes, and on **Sync now**. It does not run at quit; the next start sends what is left.
+- **When to sync** (per device):
+  - **Automatic**: on computers, syncs at app start, shortly after local changes, every 10 minutes, and on **Sync now**. On an Android phone, syncs when you open or return to the app, shortly after local changes, and when you leave it — never on a background timer. Going offline on a phone stays quiet and tries again when the network is back.
   - **Only when I press Sync**: waits until you click **Sync** in the sidebar (which counts local changes waiting to go up) or **Sync now** in Settings. AI agents cannot trigger a manual sync.
 - **Storage options**:
-  - **Synced folder**: any local folder synced by another tool (a OneDrive mount, Dropbox, Nextcloud, Syncthing, or a network drive). AI agents can call `sync_now` for a synced folder.
-  - **Google Drive**: shown only when built with a Google client ID (see [Connect Google Drive](../googledrive-setup.md)). Uses the `drive.file` scope and tracks files by Drive ID. Choose an existing Notebook folder or create a new one, then review the preview.
-  - **OneDrive**: shown only when built with a Microsoft app ID (see [Connect OneDrive](../onedrive-setup.md)). Cloud sync runs in the desktop app.
+  - **Synced folder** (computers): any local folder synced by another tool (a OneDrive mount, Dropbox, Nextcloud, Syncthing, or a network drive). AI agents can call `sync_now` for a synced folder.
+  - **Google Drive** (computers): shown only when built with a Google client ID (see [Connect Google Drive](../googledrive-setup.md)). Uses the `drive.file` scope and tracks files by Drive ID. Choose an existing Notebook folder or create a new one, then review the preview.
+  - **OneDrive** (computers and Android phones): shown only when built with a Microsoft app ID (see [Connect OneDrive](../onedrive-setup.md)). Notebook finds OneDrive folders that already hold a `desk.json` and offers them first. On a phone, initial downloads show progress, can be cancelled, and continue where they stopped. If a phone already has a desk from a copy, connecting to the same desk ID links them; another desk is never mixed.
 
 Sync compares sizes and dates and reads only the files that changed. **Check every file** in the same place reads them all; use it if a change does not come through. If you close the app during a sync, it asks first: a sync stopped part way is finished by the next one.
 
@@ -65,7 +65,7 @@ Files are compared by SHA-256 hash against `base` (the last agreed state):
 - **No silent deletions**: listing errors stop the run. Apparent remote deletions are re-checked by name before removing anything locally. Removed files go to local history and remote `.notebook-trash/`.
 - **Removals last**: files are removed after everything else is sent and received. If something had to be left for the next run, because a file changed meanwhile, the removals wait for it too.
 - **Many removals**: if a run would remove more than `max(5, min(20, 10% of files))`, sync pauses and asks you to approve that exact list. Renamed notes do not count.
-- **Timestamp lies**: automatic runs use size and modification time as hints; **Sync now** and a once-a-day scan read and hash every remote file.
+- **Timestamp lies**: automatic runs use size and modification time (or OneDrive eTags) as hints; **Check every file** and a once-a-week automatic check read every remote file.
 - **Never synced**: `.git`, `node_modules`, `__pycache__`, `.trash`, `.notebook-trash`, `.notebook-tmp-*`, and `*.tmp`.
 
 ## Sync conflicts

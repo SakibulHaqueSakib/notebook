@@ -280,3 +280,11 @@ Decisions for the features asked for on 24 Dec 2026. Everything above still hold
 - `src/core/find.ts` finds in shown text and PDFs; editors use `@codemirror/search` behind the same bar. Shown text is marked with CSS highlights, so nothing is added to it.
 - PDFs: all pages are read when the bar opens. The end of a line counts as a space, a word cut there by a hyphen is whole, ligatures and curly quotes match what is typed. A match can run over a page break.
 - **Replace** only in the editors. In a draft's file nothing is saved by it. **All files** lists at most 200 lines of the draft's text files, as saved.
+
+# Version 0.5
+
+## OneDrive sync on Android
+- Direct OAuth2 authorization code + PKCE against `https://login.microsoftonline.com/common/oauth2/v2.0/{authorize,token}` in `src/android/onedrive.ts` (without `@azure/msal-node`), sharing a small `OneDriveAccount` interface with the desktop `OneDriveAuth`. Scopes: `Files.ReadWrite offline_access openid profile` (never `Files.ReadWrite.All` or `Sites.*`). Stable account id (`homeAccountId` = `uid.utid` from `client_info`). Tokens encrypted with Android's keystore; single-flight refresh; refused refresh leaves the local desk untouched and asks to sign in again; sign-in survives Android stopping the app while the browser is open.
+- Client id from `VITE_NOTEBOOK_ONEDRIVE_CLIENT_ID` at build time (also accepted on computers alongside `MAIN_VITE_NOTEBOOK_ONEDRIVE_CLIENT_ID`). Without it, phone sync stays hidden and copies by hand are offered.
+- First run ("Open your synced desk") and Settings → Sync: OneDrive automatically finds folders holding `desk.json` and offers them first, previews note count and total size without downloading file bytes, and downloads with progress, cancel, and resume from where it stopped. OneDrive for Business / SharePoint quirks (`If-None-Match: *` 400 fallback, `@microsoft.graph.downloadUrl` on `<tenant>-my.sharepoint.com`, flattened deleted-item delta parents) are supported alongside personal accounts.
+- Automatic mode on the phone syncs on open, when returning to the app, shortly after local changes, and when leaving — never on a background timer. Offline stays quiet and retries when the network returns. Conflicts and removal approvals are laid out for thumb use at 360 px.

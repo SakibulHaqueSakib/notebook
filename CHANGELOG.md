@@ -4,6 +4,13 @@ All notable changes to Notebook are listed here.
 
 ## 0.5.0 — unreleased
 
+### Added
+
+- **OneDrive sync on Android** (when built with `VITE_NOTEBOOK_ONEDRIVE_CLIENT_ID`): sign in via your phone's browser with PKCE (tokens kept in Android's keystore; survives Android stopping the app while the browser is open). Works with both university/work (OneDrive for Business) and personal OneDrive accounts using `Files.ReadWrite` only.
+- **Phone first run → Open your synced desk**: automatically finds OneDrive folders holding a `desk.json` and offers them first, previews note count and total size before downloading, and downloads with progress, cancel, and resume from where it stopped.
+- **Phone Settings → Sync**: sync state, **Sync now**, **Automatic** or **Only when I press Sync**, **Sign out**, and **Check every file**. Automatic mode syncs when you open or return to the app, shortly after changes, and when you leave it (never on a background timer; quiet when offline and retries when back online). A phone with an existing desk from a copy connects cleanly when the desk ID matches and never mixes two different desks.
+- **Thumb-friendly conflicts and removal approvals** on narrow screens, in light, dark, and all three looks.
+
 ### Changed
 
 - **Licence**: Notebook is now free for personal and other noncommercial use. Before, all rights were reserved.
