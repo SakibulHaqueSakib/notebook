@@ -131,7 +131,7 @@ PS
       New-Item -ItemType Directory -Force work\notebook | Out-Null
       tar.exe -xf repo.tgz -C work\notebook; Set-Location work\notebook
       step "npm ci"
-      step "npx vitest run --maxWorkers=4"
+      step "npx vitest run --maxWorkers=7"
       step "npm run dist"
       $setup = (Get-ChildItem release\*.exe | Select-Object -First 1).FullName
       $p = Start-Process $setup -ArgumentList /S -Wait -PassThru; "--- installed, exit $($p.ExitCode)"

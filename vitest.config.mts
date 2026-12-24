@@ -16,7 +16,7 @@ const phone: Plugin = {
 };
 
 /** GitHub's computers are several times slower, Windows most of all. */
-const testTimeout = process.env['CI'] ? 60_000 : 5000;
+const testTimeout = process.env['CI'] || process.platform === 'win32' ? 60_000 : 5000;
 
 /** For a test that names no state folder of its own, or writes after it is over: never the one of this computer's user. */
 const env = { NOTEBOOK_STATE: mkdtempSync(join(tmpdir(), 'notebook-tests-')) };
@@ -25,7 +25,8 @@ export default defineConfig({
   test: {
     projects: [
       { test: { name: 'computer', env, testTimeout, include: ['src/**/*.test.{ts,tsx}', 'tests/unit/**/*.test.{ts,tsx}', 'tests/android/**/*.test.ts'] } },
-      {
+      // A phone's paths begin with `/`: Windows has none to try them on.
+      ...(process.platform === 'win32' ? [] : [{
         plugins: [phone],
         test: {
           name: 'phone',
@@ -35,7 +36,7 @@ export default defineConfig({
           include: ['src/node/desk.test.ts', 'tests/unit/{files,sync,sync-crash,copies,phone-onedrive,box,box-random-1,phone-files}.test.ts'],
           setupFiles: ['tests/android/underService.ts'],
         },
-      },
+      }]),
     ],
   },
 });
