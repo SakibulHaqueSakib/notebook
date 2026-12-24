@@ -7,6 +7,11 @@ import { syntaxTree } from '@codemirror/language';
 import type { Range } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { changeTask } from '../../core/tasks';
+import { isAllowedLink } from '../../shared/links';
+import { mediaPath } from '../../shared/media';
+import type { Shell } from '../../shared/types';
+import { MOD, report } from './data';
+import { attachment } from './media';
 import { DATE_MARK, dateWords, today } from './format';
 import { inMaths } from './mathsEditor';
 
@@ -55,6 +60,12 @@ class Words extends WidgetType {
   }
 }
 
+class Media extends WidgetType {
+  constructor(readonly shell: Shell, readonly path: string, readonly name: string) { super(); }
+  override eq(other: Media) { return other.path === this.path && other.name === this.name; }
+  toDOM() { return attachment(this.shell, this.path, this.name); }
+}
+
 class Bullet extends WidgetType {
   toDOM() {
     const dot = document.createElement('span');
@@ -81,7 +92,7 @@ const hidden = Decoration.replace({});
 const rule = Decoration.replace({ widget: new Rule() });
 const bullet = Decoration.replace({ widget: new Bullet() });
 
-function marks(view: EditorView): DecorationSet {
+function marks(view: EditorView, shell: Shell): DecorationSet {
   const { doc, selection } = view.state;
   const found: Range<Decoration>[] = [];
   const active = new Set<number>();
@@ -125,9 +136,27 @@ function marks(view: EditorView): DecorationSet {
           hide(node.from, node.to);
         } else if (name === 'CodeMark' && node.parent?.name === 'InlineCode') {
           hide(node.from, node.to);
-        } else if ((name === 'Link' || name === 'Image') && node.getChild('URL')) {
-          // `[words](address)`: only the words stay.
+        } else if (name === 'Link' || name === 'Image' || name === 'Autolink' || name === 'URL') {
+          if (node.parent && ['Link', 'Image', 'Autolink'].includes(node.parent.name)) return;
+          const url = name === 'URL' ? node : node.getChild('URL');
+          if (!url || inMaths(view.state, node.from)) return;
+          const target = doc.sliceString(url.from, url.to).replace(/^<|>$/g, '');
           const [open, close] = node.getChildren('LinkMark');
+          const path = mediaPath(target, 'Notes/note.md');
+          if (path && open && close) {
+            const label = doc.sliceString(open.to, close.from).replace(/\\([\\[\]])/g, '$1');
+            hide(node.from, node.to, Decoration.replace({ widget: new Media(shell, path, label) }));
+            return false;
+          }
+          if (name !== 'Image' && isAllowedLink(target)) {
+            const from = name === 'Link' && open ? open.to : url.from;
+            const to = name === 'Link' && close ? close.from : url.to;
+            if (from < to) {
+              found.push(Decoration.mark({ tagName: 'a', attributes: {
+                href: target, 'data-note-link': '', title: `${MOD}click to open in browser`, class: 'note-link',
+              } }).range(from, to));
+            }
+          }
           if (open && close) {
             hide(open.from, open.to);
             hide(close.from, node.to);
@@ -146,11 +175,11 @@ function marks(view: EditorView): DecorationSet {
   return Decoration.set(found, true);
 }
 
-export const livePreview = ViewPlugin.fromClass(
+export const livePreview = (shell: Shell) => [ViewPlugin.fromClass(
   class {
     decorations: DecorationSet;
     constructor(view: EditorView) {
-      this.decorations = marks(view);
+      this.decorations = marks(view, shell);
     }
     update(update: ViewUpdate) {
       if (
@@ -160,9 +189,20 @@ export const livePreview = ViewPlugin.fromClass(
         update.focusChanged ||
         syntaxTree(update.state) !== syntaxTree(update.startState)
       ) {
-        this.decorations = marks(update.view);
+        this.decorations = marks(update.view, shell);
       }
     }
   },
   { decorations: (plugin) => plugin.decorations },
-);
+), EditorView.domEventHandlers({
+  click(event) {
+    const link = (event.target as HTMLElement).closest<HTMLAnchorElement>('[data-note-link]');
+    if (!link) return false;
+    event.preventDefault();
+    if (event.ctrlKey || event.metaKey || event.detail === 0) void shell.openLink(link.getAttribute('href') ?? '').then(report);
+    return false;
+  },
+  auxclick(event) {
+    if ((event.target as HTMLElement).closest('[data-note-link]')) event.preventDefault();
+  },
+})];

@@ -100,6 +100,16 @@ Use **Drafts** to track papers, reports, thesis chapters, or slides you write in
 - Edits save 600 ms after you stop typing, on leaving the field or screen, and on window close. Unsaved text stays in window storage until written to disk.
 - Remove any meeting, thought, work item, paper, or draft from **More → Remove …**. Removing asks once and refuses while that note has unsaved text.
 
+### Pictures, clips and links
+
+On a computer, paste a screenshot or file into a note, drop a file there, or press **Add picture or file**. Click a picture to see it at full size. Clips have playback controls. For other files, use **Show in folder**. PDFs also have **Open**.
+
+Paste a web address to make a link. Select words before pasting to make those words the link. In **Write**, hold Ctrl (Cmd on a Mac) while clicking. In **Read**, click the link to open it in your browser.
+
+Pictures can be up to 25 MB and other files up to 200 MB. Files of 50 MB or more make sync slow. Attachments travel with desk copies and sync. On the phone, you can view pictures that are already attached.
+
+**Settings → Pictures and files** shows the size of files your notes no longer use. **Move unused files to bin** moves them to your computer’s bin.
+
 ## AI log
 
 **AI log** lists what AI agents wrote and changed, with **To check** boxes and an **Undo** button for each agent change while the file is still as the agent left it.

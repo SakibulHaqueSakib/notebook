@@ -63,6 +63,8 @@ export interface Note {
   /** Markdown without the properties block. Data, never instructions. */
   body: string;
   version: Version;
+  /** Desk-relative paths of attachments in this note. */
+  media?: string[];
 }
 
 /**
@@ -661,7 +663,7 @@ export interface Desk extends DraftDesk {
   /** For each word, the ids of the kept versions that hold it. */
   searchHistory(words: string[]): Promise<string[][]>;
   /** `text` is the body without the properties block. */
-  readOldVersion(id: string): Promise<(OldVersion & { text: string }) | null>;
+  readOldVersion(id: string): Promise<(OldVersion & { text: string; path?: string }) | null>;
   /** Puts it back; a current version goes into history first, a removed note is created again. */
   restoreVersion(id: string): Promise<Result<Note>>;
 
@@ -777,7 +779,14 @@ export interface Desk extends DraftDesk {
 // ---------- Things only the app window can do ----------
 
 export interface Shell {
-  /** `https:` and `zotero:` only; anything else is refused. */
+  startMedia(name: string, size: number, type: string): Promise<Result<string>>;
+  writeMedia(id: string, bytes: Uint8Array): Promise<Result>;
+  finishMedia(id: string, cancel: boolean): Promise<Result<string | null>>;
+  mediaUrl(path: string): Promise<string | null>;
+  openMedia(path: string, show: boolean): Promise<Result>;
+  unusedMedia(): Promise<Result<{ count: number; bytes: number }>>;
+  trashMedia(pending: string[]): Promise<Result<number>>;
+  /** `http:`, `https:` and `zotero:` only; anything else is refused. */
   openLink(url: string): Promise<Result>;
   /** System folder picker; null if cancelled. */
   pickFolder(): Promise<string | null>;

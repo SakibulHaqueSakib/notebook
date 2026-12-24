@@ -2,17 +2,22 @@
 import DOMPurify from 'dompurify';
 import MarkdownIt from 'markdown-it';
 import { useLayoutEffect, useMemo, useRef, type MouseEvent } from 'react';
+import { mediaPath } from '../../shared/media';
+import { attachment } from './media';
 import { useApp } from './context';
 import { report } from './data';
 import { mathsSpan } from './drawMaths';
 import { dateWords } from './format';
 import { findMaths, type Maths } from './maths';
 
-const markdown = new MarkdownIt({ html: false });
+const markdown = new MarkdownIt({ html: false, linkify: true });
 // Plain text only: code keeps what was typed.
 markdown.renderer.rules['text'] = (tokens, i) => markdown.utils.escapeHtml(dateWords(tokens[i]?.content ?? ''));
-// A picture becomes its description: nothing is ever fetched.
-markdown.renderer.rules['image'] = (tokens, i) => markdown.utils.escapeHtml(tokens[i]?.content ?? '');
+markdown.renderer.rules['image'] = (tokens, i) => {
+  const target = String(tokens[i]?.attrGet('src') ?? '');
+  const words = markdown.utils.escapeHtml(tokens[i]?.content ?? '');
+  return mediaPath(target) ? `<span data-media="${markdown.utils.escapeHtml(target)}">${words}</span>` : words;
+};
 
 // Where maths was, while Markdown reads the rest: characters no note needs.
 const PLACE = /\uE000(\d+)\uE001/;
@@ -49,7 +54,7 @@ function putBack(root: HTMLElement, maths: Maths[]) {
   }
 }
 
-export function NoteText({ text }: { text: string }) {
+export function NoteText({ text, path = 'Notes/note.md' }: { text: string; path?: string }) {
   const { shell } = useApp();
   const holder = useRef<HTMLDivElement>(null);
   const { html, maths } = useMemo(() => {
@@ -68,7 +73,11 @@ export function NoteText({ text }: { text: string }) {
   useLayoutEffect(() => {
     holder.current!.innerHTML = html;
     putBack(holder.current!, maths);
-  }, [html, maths]);
+    for (const node of holder.current!.querySelectorAll('a[href], [data-media]')) {
+      const file = mediaPath(node.getAttribute('data-media') ?? node.getAttribute('href') ?? '', path);
+      if (file) node.replaceWith(attachment(shell, file, node.textContent ?? ''));
+    }
+  }, [html, maths, path, shell]);
   const open = (event: MouseEvent) => {
     // A right click asks for a menu; only the middle button also means "open".
     if (event.type === 'auxclick' && event.button !== 1) return;

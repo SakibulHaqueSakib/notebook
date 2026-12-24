@@ -9,6 +9,7 @@ const { handlers, openExternal, sender } = vi.hoisted(() => ({
   sender: { mainFrame: {} },
 }));
 vi.mock('electron', () => ({
+  protocol: { handle: vi.fn() },
   app: { getPath: () => '/invented/home' }, dialog: {}, shell: { openExternal },
   BrowserWindow: { fromWebContents: () => ({}), getFocusedWindow: () => ({}), getAllWindows: () => [] },
   ipcMain: { handle: (channel: string, call: (event: unknown, ...args: unknown[]) => Promise<unknown>) => handlers.set(channel, call) },

@@ -775,3 +775,26 @@ test('removal approval holds the sync guard during its scan', async () => {
   expect((await approving).ok).toBe(true);
   expect(await listFolder(ctx.root)).toEqual(['a7.md', 'desk.json']);
 });
+
+test('a slow media upload starts after the note is sent', async () => {
+  await setup();
+  const clip = 'Media/Example clip.webm';
+  const note = 'Thoughts/Example.md';
+  await put(ctx, clip, 'invented clip bytes');
+  await put(ctx, note, '[Clip](../Media/Example%20clip.webm)');
+  // Pause as soon as the folder remote goes to publish the clip.
+  let sawClip = false;
+  class SlowFolder extends FolderRemote {
+    override async replace(...args: Parameters<FolderRemote['replace']>) {
+      if (args[0] === clip) {
+        sawClip = true;
+        expect((await readBytes(remoteRoot, note))?.bytes.toString()).toContain('../Media/Example%20clip.webm');
+      }
+      return super.replace(...args);
+    }
+  }
+  const sync = service({ target: target(), remote: () => new SlowFolder(remoteRoot) });
+  expect(await sync.syncNow()).toMatchObject({ ok: true });
+  expect(sawClip).toBe(true);
+  expect((await readBytes(remoteRoot, clip))?.bytes.toString()).toBe('invented clip bytes');
+});

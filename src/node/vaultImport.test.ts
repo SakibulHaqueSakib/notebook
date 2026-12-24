@@ -260,3 +260,31 @@ test('short wikilinks find the paper', async () => {
   expect(shown('One', 'To explore')).toContain('Check calibration');
   expect(notes.find(n => n.kind === 'tasks')!.body).not.toContain('Check calibration');
 });
+
+test('imports note pictures with relative links and leaves outside and complicated embeds alone', async () => {
+  temp = await mkdtemp(join(tmpdir(), 'desk-vault-'));
+  vi.stubEnv('NOTEBOOK_STATE', join(temp, 'state'));
+  const ctx = await newWorkspace(join(temp, 'desk'));
+  const source = join(temp, 'vault');
+  await mkdir(join(source, 'Thoughts'), { recursive: true });
+  const image = Buffer.from([1, 2, 3, 4]);
+  await writeFile(join(source, 'Picture one.png'), image);
+  await writeFile(join(temp, 'outside.png'), image);
+  await writeFile(join(source, 'Thoughts/Sketch.md'), [
+    '---\ndate: 2030-01-02\n---', '![[Picture one.png]]', '![Same](../Picture%20one.png)',
+    '![Outside](../../outside.png)', '![[Picture one.png|200]]', '`![[example.png]]`',
+  ].join('\n\n'));
+  const result = await withLock(ctx.deskId, () => runVaultImport(ctx, source));
+  expect(result.added.pictures).toBe(1);
+  expect(result.leftOut.filter(p => p.message.startsWith('Picture not brought in:')).map(p => p.message)).toEqual([
+    'Picture not brought in: ../../outside.png', 'Picture not brought in: Picture one.png|200',
+  ]);
+  const note = (await indexWorkspace(ctx)).notes.find(n => n.kind === 'thought')!;
+  const { mediaInNote } = await import('../core/media');
+  const files = mediaInNote(note.body, note.path);
+  expect(files).toHaveLength(1);
+  expect(await readFile(join(ctx.root, files[0]!))).toEqual(image);
+  expect(note.body).toContain('![Same](../Media/');
+  expect(note.body).toContain('![Outside](../../outside.png)');
+  expect((await withLock(ctx.deskId, () => runVaultImport(ctx, source))).added.pictures).toBe(0);
+});

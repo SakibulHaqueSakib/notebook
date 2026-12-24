@@ -4,12 +4,14 @@
  */
 import './globals';
 import { createDesk } from '../node/desk';
+import { mediaFile } from '../node/media';
+import { isPicture, mediaLimit, mediaMime, mediaReadOnly } from '../shared/media';
 import { readSettings } from '../node/settings';
 import { NewerDeskError, openWorkspace } from '../node/workspace';
 import { APP_NAME } from '../shared/app';
 import { isAllowedLink } from '../shared/links';
 import type { Desk, Problem, Result, Shell } from '../shared/types';
-import { readdir, rm } from './fs';
+import { readdir, readFile, rm } from './fs';
 import { phone } from './native';
 import { fileStorage } from './storage';
 import '../ui/phone.css';
@@ -59,6 +61,15 @@ const desk: Desk = {
 
 const place = (n: number) => (n === 1 ? '/desk' : `/desk ${n}`);
 const shell: Shell = {
+  ...mediaReadOnly,
+  async mediaUrl(path) {
+    if (!isPicture(path)) return null;
+    const { folder } = await service.getSettings();
+    const info = folder && await mediaFile(folder, path);
+    if (!info || mediaLimit(path, info.size)) return null;
+    const bytes = await readFile(info.file);
+    return 'data:' + mediaMime(path) + ';base64,' + bytes.toString('base64');
+  },
   async openLink(url) {
     if (!isAllowedLink(url)) return problem('notAllowed', 'That link cannot be opened.');
     return phone().open(url) ? { ok: true, value: null } : problem('notFound', 'No app on this phone opens that link.');

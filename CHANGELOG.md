@@ -2,6 +2,14 @@
 
 All notable changes to Notebook are listed here.
 
+## 0.3.0 — unreleased
+
+### Added
+
+- Paste, drop or choose pictures, clips and files in desktop notes. Pictures and clips show in the editor, and attachments travel with sync and desk copies.
+- Paste a web address to make a link, or select words first to use them as the link text.
+- Vault import copies simple local picture embeds. Settings can move unused attachments to the system bin.
+
 ## 0.2.1 — 2026-12-24
 
 ### Changed

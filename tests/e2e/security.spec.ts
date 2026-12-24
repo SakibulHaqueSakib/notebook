@@ -62,7 +62,7 @@ test('the app opens and the window is locked down', async () => {
     expect(await page.evaluate(() => window.open('https://example.invalid/') === null)).toBe(true);
     expect(app.windows()).toHaveLength(1);
 
-    for (const link of ['file:///nonexistent', 'http://example.invalid/', 'javascript:void 0']) {
+    for (const link of ['file:///nonexistent', 'ftp://example.invalid/', 'javascript:void 0']) {
       const result = await page.evaluate((l) => (window as unknown as Bridge).shell.openLink(l), link);
       expect(result, link).toMatchObject({ ok: false, problem: { code: 'notAllowed' } });
     }

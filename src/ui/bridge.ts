@@ -1,3 +1,4 @@
+import { mediaReadOnly } from '../shared/media';
 import { isAllowedLink } from '../shared/links';
 import type { Desk, Shell } from '../shared/types';
 
@@ -10,6 +11,8 @@ export async function connect(): Promise<{ desk: Desk; shell: Shell }> {
   return {
     desk: createFakeDesk({ empty: new URLSearchParams(location.search).has('empty') }),
     shell: {
+      ...mediaReadOnly,
+      mediaUrl: async () => null,
       openLink: async (url) =>
         isAllowedLink(url)
           ? { ok: true, value: null }

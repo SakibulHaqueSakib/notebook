@@ -166,6 +166,10 @@ async function write(key: string, calls: Calls, again = true): Promise<void> {
   }
 }
 
+export function pendingNoteText(): string[] {
+  return [...drafts.values()].filter(draft => active(draft.key) && draft.text !== draft.base.text).flatMap(draft => [draft.text, draft.theirs?.text ?? '']);
+}
+
 export async function flushAll(): Promise<void> {
   const keys = [...drafts.keys()].filter(active);
   const pending = keys.filter(key => {

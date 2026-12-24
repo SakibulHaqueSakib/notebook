@@ -71,7 +71,7 @@ function Preview({ id }: { id: string }) {
       {/* Reachable by keyboard, so a long version can be scrolled. */}
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
       <div className="diff-body old-text" tabIndex={0}>
-        {data.text.trim() ? <NoteText text={data.text} /> : <Empty>No text.</Empty>}
+        {data.text.trim() ? <NoteText text={data.text} path={data.path} /> : <Empty>No text.</Empty>}
       </div>
     </>
   );

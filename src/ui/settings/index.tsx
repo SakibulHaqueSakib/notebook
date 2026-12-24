@@ -3,6 +3,9 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { APP_NAME } from '../../shared/app';
 import type { AgentSetup, Desk, DoclingStatus, SyncState, Theme, WorkspaceSettings } from '../../shared/types';
 import { ago, Button, copyText, ErrorLine, Loading, notify, onPhone, plural, report, Screen, Segmented, THIS_DEVICE, useApp, useData } from '../parts';
+import { MiB } from '../../shared/media';
+import { flushAll, pendingNoteText } from '../parts/drafts';
+import { mediaSaving } from '../parts/media';
 import { Meanings } from '../papers/Meanings';
 import { Conflicts } from './Conflicts';
 import { History } from './History';
@@ -135,6 +138,29 @@ function Storage({ settings, sync }: { settings: WorkspaceSettings; sync: SyncSt
   );
 }
 
+function MediaSettings() {
+  const { shell } = useApp();
+  const [load] = useState(() => () => shell.unusedMedia());
+  const { data } = useData(load);
+  const [busy, setBusy] = useState(false);
+  async function trash() {
+    if (mediaSaving()) return notify('Wait for the file to finish adding.');
+    setBusy(true);
+    try {
+      await flushAll();
+      const result = await shell.trashMedia(pendingNoteText());
+      if (report(result)) notify(`Moved ${plural(result.value, 'file')} to the bin.`);
+    } finally { setBusy(false); }
+  }
+  const help = !data ? 'Checking…' : !data.ok ? data.problem.message : !data.value.count ? 'No unused files.' :
+    `${plural(data.value.count, 'file')} · ${data.value.bytes < MiB ? Math.ceil(data.value.bytes / 1024) + ' KB' : (data.value.bytes / MiB).toFixed(1) + ' MB'}`;
+  return <Section title="Pictures and files">
+    <Row label="Unused files" help={help}>
+      <Button disabled={busy || !data?.ok || !data.value.count} onClick={() => void trash()}>Move unused files to bin</Button>
+    </Row>
+  </Section>;
+}
+
 function Agents({ settings, setup }: { settings: WorkspaceSettings; setup: AgentSetup }) {
   const { desk } = useApp();
   const chosen = AGENT_CHOICES.find(([value]) => value === settings.agentAccess)!;
@@ -248,6 +274,7 @@ export default function Settings() {
             </Row>}
             <Meanings legend={settings.legend} />
           </Section>
+          {!onPhone && <MediaSettings />}
           <Section title="Older versions">
             <Row label="Changed and removed notes" help={`Kept for 90 days on ${THIS_DEVICE}.`}>
               <Button onClick={() => go({ screen: 'settings', section: 'history' })}>Older versions</Button>

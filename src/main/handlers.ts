@@ -1,3 +1,4 @@
+import { mediaShell } from './media';
 import { join, resolve } from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } from 'electron';
 import { APP_NAME } from '../shared/app';
@@ -43,6 +44,7 @@ export function serve(desk: Desk, windows?: { openPdfWindow?: (target: PdfWindow
     return [s.folder, s.zoteroFolder, s.linkedPdfFolder, s.storage && inFolder(s.storage)].some((f) => !!f && resolve(f) === resolve(folder));
   }
   const appShell: Shell = {
+    ...mediaShell(desk),
     openLink: async (url) => {
       if (!isAllowedLink(url)) {
         return { ok: false, problem: { code: 'notAllowed', message: 'That link cannot be opened.' } };

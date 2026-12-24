@@ -302,3 +302,16 @@ test.each([false, true])('retry after a crash during a copied rename or write (r
   expect((await readBytes(computer.root, to))?.bytes.toString()).toBe(note('a', 'third'));
   expect(await listFolder(computer.root)).toEqual(['desk.json', to].sort());
 });
+
+test('a desk copy carries media bytes and attaches them at the same path', async () => {
+  const path = 'Media/Example clip.webm';
+  const attachment = Buffer.from([26, 69, 223, 163, 0, 255]);
+  await mkdir(join(ctx.root, 'Media'));
+  await writeFile(join(ctx.root, path), attachment);
+  await put(ctx, 'Thoughts/demo.md', note('demo', '[Clip](../Media/Example%20clip.webm)'));
+  await saveCopy(ctx, zip());
+  const phone = on('phone');
+  expect(await bringCopy(null, zip(), phone.root)).toMatchObject({ ok: true });
+  expect(await readFile(join(phone.root, path))).toEqual(attachment);
+  expect(await readFile(join(phone.root, 'Thoughts/demo.md'), 'utf8')).toContain('../Media/Example%20clip.webm');
+});

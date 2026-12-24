@@ -1,3 +1,4 @@
+import { mediaInNote } from '../core/media';
 import { createHash, randomUUID } from 'node:crypto';
 import { appendFile, mkdir, readFile, readdir } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
@@ -553,7 +554,7 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange }: {
       const view = entry && await oldVersion(ctx, entry, await indexWorkspace(ctx));
       const bytes = view && await readHistory(ctx, entry.version);
       const note = bytes && parseKept(entry.path, bytes, entry.version);
-      return note ? { ...view, text: note.body } : null;
+      return note ? { ...view, text: note.body, path: entry.path } : null;
     },
     async restoreVersion(id) {
       if (who === 'agent') return fail('notAllowed', 'Only the user can restore.');
@@ -634,7 +635,7 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange }: {
     },
     openDesk: open,
     async listBrokenFiles() { return (await index()).broken; },
-    async readNote(id) { const n = find(await index(), id); return n ? noteView(n) : null; },
+    async readNote(id) { const n = find(await index(), id); return n ? { ...noteView(n), media: mediaInNote(n.body, n.path) } : null; },
     async search(query) {
       const idx = await index();
       const papers = new Set(idx.notes.filter(n => n.kind === 'paper').map(n => n.id));

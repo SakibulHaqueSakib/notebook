@@ -17,7 +17,7 @@ Users are tired and busy: plain words, few choices, readable at a glance.
 2. **Files are the only source of truth.** No app database for user content. The index is built in memory at start.
 3. **Local first.** Every screen works offline. Sync is a separate step that can fail without blocking work.
 4. **Never lose a user's words.** Before the app or an agent overwrites or removes a file, the old version goes
-   to local history. Sync conflicts keep both versions. Nothing is ever deleted silently.
+   to local history. The user can also explicitly move unused attachments to the system bin. Sync conflicts keep both versions. Nothing is ever deleted silently.
 5. **Zotero is read only**, always through a temporary copy of `zotero.sqlite` (+ `-wal`). Never connect to the original.
    Zotero may be running: note size and time of both files before and after copying, copy again if either moved (3 tries), then `quick_check` the copy and
    check the tables and columns we use exist. Otherwise say so plainly and change nothing.
@@ -50,6 +50,7 @@ Papers/<citekey or key>.md    id, title, authors, year, venue, doi, zoteroKeys, 
                               ## My notes  ## To do  ## To explore
 Highlights/<same name>.json   what came from Zotero: highlights, comments, colours, pages, links, picture names, import time
 Highlights/pictures/*         pictures of image highlights
+Media/*                       files attached to notes, referenced with relative Markdown links
 AI log/*.md                   id, when, done, check, project
 Tasks.md                      loose tasks
 ```
@@ -76,7 +77,7 @@ Reads a folder in the layout made by our earlier Obsidian dashboard: `PhD/{Thoug
 `%% begin notes %%` and `%% end notes %%` -> My notes (the untouched "Write notes here!" is dropped); highlights in `literature_notes` -> `Highlights/` by annotation key.
 `To explore/` notes go under `## To explore` of the paper they came from, or to `Tasks.md` if that paper is not brought in.
 A record of source path + content hash -> note id is kept in the state folder. A second run adds only what is new; a source note that changed since is listed, never applied over the user's edits.
-Source and desk folders may not be the same or inside each other. Embeds and links the app cannot map stay as plain text. Nothing is dropped without being listed in the report.
+Source and desk folders may not be the same or inside each other. Simple local picture embeds are copied into Media/ and rewritten as relative Markdown. Embeds and links the app cannot map stay as plain text. Nothing is dropped without being listed in the report.
 
 ## Screens
 Left bar: Today, Tasks, Papers, Work, Meetings, Thoughts, AI log; sync state and Settings at the bottom.
@@ -150,7 +151,7 @@ list_work, add_work, update_work, add_thought, add_meeting, log_done, import_pap
 
 ## Security
 contextIsolation, sandbox, no nodeIntegration, strict CSP, every IPC argument validated in main, navigation and new windows
-blocked, external links limited to `https:` and `zotero:`. Note HTML goes through DOMPurify; remote images are off.
+blocked, external links limited to `http:`, `https:` and `zotero:`. Note HTML goes through DOMPurify; remote images are off.
 Zotero links are built from checked ids, never taken from note text. IPC checks the sending frame.
 Sign-in tokens use Electron safeStorage; if the system has no secure store, say so and do not save them.
 
@@ -213,3 +214,15 @@ Decisions for the features asked for on 24 Dec 2026. Everything above still hold
 - **macOS**: the same app. Apple allows macOS virtual machines only on Apple computers, so it is built and tested on GitHub's Mac machines.
 - **Android**: the same screens and the same desk service, on the phone's own copy of the desk, synced through OneDrive, Google Drive or a copy by hand. Zotero, docling, LaTeX and agents stay on the computer; the phone shows what they brought in.
   Every screen works from 360 px wide.
+
+# Version 0.3
+
+## Pictures, clips and files in notes
+
+- Paste, drop, or pick a file in any desktop note editor. Keep it in `Media/` with a readable name, time and hash prefix. Reuse identical bytes already on the desk. Notes use relative Markdown paths.
+- Show pictures and clips inline. Pictures open at full size. Clips have controls and play only when started. Other files show their name and can be shown in the system folder. A checked PDF can be opened in the system viewer.
+- Allow up to 25 MB for pictures and 200 MB for clips and other files. Warn from 50 MB that sync will be slow. Send attachments after small notes.
+- Web links open in the system browser. Pasting a URL over selected words links those words. The app never loads remote media or link previews from a note.
+- Desktop media is read through a dedicated protocol restricted to files in `Media/`. It is allowed only for images and clips in the page's content policy. SVG is kept as a file.
+- Desk copies and sync include `Media/`. Import simple vault picture embeds whose files are inside the vault. Report embeds that could not be brought in.
+- Settings measures unused files and can move them to the system bin when asked. Agents can read media paths as part of a note. The phone can show pictures already on the desk.

@@ -79,6 +79,8 @@ Copies notes from an Obsidian vault laid out as `PhD/{Thoughts,Meetings,Work,Pap
 
 Only papers with imported notes, a reading status, or your own text come in. You can run the import again later in **Settings** to add new notes; vault notes changed since the first run are listed, never written over your edits.
 
+Vault import can copy simple local picture embeds. For a Markdown image, use a path relative to its note. For an Obsidian embed, put the picture next to the note or give its path from the vault folder. The import report lists pictures it could not bring in.
+
 ### Step 2: Connect storage (optional)
 
 ![Connect storage](img/first-run-storage.png)

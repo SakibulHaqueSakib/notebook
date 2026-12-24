@@ -1,6 +1,6 @@
 import { watch } from 'node:fs';
 import { readdir, mkdir } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { basename, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { kindOf, parseNote } from '../core/notes';
 import type { ParsedNote } from '../core/notes';
@@ -77,7 +77,7 @@ export async function indexWorkspace(ctx: FileContext): Promise<WorkspaceIndex> 
 export function watchWorkspace(ctx: Pick<FileContext, 'root'>, listener: () => void, wanted?: (name: string) => boolean): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const watcher = watch(ctx.root, { recursive: true, persistent: false }, (_event, name) => {
-    if (wanted && name && !wanted(name)) return;
+    if (name && (basename(name).startsWith('.notebook-tmp-media-') || (wanted && !wanted(name)))) return;
     clearTimeout(timer);
     timer = setTimeout(listener, 100);
     timer.unref();

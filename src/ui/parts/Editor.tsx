@@ -9,6 +9,11 @@ import { useEffect, useRef, useState } from 'react';
 import { Button, ErrorLine, Segmented } from './bits';
 import { MOD, notify } from './data';
 import { flushDraft, resolveDraft, retryDraft, typeDraft, useDraft, type DraftSpec, type Saved } from './drafts';
+import { isAllowedLink } from '../../shared/links';
+import { linkLabel, linkTarget, mediaMarkdown } from '../../shared/media';
+import { useApp } from './context';
+import { onPhone } from './phone';
+import { addMedia } from './media';
 import { livePreview } from './livePreview';
 import { maths } from './mathsEditor';
 import { NoteText } from './NoteText';
@@ -40,11 +45,15 @@ interface Props extends DraftSpec {
 }
 
 export function Editor({ saved, label, onMakeTask, ...spec }: Props) {
+  const { shell } = useApp();
   const draft = useDraft(spec, saved);
   const [mode, setMode] = useState<'write' | 'read'>('write');
   const [sure, setSure] = useState(false);
   const holder = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const attach = useRef<(files: File[], at?: number) => void>(() => {});
+  const [attaching, setAttaching] = useState(false);
   const latest = useRef({ text: draft.text, makeTask: () => {} });
 
   const makeTask = async () => {
@@ -65,6 +74,7 @@ export function Editor({ saved, label, onMakeTask, ...spec }: Props) {
 
   useEffect(() => {
     const text = latest.current.text;
+    const points = new Set<{ at: number }>();
     const editor = new EditorView({
       parent: holder.current!,
       state: EditorState.create({
@@ -79,22 +89,64 @@ export function Editor({ saved, label, onMakeTask, ...spec }: Props) {
             ...defaultKeymap,
             ...historyKeymap,
           ]),
-          markdown({ base: markdownLanguage }),
+          markdown({ base: markdownLanguage, pasteURLAsLink: false }),
           maths,
-          livePreview,
+          livePreview(shell),
           syntaxHighlighting(styles),
           EditorView.lineWrapping,
           EditorView.contentAttributes.of({ 'aria-label': label, spellcheck: 'true' }),
           EditorView.updateListener.of((update) => {
+            for (const point of points) point.at = update.changes.mapPos(point.at, 1);
             if (!update.docChanged || update.transactions.some((t) => t.annotation(fromDesk))) return;
             typeDraft(spec.draftId, update.state.sliceDoc());
           }),
-          EditorView.domEventHandlers({ blur: () => void flushDraft(spec.draftId) }),
+          EditorView.domEventHandlers({
+            blur: () => void flushDraft(spec.draftId),
+            paste: (event, current) => {
+              const files = Array.from(event.clipboardData?.files ?? []);
+              if (files.length && !onPhone) {
+                attach.current(files);
+                return true;
+              }
+              const url = event.clipboardData?.getData('text/plain').trim() ?? '';
+              if (!/^https?:/i.test(url) || !isAllowedLink(url)) return false;
+              const { from, to, empty } = current.state.selection.main;
+              const target = linkTarget(url);
+              const insert = empty ? `<${target}>` : `[${linkLabel(current.state.sliceDoc(from, to))}](<${target}>)`;
+              current.dispatch(current.state.replaceSelection(insert), { userEvent: 'input.paste' });
+              return true;
+            },
+            dragover: (event) => !onPhone && !!event.dataTransfer?.types.includes('Files'),
+            drop: (event, current) => {
+              const files = Array.from(event.dataTransfer?.files ?? []);
+              if (onPhone || !files.length) return false;
+              attach.current(files, current.posAtCoords({ x: event.clientX, y: event.clientY }) ?? undefined);
+              return true;
+            },
+          }),
         ],
       }),
     });
     view.current = editor;
+    attach.current = (files, at = editor.state.selection.main.to) => {
+      if (!files.length || points.size) return;
+      const point = { at };
+      points.add(point);
+      setAttaching(true);
+      void addMedia(shell, files, (path, name) => {
+        if (view.current !== editor) return false;
+        const eol = editor.state.lineBreak;
+        const before = point.at ? eol + eol : '';
+        const insert = before + mediaMarkdown(path, name, 'Notes/note.md') + eol + eol;
+        editor.dispatch({ changes: { from: point.at, insert }, userEvent: 'input' });
+        return true;
+      }).finally(() => {
+        points.delete(point);
+        if (view.current === editor) setAttaching(false);
+      });
+    };
     return () => {
+      attach.current = () => {};
       editor.destroy();
       view.current = null;
     };
@@ -164,6 +216,14 @@ export function Editor({ saved, label, onMakeTask, ...spec }: Props) {
             Make task
           </Button>
         )}
+        {!onPhone && mode === 'write' && <>
+          <input hidden ref={input} type="file" multiple onChange={(event) => {
+            attach.current(Array.from(event.currentTarget.files ?? []));
+            event.currentTarget.value = '';
+          }} />
+          <Button small disabled={attaching} onClick={() => input.current?.click()}>Add picture or file</Button>
+          {attaching && <span role="status">Adding file…</span>}
+        </>}
         <Segmented
           label="Write or read"
           options={[
@@ -171,7 +231,7 @@ export function Editor({ saved, label, onMakeTask, ...spec }: Props) {
             ['read', 'Read'],
           ]}
           value={mode}
-          onChange={setMode}
+          onChange={(next) => { if (!attaching) setMode(next); }}
         />
       </div>
       {mode === 'write' ? <div ref={holder} /> : <NoteText text={draft.text} />}

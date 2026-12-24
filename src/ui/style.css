@@ -3048,3 +3048,38 @@ html[data-resizing='row'] * {
     padding-left: var(--space-4);
   }
 }
+
+.note-link { color: var(--text-link, var(--accent)); text-decoration: underline; }
+.note-media {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 100%;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+.note-media video,
+.media-picture img {
+  display: block;
+  max-width: 100%;
+  max-height: 22rem;
+}
+.media-picture {
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+}
+.media-full {
+  max-width: 96vw;
+  max-height: 96vh;
+}
+.media-full img {
+  display: block;
+  margin-top: 0.5rem;
+  max-width: 100%;
+  max-height: 84vh;
+  object-fit: contain;
+}

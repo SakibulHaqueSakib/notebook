@@ -1,3 +1,4 @@
+import { isMediaPath, MEDIA_CHUNK } from './media';
 /**
  * The typed channel list. One entry per `Desk` and `Shell` method: the zod schema of its
  * argument list. Main validates with it; preload builds the bridge from its keys.
@@ -240,7 +241,16 @@ export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
   compareDraftVersions: z.tuple([id, id, id]),
 };
 
+const media = z.string().max(255).refine(isMediaPath);
+
 export const shellArgs: ArgSchemas<Shell, keyof Shell> = {
+  startMedia: z.tuple([z.string().min(1).max(255), z.int().min(0).max(200 * MEDIA_CHUNK), z.string().max(255)]),
+  writeMedia: z.tuple([id, z.instanceof(Uint8Array).refine(bytes => bytes.length > 0 && bytes.length <= MEDIA_CHUNK)]),
+  finishMedia: z.tuple([id, z.boolean()]),
+  mediaUrl: z.tuple([media]),
+  openMedia: z.tuple([media, z.boolean()]),
+  unusedMedia: nothing,
+  trashMedia: z.tuple([z.array(str)]),
   openLink: z.tuple([str]),
   pickFolder: nothing,
   pickCopy: z.tuple([z.boolean()]),

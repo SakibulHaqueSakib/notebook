@@ -2,7 +2,7 @@ import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { platform } from 'node:os';
-import { atomicWrite, deskStateDir, emptyFolder, hashBytes, isMissing, readBytes, replaceFile, removeFile, withLock } from './files';
+import { atomicWrite, deskStateDir, emptyFolder, hashBytes, isMissing, readBytes, readVersion, replaceFile, removeFile, withLock } from './files';
 import type { FileContext } from './files';
 import { checkFileFolder, checkFileNames, checkNames, conflictPath, FOLDER_BATCH_SIZE, FolderRemote, listFolder, nameClashes } from './remotes/folder';
 import type { Remote, RemoteFile } from './remotes/folder';
@@ -60,6 +60,18 @@ async function snapshot(names: string[], read: (rel: string) => Promise<RemoteFi
     return [rel, { ...file, bytes: NOTHING }] as const;
   }, progress);
   return new Map(entries);
+}
+const isMedia = (rel: string) => rel.startsWith('Media/');
+const mediaLast = (a: string, b: string) => Number(isMedia(a)) - Number(isMedia(b));
+async function scanLocal(root: string, names: string[]): Promise<Snapshot> {
+  checkNames(names);
+  const ordinary = await snapshot(names.filter(rel => !isMedia(rel)), rel => readBytes(root, rel));
+  for (const rel of names.filter(isMedia)) {
+    const version = await readVersion(root, rel);
+    if (!version) throw new Error('File disappeared during listing: ' + rel);
+    ordinary.set(rel, { bytes: NOTHING, version });
+  }
+  return ordinary;
 }
 function deskId(file: RemoteFile | null): string | null {
   if (!file) return null;
@@ -163,7 +175,7 @@ export async function downloadDesk(remote: Remote, folder: string, copied?: Reco
     return await withLock(id + '-sync', async () => {
       await remote.recover?.();
       const names = await remote.list();
-      const files = await snapshot(names, async rel => {
+      const files = await snapshot(names.sort(mediaLast), async rel => {
         const file = await readRemote(remote, rel);
         if (file) unwrap(await replaceFile(ctx, rel, file.bytes, null));
         return file;
@@ -310,18 +322,29 @@ export class SyncService {
     const readableLocal = localNames.filter(rel => !clashing.has(rel));
     const hints = await remote.hints?.(readableRemote, true);
     const full = force;
-    const local = ctx ? await snapshot(readableLocal, rel => readBytes(ctx.root, rel)) : new Map<string, RemoteFile>();
-    const entries = await parallel(readableRemote, async rel => {
+    const local = ctx ? await scanLocal(ctx.root, readableLocal) : new Map<string, RemoteFile>();
+    const read = async (rel: string) => {
       const cached = base?.hints?.[rel];
       // Cached hashes are used only for planning. Changed paths are read before applying.
       if (!full && rel !== 'desk.json' && hints && cached && hints[rel] !== undefined && cached.hint === hints[rel] &&
           cached.version === base?.files[rel]) {
         return [rel, { bytes: NOTHING, version: cached.version }] as const;
       }
+      if (isMedia(rel) && remote instanceof FolderRemote) {
+        const version = await readVersion(remote.root, rel);
+        if (!version) throw new Error('Storage file changed during scan: ' + rel);
+        return [rel, { bytes: NOTHING, version }] as const;
+      }
       const file = rel === 'desk.json' && marker ? marker : await readRemote(remote, rel);
       if (!file || hashBytes(file.bytes) !== file.version) throw new Error('Storage file changed during scan: ' + rel);
       return [rel, { ...file, bytes: NOTHING }] as const;
-    }, (done, total) => this.progress(done, total, 'scan'));
+    };
+    const entries = await parallel(readableRemote.filter(rel => !isMedia(rel)), read,
+      done => this.progress(done, readableRemote.length, 'scan'));
+    for (const rel of readableRemote.filter(isMedia)) {
+      entries.push(await read(rel));
+      this.progress(entries.length, readableRemote.length, 'scan');
+    }
     const remoteFiles = new Map<string, RemoteFile>(entries);
     if (!allowClashes) checkFileNames([...local.keys(), ...remoteFiles.keys()]);
     if (base) {
@@ -434,7 +457,7 @@ export class SyncService {
       if (!missing) throw new Error('Storage listing missed ' + p.rel);
     });
     const removalPlans = list.filter(removes);
-    const work = list.filter(p => action(p) !== 'equal' || p.base !== version(p.local));
+    const work = list.filter(p => action(p) !== 'equal' || p.base !== version(p.local)).sort((a, b) => mediaLast(a.rel, b.rel));
     const count = work.filter(p => action(p) !== 'equal').length;
     const verb = work.every(p => ['equal', 'upload', 'removeRemote'].includes(action(p))) ? 'Sending'
       : work.every(p => ['equal', 'download', 'removeLocal'].includes(action(p))) ? 'Receiving' : 'Syncing';
@@ -456,22 +479,22 @@ export class SyncService {
       const batch: Plan[] = [];
       do {
         const p = work[index]!;
-        if (batch.length && action(p) === 'conflict') break;
+        if (batch.length && (isMedia(p.rel) || action(p) === 'conflict')) break;
         index++;
         batch.push(p);
-        if (action(p) === 'conflict') break;
+        if (isMedia(p.rel) || action(p) === 'conflict') break;
       } while (index < work.length && batch.length < AT_ONCE);
       if (batch.length) {
-        const localFiles = await withLock(ctx.deskId, () => Promise.all(batch.map(p => readBytes(ctx.root, p.rel))));
+        // Recheck large files without holding the desk's write lock while reading.
+        const readLocal = () => Promise.all(batch.map(p => readBytes(ctx.root, p.rel)));
+        const localFiles = isMedia(batch[0]!.rel) ? await readLocal() : await withLock(ctx.deskId, readLocal);
         // Hints of our own uploads, asked at once: after the whole group they could name what another computer wrote meanwhile.
         const sent = new Map<string, string>();
         const results = await Promise.allSettled(batch.map(async (p, i) => {
           const local = localFiles[i]!;
           const other = remote instanceof FolderRemote && action(p) === 'upload' ? p.remote : await readRemote(remote, p.rel);
           if (version(local) !== version(p.local) || version(other) !== version(p.remote)) return undefined;
-          p.local = local;
-          p.remote = other;
-          return this.apply(remote, p, data, base, sent).catch(cause => {
+          return this.apply(remote, { ...p, local, remote: other }, data, base, sent).catch(cause => {
             if (cause instanceof Moved) return undefined;
             throw cause;
           });
@@ -621,7 +644,7 @@ export class SyncService {
       }
     }
     // A save during the transfer is newer than what was agreed: the next pass sends it.
-    if (version(await readBytes(ctx.root, p.rel)) !== agreed) this.localChanged();
+    if ((isMedia(p.rel) ? await readVersion(ctx.root, p.rel) : version(await readBytes(ctx.root, p.rel))) !== agreed) this.localChanged();
     return agreed;
   }
   async listConflicts(): Promise<SyncConflict[]> {

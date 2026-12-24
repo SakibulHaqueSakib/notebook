@@ -87,7 +87,7 @@ export const tools = {
   }),
   search: tool('Search notes by text.', z.strictObject({ query: z.string(), ...pageFields }),
     async args => ok(page(await desk.search(args.query), args))),
-  read_note: tool('Read a note by its id, including its Markdown body.', z.strictObject({ id }),
+  read_note: tool('Read a note by its id, including its Markdown body and attachment paths.', z.strictObject({ id }),
     async args => { const note = await desk.readNote(args.id); return note ? ok(note) : fail('notFound', 'Note not found.'); }),
   list_tasks: tool('List tasks. Use the full ref from a result to complete a task.',
     taskFilter.extend(pageFields), async ({ offset, limit, ...filter }) => ok(page(await desk.listTasks(filter), { offset, limit }))),

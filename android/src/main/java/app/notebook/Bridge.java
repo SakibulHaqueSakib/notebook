@@ -172,7 +172,7 @@ final class Bridge {
   @JavascriptInterface
   public boolean open(String url) {
     Uri link = Uri.parse(url);
-    if (!"https".equals(link.getScheme()) && !"zotero".equals(link.getScheme())) return false;
+    if (!"https".equalsIgnoreCase(link.getScheme()) && !"http".equalsIgnoreCase(link.getScheme()) && !"zotero".equals(link.getScheme())) return false;
     try {
       activity.startActivity(new Intent(Intent.ACTION_VIEW, link).addCategory(Intent.CATEGORY_BROWSABLE));
       return true;

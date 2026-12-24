@@ -1,3 +1,4 @@
+import { mediaInNote } from '../core/media';
 /**
  * An in-memory `Desk` with invented data, for building the screens. Also runs in a plain
  * browser (`npm run dev:web`), so: no Node, no Electron. Changes last until reload.
@@ -558,7 +559,10 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
         return [{ kind: note.kind, id, title: note.title, snippet: note.body.slice(0, 120) }];
       });
     },
-    readNote: async (id) => findNote(id),
+    readNote: async (id) => {
+      const note = findNote(id);
+      return note ? { ...note, media: mediaInNote(note.body, note.path) } : null;
+    },
     removeNote: async (id, version) => {
       for (const items of [work, meetings, thoughts]) {
         const index = items.findIndex((i) => i.id === id);

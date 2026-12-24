@@ -2,11 +2,12 @@ import { expect, test } from 'vitest';
 import { deskArgs, shellArgs } from './ipc';
 import { isAllowedLink } from './links';
 
-test('only https and zotero links are allowed', () => {
+test('only web and zotero links are allowed', () => {
   expect(isAllowedLink('https://example.org/a')).toBe(true);
+  expect(isAllowedLink('http://example.org/a')).toBe(true);
   expect(isAllowedLink('zotero://select/library/items/ABCD1234')).toBe(true);
   expect(isAllowedLink('zotero://open-pdf/groups/42/items/FILE0001?page=2&annotation=ANNO0001')).toBe(true);
-  for (const bad of ['http://example.org', 'file:///etc/passwd', 'javascript:alert(1)', 'obsidian://open', 'nonsense', '', 'zotero://unexpected/unchecked', 'zotero://select/groups/0/items/ABCD1234', 'zotero://select/library/items/ABCD1234?bad=1', 'zotero://select/library/items/ABCD1234\n', 'zotero://select/groups/9007199254740992/items/ABCD1234', 'zotero://open-pdf/library/items/ABCD1234?page=0&annotation=ANNO0001', 'zotero://open-pdf/library/items/ABCD1234?page=1&annotation=ANNO0001&bad=1']) {
+  for (const bad of ['ftp://example.org', 'file:///etc/passwd', 'javascript:alert(1)', 'obsidian://open', 'nonsense', '', 'zotero://unexpected/unchecked', 'zotero://select/groups/0/items/ABCD1234', 'zotero://select/library/items/ABCD1234?bad=1', 'zotero://select/library/items/ABCD1234\n', 'zotero://select/groups/9007199254740992/items/ABCD1234', 'zotero://open-pdf/library/items/ABCD1234?page=0&annotation=ANNO0001', 'zotero://open-pdf/library/items/ABCD1234?page=1&annotation=ANNO0001&bad=1']) {
     expect(isAllowedLink(bad), bad).toBe(false);
   }
 });

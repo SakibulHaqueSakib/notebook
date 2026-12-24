@@ -97,6 +97,43 @@ export async function readBytes(root: string, rel: string, observedHint?: (hint:
     throw error;
   }
 }
+/** Hash large files without reading them all into memory. */
+export async function readVersion(root: string, rel: string): Promise<Version | null> {
+  if (platform() === 'android') return (await readBytes(root, rel))?.version ?? null;
+  const file = await safePath(root, rel);
+  try {
+    const handle = await fs.open(file, constants.O_RDONLY | (platform() === 'win32' ? 0 : constants.O_NOFOLLOW | constants.O_NONBLOCK));
+    try {
+      if (!(await handle.stat()).isFile()) throw new Error('Not a file: ' + rel);
+      const hash = createHash('sha256');
+      const chunk = Buffer.allocUnsafe(1024 * 1024);
+      for (let at = 0; ;) {
+        const { bytesRead } = await handle.read(chunk, 0, chunk.length, at);
+        if (!bytesRead) return hash.digest('hex');
+        hash.update(chunk.subarray(0, bytesRead));
+        at += bytesRead;
+      }
+    } finally { await handle.close(); }
+  } catch (error) {
+    if (isMissing(error)) return null;
+    throw error;
+  }
+}
+
+/** Publish an already flushed upload in its own folder. Call inside withLock. */
+export async function publishStagedFile(ctx: FileContext, rel: string, staging: string, version: Version): Promise<void> {
+  const file = await safePath(ctx.root, rel);
+  const temp = await safePath(ctx.root, staging);
+  try { await fs.link(temp, file); }
+  catch (error) {
+    if (!['ENOSYS', 'ENOTSUP', 'EOPNOTSUPP', 'EPERM', 'EXDEV'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error;
+    const free = async () => await safePath(ctx.root, rel) === file && await readVersion(ctx.root, rel) === null;
+    if (!await free()) throw new Error('File already exists.');
+    await rename(temp, file, free);
+  }
+  if (await readVersion(ctx.root, rel) !== version) throw new Error('The saved file changed. Try again.');
+}
+
 class FileChanged extends Error {}
 /** Our bytes were published, but the name holds something else now. Whatever it is stays where it is. */
 class Overtaken extends FileChanged {

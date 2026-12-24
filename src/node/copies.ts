@@ -163,7 +163,7 @@ export async function saveCopy(ctx: FileContext, destination: string): Promise<v
         total += file.bytes.length;
         if (file.bytes.length > FILE_LIMIT || total > LIMIT) throw new Error('The desk is too large for a copy.');
         const { clock, restoredFrom } = await recount(ctx, records, present, name, file.version);
-        const packed = PACKED.test(name) ? file.bytes : deflateRawSync(file.bytes);
+        const packed = name.startsWith('Media/') || PACKED.test(name) ? file.bytes : deflateRawSync(file.bytes);
         const stored = packed.length >= file.bytes.length;
         const data = stored ? file.bytes : packed;
         const rawName = Buffer.from(name), comment = Buffer.from(JSON.stringify(restoredFrom ? { clock, restoredFrom } : clock));

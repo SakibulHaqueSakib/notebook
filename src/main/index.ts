@@ -30,7 +30,8 @@ if (nodeMode) {
     if (result.error) console.error(result.error.message);
     process.exit(result.status ?? 1);
   } else {
-    void Promise.all([import('./handlers'), import('./security')]).then(([{ serve }, { lockDown, webPreferences }]) => {
+    void Promise.all([import('./handlers'), import('./security'), import('./media')]).then(([{ serve }, { lockDown, webPreferences }, { registerMediaScheme }]) => {
+      registerMediaScheme();
       // Honoured only from a source checkout: an installed app never loads a URL from the environment.
       const devUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL'];
       let mainWindow: InstanceType<typeof BrowserWindow> | null = null;

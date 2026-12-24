@@ -1,18 +1,21 @@
 import { readdir, realpath, lstat, readFile, rm } from 'node:fs/promises';
-import { basename, dirname, join, resolve, sep } from 'node:path';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { isPicture, mediaLimit, mediaMarkdown } from '../shared/media';
+import { mediaDestination } from './media';
 import { samePaper } from '../core/papers';
 import { annotationIdentity } from '../core/highlights';
 import { appendPaperSection, appendSection, closeFence, createNote, lines, newline, parseNote, setBody, type Properties } from '../core/notes';
 import { addOldNotes, convertTasks, datedName, emptyCounts, list, literatureNote, paperStatus, splitVaultNote, text, tidyMyNotes, wikiTarget } from '../core/vaultImport';
-import { atomicWrite, deskStateDir, hashBytes, isMissing, readBytes, replaceFile, type FileContext, safeName } from './files';
+import { atomicWrite, deskStateDir, hashBytes, isMissing, readBytes, replaceFile, type FileContext, safeName, safePath } from './files';
 import type { VaultImportPreview, VaultImportReport, VaultItemKind, VaultProblem, PaperCard, ImportedNote } from '../shared/types';
 
 interface SourceFile { path: string; kind: VaultItemKind; bytes: Buffer; hash: string }
 interface RecordEntry { hash: string; id: string; path: string }
 type Records = Record<string, RecordEntry>;
 interface Output { path: string; bytes: Buffer; expected: string | null }
-interface Item { file: SourceFile; id: string; path: string; outputs: Output[]; extra?: VaultItemKind[] }
+interface Picture { source: string; rel: string; path: string; hash: string }
+interface Item { file: SourceFile; id: string; path: string; outputs: Output[]; extra?: VaultItemKind[]; pictures?: Picture[] }
 const folders = { Thoughts: 'thoughts', Meetings: 'meetings', Work: 'work', Papers: 'papers', 'To explore': 'toExplore', 'AI log': 'aiLog' } as const;
 const date = (value: unknown) => /^\d{4}-\d\d-\d\d$/.test(text(value)) ? text(value) : null;
 const idFor = (source: string, path: string) => hashBytes(Buffer.from(source + '\0' + path));
@@ -220,6 +223,55 @@ async function plan(ctx: FileContext, input: string) {
     }
     return before;
   }
+  const plannedPictures = new Map<string, string>();
+  const usedPictures = new Set<string>();
+  const countedPictures = new Set<string>();
+  async function bringPictures(item: Item, body: string): Promise<string> {
+    const image = /!\[\[([^\]]+)\]\]|!\[([^\]]*)\]\((?:<([^<>]+)>|([^)]+))\)/g;
+    const rows = [];
+    const all = lines(body);
+    for (const [index, line] of all.entries()) {
+      let words = line.text;
+      if (!line.fenced) {
+        const code = [...words.matchAll(/(`+).*?\1/g)];
+        for (const match of [...words.matchAll(image)].reverse()) {
+          const from = match.index;
+          if (words[from - 1] === '\\' || code.some(span => from >= span.index && from < span.index + span[0].length)) continue;
+          const target = (match[1] ?? match[3] ?? match[4]!).trim();
+          try {
+            const path = decodeURIComponent(target);
+            if (/^([a-z][a-z0-9+.-]*:|[~/])|[\\|?#]/i.test(path) || !isPicture(path)) throw new Error();
+            const beside = resolve(source, dirname(item.file.path), path);
+            const atRoot = resolve(source, path);
+            const candidates = match[1] ? [beside, atRoot] : [beside];
+            let picture: Picture | undefined;
+            for (const candidate of candidates) {
+              if (!inside(source, candidate) || candidate === source) continue;
+              const rel = relative(source, candidate).split(sep).join('/');
+              const safe = await safePath(source, rel).catch(() => null);
+              if (!safe) continue;
+              const stat = await lstat(safe).catch(() => null);
+              if (!stat?.isFile() || mediaLimit(path, stat.size)) continue;
+              const bytes = await readBytes(source, rel);
+              if (!bytes || mediaLimit(path, bytes.bytes.length)) continue;
+              const dest = plannedPictures.get(bytes.version) ?? await mediaDestination(ctx, basename(path), bytes.version, stat.mtime);
+              plannedPictures.set(bytes.version, dest);
+              picture = { source, rel, path: dest, hash: bytes.version };
+              break;
+            }
+            if (!picture) throw new Error();
+            (item.pictures ??= []).push(picture);
+            const label = match[2] || basename(path);
+            words = words.slice(0, from) + mediaMarkdown(picture.path, label, item.path) + words.slice(from + match[0].length);
+          } catch {
+            leftOut.push({ path: item.file.path, message: 'Picture not brought in: ' + target });
+          }
+        }
+      }
+      rows.push(words + body.slice(line.end, all[index + 1]?.start ?? body.length));
+    }
+    return rows.join('');
+  }
   async function note(item: Item, properties: Properties, body: string) {
     const raw = createNote(properties, convertTasks(body));
     if (!parseNote(item.path, raw, '')) throw new Error('Cannot read note properties.');
@@ -244,6 +296,7 @@ async function plan(ctx: FileContext, input: string) {
           content = content.replace(/^## Similar papers[ \t]*\r?\n(?=\s*(?:## |$(?![\s\S])))/m, '');
         }
         content = content.replace(/^## References to explore\s*$/gm, '## To explore');
+        content = await bringPictures(item, content);
         const contentWithLinks = unmapped.length ? appendSection(content, 'My notes', unmapped.join('\n')) : content;
         const existing = virtual.get(target.path)?.bytes ?? (await readBytes(root, target.path))?.bytes;
         if (existing) {
@@ -266,17 +319,18 @@ async function plan(ctx: FileContext, input: string) {
         if (!target) continue;
         item = itemFor(f, target.path, target.id);
         const lit = literatureNote(f.bytes.toString(), target.id, '1970-01-01T00:00:00.000Z');
+        const words = await bringPictures(item, lit.notes);
         const existing = virtual.get(target.path)?.bytes ?? (await readBytes(root, target.path))?.bytes;
         if (existing) {
           const n = parseNote(target.path, existing.toString(), '');
           if (!n || n.id !== target.id) throw new Error('Cannot find paper.');
-          if (lit.notes.trim()) {
-            const raw = setBody(n, addOldNotes(n.body, lit.notes));
+          if (words.trim()) {
+            const raw = setBody(n, addOldNotes(n.body, words));
             item.outputs.push({ path: target.path, bytes: Buffer.from(raw), expected: hashBytes(existing) });
             virtual.set(target.path, item.outputs.at(-1)!);
           }
         } else {
-          await note(item, paperProps({ ...lit.meta, citekey: stem(f.path) }, stem(f.path), target.id), addOldNotes('## My notes\n## To do\n## To explore\n', lit.notes));
+          await note(item, paperProps({ ...lit.meta, citekey: stem(f.path) }, stem(f.path), target.id), addOldNotes('## My notes\n## To do\n## To explore\n', words));
           item.extra = ['papers'];
         }
         for (const [identity, path] of lit.pictures) {
@@ -310,7 +364,7 @@ async function plan(ctx: FileContext, input: string) {
         const old = target && (virtual.get(target.path)?.bytes ?? (await readBytes(root, target.path))?.bytes);
         const n = old && target ? parseNote(target.path, old.toString(), '') : null;
         item = itemFor(f, n?.path ?? 'Tasks.md', n?.id ?? id);
-        const content = convertTasks(body.trim() || '- [ ] ' + text(p['text'])) + '\n' + Object.entries(p).filter(([k]) => k !== 'type').map(([k,v]) => k + ': ' + text(v)).join('\n');
+        const content = convertTasks(await bringPictures(item, body.trim() || '- [ ] ' + text(p['text']))) + '\n' + Object.entries(p).filter(([k]) => k !== 'type').map(([k,v]) => k + ': ' + text(v)).join('\n');
         if (n && old) {
           const raw = setBody(n, appendPaperSection(n.body, 'To explore', closeFence(content)));
           item.outputs.push({ path: n.path, bytes: Buffer.from(raw), expected: hashBytes(old) });
@@ -318,13 +372,13 @@ async function plan(ctx: FileContext, input: string) {
         } else await output(item, 'Tasks.md', Buffer.from(content + '\n'), true);
       } else if (f.kind === 'tasks') {
         item = itemFor(f, 'Tasks.md');
-        await output(item, 'Tasks.md', Buffer.from(convertTasks(f.bytes.toString())), true);
+        await output(item, 'Tasks.md', Buffer.from(convertTasks(await bringPictures(item, f.bytes.toString()))), true);
       } else {
         const folder = Object.entries(folders).find(([, kind]) => kind === f.kind)![0];
         const named = ['thoughts', 'meetings', 'aiLog'].includes(f.kind) ? datedName(stem(f.path)) : { title: stem(f.path), date: null, time: null };
         item = itemFor(f, await freePath(folder, named.title, id));
         const props: Properties = { ...p, id };
-        let content = body;
+        let content = await bringPictures(item, body);
         if (f.kind === 'work') Object.assign(props, { status: text(p['status']).toLowerCase(), about: text(p['about']), area: text(p['area']), started: date(p['started']), finished: date(p['finished']) });
         if (f.kind === 'thoughts' || f.kind === 'meetings') props['date'] = date(p['date']) ?? named.date;
         if (f.kind === 'meetings') props['with'] = list(p['with']);
@@ -333,6 +387,13 @@ async function plan(ctx: FileContext, input: string) {
           if (text(p['check']) && !linesHaveTask(content)) content = appendSection(content, null, '- [ ] ' + text(p['check']));
         }
         await note(item, props, content);
+      }
+      for (const picture of item.pictures ?? []) {
+        usedPictures.add(picture.rel);
+        if (!countedPictures.has(picture.path)) {
+          countedPictures.add(picture.path);
+          (item.extra ??= []).push('pictures');
+        }
       }
       items.push(item);
       toAdd[f.kind]++;
@@ -347,6 +408,11 @@ async function plan(ctx: FileContext, input: string) {
   // Also on a later run, when those notes are already there.
   const embedded = files.filter(f => f.kind === 'highlights' && (linked.has(f) || records[key(f)]))
     .flatMap(f => [...f.bytes.toString().matchAll(/!\[\[([^\]\n]+\.(?:png|jpe?g|webp))\]\]/gi)].flatMap(m => [m[1]!, dirname(f.path) + '/' + m[1]!]));
+  for (let i = leftOut.length - 1; i >= 0; i--) {
+    const entry = leftOut[i]!;
+    if (usedPictures.has(entry.path) && entry.message === 'Non-paper file not brought in.') leftOut.splice(i, 1);
+  }
+  embedded.push(...usedPictures);
   for (const entry of leftOut) {
     if (entry.message === 'Folder not brought in.' && embedded.some(p => p.startsWith(entry.path + '/'))) entry.message = 'Only the pictures your notes use were brought in.';
   }
@@ -376,6 +442,13 @@ export async function runVaultImport(ctx: FileContext, source: string): Promise<
   const p = await plan(ctx, source);
   const added = emptyCounts();
   for (const item of p.items) {
+    for (const picture of item.pictures ?? []) {
+      if ((await readBytes(ctx.root, picture.path))?.version === picture.hash) continue;
+      const data = await readBytes(picture.source, picture.rel);
+      if (data?.version !== picture.hash) throw new Error('A picture changed during import. Try again.');
+      const result = await replaceFile(ctx, picture.path, data.bytes, null);
+      if (!result.ok) throw new Error(result.problem.message);
+    }
     p.records[p.source + '/' + item.file.path] = { hash: item.file.hash, id: item.id, path: item.path };
     const pending = { stateFile: p.stateFile, records: p.records, outputs: item.outputs.map(out => ({ ...out, bytes: out.bytes.toString('base64') })) };
     await atomicWrite(journal, Buffer.from(JSON.stringify(pending)));
