@@ -63,6 +63,7 @@ Files are compared by SHA-256 hash against `base` (the last agreed state):
 - **Right desk**: remote `desk.json` must be readable and carry your desk ID (catches unmounted, empty, or wrong folders).
 - **First connection**: starts from an empty base, previews counts (send, get, differ), and never removes anything.
 - **No silent deletions**: listing errors stop the run. Apparent remote deletions are re-checked by name before removing anything locally. Removed files go to local history and remote `.notebook-trash/`.
+- **Removals last**: files are removed after everything else is sent and received. If something had to be left for the next run, because a file changed meanwhile, the removals wait for it too.
 - **Many removals**: if a run would remove more than `max(5, min(20, 10% of files))`, sync pauses and asks you to approve that exact list. Renamed notes do not count.
 - **Timestamp lies**: automatic runs use size and modification time as hints; **Sync now** and a once-a-day scan read and hash every remote file.
 - **Never synced**: `.git`, `node_modules`, `__pycache__`, `.trash`, `.notebook-trash`, `.notebook-tmp-*`, and `*.tmp`.

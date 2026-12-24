@@ -1,5 +1,5 @@
 import { lstat, readdir } from 'node:fs/promises';
-import { mediaInNote } from '../core/media';
+import { mediaUsed } from '../core/media';
 import { isMediaName, isMediaPath } from '../shared/media';
 import { isMissing, readBytes, readVersion, safeName, safePath, type FileContext } from './files';
 import { listFolder } from './remotes/folder';
@@ -41,7 +41,7 @@ export async function unusedMedia(root: string, pending: string[] = []) {
   const unused = new Set(await mediaNames(root));
   if (!unused.size) return [];
   const keep = (words: string, path: string) => {
-    for (const target of mediaInNote(words, path)) unused.delete(target);
+    for (const target of mediaUsed(words, path)) unused.delete(target);
   };
   for (const text of pending) keep(text, 'Notes/draft.md');
   // Include broken notes and conflict copies, which the desk index skips.

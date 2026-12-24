@@ -3,6 +3,7 @@
  * while another changes or removes it.
  */
 import { lstat } from 'node:fs/promises';
+import { mediaUsed } from '../core/media';
 import { kindOf, ownId, parseNote, setProperty, type ParsedNote } from '../core/notes';
 import { syncPlan } from '../core/syncPlan';
 import { hashBytes, readBytes, removeFile, replaceFile, safePath, type FileContext } from './files';
@@ -71,6 +72,15 @@ export async function stillWanted(list: Plan[], read: ReadSide): Promise<string[
       if (notes.some((q, j) => ids[i] && ids[i] === ids[j] && leaving(p) !== leaving(q))) wanted.push(p.rel);
     });
   }
+  // "Unused" is judged by the notes of one computer: a note on the other side may use the file.
+  const media = going.filter(p => p.rel.startsWith('Media/'));
+  for (const side of new Set(media.map(leaving))) {
+    const used = new Set<string>();
+    for (const p of list) {
+      if (p.rel.endsWith('.md') && p[side!] && !leaving(p)) for (const rel of mediaUsed((await read(p, side!))?.toString('utf8') ?? '', p.rel)) used.add(rel);
+    }
+    for (const p of media) if (leaving(p) === side && used.has(p.rel)) wanted.push(p.rel);
+  }
   return wanted;
 }
 /** Without the old names of notes that go on under another one. */
@@ -86,7 +96,7 @@ export async function withoutRenames(going: Plan[], list: Plan[], read: ReadSide
 // ---------- Two files of one note ----------
 
 export async function listTwins(ctx: FileContext): Promise<SyncConflict[]> {
-  const notes = (await indexWorkspace(ctx)).notes.filter(n => n.twin);
+  const notes = (await indexWorkspace(ctx)).notes.filter(n => n.twin && !n.settling);
   const at = async (n: ParsedNote) => new Date((await lstat(await safePath(ctx.root, n.path))).mtimeMs).toISOString();
   return Promise.all(notes.filter(n => n.id !== ownId(n.id)).map(async n => {
     const first = notes.find(other => other.id === ownId(n.id))!;

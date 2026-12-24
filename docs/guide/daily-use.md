@@ -122,7 +122,7 @@ Paste a web address to make a link. Select words before pasting to make those wo
 
 Pictures can be up to 25 MB and other files up to 200 MB. Files of 50 MB or more make sync slow. Attachments travel with desk copies and sync. On the phone, you can view pictures that are already attached.
 
-**Settings → Pictures and files** shows the size of files your notes no longer use. **Move unused files to bin** moves them to your computer’s bin.
+**Settings → Pictures and files** shows the size of files your notes no longer use. **Move unused files to bin** moves them to your computer’s bin. If a note or task on another computer still uses one, sync brings it back.
 
 ## AI log
 

@@ -35,6 +35,7 @@ All notable changes to Notebook are listed here.
 
 - A paper whose file was renamed keeps its highlights and summaries when another computer removes the paper, in sync and in copies by hand.
 - Renaming many notes at once no longer asks you to approve removals.
+- A note you type in while a sync runs is sent with its newest words. If a sync has to leave something for the next run, removals wait for that run too, so a renamed note or the highlights of a paper cannot go missing in between.
 - **Keep both** gives the second note a title of its own, also when its title is not its file name.
 - The time of the last sync stays when you change **When to sync**.
 

@@ -1,5 +1,5 @@
 /** The text of a draft note (`## Notes`, `## Edits`) and the `at:` place of an edit. */
-import { appendSection, lines, newline, section } from './notes';
+import { appendSection, lines, newline, ownId, section } from './notes';
 import { draftSource } from '../shared/draftSource';
 import type { DraftCapture, DraftSource, EditPlace } from '../shared/types';
 
@@ -14,7 +14,8 @@ export function writePlace(at: EditPlace): string {
   return 'at:' + at.file.replace(/%/g, '%25').replace(/\s/g, c => encodeURIComponent(c)) + (at.line ? ':' + at.line : '');
 }
 
-const pack = (source: DraftSource) => encodeURIComponent(JSON.stringify(source)).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16));
+const lasting = ({ at, ...words }: DraftSource): DraftSource => ({ at: at.kind === 'paper' ? { ...at, id: ownId(at.id) } : at, ...words });
+const pack = (source: DraftSource) => encodeURIComponent(JSON.stringify(lasting(source))).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16));
 function unpack(value: string): DraftSource | null {
   try {
     const result = draftSource.safeParse(JSON.parse(decodeURIComponent(value)));

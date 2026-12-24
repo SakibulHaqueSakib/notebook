@@ -9,11 +9,14 @@ import type { Remote, RemoteFile } from './remotes/folder';
 import { closeFence, kindOf, parseNote } from '../core/notes';
 import { removalLimit, syncPlan } from '../core/syncPlan';
 import type { ConflictChoice, Result, StoragePreview, StorageTarget, SyncConflict, SyncState, Version } from '../shared/types';
-import { asOwnNote, listTwins, resolveTwin, stillWanted, withoutRenames, type ReadSide } from './sameNote';
+import { mediaUsed } from '../core/media';
+import { asOwnNote, isPaper, listTwins, resolveTwin, stillWanted, withoutRenames, type ReadSide } from './sameNote';
 import { refuseNewer } from './workspace';
 
 export type { Remote, RemoteFile } from './remotes/folder';
-type Base = { deskId: string; remoteId: string; files: Record<string, Version>; hints?: Record<string, { hint: string; version: Version }>; lastFull?: number };
+type Base = { deskId: string; remoteId: string; files: Record<string, Version>; hints?: Record<string, { hint: string; version: Version }>; lastFull?: number;
+  /** What the last run left for the next one. */
+  left?: string[] };
 /** Which version is where. Without the content: a whole desk of pictures does not fit in a phone's memory. */
 export type Snapshot = Map<string, RemoteFile>;
 const WEEK = 7 * 86_400_000;
@@ -91,6 +94,21 @@ function deskId(file: RemoteFile | null): string | null {
 const version = (file: RemoteFile | null) => file?.version ?? null;
 const action = (p: Plan) => syncPlan(p.rel, p.base, version(p.local), version(p.remote));
 const removes = (p: Plan) => ['removeLocal', 'removeRemote'].includes(action(p));
+/** Removals last: a renamed note is there under its new name before the old one goes. A paper before what belongs to it. */
+const phase = (p: Plan) => !removes(p) ? 0 : isPaper(p.rel) ? 1 : 2;
+const removal = (p: Plan) => JSON.stringify([p.rel, action(p), p.base, version(p.local), version(p.remote)]);
+/** `seen` keeps what each version of a note uses, for the next file. */
+async function usedHere(root: string, media: string, seen: Map<string, string[]>): Promise<boolean> {
+  for (const rel of await listFolder(root, true)) {
+    const note = rel.endsWith('.md') && await readBytes(root, rel);
+    if (!note) continue;
+    const key = rel + '\n' + note.version;
+    const uses = seen.get(key) ?? mediaUsed(note.bytes.toString('utf8'), rel);
+    seen.set(key, uses);
+    if (uses.includes(media)) return true;
+  }
+  return false;
+}
 const clashMessage = (pairs: [string, string][]) => 'Names differ only by case or Unicode: ' + pairs.map(([a, b]) => a + ', ' + b).join('; ');
 function plans(local: Snapshot, remote: Snapshot, base: Base, clashing: Set<string> = new Set()): Plan[] {
   const live = [...new Set([...local.keys(), ...remote.keys()])].filter(rel => !clashing.has(rel)).sort();
@@ -225,7 +243,8 @@ export class SyncService {
   private target: StorageTarget | null;
   private state: SyncState;
   private running = false;
-  private approval: string | null = null;
+  /** The removals the user agreed to. */
+  private approval: Set<string> | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   private pending: ReturnType<typeof setTimeout> | null = null;
   private changesDuringConnection = false;
@@ -278,6 +297,7 @@ export class SyncService {
       }
       empty.hints = raw.hints;
       empty.lastFull = raw.lastFull;
+      empty.left = raw.left;
       return empty;
     } catch (cause) { if (isMissing(cause)) return empty; throw cause; }
   }
@@ -360,7 +380,9 @@ export class SyncService {
         const local = await snapshot(await listFolder(ctx.root), rel => readBytes(ctx.root, rel));
         const names = new Set([...local.keys(), ...Object.keys(base.files)]);
         names.delete('desk.json');
-        const waiting = [...names].filter(rel => version(local.get(rel) ?? null) !== (base.files[rel] ?? null)).length;
+        // A removal that waits, or a newer version in the storage, shows only in what the last run left.
+        const left = new Set(base.left);
+        const waiting = new Set([...names, ...left].filter(rel => left.has(rel) || version(local.get(rel) ?? null) !== (base.files[rel] ?? null))).size;
         return { ...this.state, waiting, conflicts: (await this.listConflicts()).length };
       } catch (cause) { return { ...this.state, status: 'error', problem: { code: 'storage', message: message(cause) } }; }
     }
@@ -433,6 +455,14 @@ export class SyncService {
   async disconnectStorage(): Promise<Result<SyncState>> {
     if (this.running) return error('Sync is running', 'busy');
     this.stop();
+    // No next run will come for what the last one left.
+    if (this.ctx) {
+      const { deskId } = this.ctx;
+      await withLock(deskId, async () => {
+        const base = await this.loadBase(null);
+        if (base.left?.length) await this.saveBase({ ...base, left: [] });
+      }).catch(() => undefined);
+    }
     this.target = null;
     this.approval = null;
     this.update({ status: 'off', problem: null, removals: null });
@@ -479,33 +509,43 @@ export class SyncService {
       if (!missing) throw new Error('Storage listing missed ' + p.rel);
     });
     const removalPlans = list.filter(removes);
-    // Large files after the notes, and removals last: a renamed note is there under its new name before the old one goes.
+    // Large files after the notes.
     const work = list.filter(p => action(p) !== 'equal' || p.base !== version(p.local))
-      .sort((a, b) => Number(removes(a)) - Number(removes(b)) || mediaLast(a.rel, b.rel));
+      .sort((a, b) => phase(a) - phase(b) || mediaLast(a.rel, b.rel));
     const count = work.filter(p => action(p) !== 'equal').length;
     const verb = work.every(p => ['equal', 'upload', 'removeRemote'].includes(action(p))) ? 'Sending'
       : work.every(p => ['equal', 'download', 'removeLocal'].includes(action(p))) ? 'Receiving' : 'Syncing';
+    const approved = this.approval;
+    this.approval = null;
     // The many files of kept draft versions must not raise how much may go without asking.
-    const signature = JSON.stringify(removalPlans.map(p => [p.rel, action(p), p.base, version(p.local), version(p.remote)]));
     const limit = removalLimit(list.filter(p => !p.rel.startsWith('Drafts/versions/')).length);
-    const asked = removalPlans.length > limit && this.approval !== signature ? await withoutRenames(removalPlans, list, read) : [];
+    const asked = removalPlans.length > limit && !removalPlans.every(p => approved?.has(removal(p))) ? await withoutRenames(removalPlans, list, read) : [];
     if (asked.length > limit) {
       const runId = randomUUID();
-      this.pendingSignature = signature;
-      this.approval = null;
+      this.pendingApproval = new Set(removalPlans.map(removal));
       this.update({ progress: undefined, status: 'needsApproval', removals: { runId, paths: asked.map(p => p.rel) } });
       return ok(await this.getSyncState());
     }
-    this.approval = null;
+    this.uses = new Map();
+    const done = new Set<Plan>();
+    // Once something had to be left, what a removal was judged by may have changed: the removals wait too.
+    let wait = false;
+    /** A paper that was to go is still wanted, so what belongs to it is too, also in the next run. */
+    const stays = async (p: Plan) => {
+      wait = true;
+      const now = { ...p, local: p.local && await readBytes(ctx.root, p.rel), remote: p.remote && await readRemote(remote, p.rel) };
+      for (const rel of await stillWanted(list.map(other => other === p ? now : other), read)) delete base.files[rel];
+      await withLock(ctx.deskId, () => this.saveBase(base));
+    };
     // Independent paths use a small batch so a slow mount can make progress on
     // other files. Process conflicts alone because they can create a second path.
     let index = 0, completed = 0;
     this.progress(completed, count, 'apply', verb);
-    while (index < work.length) {
+    while (index < work.length && !(wait && removes(work[index]!))) {
       const batch: Plan[] = [];
       do {
         const p = work[index]!;
-        if (batch.length && (isMedia(p.rel) || action(p) === 'conflict')) break;
+        if (batch.length && (isMedia(p.rel) || action(p) === 'conflict' || phase(p) !== phase(batch[0]!))) break;
         index++;
         batch.push(p);
         if (isMedia(p.rel) || action(p) === 'conflict') break;
@@ -519,10 +559,18 @@ export class SyncService {
         const results = await Promise.allSettled(batch.map(async (p, i) => {
           const local = localFiles[i]!;
           const other = remote instanceof FolderRemote && action(p) === 'upload' ? p.remote : await readRemote(remote, p.rel);
-          if (version(local) !== version(p.local) || version(other) !== version(p.remote)) return undefined;
-          return this.apply(remote, { ...p, local, remote: other }, data, base, sent).catch(cause => {
-            if (cause instanceof Moved) return undefined;
-            throw cause;
+          const now = { ...p, local, remote: other };
+          const same = version(local) === version(p.local) && version(other) === version(p.remote);
+          const keep = removes(p) && isPaper(p.rel);
+          if (!same) {
+            if (keep) await stays(p);
+            // Changed here since the scan: the newer words are sent. Anything else is judged anew by the next run.
+            if (version(other) !== version(p.remote) || action(now) !== 'upload') return undefined;
+          }
+          return this.apply(remote, now, data, base, sent).catch(async cause => {
+            if (!(cause instanceof Moved)) throw cause;
+            if (keep) await stays(p);
+            return undefined;
           });
         }));
         await withLock(ctx.deskId, async () => {
@@ -534,9 +582,10 @@ export class SyncService {
             if (agreed === undefined) {
               delete base.hints?.[p.rel];
               if (this.options.agreed) delete base.files[p.rel];
-              this.localChanged();
+              wait = true;
               continue;
             }
+            done.add(p);
             if (base.hints) {
               // What we did not upload is as the scan found it, with the hint from before it was read.
               const hint = sent.get(p.rel) ?? (agreed === version(p.remote) ? base.hints[p.rel]?.hint : undefined);
@@ -556,7 +605,13 @@ export class SyncService {
       completed += batch.filter(p => action(p) !== 'equal').length;
       this.progress(completed, count, 'apply', verb);
     }
+    base.left = work.filter(p => !done.has(p)).map(p => p.rel);
     await withLock(ctx.deskId, () => this.saveBase(base));
+    if (base.left.length) {
+      // What was agreed to and has to wait is not asked again.
+      this.approval = approved;
+      this.localChanged();
+    }
     const conflicts = (await this.listConflicts()).length;
     if (data.clashes.length) {
       const problem = { code: 'storage' as const, message: clashMessage(data.clashes) };
@@ -572,16 +627,17 @@ export class SyncService {
     this.running = true;
     try {
       const remote = this.remote(this.target);
-      // run() checks the exact signature against a fresh scan before any removal.
-      this.approval = this.pendingSignature;
+      // run() checks each removal against a fresh scan.
+      this.approval = this.pendingApproval;
       return await withLock(this.context().deskId + '-sync', () => this.run(remote));
-    } catch (cause) { return this.fail(cause); }
-    finally {
+    } catch (cause) {
       this.approval = null;
-      this.running = false;
+      return this.fail(cause);
     }
+    finally { this.running = false; }
   }
-  private pendingSignature: string | null = null;
+  private pendingApproval: Set<string> | null = null;
+  private uses = new Map<string, string[]>();
   private async apply(remote: Remote, p: Plan, data: { local: Snapshot; remote: Snapshot }, base: Base, sent: Map<string, string>): Promise<Version | null> {
     const ctx = this.context();
     const localWrite = async (rel: string, bytes: Buffer, expected: Version | null) => {
@@ -611,7 +667,11 @@ export class SyncService {
         agreed = version(p.remote);
         break;
       case 'removeLocal':
-        await withLock(ctx.deskId, async () => written(await removeFile({ ...ctx, why: 'removed' }, p.rel, p.local!.version)));
+        await withLock(ctx.deskId, async () => {
+          // A note may have begun to use it since the scan.
+          if (isMedia(p.rel) && await usedHere(ctx.root, p.rel, this.uses)) throw new Moved();
+          written(await removeFile({ ...ctx, why: 'removed' }, p.rel, p.local!.version));
+        });
         await this.step('local remove');
         agreed = null;
         break;

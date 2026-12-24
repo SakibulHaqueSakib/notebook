@@ -1,12 +1,12 @@
 import { watch } from 'node:fs';
-import { readdir, mkdir } from 'node:fs/promises';
-import { basename, resolve } from 'node:path';
+import { readdir, readFile, mkdir } from 'node:fs/promises';
+import { basename, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { kindOf, parseNote, twinId } from '../core/notes';
 import type { ParsedNote } from '../core/notes';
 import type { BrokenFile } from '../shared/types';
 import { APP_NAME, DESK_VERSION } from '../shared/app';
-import { readBytes, replaceFile, safePath, withLock, isMissing, emptyFolder } from './files';
+import { deskStateDir, readBytes, replaceFile, safePath, withLock, isMissing, emptyFolder } from './files';
 import type { FileContext } from './files';
 
 /** A desk written by a later version of the app: leave it alone and say why. */
@@ -42,6 +42,11 @@ export async function newWorkspace(folder: string): Promise<FileContext> {
   });
   return ctx;
 }
+/** What the last sync left for the next one (`base.json`, written by sync.ts). */
+async function leftBySync(deskId: string): Promise<string[]> {
+  try { return (JSON.parse(await readFile(join(deskStateDir(deskId), 'base.json'), 'utf8')) as { left?: string[] }).left ?? []; }
+  catch { return []; }
+}
 export interface WorkspaceIndex { notes: ParsedNote[]; broken: BrokenFile[] }
 export async function indexWorkspace(ctx: FileContext): Promise<WorkspaceIndex> {
   const paths = ['Tasks.md'];
@@ -71,6 +76,12 @@ export async function indexWorkspace(ctx: FileContext): Promise<WorkspaceIndex> 
     const other = first.get(note.id);
     if (!other) { first.set(note.id, note); continue; }
     for (const n of [other, note]) n.twin = n.path.split('/').at(-1)!;
+    // The old name of a renamed note, still here because the sync could not finish.
+    if (note.raw === other.raw) {
+      const left = await leftBySync(ctx.deskId);
+      note.settling = left.includes(note.path) || left.includes(other.path);
+    }
+    other.settling = other.settling !== false && !!note.settling;
     note.id = twinId(note.id, note.path);
   }
   return { notes: notes.sort((a,b) => a.path.localeCompare(b.path)), broken };
