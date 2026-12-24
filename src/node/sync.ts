@@ -677,7 +677,7 @@ export class SyncService {
     if (!box || !beside) return result;
     for (let round = 0; result.ok && this.settled; round++) {
       const next = await box.run(beside, this.settled, text => this.update({ status: 'syncing', progress: { completed: 0, total: 0, text } }));
-      if (next === 'done' || next === 'later' || round === 4) {
+      if (next === 'done' || next === 'later' || round === 6) {
         this.update({ status: 'idle', progress: undefined, conflicts: (await this.listConflicts()).length });
         if (next !== 'done') this.localChanged();
         return ok(await this.getSyncState());

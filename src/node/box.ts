@@ -57,12 +57,27 @@ interface Index {
   phone?: string;
   taken?: number;
   takenAt?: IsoDateTime | null;
+  sent?: SentVersions;
   /** phone: who wrote it ('' for the empty one a computer made), and what it changed. */
   writer?: string;
   device?: string;
   /** phone: the number of the notes file it has seen. */
   notes?: number;
   changes?: Record<string, Change>;
+}
+/**
+ * For each file the versions the phone sent lately, and `past`: those it has written further itself since.
+ * A conflict copy of one of these is of no use: its words went on in the phone's next version.
+ */
+type SentVersions = Record<string, { all: Version[]; past: Version[] }>;
+const joined = (list: Version[], more: Version[]) => [...new Set([...list, ...more])].slice(-8);
+/** What two computers know of it. `newer`: of the one that has more from the phone. */
+function joinSent(older: SentVersions, newer: SentVersions): SentVersions {
+  return Object.fromEntries(Object.keys({ ...older, ...newer }).map(rel => {
+    const a = older[rel] ?? { all: [], past: [] }, b = newer[rel] ?? { all: [], past: [] };
+    const last = (b.all.length ? b : a).all.at(-1);
+    return [rel, { all: joined(a.all, b.all), past: joined(a.past, b.past).filter(v => v !== last) }];
+  }));
 }
 /** First in the file, as the index is last: a file that is half old and half new has two numbers. */
 const START = 'start.json';
@@ -82,6 +97,7 @@ function readIndex(bytes: Buffer | null, start: Buffer | null): Index | null {
   if (!isRecord(changes) || !Object.values(changes).every(c => isRecord(c) && Array.isArray(c.from) && c.from.length > 0 &&
     [c.version, ...c.from as unknown[]].every(v => v === null || typeof v === 'string' && HASH.test(v)))) return null;
   if (index.part === 'notes' && (!isCount(index.taken) || typeof index.phone !== 'string')) return null;
+  if (index.sent !== undefined && !(isRecord(index.sent) && Object.values(index.sent).every(one => isRecord(one) && [one.all, one.past].every(list => Array.isArray(list) && list.every(v => typeof v === 'string'))))) return null;
   if (index.part === 'phone' && typeof index.writer !== 'string') return null;
   const names = [...new Set([...Object.keys(index.files), ...Object.keys(changes)])];
   if (names.some(ignoredPath) || Object.hasOwn(changes, 'desk.json')) return null;
@@ -449,13 +465,14 @@ interface ComputerState {
   phone: string;
   taken: number;
   takenAt: IsoDateTime | null;
+  sent: SentVersions;
   /** Not whole, missing or old, and since when. */
   odd: Partial<Record<BoxPart, { stamp: string; since: number }>>;
   /** Being written: if it is not whole after a stop, that was us. */
   storing: BoxPart | null;
 }
 const COMPUTER = 'computer.json';
-const emptyComputer = (): ComputerState => ({ on: false, folder: null, last: { number: 0, tag: '' }, notes: null, pictures: null, phone: '', taken: 0, takenAt: null, odd: {}, storing: null });
+const emptyComputer = (): ComputerState => ({ on: false, folder: null, last: { number: 0, tag: '' }, notes: null, pictures: null, phone: '', taken: 0, takenAt: null, sent: {}, odd: {}, storing: null });
 const keyOf = (files: Files) => hashBytes(Buffer.from(JSON.stringify(Object.entries(files).filter(([rel]) => rel !== 'desk.json').sort(([a], [b]) => a < b ? -1 : 1))));
 /** What goes in the second file: as good as all of a desk's size, and it seldom changes. */
 const isLarge = (rel: string, size: number) => size > 256 * 1024 || PACKED.test(rel) || rel.startsWith('Media/');
@@ -554,7 +571,7 @@ export class ComputerBox {
     }
     await beside.remove(Object.values(BOX_NAMES));
     // The numbers stay: a phone must never take newer files for old ones.
-    await this.save({ ...emptyComputer(), last: state.last, phone: state.phone, taken: state.taken });
+    await this.save({ ...emptyComputer(), last: state.last, phone: state.phone, taken: state.taken, sent: state.sent });
     return { ok: true, value: null };
   }
 
@@ -571,7 +588,7 @@ export class ComputerBox {
     if (!state.on) await this.save(Object.assign(state, { on: true, folder: beside.folder }));
     try {
       return await this.notes(beside, state, stamps, files, saying) ?? await this.fromPhone(beside, state, stamps, files) ??
-        await this.tidy({}) ?? await this.write(beside, state, stamps, files, saying);
+        await this.tidy(state.sent) ?? await this.write(beside, state, stamps, files, saying);
     } finally {
       for (const part of Object.keys(BOX_NAMES)) await fs.rm(this.file('read-' + part + '.zip'), { force: true });
     }
@@ -593,6 +610,7 @@ export class ComputerBox {
     state.notes = { stamp: stamp!, number: index.number, tag: index.tag, key: keyOf(index.files), taken: index.taken! };
     // Of two with one number, ours stays the last: this one is then written over.
     if (index.number > state.last.number) state.last = { number: index.number, tag: index.tag };
+    state.sent = index.taken! > state.taken ? joinSent(state.sent, index.sent ?? {}) : joinSent(index.sent ?? {}, state.sent);
     if (index.taken! > state.taken) Object.assign(state, { taken: index.taken!, phone: index.phone!, takenAt: index.takenAt ?? null });
     delete state.odd.notes;
     if (state.storing === 'notes') state.storing = null;
@@ -620,6 +638,12 @@ export class ComputerBox {
       const step = await this.take(box, files);
       if (step !== 'again') return step;
       Object.assign(state, { taken: index.number, phone: index.writer, takenAt: new Date().toISOString() });
+      for (const [rel, { version, from }] of Object.entries(index.changes!)) {
+        const { all, past } = state.sent[rel] ?? { all: [], past: [] };
+        // The first is the computers' version, unless that was the phone's own.
+        const further = from.filter((v, i): v is Version => v !== null && (i > 0 || all.includes(v)));
+        state.sent[rel] = { all: joined(all.filter(v => v !== version), version ? [...further, version] : further), past: joined(past, further).filter(v => v !== version) };
+      }
       state.phoneStamp = stamp;
       await this.save(state, 'box taken');
       return 'again';
@@ -665,16 +689,14 @@ export class ComputerBox {
       this.asked = { runId: removals.runId, tag: index.tag, service };
       return removals;
     }
-    if (service.copyLeft()) return 'later';
-    await this.tidy(changes);
-    return 'again';
+    return service.copyLeft() ? 'later' : 'again';
   }
 
   /**
    * One conflict copy is enough of the same words, and none of words that kept the name: two computers
    * may have settled one conflict at the same time. Nor of what the phone itself wrote further.
    */
-  private async tidy(changes: Record<string, Change>): Promise<BoxStep | null> {
+  private async tidy(sent: SentVersions): Promise<BoxStep | null> {
     const { ctx } = this;
     const names = (await listFolder(ctx.root, true)).filter(rel => conflictInfo(rel));
     if (!names.length) return null;
@@ -683,9 +705,7 @@ export class ComputerBox {
       let removed = false;
       const copies = (await Promise.all(names.map(async name => ({ name, rel: conflictInfo(name)!.path, version: await readVersion(ctx.root, name) })))).filter(c => c.version);
       for (const { name, rel, version } of copies) {
-        const change = changes[rel];
-        const further = !!change?.version && change.from.slice(1).includes(version) && version !== change.version &&
-          copies.some(c => c.rel === rel && c.version === change.version);
+        const further = !!sent[rel]?.past.includes(version!);
         if (!seen.has(rel + '\n' + version) && !further && await readVersion(ctx.root, rel) !== version) { seen.add(rel + '\n' + version); continue; }
         const done = await removeFile({ ...ctx, why: 'sync' }, name, version!);
         if (!done.ok) throw new Error(done.problem.message);
@@ -739,7 +759,7 @@ export class ComputerBox {
         saying('Writing the notes for the phone…');
         const number = last.number + 1, tag = randomUUID();
         state.last = { number, tag };
-        const { stamp } = await store('notes', { v: 1, part: 'notes', desk: ctx.deskId, number, tag, files: { ...all }, phone: state.phone, taken: state.taken, takenAt: state.takenAt },
+        const { stamp } = await store('notes', { v: 1, part: 'notes', desk: ctx.deskId, number, tag, files: { ...all }, phone: state.phone, taken: state.taken, takenAt: state.takenAt, sent: state.sent },
           ['desk.json', ...Object.keys(files).filter(rel => !large.has(rel))]);
         state.notes = { stamp, number, tag, key, taken: state.taken };
         await this.save(state, 'box noted');

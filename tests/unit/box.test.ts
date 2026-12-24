@@ -300,3 +300,33 @@ test('a file with a part of another writing in its middle is not brought in', as
   await phone.sync();
   expect(await text(phone, 'Thoughts/here.md')).toBe(note('here', 'newer'));
 });
+
+test('a computer stopped after it brought in the phone\'s words, and the phone wrote on: no conflict', async () => {
+  await start(three);
+  await type(phone, 'Thoughts/here.md', note('here', 'one'));
+  await phone.sync();
+  trouble.step = name => { if (name === 'box taken') throw new Error('stopped'); };
+  await expect(a.sync()).rejects.toThrow('stopped');
+  trouble.step = undefined;
+  expect(await text(a, 'Thoughts/here.md')).toBe(note('here', 'one'));
+  await type(phone, 'Thoughts/here.md', note('here', 'one two'));
+  await phone.sync();
+  await b.sync();
+  await quiet();
+  expect((await same())['Thoughts/here.md']).toBe(note('here', 'one two'));
+  expect(await conflicts(a)).toEqual([]);
+});
+
+test('words of the phone that it did not write further stay beside the note', async () => {
+  await start(three);
+  await type(phone, 'Thoughts/both.md', note('both', 'from the phone'));
+  await type(a, 'Thoughts/both.md', note('both', 'from a'));
+  await phone.sync();
+  await quiet();
+  // Now the phone goes on from the computer's words, not from its own.
+  await type(phone, 'Thoughts/both.md', note('both', 'from a, and more'));
+  await quiet();
+  const desk = await same();
+  expect(desk['Thoughts/both.md']).toBe(note('both', 'from a, and more'));
+  expect((await conflicts(a)).map(([, words]) => words)).toEqual([note('both', 'from the phone')]);
+});
