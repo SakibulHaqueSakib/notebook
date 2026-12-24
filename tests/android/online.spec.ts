@@ -154,7 +154,8 @@ test('fetch: time limits, giving up, a cut line, offline', async () => {
   await expect.poll(() => closed).toBe(2);
   adb('cmd connectivity airplane-mode enable');
   try {
-    await expect.poll(() => onPhone(() => fetch('https://graph.microsoft.com/v1.0/').then(() => 'fine', (error: Error) => (error.cause as { code: string }).code), null)).toBe('ENOTFOUND');
+    await expect.poll(() => onPhone(() => fetch('https://graph.microsoft.com/v1.0/', { signal: AbortSignal.timeout(3000) })
+      .then(() => 'fine', (error: Error) => (error.cause as { code?: string } | undefined)?.code ?? error.name), null), { timeout: 30_000 }).toBe('ENOTFOUND');
   } finally {
     adb('cmd connectivity airplane-mode disable');
     await expect.poll(() => onPhone((_, to) => fetch(to).then((r) => r.status, () => 0), base + '/echo'), { timeout: 30_000 }).toBe(200);
