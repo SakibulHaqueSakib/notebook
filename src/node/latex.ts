@@ -20,6 +20,8 @@ export const realpath = (file: string): Promise<string> =>
     ? new Promise((done, fail) => realpathCb.native(file, (error, resolved) => error ? fail(error) : done(resolved)))
     : fs.realpath(file);
 
+/** Only letters that every program on Windows can read. */
+export const plainPath = (folder: string) => /^[!-~]+$/.test(folder);
 const exe = (name: string) => platform() === 'win32' ? name + '.exe' : name;
 
 // The LaTeX that the app installed (extras.ts), in its state folder. `place` names the folder it is unpacked in and is
@@ -190,9 +192,9 @@ export async function runProgram(command: string, args: string[], { cwd, env, ti
 }
 
 export async function makePdf({ folder, desk, main, engine, subfolders, dir, pdf, signal, timeout = LIMIT }: BuildRequest): Promise<DraftBuild> {
-  const { latexmk, own, missing, near } = await findLatex(engine);
+  const { latexmk, own, missing, near: found } = await findLatex(engine);
   if (!latexmk) {
-    throw new CannotBuild(near ? `Your LaTeX has no ${missing.join(' and no ')}. Add it, or press Install LaTeX in Settings, under Extras.`
+    throw new CannotBuild(found ? `Your LaTeX has no ${missing.join(' and no ')}. Add it, or press Install LaTeX in Settings, under Extras.`
       : 'LaTeX is not installed. Press Install LaTeX in Settings, under Extras.');
   }
   const name = path.posix.basename(main);
@@ -206,8 +208,11 @@ export async function makePdf({ folder, desk, main, engine, subfolders, dir, pdf
   await fs.mkdir(home, { recursive: true });
   for (const sub of ['', ...subfolders]) await fs.mkdir(path.join(out, sub), { recursive: true });
   const cwd = path.join(folder, mainDir);
-  const env: Record<string, string> = { openin_any: 'p', openout_any: 'p', TEXMFOUTPUT: out, max_print_line: '10000' };
-  const args = ['-norc', '-no-shell-escape', '-interaction=nonstopmode', '-file-line-error', '-synctex=1', '-g', FLAG[engine], '-outdir=' + out, name];
+  // On Windows latexmk cannot read every letter of a user name. Seen from a paper of the same user it is not in the path.
+  const near = platform() === 'win32' && !plainPath(out) ? path.relative(await realpath(cwd), out).replaceAll('\\', '/') : out;
+  const outdir = plainPath(near) ? near : out;
+  const env: Record<string, string> = { openin_any: 'p', openout_any: 'p', TEXMFOUTPUT: outdir, max_print_line: '10000' };
+  const args = ['-norc', '-no-shell-escape', '-interaction=nonstopmode', '-file-line-error', '-synctex=1', '-g', FLAG[engine], '-outdir=' + outdir, name];
 
   const bwrap = await sandbox();
   let command = latexmk;

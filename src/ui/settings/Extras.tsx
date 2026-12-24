@@ -99,7 +99,7 @@ function Extra({ name, about, ticked, onTick }: { name: string; about: string; t
   );
   if (!onTick) return <div className="choice-item choice-item--still">{words}</div>;
   return (
-    // eslint-disable-next-line jsx-a11y/label-has-associated-control
+     
     <label className={ticked ? 'choice-item is-selected' : 'choice-item'}>
       <input type="checkbox" className="choice-radio" checked={ticked} onChange={(e) => onTick(e.target.checked)} />
       {words}

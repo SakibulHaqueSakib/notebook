@@ -8,6 +8,9 @@ import { findProgram, runProgram } from './latex';
 /** `disk`: bytes it needs in the end. */
 export interface Download { url: string; sha256: string; bytes: number; disk: number }
 
+/** The one for this system and processor; none if its makers have none. */
+export const downloadFor = (all: Partial<Record<string, Download>>, system: string = platform(), processor: string = process.arch) => all[system + '-' + processor];
+
 /** Said to the user as it is. */
 export class Plain extends Error {}
 export const CANCELLED = 'Cancelled. Nothing was installed.';

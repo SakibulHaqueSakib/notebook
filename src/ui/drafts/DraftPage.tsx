@@ -477,9 +477,9 @@ function Right({ page, view, setView, onEdit, onNotes }: { page: DraftPage; view
       {page.found && latex.status && !latex.status.ready && (
         <div className="draft-callout">
           <div className="draft-missing">
-            <strong>{latex.working ? 'Installing LaTeX' : 'No LaTeX on this computer'}</strong>
+            <strong>{latex.working ? 'Installing LaTeX' : latex.status.folder ? 'This LaTeX cannot make a PDF' : 'No LaTeX on this computer'}</strong>
             <span className="draft-callout-desc">
-              {latex.working ? latex.status.progress : `It makes the PDF. ${latexWords(latex.status)} ${latex.status.canInstall ? latexSize(latex.status) : ''} ${latex.status.problem ?? ''}`}
+              {latex.working ? latex.status.progress : `${latex.status.folder || !latex.status.canInstall ? latexWords(latex.status) : 'It makes the PDF.'} ${latex.status.canInstall ? latexSize(latex.status) : ''} ${latex.status.problem ?? ''}`}
             </span>
           </div>
           {latex.working ? (

@@ -81,6 +81,6 @@ export function latexWords(s: LatexStatus): string {
     if (s.missing.length) return `${found}, but without synctex, so ${MOD}click in a PDF cannot find its LaTeX.`;
     return s.own ? `${found}.` : `Already installed, in ${s.folder}.`;
   }
-  const how = s.canInstall ? '' : ' Install latexmk, texlive-latex-extra and texlive-binaries with your system’s package manager.';
+  const how = s.canInstall ? '' : ' It cannot be installed automatically on this computer.' + (navigator.platform.startsWith('Linux') ? ' Install latexmk, texlive-latex-extra and texlive-binaries with your system’s package manager.' : ' Install it yourself, and it is found here.');
   return (s.folder ? `${found}, but without ${lacks.join(' and ')}, so it cannot make PDFs.` : 'Not installed.') + how;
 }

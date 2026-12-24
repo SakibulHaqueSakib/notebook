@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { basename, delimiter, dirname, join, resolve } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { promisify } from 'node:util';
-import { checkRoom, download, plainReason, unpack, type Download } from './download';
+import { checkRoom, download, downloadFor, plainReason, unpack, type Download } from './download';
 import { deskStateDir, hashBytes, rename, stateDir, withLock } from './files';
 
 const cancelPath = () => join(stateDir(), 'docling-cancel');
@@ -120,8 +120,8 @@ async function findUv() {
   return await exists(ownUv()) ? ownUv() : null;
 }
 /** Its name appears only when all of it is there. */
-export async function fetchUv(from = UV[process.platform + '-' + process.arch]): Promise<string> {
-  if (!from) throw new Error('Install uv from https://docs.astral.sh/uv/getting-started/installation/ and try again.');
+export async function fetchUv(from = downloadFor(UV)): Promise<string> {
+  if (!from) throw new Error('uv, which installs it, cannot be fetched automatically for this computer. Install it from https://docs.astral.sh/uv/getting-started/installation/ and try again.');
   const mine = fetching = new AbortController();
   const temp = join(uvDir(), 'new');
   try {

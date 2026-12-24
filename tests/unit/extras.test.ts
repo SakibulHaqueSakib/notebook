@@ -7,11 +7,11 @@ import type { AddressInfo } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
-import type { Download } from '../../src/node/download';
+import { downloadFor, type Download } from '../../src/node/download';
 import { createDesk } from '../../src/node/desk';
-import { cancelLatex, installLatex, installLatexPart, latexStatus, packageWith, plainPath, removeLatex, TINYTEX } from '../../src/node/extras';
+import { cancelLatex, installLatex, installLatexPart, latexStatus, packageWith, removeLatex, TINYTEX } from '../../src/node/extras';
 import { fetchUv, UV } from '../../src/node/fulltext';
-import { askSynctex, findLatex, makePdf, ownLatex, ownLatexDir, ownLatexMarker, ownLatexPlace, sandbox } from '../../src/node/latex';
+import { askSynctex, findLatex, makePdf, ownLatex, ownLatexDir, ownLatexMarker, ownLatexPlace, plainPath, sandbox } from '../../src/node/latex';
 import { missingPart } from '../../src/shared/latex';
 
 const windows = process.platform === 'win32';
@@ -88,6 +88,28 @@ test('every download is pinned to a version and a hash', () => {
     expect(sha256).toMatch(/^[0-9a-f]{64}$/);
     expect(bytes).toBeGreaterThan(1e7);
   }
+});
+
+test('the download is for this system and processor', () => {
+  const file = (all: typeof UV, system: string, processor: string) => downloadFor(all, system, processor)?.url.split('/').pop();
+  const both = (system: string, processor: string) => [file(TINYTEX, system, processor), file(UV, system, processor)];
+  expect(both('linux', 'x64')).toEqual(['TinyTeX-1-linux-x86_64-v2026.12.04.tar.xz', 'uv-x86_64-unknown-linux-gnu.tar.gz']);
+  expect(both('linux', 'arm64')).toEqual(['TinyTeX-1-linux-arm64-v2026.12.04.tar.xz', 'uv-aarch64-unknown-linux-gnu.tar.gz']);
+  expect(both('win32', 'x64')).toEqual(['TinyTeX-1-windows-v2026.12.04.exe', 'uv-x86_64-pc-windows-msvc.zip']);
+  expect(both('win32', 'arm64')).toEqual(['TinyTeX-1-windows-v2026.12.04.exe', 'uv-aarch64-pc-windows-msvc.zip']);
+  expect(both('darwin', 'x64')).toEqual(['TinyTeX-1-darwin-v2026.12.04.tar.xz', 'uv-x86_64-apple-darwin.tar.gz']);
+  expect(both('darwin', 'arm64')).toEqual(['TinyTeX-1-darwin-v2026.12.04.tar.xz', 'uv-aarch64-apple-darwin.tar.gz']);
+  expect(both('linux', 'riscv64')).toEqual([undefined, undefined]);
+});
+
+test('an unknown processor is told so', async () => {
+  const arch = Object.getOwnPropertyDescriptor(process, 'arch')!;
+  Object.defineProperty(process, 'arch', { ...arch, value: 'riscv64' });
+  try {
+    expect((await latexStatus()).canInstall).toBe(false);
+    await expect(installLatex()).rejects.toThrow('cannot be installed automatically');
+    await expect(fetchUv()).rejects.toThrow('cannot be fetched automatically');
+  } finally { Object.defineProperty(process, 'arch', arch); }
 });
 
 test('the missing file is named only if it is a plain LaTeX file', () => {
@@ -216,7 +238,8 @@ describe.skipIf(windows)('with a made-up LaTeX', () => {
 describe.runIf(real)('the real ones', { timeout: 600_000 }, () => {
   const names = ['plain', 'my state', 'Zoë 研究'];
   test.each(names)('TinyTeX under “%s” makes a PDF, finds a line, adds a package and goes', async name => {
-    state = path.join(dir, name);
+    // As in a user's folder.
+    state = path.join(dir, name, 'state');
     await fs.mkdir(state, { recursive: true });
     process.env['NOTEBOOK_STATE'] = state;
     const home = async () => (await fs.readdir(homedir())).filter(entry => /tex/i.test(entry));
@@ -225,7 +248,7 @@ describe.runIf(real)('the real ones', { timeout: 600_000 }, () => {
     await installLatex();
     console.log(name, 'installed in', Math.round((Date.now() - time) / 1000), 's:', (await ownLatex())!.root);
     expect(await latexStatus()).toMatchObject({ ready: true, own: true, missing: [] });
-    const folder = path.join(dir, 'Paper ' + name);
+    const folder = path.join(dir, name, 'My paper');
     for (const made of [folder, path.join(dir, 'desk')]) await fs.mkdir(made, { recursive: true });
     const main = path.join(folder, 'main.tex');
     const build = (engine: 'pdflatex' | 'xelatex' | 'lualatex') => makePdf({ folder, desk: path.join(dir, 'desk'), main: 'main.tex', engine, subfolders: [], dir: path.join(state, 'build', 'user'), pdf: path.join(state, 'build', 'draft.pdf'), signal: new AbortController().signal });

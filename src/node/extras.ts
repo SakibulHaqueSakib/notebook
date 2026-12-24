@@ -6,9 +6,9 @@ import { randomBytes } from 'node:crypto';
 import * as fs from 'node:fs/promises';
 import { platform, userInfo } from 'node:os';
 import path from 'node:path';
-import { CANCELLED, checkRoom, download, Plain, plainReason, unpack, type Download } from './download';
+import { CANCELLED, checkRoom, download, downloadFor, Plain, plainReason, unpack, type Download } from './download';
 import { withLock } from './files';
-import { findLatex, findProgram, latexBin, ownLatex, ownLatexDir, ownLatexEnv, ownLatexMarker, ownLatexPlace, runProgram } from './latex';
+import { findLatex, findProgram, latexBin, ownLatex, ownLatexDir, ownLatexEnv, ownLatexMarker, ownLatexPlace, plainPath, runProgram } from './latex';
 import { LATEX_PART } from '../shared/latex';
 import type { LatexStatus } from '../shared/types';
 
@@ -21,11 +21,12 @@ const WINDOWS = tinytex('windows.exe', '2b2293bfbdf03557b5a680f32a6aaee7f35ec965
 const MAC = tinytex('darwin.tar.xz', 'e2e921e6f5af4a49ff326c7082f82657228dda3fe6294187ee0177b88824b268', 67276728, 240e6);
 /** From github.com/rstudio/tinytex-releases. A new version needs its new hashes. */
 export const TINYTEX: Partial<Record<string, Download>> = {
+  // There is none for ARM on Windows, which runs this one too.
   'win32-x64': WINDOWS, 'win32-arm64': WINDOWS, 'darwin-x64': MAC, 'darwin-arm64': MAC,
   'linux-x64': tinytex('linux-x86_64.tar.xz', '13d4d59352f1a16c93bc982ac5c6d23f4b6b8f3c9b3f6399d7a75f28c0ead03f', 54004140, 210e6),
   'linux-arm64': tinytex('linux-arm64.tar.xz', 'ab5174fd70b58286c20861129026f9de0943fdc04705b6db9d18018e4e7e313a', 52873548, 210e6),
 };
-const source = () => TINYTEX[platform() + '-' + process.arch];
+const source = () => downloadFor(TINYTEX);
 
 let job: { stop: AbortController; progress: string } | undefined;
 let problem: string | null = null;
@@ -49,7 +50,6 @@ export async function latexStatus(): Promise<LatexStatus> {
 
 /** TinyTeX does not like spaces and other letters in its path on Windows. Its own installer then goes to ProgramData too. */
 const shared = () => path.join(process.env.ProgramData ?? 'C:\\ProgramData', 'Notebook-latex-');
-export const plainPath = (folder: string) => /^[!-~]+$/.test(folder);
 const insideTree = () => path.join(ownLatexDir(), 'tree');
 /** All of an installation, whole or half. The marker goes first, so that what is left does not count. */
 async function clear(): Promise<void> {
@@ -106,7 +106,7 @@ async function working(first: string, act: (stop: AbortSignal, progress: (text: 
 export async function installLatex(from = source()): Promise<void> {
   await working('Starting…', async (signal, progress) => {
     if (await ownLatex()) return;
-    if (!from || !await canInstall()) throw new Plain('This computer cannot install it this way.');
+    if (!from || !await canInstall()) throw new Plain('LaTeX cannot be installed automatically on this computer. Install it yourself, and Notebook finds it.');
     try {
       await clear();
       const place = await newPlace(signal);
