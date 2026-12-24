@@ -112,3 +112,81 @@ test('the graph of the work reads links, tasks and drafts from their files; agen
   await saveSettings({ agentAccess: 'read' });
   expect((await agent.getWorkGraph()).lines).toHaveLength(7);
 });
+
+test('things added through setWorkLink: shared tasks, papers, files, drafts, mutual work items and twin files', async () => {
+  const { homedir } = await import('node:os');
+  const { allWork, around, linkWords } = await import('../core/deskGraph');
+  const desk = user();
+  const root = join(dir, 'desk');
+  expect((await desk.createDesk(root)).ok).toBe(true);
+
+  const w1 = (await desk.addWork({ title: 'Rig' }));
+  const w2 = (await desk.addWork({ title: 'Chapter' }));
+  const w3 = (await desk.addWork({ title: 'Slides' }));
+  expect(w1.ok && w2.ok && w3.ok).toBe(true);
+  if (!w1.ok || !w2.ok || !w3.ok) return;
+
+  // Paper added to three work items.
+  await writeFile(join(root, 'Papers/p1.md'), '---\nid: p1\ntitle: Shared Paper\n---\n');
+  for (const w of [w1.value.id, w2.value.id, w3.value.id]) {
+    expect((await desk.setWorkLink(w, { note: 'p1' }, true)).ok).toBe(true);
+  }
+
+  // One task added to two work items.
+  const addedTask = await desk.addTask({ text: 'Check calibration' });
+  expect(addedTask.ok).toBe(true);
+  if (!addedTask.ok) return;
+  expect((await desk.setWorkLink(w1.value.id, { task: addedTask.value.ref }, true)).ok).toBe(true);
+  const afterFirst = (await desk.listTasks({})).find((t) => t.text === 'Check calibration')!;
+  expect((await desk.setWorkLink(w2.value.id, { task: afterFirst.ref }, true)).ok).toBe(true);
+
+  // Same file with and without line, with ~ and with full home path.
+  const home = homedir();
+  const fullFile = join(home, 'code/plot.py');
+  expect((await desk.setWorkLink(w1.value.id, { file: fullFile, line: 42 }, true)).ok).toBe(true);
+  expect((await desk.setWorkLink(w2.value.id, { file: '~/code/plot.py', line: null }, true)).ok).toBe(true);
+  const fileTask = await desk.addTask({ text: 'Run plot', links: [{ file: fullFile, line: null }, { file: '~/code/plot.py', line: 7 }] });
+  expect(fileTask.ok).toBe(true);
+
+  // Draft added in both ways: first via work links, then via draft.work property too.
+  const draft = await desk.addDraft({ title: 'Thesis draft' });
+  expect(draft.ok).toBe(true);
+  if (!draft.ok) return;
+  expect((await desk.setWorkLink(w1.value.id, { note: draft.value.id }, true)).ok).toBe(true);
+  expect((await desk.updateDraft(draft.value.id, { work: w1.value.id, version: draft.value.version })).ok).toBe(true);
+
+  // Two work items inside each other.
+  expect((await desk.setWorkLink(w1.value.id, { note: w2.value.id }, true)).ok).toBe(true);
+  expect((await desk.setWorkLink(w2.value.id, { note: w1.value.id }, true)).ok).toBe(true);
+
+  // Second file of one note (?file=).
+  await writeFile(join(root, 'Work/Rig2.md'), `---\nid: ${w1.value.id}\nstatus: now\nlinks: []\n---\n## To do\n- [ ] Only in copy\n`);
+
+  const graph = await desk.getWorkGraph();
+  const words = linkWords(graph);
+  // One paper in three work items.
+  expect(words('p1').find(([label]) => label === 'Belongs to')?.[1].map((d) => d.label).sort()).toEqual(['Chapter', 'Rig', 'Slides']);
+  // One task in two work items.
+  const taskDot = graph.dots.find((d) => d.kind === 'task' && d.label === 'Check calibration')!;
+  expect(words(taskDot.id).find(([label]) => label === 'Belongs to')?.[1].map((d) => d.label).sort()).toEqual(['Chapter', 'Rig']);
+  // Same file is one dot regardless of line or ~ vs full home path.
+  const plotDots = graph.dots.filter((d) => d.kind === 'file');
+  expect(plotDots).toHaveLength(1);
+  expect(plotDots[0]!.id).toBe('file:~/code/plot.py');
+  // Draft added in both ways appears once in each direction.
+  expect(words(draft.value.id)).toEqual([['Belongs to', [expect.objectContaining({ id: w1.value.id })]]]);
+  expect(words(w1.value.id).find(([label]) => label === 'Drafts')?.[1]).toHaveLength(1);
+  // Two work items inside each other show both Belongs to and Work items on both sides.
+  expect(words(w1.value.id).find(([label]) => label === 'Belongs to')?.[1].map((d) => d.id)).toEqual([w2.value.id]);
+  expect(words(w1.value.id).find(([label]) => label === 'Work items')?.[1].map((d) => d.id)).toEqual([w2.value.id]);
+  expect(words(w2.value.id).find(([label]) => label === 'Belongs to')?.[1].map((d) => d.id)).toEqual([w1.value.id]);
+  expect(words(w2.value.id).find(([label]) => label === 'Work items')?.[1].map((d) => d.id)).toEqual([w1.value.id]);
+  expect(allWork(graph).links.filter((l) => [l.source, l.target].sort().join() === [w1.value.id, w2.value.id].sort().join())).toHaveLength(1);
+  // Second file of one note: one work dot, tasks from second file included, and around() accepts its ?file= id.
+  expect(graph.dots.filter((d) => d.id === w1.value.id)).toHaveLength(1);
+  expect(graph.dots.some((d) => d.label === 'Only in copy')).toBe(true);
+  const works = await desk.listWork();
+  const twin = works.find((w) => w.id.includes('?file='))!;
+  expect(twin).toBeDefined();
+  expect(around(graph, twin.id)?.nodes.some((n) => n.id === w1.value.id)).toBe(true);
+});

@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { allWork, around, hideDone, KIND_WORDS, KINDS, linkWords, onlyKind, type KindFilter } from '../../core/deskGraph';
 import { searchNodes } from '../../core/graph';
+import { ownId } from '../../core/notes';
 import type { Desk, DeskDot } from '../../shared/types';
 import { GraphCanvas } from '../papers/GraphCanvas';
 import { GraphList, GraphRow, Picked, type LinkGroup } from '../papers/GraphParts';
@@ -97,7 +98,7 @@ function NotePanel(props: PanelProps) {
     <Panel
       {...props}
       open={
-        <Button small variant="primary" onClick={() => go(routeOf(props.dot))}>
+        <Button small variant="primary" onClick={() => go({ ...routeOf(props.dot), fromGraph: true })}>
           Open
         </Button>
       }
@@ -145,20 +146,23 @@ export default function WorkGraph({ centre, switcher }: { centre?: string; switc
   const [chosen, setChosen] = useState<string | null>();
   const [look, setLook] = useState<string | null>(null);
 
+  // A second file of a note (?file=) shares the note's dot.
+  const middleId = centre && data && !data.dots.some((d) => d.id === centre) ? ownId(centre) : centre;
   // Around one thing finished work is shown too: that a paper was used before is worth knowing.
-  const desk = useMemo(() => data && hideDone(data, { tasks: done, work: finished || !!centre }, centre), [data, done, finished, centre]);
+  // Keep what is picked even if it was just ticked elsewhere, so the panel does not vanish under the user.
+  const desk = useMemo(() => data && hideDone(data, { tasks: done, work: finished || !!middleId }, [middleId, chosen]), [data, done, finished, middleId, chosen]);
   const byId = useMemo(() => new Map(desk?.dots.map((d) => [d.id, d])), [desk]);
   const wordsOf = useMemo(() => desk && linkWords(desk), [desk]);
-  const all = useMemo(() => desk && (centre ? around(desk, centre) : allWork(desk)), [desk, centre]);
-  const view = useMemo(() => all && onlyKind(all, kind, centre), [all, kind, centre]);
+  const all = useMemo(() => desk && (middleId ? around(desk, middleId) : allWork(desk)), [desk, middleId]);
+  const view = useMemo(() => all && onlyKind(all, kind, middleId), [all, kind, middleId]);
   const found = useMemo(() => (view ? searchNodes(view.graph, words) : null), [view, words]);
 
-  const middle = centre ? byId.get(centre) : undefined;
-  const pickedId = chosen === undefined ? centre : chosen;
+  const middle = middleId ? byId.get(middleId) : undefined;
+  const pickedId = chosen === undefined ? middleId : chosen;
   const picked = pickedId && view?.shown.has(pickedId) ? byId.get(pickedId) : undefined;
   const listed = view?.graph.nodes.filter((n) => view.shown.has(n.id) && (!found || found.has(n.id))).map((n) => byId.get(n.id)!) ?? [];
   const works = desk?.dots.filter((d) => d.kind === 'work').length ?? 0;
-  const lonely = !!centre && all?.nodes.length === 1;
+  const lonely = !!middleId && all?.nodes.length === 1;
 
   const show = (id: string) => go({ screen: 'work', graph: id });
   /** From the words or the list: what is not in this picture gets its own. */
@@ -169,6 +173,7 @@ export default function WorkGraph({ centre, switcher }: { centre?: string; switc
   };
   const close = () => {
     setChosen(null);
+    setLook(null);
     if (pickedId) document.querySelector<HTMLElement>(`[data-dot="${CSS.escape(pickedId)}"]`)?.focus();
   };
   // Escape closes the panel, as it does a menu.
@@ -184,7 +189,7 @@ export default function WorkGraph({ centre, switcher }: { centre?: string; switc
   const panel = picked && {
     dot: picked,
     groups: wordsOf!(picked.id),
-    toMiddle: picked.id === centre ? null : () => show(picked.id),
+    toMiddle: picked.id === middleId ? null : () => show(picked.id),
     pick,
     close,
   };
@@ -226,12 +231,34 @@ export default function WorkGraph({ centre, switcher }: { centre?: string; switc
             <div className="graph-filters">
               <Segmented as="filters" label="Show" options={FILTERS} value={kind} onChange={setKind} />
               <label className="graph-switch">
-                <input type="checkbox" checked={done} onChange={(e) => setDone(e.target.checked)} />
+                <input
+                  type="checkbox"
+                  checked={done}
+                  onChange={(e) => {
+                    const on = e.target.checked;
+                    setDone(on);
+                    if (!on && picked?.done && picked.kind === 'task' && picked.id !== middleId) {
+                      setChosen(null);
+                      setLook(null);
+                    }
+                  }}
+                />
                 Done tasks
               </label>
               {!centre && (
                 <label className="graph-switch">
-                  <input type="checkbox" checked={finished} onChange={(e) => setFinished(e.target.checked)} />
+                  <input
+                    type="checkbox"
+                    checked={finished}
+                    onChange={(e) => {
+                      const on = e.target.checked;
+                      setFinished(on);
+                      if (!on && picked?.done && picked.kind === 'work' && picked.id !== middleId) {
+                        setChosen(null);
+                        setLook(null);
+                      }
+                    }}
+                  />
                   Finished work
                 </label>
               )}
@@ -267,19 +294,25 @@ export default function WorkGraph({ centre, switcher }: { centre?: string; switc
                 />
               ) : (
                 <GraphCanvas
-                  name={`work:${centre ?? ''}`}
+                  name={`work:${middleId ?? ''}`}
                   label={`Graph of ${middle ? middle.label : 'all work'} and what is linked. The same links are under As a list.`}
                   graph={view.graph}
                   shown={view.shown}
                   found={found}
                   focus={look}
-                  centre={centre}
+                  centre={middleId}
                   picked={picked?.id ?? null}
                   pickFirst
-                  onPick={(node) => setChosen(node.id)}
+                  onPick={(node) => {
+                    setChosen(node.id);
+                    setLook(null);
+                  }}
                   // A second click or tap does what the panel's first button does.
                   onOpen={() => document.querySelector<HTMLElement>('.graph-picked .btn-primary')?.click()}
-                  onAway={() => setChosen(null)}
+                  onAway={() => {
+                    setChosen(null);
+                    setLook(null);
+                  }}
                 />
               )}
             </div>

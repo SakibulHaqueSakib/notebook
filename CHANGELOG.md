@@ -11,7 +11,7 @@ All notable changes to Notebook are listed here.
 - **From the PDF to its LaTeX**: `Ctrl`+click (`Cmd` on a Mac) a word in a draft’s PDF, and **Files** opens at the line that made it, with the word marked. Also **Show LaTeX** on selected text and on a right click, and from the PDF’s own window and full screen. Make an older PDF once more first.
 - **Change LaTeX files in the app**: **Edit** in **Files**, or double-click a line, then **Save** (`Ctrl+S`). A change made meanwhile in another program is never overwritten, and words you have not saved are kept.
 - **Open in my editor** hands a LaTeX file to your usual program.
-- **The graph of a work item**: **Graph** on its page, or in **⋯** on the board. Its tasks, papers, files, drafts and notes stand around it, and behind them the other work items they lead to. Choose anything to read its links in words, open it, or put it in the middle and go on from there.
+- **The graph of a work item**: **Graph** on its page, or in **⋯** on the board. Its tasks, papers, files, drafts and notes stand around it, and behind them the other work items they lead to. Choose anything to read its links in words, open it (with **Back to graph** straight back to the same dot), or put it in the middle and go on from there.
 - **Work → Board | Graph**: all work items and what connects them. What hangs on one work item only is quieter. Filter by tasks, papers, files, drafts or notes; done tasks and finished work show when you ask for them. **As a list** has the same links for the keyboard and screen readers.
 - AI agents can see what belongs to a work item and where it is linked (`get_work_links`).
 

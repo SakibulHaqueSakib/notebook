@@ -102,7 +102,7 @@ function Change({ change }: { change: Activity }) {
 }
 
 export default function AiLog() {
-  const { go, route } = useApp();
+  const { go, back, route } = useApp();
   const { data, failed } = useData(loadLog);
   const rows = data && [
     ...data.entries.map((entry) => ({ at: entry.when, entry, change: null })),
@@ -114,11 +114,18 @@ export default function AiLog() {
       title="AI log"
       subtitle="What agents did on your desk"
       actions={
-        data && !onPhone && (
-          <Button onClick={() => go({ screen: 'settings' })}>
-            Agents: {AGENT_CHOICES.find(([value]) => value === data.access)![1]}
-          </Button>
-        )
+        <>
+          {route.fromGraph && (
+            <Button icon="back" onClick={back}>
+              Back to graph
+            </Button>
+          )}
+          {data && !onPhone && (
+            <Button onClick={() => go({ screen: 'settings' })}>
+              Agents: {AGENT_CHOICES.find(([value]) => value === data.access)![1]}
+            </Button>
+          )}
+        </>
       }
     >
       {!data && !failed && <Loading />}

@@ -60,7 +60,7 @@ function fromPlace(place: EditPlace | undefined, quote?: string, word?: PdfWord)
 const loadWork = (desk: Desk) => desk.listWork();
 
 export function DraftPageView({ id }: { id: NoteId }) {
-  const { desk, go, route } = useApp();
+  const { desk, go, back, route } = useApp();
   const load = useCallback((d: Desk) => d.getDraft(id), [id]);
   const { data: page, failed } = useData(load);
   const work = useData(loadWork).data;
@@ -107,9 +107,15 @@ export function DraftPageView({ id }: { id: NoteId }) {
       subtitle={page && plural(page.draft.openEdits, 'open edit')}
       bare
       actions={
-        <Button icon="back" onClick={() => go({ screen: 'drafts' })}>
-          All drafts
-        </Button>
+        route.fromGraph ? (
+          <Button icon="back" onClick={back}>
+            Back to graph
+          </Button>
+        ) : (
+          <Button icon="back" onClick={() => go({ screen: 'drafts' })}>
+            All drafts
+          </Button>
+        )
       }
     >
       {page === undefined && (failed ? <ErrorLine>The draft could not be read.</ErrorLine> : <Loading />)}

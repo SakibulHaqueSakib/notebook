@@ -100,12 +100,25 @@ for (const [name, size] of [['user', { works: 18, papers: 50, tasks: 20 }], ['bi
     await shot(`${name}-all`);
     await button('Board').click();
     await page.locator('[data-work="work-0"]').click();
+    if (name === 'user') await shot('user-work-page');
     const then = Date.now();
     await button('Graph').click();
     await expect(canvas()).toBeVisible();
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     console.log(name, 'one work item opened in', Date.now() - then, 'ms');
     await shot(`${name}-one`);
+    if (name === 'user') {
+      for (const look of ['calm', 'plain']) {
+        await page.evaluate((l) => (document.documentElement.dataset['look'] = l), look);
+        await shot(`user-one-${look}`);
+      }
+      await page.evaluate(() => delete document.documentElement.dataset['look']);
+      for (const width of [1000, 1600]) {
+        await page.setViewportSize({ width, height: 860 });
+        await page.waitForTimeout(200);
+        await shot(`user-one-${width}`);
+      }
+    }
   });
 }
 
@@ -221,4 +234,164 @@ test('all work: Board or Graph, a click picks and a second opens, and the same a
   await expect(page.locator('.graph-row')).toHaveCount(0);
   await button('Board').click();
   await expect(page.locator('[data-work="rig"]')).toBeVisible();
+});
+
+test('Add… links, live rename/delete, ticking a picked task, sync without jumping, and twin files (?file=)', async () => {
+  await small();
+  // Add a second work item inside Rig and Rig inside Chapter via the real Add… dialog, plus a file with a line.
+  await page.locator('[data-work="rig"]').click();
+  const belongs = page.getByRole('region', { name: 'Belongs to this work' });
+  await belongs.getByRole('button', { name: 'Add…' }).click();
+  const box = page.getByRole('dialog', { name: 'Add to this work' });
+  await box.getByRole('searchbox').fill('Chapter');
+  await box.getByRole('button', { name: /^Chapter/ }).click();
+  await pick(app, page, join(folder, 'code/plot.py'));
+  await box.getByRole('spinbutton', { name: 'Line (optional)' }).fill('12');
+  await box.getByRole('button', { name: 'Choose a file…' }).click();
+  await box.getByRole('button', { name: 'Done' }).click();
+
+  await button('Back to board').click();
+  await page.locator('[data-work="chapter"]').click();
+  await belongs.getByRole('button', { name: 'Add…' }).click();
+  await box.getByRole('searchbox').fill('Rig');
+  await box.getByRole('button', { name: /^Rig/ }).click();
+  await box.getByRole('button', { name: 'Done' }).click();
+
+  // Connect a folder remote before opening the graph so we can sync live changes.
+  const remote = join(folder, 'remote');
+  mkdirSync(remote, { recursive: true });
+  await pick(app, page, remote);
+  await desk(async (d, path) => {
+    const r = await d.connectStorage({ kind: 'folder', path });
+    if (!r.ok) throw new Error(r.problem.message);
+  }, remote);
+
+  // Open Rig's graph: mutual work items show both Belongs to and Work items, and plot.py stays one dot.
+  await button('Back to board').click();
+  await page.locator('[data-work="rig"]').click();
+  await button('Graph').click();
+  await expect(canvas()).toBeVisible();
+  await expect(picked().getByRole('heading', { level: 3, name: 'Belongs to' })).toBeVisible();
+  await expect(picked().getByRole('heading', { level: 3, name: 'Work items' })).toBeVisible();
+  await expect(picked().getByRole('button', { name: 'plot.py' })).toHaveCount(1);
+
+  // Record Rig's position on the canvas before a live sync.
+  const findDot = (title: string) =>
+    canvas().evaluate((el: HTMLCanvasElement, wanted: string) => {
+      const box = el.getBoundingClientRect();
+      for (let y = box.top + 8; y < box.bottom; y += 8) {
+        for (let x = box.left + 8; x < box.right; x += 8) {
+          el.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, pointerType: 'mouse' }));
+          if (el.title === wanted) return { x, y };
+        }
+      }
+      return null;
+    }, title);
+  const rigAt = (await findDot('Rig'))!;
+  expect(rigAt).not.toBeNull();
+
+  // A sync brings a new paper linked to Rig: it appears, and Rig does not jump.
+  writeFileSync(join(remote, 'Papers/p3.md'), '---\nid: p3\ntitle: Synced clay paper\n---\n');
+  const remoteRig = join(remote, 'Work/Rig.md');
+  const rigText = await desk(async (d) => (await d.readNote('rig'))!.body);
+  writeFileSync(remoteRig, `---\nid: rig\nstatus: now\nlinks: ["desk/p1", "desk/p3", "${join(folder, 'code')}/plot.py:1", "${join(folder, 'code')}/probe.bin", "desk/chapter"]\n---\n${rigText}`);
+  await desk(async (d) => {
+    const r = await d.syncNow();
+    if (!r.ok) throw new Error(r.problem.message);
+  });
+  await expect(picked().getByRole('button', { name: 'Synced clay paper' })).toBeVisible();
+  const titleAfterSync = await canvas().evaluate((el: HTMLCanvasElement, at: { x: number; y: number }) => {
+    el.dispatchEvent(new PointerEvent('pointermove', { clientX: at.x, clientY: at.y, pointerType: 'mouse' }));
+    return el.title;
+  }, rigAt);
+  expect(titleAfterSync).toBe('Rig');
+
+  // Rename a note while the graph is open: its name updates live.
+  await desk(async (d) => {
+    const n = (await d.readNote('chapter'))!;
+    await d.updateWork('chapter', { title: 'Chapter renamed', version: n.version });
+  });
+  await expect(picked().getByRole('button', { name: 'Chapter renamed' }).first()).toBeVisible();
+
+  // Delete a note while it is picked: the panel closes cleanly instead of breaking.
+  await picked().getByRole('button', { name: 'Synced clay paper' }).click();
+  await expect(picked().getByRole('heading', { level: 2 })).toHaveText('Synced clay paper');
+  await desk(async (d) => {
+    const n = (await d.readNote('p3'))!;
+    await d.removeNote('p3', n.version);
+  });
+  await expect(picked()).toHaveCount(0);
+
+  // Pick a task while Done tasks is off, then tick it elsewhere: it stays picked as "Task, done" until closed.
+  const rigNow = (await findDot('Rig'))!;
+  expect(rigNow).not.toBeNull();
+  await page.mouse.click(rigNow.x, rigNow.y);
+  await expect(picked().getByRole('heading', { level: 2 })).toHaveText('Rig');
+  await picked().getByRole('button', { name: 'Fix the clamp' }).click();
+  await expect(picked().getByRole('heading', { level: 2 })).toHaveText('Fix the clamp');
+  await desk(async (d) => {
+    const task = (await d.listTasks({ noteId: 'rig' })).find((t) => t.text === 'Fix the clamp')!;
+    await d.setTaskDone(task.ref, true);
+  });
+  await expect(picked()).toContainText('Task, done');
+  await picked().getByRole('button', { name: 'Close' }).click();
+  await expect(picked()).toHaveCount(0);
+
+  // Second file of one note (?file=): opening Graph from the twin's page works.
+  writeFileSync(join(folder, 'desk/Work/Rig2.md'), '---\nid: rig\nstatus: now\nlinks: [desk/p1]\n---\n## To do\n- [ ] Twin task\n');
+  await button('Back').click();
+  await button('Back to board').click();
+  await page.locator('[data-work^="rig?file="]').click();
+  await button('Graph').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Rig' })).toBeVisible();
+  await expect(picked().getByRole('button', { name: 'Twin task' })).toBeVisible();
+});
+
+test('opening a paper, draft, meeting, work item or loose task from a graph has Back straight to that dot', async () => {
+  await small();
+  const root = join(folder, 'desk');
+  writeFileSync(join(root, 'Drafts/d1.md'), '---\nid: d1\ntitle: Rig draft\nwork: rig\n---\n## Notes\n');
+  writeFileSync(join(root, 'Meetings/m1.md'), '---\nid: m1\ndate: 2030-01-02\ntitle: Rig meeting\n---\n## To do\n- [ ] Ask about rig link:desk/rig\n');
+
+  await page.locator('[data-work="rig"]').click();
+  await button('Graph').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Rig' })).toBeVisible();
+
+  // Open a paper, then come straight back to Rig's graph.
+  await picked().getByRole('button', { name: 'Probes in clay' }).click();
+  await picked().getByRole('button', { name: 'Open', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Probes in clay' })).toBeVisible();
+  await button('Back to graph').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Rig' })).toBeVisible();
+
+  // Open a draft, then come straight back to Rig's graph.
+  await picked().getByRole('button', { name: 'Rig draft' }).click();
+  await picked().getByRole('button', { name: 'Open', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Rig draft');
+  await button('Back to graph').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Rig' })).toBeVisible();
+
+  // Open a meeting (via its task), then come straight back to Rig's graph.
+  await picked().getByRole('button', { name: 'Ask about rig' }).click();
+  await picked().getByRole('button', { name: 'Open', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Rig meeting');
+  await button('Back to graph').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Rig' })).toBeVisible();
+
+  // Walk to plot.py in the middle, open a loose task (Tasks.md), then come straight back to plot.py in the middle.
+  await picked().getByRole('button', { name: 'plot.py' }).click();
+  await picked().getByRole('button', { name: 'Show its links' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'plot.py' })).toBeVisible();
+  await picked().getByRole('button', { name: 'Redo the plot' }).click();
+  await picked().getByRole('button', { name: 'Open', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Tasks' })).toBeVisible();
+  await button('Back to graph').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'plot.py' })).toBeVisible();
+
+  // Open a work item from plot.py's graph, then come straight back to plot.py (not the board).
+  await picked().getByRole('button', { name: 'Rig' }).click();
+  await picked().getByRole('button', { name: 'Open', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Rig');
+  await button('Back to graph').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'plot.py' })).toBeVisible();
 });

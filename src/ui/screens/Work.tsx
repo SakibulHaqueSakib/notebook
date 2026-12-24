@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { ownId } from '../../core/notes';
 import type { Desk, WorkItem, WorkStatus } from '../../shared/types';
 import {
   Button,
@@ -94,7 +95,7 @@ function Card({
 }) {
   const { go } = useApp();
   const { menu, dialog } = useRowMenu('work', item, {
-    extra: [{ label: 'Graph', run: () => go({ screen: 'work', graph: item.id }) }, ...choices('Status', COLUMNS, item.status, (next) => moveTo(item, next))],
+    extra: [{ label: 'Graph', run: () => go({ screen: 'work', graph: ownId(item.id) }) }, ...choices('Status', COLUMNS, item.status, (next) => moveTo(item, next))],
   });
   return (
     <li
@@ -298,8 +299,8 @@ export function Work() {
   );
 }
 
-function WorkBoard({ switcher, back }: { switcher: ReactNode; back: string }) {
-  const { route, go, quickAdd } = useApp();
+function WorkBoard({ switcher, back: backLabel }: { switcher: ReactNode; back: string }) {
+  const { route, go, back, quickAdd } = useApp();
   const { data, failed } = useData(load);
   const open = data?.find((i) => i.id === route.id);
 
@@ -312,10 +313,10 @@ function WorkBoard({ switcher, back }: { switcher: ReactNode; back: string }) {
         <>
           {route.id ? (
             <>
-              <Button icon="back" onClick={() => go({ screen: 'work' })}>
-                {back}
+              <Button icon="back" onClick={() => (route.fromGraph ? back() : go({ screen: 'work' }))}>
+                {route.fromGraph ? 'Back to graph' : backLabel}
               </Button>
-              {open && <Button onClick={() => go({ screen: 'work', graph: open.id })}>Graph</Button>}
+              {open && <Button onClick={() => go({ screen: 'work', graph: ownId(open.id) })}>Graph</Button>}
             </>
           ) : (
             switcher
