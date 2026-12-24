@@ -152,7 +152,8 @@ export function LinkDialog({ onLink, onClose, adding }: { onLink: (link: TaskLin
   const found = useData(useCallback((d: Desk) => d.search(query), [query])).data;
   const hits = (found ?? []).filter((hit) => KINDS[hit.kind] && !adding?.has(hit.id)).slice(0, 8);
   const needle = query.trim().toLowerCase();
-  const tasks = needle ? (adding?.tasks ?? []).filter((task) => task.text.toLowerCase().includes(needle)).slice(0, 8) : [];
+  // Before anything is typed: the open tasks, to pick from.
+  const tasks = (adding?.tasks ?? []).filter((task) => task.text.toLowerCase().includes(needle)).slice(0, needle ? 8 : 50);
   const title = adding ? 'Add to this work' : 'Link to this task';
 
   /** The box stays: say what was taken, and go back to the search, as the pressed row leaves. */
