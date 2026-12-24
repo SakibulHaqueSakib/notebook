@@ -73,10 +73,16 @@ export function ImportButton({ paperRef, hasNotes, small = true }: { paperRef: P
 }
 
 /** With `text` the button says it; without, it is an icon and `label` names it. */
-export function ZoteroButton({ link, label, text }: { link: string | null; label?: string; text?: boolean }) {
+export function openZotero(link: string, title: string, shell: ReturnType<typeof useApp>['shell']) {
+  if (!onPhone) return void shell.openLink(link).then(report);
+  const installed = (window as Window & { phone?: { zotero(title: string): boolean } }).phone?.zotero(title);
+  notify(installed ? "Title copied. Paste it into Zotero's search." : 'The Zotero app is not on this phone.');
+}
+
+export function ZoteroButton({ link, title, label, text }: { link: string | null; title?: string; label?: string; text?: boolean }) {
   const { shell } = useApp();
   if (!link) return null;
-  const open = () => void shell.openLink(link).then(report);
+  const open = () => openZotero(link, title ?? "", shell);
   if (text) {
     return (
       <Button variant="ghost" onClick={open}>

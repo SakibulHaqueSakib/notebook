@@ -1,5 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Only the debug app: http to the computer that runs the emulator, for the tests. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-  <application android:networkSecurityConfig="@xml/test_network" />
+  <uses-permission android:name="android.permission.INTERNET" />
+  <application android:networkSecurityConfig="@xml/test_network">
+    <activity android:name=".MainActivity">
+      <!-- The way back from signing in, in the phone's browser. -->
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="app.notebook" android:host="signin" />
+      </intent-filter>
+    </activity>
+  </application>
 </manifest>

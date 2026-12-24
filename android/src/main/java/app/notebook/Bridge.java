@@ -174,11 +174,31 @@ final class Bridge {
   @JavascriptInterface
   public boolean open(String url) {
     Uri link = Uri.parse(url);
-    if (!"https".equalsIgnoreCase(link.getScheme()) && !"http".equalsIgnoreCase(link.getScheme()) && !"zotero".equals(link.getScheme())) return false;
+    if (!"https".equalsIgnoreCase(link.getScheme()) && !"http".equalsIgnoreCase(link.getScheme())) return false;
     try {
       activity.startActivity(new Intent(Intent.ACTION_VIEW, link).addCategory(Intent.CATEGORY_BROWSABLE));
       return true;
     } catch (ActivityNotFoundException | SecurityException error) { return false; }
+  }
+
+  @JavascriptInterface
+  public boolean zotero(String title) {
+    Intent launch = activity.getPackageManager().getLaunchIntentForPackage("org.zotero.android");
+    if (launch == null) return false;
+    try {
+      android.content.ClipboardManager clipboard = activity.getSystemService(android.content.ClipboardManager.class);
+      clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Paper title", title));
+      activity.startActivity(launch);
+      return true;
+    } catch (ActivityNotFoundException | SecurityException error) { return false; }
+  }
+
+  @JavascriptInterface
+  public void chooseDocuments(int id) { activity.runOnUiThread(() -> activity.documents.choose(id)); }
+
+  @JavascriptInterface
+  public void document(int id, String op, String uri, String path) throws ErrnoException {
+    activity.documents.work(id, op, Uri.parse(uri), new File(file(path)));
   }
 
   /** Colours beside the page: behind the status bar, and behind the navigation bar. */

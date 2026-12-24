@@ -3,7 +3,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode
 import type { Desk, NoteId, PaperCard, PaperRef, PaperStatus, Twin, ZoteroPaper, ZoteroReading, ZoteroRef } from '../../shared/types';
 import { Button, Empty, ErrorLine, Loading, MenuButton, onPhone, plural, report, Screen, Segmented, Splitter, StageGlyph, STATUS_LABEL, Tag, TwinMark, useApp, useData, usePane, WorkTags } from '../parts';
 import { choices, myNotesDraft, useNewArea, useRowMenu } from '../screens/actions';
-import { CheckZotero, ImportButton, StatusPicker, ZoteroButton } from './bits';
+import { CheckZotero, ImportButton, StatusPicker, openZotero, ZoteroButton } from './bits';
 import { zoteroKey } from '../../core/papers';
 import { shortDate, today } from '../parts/format';
 import { ALL_ZOTERO, collectionId, Tree } from './Tree';
@@ -125,7 +125,7 @@ const Row = memo(function Row({ item, mine, at, open }: { item: Item; mine: bool
   const { menu, dialog } = useRowMenu('paper', item, {
     drafts: [myNotesDraft(item.zotero, item.id)],
     extra: [
-      ...(link ? [{ label: 'Open in Zotero', run: () => void shell.openLink(link).then(report) }] : []),
+      ...(link ? [{ label: 'Open in Zotero', run: () => openZotero(link, item.title, shell) }] : []),
       ...choices<PaperStatus | 'none'>(
         'Status',
         [...(['planned', 'reading', 'read'] as const).map((s) => [s, STATUS_LABEL[s]] as const), ['none', 'No status']],
@@ -167,7 +167,7 @@ const Row = memo(function Row({ item, mine, at, open }: { item: Item; mine: bool
         )}
         <StatusPicker paperRef={item.ref} status={item.status} title={item.title} />
         {item.fromZotero && <ImportButton paperRef={item.ref} hasNotes={item.hasNotes} />}
-        <ZoteroButton link={item.link} label={`Open ${item.title} in Zotero`} />
+        <ZoteroButton title={item.title} link={item.link} label={`Open ${item.title} in Zotero`} />
         <MenuButton name={item.title} menu={menu} />
       </div>
       {menu.menu}

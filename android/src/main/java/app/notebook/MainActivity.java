@@ -39,6 +39,7 @@ public final class MainActivity extends Activity {
   private FrameLayout frame;
   private View bottom;
   private WebView web;
+  Documents documents;
   Copies copies;
   Net net;
   SignIn signIn;
@@ -46,6 +47,7 @@ public final class MainActivity extends Activity {
   @Override
   protected void onCreate(Bundle state) {
     super.onCreate(state);
+    documents = new Documents(this);
     copies = new Copies(this, files());
     net = new Net(this);
     signIn = new SignIn(this);
@@ -112,6 +114,7 @@ public final class MainActivity extends Activity {
   @Override
   protected void onActivityResult(int request, int result, Intent data) {
     super.onActivityResult(request, result, data);
+    documents.picked(request, result, data);
     copies.picked(request, result, data);
   }
 
@@ -137,7 +140,7 @@ public final class MainActivity extends Activity {
     settings.setAllowFileAccess(false);
     settings.setAllowContentAccess(false);
     settings.setGeolocationEnabled(false);
-    // The app has the network now (Net), its page still has not.
+    // Even in a sign-in build only Net can reach the network.
     settings.setBlockNetworkLoads(true);
     // Our CSS handles dark mode; keep WebView from darkening our light theme when the phone is dark.
     if (Build.VERSION.SDK_INT >= 33) settings.setAlgorithmicDarkeningAllowed(false);

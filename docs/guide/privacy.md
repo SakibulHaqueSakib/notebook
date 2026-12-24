@@ -66,7 +66,9 @@ On an Android phone, both folders live inside the app's private storage, outside
 
 ### The Android app and the network
 
-- The app has one permission: internet access. It is used only for the storage you sign in to (and builds without a OneDrive app ID do not sync over the network).
+- The standard app asks for no permissions. Android remembers which three files you chose for sync. Notebook can read and write them after a restart. Your storage app, such as OneDrive, transfers them over its own connection.
+- Builds with a OneDrive app ID have one permission, internet access, for direct sign-in and sync.
+- On Android, **Open in Zotero** copies the paper title to the clipboard and opens the Zotero app.
 - It can reach only Microsoft's addresses for signing in and for your files: `graph.microsoft.com`, `login.microsoftonline.com`, `*.sharepoint.com`, `*.1drv.com` and `my.microsoftpersonalcontent.com`, always encrypted (`https`). Every other address is refused, also when one of these sends the app on to it.
 - The screens themselves load nothing from the network, as on a computer. Android's own usage reports about the app's window are switched off.
 - You sign in in your phone's browser (`app.notebook://signin`), so Notebook never sees your password.

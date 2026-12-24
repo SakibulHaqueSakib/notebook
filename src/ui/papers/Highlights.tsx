@@ -1,7 +1,7 @@
 /** Imported highlights: read only, coloured by the user's legend. */
 import { useEffect, useRef, useState } from 'react';
 import type { HighlightColor, Legend, PaperRef, ZoteroAnnotation } from '../../shared/types';
-import { Button, Empty, notify, report, Tag, useApp } from '../parts';
+import { Button, Empty, notify, onPhone, report, Tag, useApp } from '../parts';
 import { EditMeanings } from './Meanings';
 
 export const COLORS: HighlightColor[] = ['yellow', 'orange', 'gray', 'red', 'green', 'blue', 'purple', 'magenta'];
@@ -63,14 +63,14 @@ function Highlight({ a, kind, paperRef }: { a: ZoteroAnnotation; kind: string; p
             Add to explore
           </Button>
         </span>
-        <button
+        {onPhone ? <span className="section-meta">{page}</span> : <button
           type="button"
           className="link hl-page-link"
           aria-label={`Open ${page} in Zotero`}
           onClick={() => void shell.openLink(a.link).then(report)}
         >
           {page} ↗
-        </button>
+        </button>}
       </div>
       {a.text && <p className="hl-quote">{a.text}</p>}
       {a.picture ? (

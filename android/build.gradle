@@ -8,6 +8,7 @@ def appVersion = new groovy.json.JsonSlurper().parse(file('../package.json')).ve
 def (major, minor, patch) = appVersion.tokenize('.-').take(3)*.toInteger()
 
 def signEnv = { name -> providers.environmentVariable(name).orNull?.trim() ?: '' }
+def online = !signEnv('VITE_NOTEBOOK_ONEDRIVE_CLIENT_ID').isEmpty()
 def keystoreB64 = signEnv('ANDROID_KEYSTORE_BASE64')
 def keystorePassword = signEnv('ANDROID_KEYSTORE_PASSWORD')
 def keyAliasName = signEnv('ANDROID_KEY_ALIAS')
@@ -54,7 +55,20 @@ android {
     sourceCompatibility = JavaVersion.VERSION_17
     targetCompatibility = JavaVersion.VERSION_17
   }
-  sourceSets { main { assets.srcDirs = ['../out/android'] } }
+  sourceSets {
+    main {
+      assets.srcDirs = ['../out/android']
+      if (!online) {
+        java.exclude '**/Net.java', '**/Hosts.java', '**/SignIn.java'
+        java.srcDir 'src/offline/java'
+      }
+    }
+    if (online) {
+      release.manifest.srcFile 'src/online/AndroidManifest.xml'
+    } else {
+      debug.manifest.srcFile 'src/offline/AndroidManifest.xml'
+    }
+  }
   lint { abortOnError = true }
 }
 

@@ -3,7 +3,13 @@
 A window (`MainActivity.java`) with the same screens as the desktop, and a few plain file calls
 (`Bridge.java`); `Copies.java` fetches and hands out ZIP copies of the desk through Android's file
 picker and share sheet. The desk service (`src/node`) runs unchanged in the page; `src/android` stands in
-for the Node modules it uses. No libraries, and one permission: `INTERNET`, for the storage the user signs in to.
+for the Node modules it uses. No libraries. The default APK requests no permissions. Android lets the app keep read and write access
+to the three documents chosen in Files. Their provider handles the network. Documents.java streams them
+directly to and from private files. No document bytes pass through the WebView during transfer.
+
+Set `VITE_NOTEBOOK_ONEDRIVE_CLIENT_ID` in the build environment to include OneDrive sign-in, Net and
+the sole permission `INTERNET`. Use the same environment for Vite and Gradle. To run the online tests,
+build the debug APK with this variable set to a test ID.
 
 `src/android/online.ts` is the way out:
 

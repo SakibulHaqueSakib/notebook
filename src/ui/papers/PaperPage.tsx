@@ -249,7 +249,7 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
           )}
           {fromZotero && !onPhone && <CheckZotero quiet />}
           {fromZotero && <ImportButton paperRef={paperRef} hasNotes={paper.hasNotes} small={false} />}
-          <ZoteroButton text link={paper.zoteroLink} />
+          <ZoteroButton text title={paper.title} link={paper.zoteroLink} />
           {paper.id ? (
             <NoteMenu kind="paper" note={{ id: paper.id, title: paper.title }} drafts={[currentDraftKey(draftId)]} />
           ) : (
