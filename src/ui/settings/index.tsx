@@ -1,5 +1,5 @@
 /** Settings. The conflict screen lives under it (`route.section === 'conflicts'`). */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { APP_NAME } from '../../shared/app';
 import type { AgentSetup, Desk, DoclingStatus, SyncState, Theme, WorkspaceSettings } from '../../shared/types';
 import { ago, Button, copyText, ErrorLine, Loading, notify, onPhone, plural, report, Screen, Segmented, THIS_DEVICE, useApp, useData } from '../parts';
@@ -9,7 +9,9 @@ import { mediaSaving } from '../parts/media';
 import { Meanings } from '../papers/Meanings';
 import { Conflicts } from './Conflicts';
 import { History } from './History';
-import { StoragePicker } from './StoragePicker';
+import { OtherDesk, StoragePicker } from './StoragePicker';
+import { AnotherDeskScreen, YourDesk } from './Desk';
+import { Row, Section } from './parts';
 import { CopyPicker } from './CopyPicker';
 import { VaultImport } from './VaultImport';
 import { AGENT_CHOICES, friendlyName } from './words';
@@ -33,28 +35,6 @@ const CLIENTS = [
   ['antigravity', 'Antigravity', 'For Gemini models. Run this in a terminal.'],
   ['other', 'Other apps', 'For any AI app that takes MCP servers. Add this where it lists them.'],
 ] as const;
-
-function Section({ title, about, children }: { title: string; about?: string; children: ReactNode }) {
-  return (
-    <section className="settings-section" aria-label={title}>
-      <h2 className="settings-heading">{title}</h2>
-      {about && <p className="settings-desc">{about}</p>}
-      {children}
-    </section>
-  );
-}
-
-function Row({ label, help, children }: { label: string; help?: ReactNode; children?: ReactNode }) {
-  return (
-    <div className="setting-row">
-      <div>
-        <div className="setting-label">{label}</div>
-        {help && <div className="setting-help">{help}</div>}
-      </div>
-      <div className="setting-actions">{children}</div>
-    </div>
-  );
-}
 
 function syncWords({ status, lastSyncAt, progress }: SyncState): string {
   if (status === 'syncing') return progress?.text ?? 'Syncing now.';
@@ -102,6 +82,7 @@ function Storage({ settings, sync }: { settings: WorkspaceSettings; sync: SyncSt
         </Row>
       )}
       {sync.problem && <ErrorLine>{sync.problem.message}</ErrorLine>}
+      {sync.problem?.code === 'otherDesk' && storage && <OtherDesk target={storage} onDone={() => notify('Desk opened.')} />}
       {removals && (
         <div className="conflict-box" role="alert">
           <p>Sync stopped before removing {plural(removals.paths.length, 'file')}. Old versions are kept in local history.</p>
@@ -244,6 +225,7 @@ export default function Settings() {
   if (route.section === 'conflicts') return <Conflicts />;
   if (route.section === 'history') return <History key={route.id} noteId={route.id ?? null} />;
   const settings = data?.settings;
+  if (route.section === 'desk' && settings) return <AnotherDeskScreen settings={settings} />;
   const chooseZotero = async () => {
     const zoteroFolder = await shell.pickFolder();
     if (zoteroFolder) report(await desk.updateSettings({ zoteroFolder }));
@@ -254,6 +236,7 @@ export default function Settings() {
       {failed && <ErrorLine>The settings could not be read.</ErrorLine>}
       {data && settings && (
         <div className="settings-wrap">
+          {!onPhone && settings.folder && <YourDesk folder={settings.folder} />}
           <Storage settings={settings} sync={data.sync} />
           {!onPhone && <Agents settings={settings} setup={data.setup} />}
           {!onPhone && <FullPaperReading settings={settings} />}

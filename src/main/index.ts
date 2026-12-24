@@ -152,6 +152,7 @@ if (nodeMode) {
         const googleDrive = googleId ? new GoogleDriveAuth(googleId, env.MAIN_VITE_NOTEBOOK_GOOGLE_CLIENT_SECRET ?? '', tokenStorage, url => shell.openExternal(url)) : undefined;
         const desk = process.env.NOTEBOOK_FAKE === '1' ? createFakeDesk() : createDesk({
           who: 'user', oneDrive, googleDrive, onSyncChange: active => { syncing = active; },
+          trash: folder => shell.trashItem(folder),
         });
         serve(desk, { openPdfWindow });
         createWindow();

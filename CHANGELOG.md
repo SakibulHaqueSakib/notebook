@@ -13,6 +13,14 @@ All notable changes to Notebook are listed here.
 - A linked file has **Open**, **Show in folder**, **Copy path** and **Remove link**. Code and text are shown in the app, read only, at the line. Scripts, programs and unknown types are never handed to the system.
 - A file that is elsewhere on another computer says **Not on this computer**; **Find it…** is remembered on that computer only.
 - AI agents see a task’s linked paths and can set them (`set_task_links`). Notebook does not read the files for them.
+- **Settings → Your desk**: where the desk folder is, **Open folder**, **Move desk…** and **Open another desk…** (new, on this computer, or synced). Your other settings stay.
+- Moving or making a desk inside a git repository or a cloud-synced folder is said first.
+
+### Changed
+
+- A desk folder that was moved by hand, or is on a disk that is not connected, is said at start, with **Find it…** and **Try again**.
+- “Storage holds a different desk” now says what it means, shows which notes the other desk lacks, and offers **Open that desk here**.
+- The folder suggested for a new desk is always a free one (**Notebook**, **Notebook 2**, …).
 
 ## 0.2.1 — 2026-12-24
 

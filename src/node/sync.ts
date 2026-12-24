@@ -20,13 +20,17 @@ const NOTHING = Buffer.alloc(0);
 type Plan = { rel: string; local: RemoteFile | null; remote: RemoteFile | null; base: Version | null };
 /** A file changed after it was planned: its path is left for the next pass. */
 class Moved extends Error {}
+const OTHER_DESK = 'This folder belongs to another desk. Two desks cannot share it.';
+class OtherDesk extends Error {
+  constructor() { super(OTHER_DESK); }
+}
 function written(result: Result<unknown>): void {
   if (!result.ok && result.problem.code === 'changed') throw new Moved();
   unwrap(result);
 }
 
 function ok<T>(value: T): Result<T> { return { ok: true, value }; }
-function error(message: string, code: 'storage' | 'changed' | 'busy' | 'invalid' | 'offline' = 'storage'): Result<never> {
+function error(message: string, code: 'storage' | 'changed' | 'busy' | 'invalid' | 'offline' | 'otherDesk' = 'storage'): Result<never> {
   return { ok: false, problem: { code, message } };
 }
 function unwrap<T>(result: Result<T>): T {
@@ -377,7 +381,7 @@ export class SyncService {
       const remote = this.remote(target);
       const marker = await readRemote(remote, 'desk.json');
       const id = deskId(marker);
-      if (id && this.ctx && id !== this.ctx.deskId) return error('Storage holds a different desk', 'invalid');
+      if (id && this.ctx && id !== this.ctx.deskId) return error(OTHER_DESK, 'otherDesk');
       const data = await this.scan(remote);
       if (!marker && data.remote.size) return error('Storage has files but no desk.json', 'invalid');
       const preview = { upload: 0, download: 0, differ: 0, remoteIsNew: !marker };
@@ -389,6 +393,26 @@ export class SyncService {
         else if (next === 'conflict' || next === 'highlights') preview.differ++;
       }
       return ok(preview);
+    } catch (cause) { return error(message(cause)); }
+  }
+  /**
+   * The notes of this desk that the desk in `target` lacks or holds with other words. Ids are left
+   * out: two desks made from the same notes give each its own.
+   */
+  async notThere(target: StorageTarget): Promise<Result<string[]>> {
+    try {
+      const ctx = this.context(), remote = this.remote(target);
+      const words = (bytes: Buffer) => bytes.toString('utf8').replace(/\r\n/g, '\n')
+        .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '').replace(/^id:.*\n/m, '').trim();
+      const there = new Set(await remote.list());
+      const lacking: string[] = [];
+      for (const rel of (await listFolder(ctx.root, true)).filter(kindOf).sort()) {
+        const here = words((await readBytes(ctx.root, rel))?.bytes ?? NOTHING);
+        if (!here) continue;
+        const other = there.has(rel) ? await readRemote(remote, rel) : null;
+        if (!other || words(other.bytes) !== here) lacking.push(rel);
+      }
+      return ok(lacking);
     } catch (cause) { return error(message(cause)); }
   }
   async connectStorage(target: StorageTarget): Promise<Result<SyncState>> {
@@ -405,7 +429,7 @@ export class SyncService {
         if (deskId(marker) !== ctx.deskId || !marker) throw new Error('Invalid local desk.json');
         if (remote instanceof FolderRemote) await remote.useOwner(ctx.deskId);
         const remoteMarker = await readRemote(remote, 'desk.json');
-        if (remoteMarker && deskId(remoteMarker) !== ctx.deskId) throw new Error('Storage holds a different desk');
+        if (remoteMarker && deskId(remoteMarker) !== ctx.deskId) throw new OtherDesk();
         if (!remoteMarker && !await remote.replace('desk.json', marker.bytes, null)) throw new Error('Storage changed');
         await this.saveBase({ deskId: ctx.deskId, remoteId: remote.id, files: {} });
         this.target = target;
@@ -424,7 +448,7 @@ export class SyncService {
   }
   private fail(cause: unknown): Result<never> {
     const offline = ['ENOENT', 'EIO', 'ENETDOWN', 'ENOTCONN', 'ETIMEDOUT', 'EHOSTUNREACH'].includes((cause as NodeJS.ErrnoException)?.code || '');
-    const result = error(message(cause), offline ? 'offline' : 'storage');
+    const result = error(message(cause), offline ? 'offline' : cause instanceof OtherDesk ? 'otherDesk' : 'storage');
     if (!result.ok) this.update({ progress: undefined, status: offline ? 'offline' : 'error', problem: result.problem, removals: null });
     return result;
   }
@@ -442,7 +466,8 @@ export class SyncService {
     const ctx = this.context();
     this.lookingAtStorage();
     const marker = await readRemote(remote, 'desk.json');
-    if (!marker || deskId(marker) !== ctx.deskId) throw new Error('Storage is missing or holds a different desk');
+    if (!marker) throw new Error('The storage folder is missing or empty');
+    if (deskId(marker) !== ctx.deskId) throw new OtherDesk();
     if (deskId(await readBytes(ctx.root, 'desk.json')) !== ctx.deskId) throw new Error('Local desk is missing');
     await this.verifySeparate(remote);
     if (remote instanceof FolderRemote) await remote.useOwner(ctx.deskId);

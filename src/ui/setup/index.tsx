@@ -3,7 +3,8 @@ import { useState, type ReactNode } from 'react';
 import { APP_NAME } from '../../shared/app';
 import type { AgentAccess, Desk, WorkspaceSettings } from '../../shared/types';
 import { Button, ErrorLine, Icon, MOD, onPhone, report, useApp, useData } from '../parts';
-import { Place, StoragePicker } from '../settings/StoragePicker';
+import { PickDesk, Place, StoragePicker } from '../settings/StoragePicker';
+import { Choices } from '../settings/parts';
 import { CopyPicker } from '../settings/CopyPicker';
 import { VaultImport } from '../settings/VaultImport';
 import { AGENT_CHOICES } from '../settings/words';
@@ -24,35 +25,6 @@ const STARTS: [Start, string, string][] = [
   ['copy', 'Bring in a copy', 'Open a desk saved as a ZIP file.'],
   ['vault', 'Bring in an Obsidian vault', 'Copies your notes into a new desk. The vault is only read.'],
 ];
-
-function Choices<T extends string>({
-  label,
-  choices,
-  value,
-  onChange,
-}: {
-  label: string;
-  choices: readonly (readonly [T, string, string])[];
-  value: T;
-  onChange: (value: T) => void;
-}) {
-  return (
-    <fieldset className="choice-list">
-      <legend className="sr-only">{label}</legend>
-      {choices.map(([key, title, about]) => (
-        // The words are inside, one level deeper than the rule looks.
-        // eslint-disable-next-line jsx-a11y/label-has-associated-control
-        <label key={key} className={key === value ? 'choice-item is-selected' : 'choice-item'}>
-          <input type="radio" className="choice-radio" name={label} checked={key === value} onChange={() => onChange(key)} />
-          <span>
-            <span className="choice-title">{title}</span>
-            <span className="choice-desc">{about}</span>
-          </span>
-        </label>
-      ))}
-    </fieldset>
-  );
-}
 
 function Step({ title, about, children, foot }: { title: string; about: string; children?: ReactNode; foot: ReactNode }) {
   return (
@@ -146,10 +118,8 @@ function Steps({ settings, zoteroFolder }: { settings: WorkspaceSettings; zotero
         )}
         {step === 0 && sub === 'open' && (
           <Step title="Where is your desk?" about="Choose the folder that already holds your desk." foot={back()}>
-            <div className="empty-actions firstrun-or-actions">
-              <Button variant="primary" icon="folder" onClick={() => pick((folder) => void use('openDesk', folder, next))}>
-                Choose the desk folder
-              </Button>
+            <div className="firstrun-or-actions">
+              <PickDesk onChoose={(folder) => void use('openDesk', folder, next)} />
             </div>
           </Step>
         )}

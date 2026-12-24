@@ -26,6 +26,7 @@ import {
 import { START, step } from './parts/route';
 import { goBack } from './frame/back';
 import { SharedCopy } from './settings/SharedCopy';
+import { DeskMissing } from './settings/Desk';
 import { Meetings } from './screens/Meetings';
 import { Tasks } from './screens/Tasks';
 import { Thoughts } from './screens/Thoughts';
@@ -83,7 +84,8 @@ function Frame() {
   const [palette, setPalette] = useState(false);
   const rail = usePane('rail', { mode: 'px', defaultSize: 210, min: 160, max: 360, otherMin: 480, fold: { width: 52, below: 110 } });
   const { toggleFold } = rail;
-  const ready = !!settings?.setupDone;
+  const missing = !!settings?.deskMissing && !onPhone;
+  const ready = !!settings?.setupDone && !missing;
   const theme = settings?.theme ?? 'system';
 
   useEffect(() => {
@@ -113,6 +115,7 @@ function Frame() {
   }, [ready, go, quickAdd, toggleFold]);
 
   if (!settings) return failed ? <p role="alert">The desk could not be opened.</p> : <Loading />;
+  if (missing) return <DeskMissing settings={settings} />;
   if (!settings.setupDone) {
     return (
       <Guard>

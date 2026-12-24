@@ -1,7 +1,8 @@
 /** Choose where to sync: look first (counts), then confirm. Also used to fetch a desk on first run. */
 import { useEffect, useState } from 'react';
 import type { Desk, StoragePreview, StorageTarget, WorkspaceSettings } from '../../shared/types';
-import { Button, ErrorLine, plural, report, useApp, useData } from '../parts';
+import { Button, ErrorLine, flushAll, plural, report, useApp, useData } from '../parts';
+import { friendlyName } from './words';
 
 type ChooseTarget = (target: StorageTarget, label: string) => void;
 
@@ -152,21 +153,135 @@ function GoogleDrivePanel({
   );
 }
 
+/** Before a desk is made or opened in a folder: what the user should know about that place. */
+export function useWarned(then: (folder: string) => void) {
+  const { desk } = useApp();
+  const [asked, setAsked] = useState<{ folder: string; warnings: string[] } | null>(null);
+  const choose = async (folder: string) => {
+    const result = await desk.checkPlace(folder, false);
+    if (!report(result)) return;
+    if (result.value.length) setAsked({ folder, warnings: result.value });
+    else then(folder);
+  };
+  const box = asked && (
+    <div className="conflict-box" role="alert">
+      <p className="mono">{asked.folder}</p>
+      {asked.warnings.map((warning) => (
+        <p key={warning}>{warning}</p>
+      ))}
+      <div className="empty-actions">
+        <Button
+          variant="primary"
+          onClick={() => {
+            setAsked(null);
+            then(asked.folder);
+          }}
+        >
+          Use it anyway
+        </Button>
+        <Button onClick={() => setAsked(null)}>Cancel</Button>
+      </div>
+    </div>
+  );
+  return { choose, box };
+}
+
+/** Choose a folder that holds a desk. */
+export function PickDesk({ onChoose }: { onChoose: (folder: string) => void }) {
+  const { shell } = useApp();
+  const { choose, box } = useWarned(onChoose);
+  return (
+    box ?? (
+      <div className="empty-actions">
+        <Button variant="primary" icon="folder" onClick={() => void shell.pickFolder().then((folder) => (folder ? choose(folder) : undefined))}>
+          Choose the desk folder
+        </Button>
+      </div>
+    )
+  );
+}
+
+/** The storage holds a desk that is not this one: open that one here, into a folder of its own. */
+export function OtherDesk({ target, onDone }: { target: StorageTarget; onDone?: () => void }) {
+  const { desk } = useApp();
+  const [lacking, setLacking] = useState<string[] | null>(null);
+  const [problem, setProblem] = useState('');
+  const [busy, setBusy] = useState(false);
+  const look = async () => {
+    setProblem('');
+    setBusy(true);
+    const result = await desk.compareDesk(target).finally(() => setBusy(false));
+    if (result.ok) setLacking(result.value);
+    else setProblem(result.problem.message);
+  };
+  const open = async (folder: string) => {
+    setProblem('');
+    setBusy(true);
+    try {
+      await flushAll();
+      const result = await desk.openSyncedDesk(target, folder);
+      if (!result.ok) return setProblem(result.problem.message);
+      onDone?.();
+    } catch {
+      setProblem('Some words are not saved yet. Save them first.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="other-desk">
+      {problem && <ErrorLine>{problem}</ErrorLine>}
+      {lacking === null ? (
+        <Button disabled={busy} onClick={() => void look()}>
+          Open that desk here
+        </Button>
+      ) : (
+        <>
+          {lacking.length ? (
+            <>
+              <p>
+                The desk you have open has {plural(lacking.length, 'note')} that the other one lacks or has with other words.
+                Nothing is merged by itself.
+              </p>
+              <ul className="problem-list">
+                {lacking.slice(0, 10).map((rel) => (
+                  <li key={rel}>{friendlyName(rel)}</li>
+                ))}
+                {lacking.length > 10 && <li>and {lacking.length - 10} more</li>}
+              </ul>
+            </>
+          ) : (
+            <p>The other desk has every note of the one you have open.</p>
+          )}
+          <p>The folder of the desk you have open is not touched. Where should the other one go?</p>
+          <Place disabled={busy} onChoose={(folder) => void open(folder)} />
+          <Button disabled={busy} onClick={() => setLacking(null)}>
+            Cancel
+          </Button>
+        </>
+      )}
+      {busy && <p className="section-meta" role="status">This can take a minute.</p>}
+    </div>
+  );
+}
+
 /** The place for a new desk: the suggested folder (made if it is not there), or another one. */
 export function Place({ disabled, onChoose }: { disabled?: boolean; onChoose: (folder: string) => void }) {
   const { shell } = useApp();
   const [suggested, setSuggested] = useState('');
+  const { choose, box } = useWarned(onChoose);
   useEffect(() => {
     void shell.suggestedFolder().then(setSuggested);
   }, [shell]);
+  if (box) return box;
   return (
     <div className="place">
       <p className="mono">{suggested}</p>
       <div className="empty-actions">
-        <Button variant="primary" disabled={disabled || !suggested} onClick={() => onChoose(suggested)}>
+        <Button variant="primary" disabled={disabled || !suggested} onClick={() => void choose(suggested)}>
           Use this folder
         </Button>
-        <Button disabled={disabled} onClick={() => void shell.pickFolder().then((folder) => folder && onChoose(folder))}>
+        <Button disabled={disabled} onClick={() => void shell.pickFolder().then((folder) => (folder ? choose(folder) : undefined))}>
           Choose another folder
         </Button>
       </div>
@@ -189,6 +304,8 @@ export function StoragePicker({
   const { desk, shell } = useApp();
   const [found, setFound] = useState<{ target: StorageTarget; label: string; preview: StoragePreview } | null>(null);
   const [problem, setProblem] = useState('');
+  /** The storage that was looked at and holds another desk. */
+  const [other, setOther] = useState<StorageTarget | null>(null);
   const [busy, setBusy] = useState(false);
   const [googleFolders, setGoogleFolders] = useState<{ id: string; name: string }[] | null>(null);
   const [oneDrivePath, setOneDrivePath] = useState('');
@@ -197,9 +314,13 @@ export function StoragePicker({
 
   const look = async (target: StorageTarget, label: string) => {
     setProblem('');
+    setOther(null);
     setBusy(true);
-    const result = await desk.previewStorage(target).finally(() => setBusy(false));
-    if (!result.ok) return setProblem(result.problem.message);
+    const result = await (mode === 'open' ? desk.previewDesk(target) : desk.previewStorage(target)).finally(() => setBusy(false));
+    if (!result.ok) {
+      if (result.problem.code === 'otherDesk') setOther(target);
+      return setProblem(result.problem.message);
+    }
     setFound({ target, label, preview: result.value });
   };
   const pick = async () => {
@@ -221,6 +342,7 @@ export function StoragePicker({
     const { target } = found!;
     setProblem('');
     setBusy(true);
+    if (mode === 'open') await flushAll().catch(() => undefined);
     const result = await (mode === 'open' ? desk.openSyncedDesk(target, folder!) : desk.connectStorage(target)).finally(() =>
       setBusy(false),
     );
@@ -235,6 +357,7 @@ export function StoragePicker({
   return (
     <div className="storage-picker">
       {problem && <ErrorLine>{problem}</ErrorLine>}
+      {other && <OtherDesk key={other.path} target={other} onDone={() => { setOther(null); setProblem(''); onDone?.(); }} />}
       {found ? (
         <div className="import-preview">
           <strong className={found.target.kind === 'folder' ? 'mono storage-preview-name' : 'storage-preview-name'}>

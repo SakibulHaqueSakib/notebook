@@ -15,7 +15,7 @@ export interface Route {
   /** Show the graph, with this paper in the middle (`papers`). */
   graph?: NoteId;
   /** A part of `settings` to show first. */
-  section?: 'sync' | 'conflicts' | 'history';
+  section?: 'sync' | 'conflicts' | 'history' | 'desk';
 }
 
 export type QuickKind = 'task' | 'thought' | 'meeting' | 'work';

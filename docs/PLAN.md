@@ -97,7 +97,8 @@ Left bar: Today, Tasks, Papers, Work, Meetings, Thoughts, AI log; sync state and
 - **Meetings, Thoughts**: list + editor. "Make task" on a selected line.
 - **AI log**: plain list, what was done, what to check, and undo for changes made by agents.
 - **Ctrl+K**: search and commands. **Ctrl+N**: quick add.
-- **First run**: start new, open a synced desk, or bring in an Obsidian vault -> connect storage or skip -> find Zotero or skip -> done.
+- **First run**: start new, open a desk on this computer or a synced one, bring in a copy or an Obsidian vault -> connect storage or skip -> find Zotero or skip -> done.
+- **Where the desk is** (computers only): Settings starts with the desk folder: open it, **move** it, or **open another** desk (new, on this computer, synced); every other setting stays. A move refuses a place inside or around the desk or its storage, a folder that is not empty, and one without room. A git repository or a cloud-synced folder is allowed after a warning, also when a desk is made or opened there. A move on one disk is a rename; to another disk it is copy, compare every hash, switch, then remove the old one (to the bin). A journal in the state folder settles a move cut short, so one whole desk always opens. A desk folder that is gone says so (**Find it…**, **Try again**), never an empty desk or the first run. Storage with another desk is never merged: show what this desk has that the other lacks, then offer to open that desk here, in a folder of its own.
 - Light and dark, keyboard use everywhere, visible focus, WCAG AA contrast, reduced motion respected.
 
 ## Sync
