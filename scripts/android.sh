@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # android.sh build:   the installable debug app, in release/notebook-debug.apk
 # android.sh release: the release APK, signed if ANDROID_KEYSTORE_* are set, in release/notebook-<version>.apk
-# android.sh test:    (npm run android:test builds it first) installs that in an emulator without a window and drives it. Never touches a real phone. More words go to Playwright: `test online` runs that file only.
+# android.sh test:    (npm run android:test builds it first) installs that in an emulator without a window and drives it. Never touches a real phone. More words go to Playwright: `test online.spec` runs that file only.
 # Needs Java 17 or later and the Android SDK (android/README.md says how to get it).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -38,7 +38,7 @@ if [ "$1" = release ]; then
     cp android/build/outputs/apk/release/*-unsigned.apk "$out"
   fi
   # The tests' own server may be reached by the debug app only.
-  if unzip -p "$out" 'classes*.dex' AndroidManifest.xml | grep -aq '10\.0\.2\.2'; then
+  if [ "$(unzip -p "$out" 'classes*.dex' | grep -ac '10\.0\.2\.2')" != 0 ]; then
     echo "The release app knows the test server." >&2
     exit 1
   fi

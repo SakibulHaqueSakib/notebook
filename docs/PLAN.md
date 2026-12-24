@@ -233,6 +233,9 @@ Decisions for the features asked for on 24 Dec 2026. Everything above still hold
 - **macOS**: the same app. Apple allows macOS virtual machines only on Apple computers, so it is built and tested on GitHub's Mac machines.
 - **Android**: the same screens and the same desk service, on the phone's own copy of the desk, synced through OneDrive, Google Drive or a copy by hand. Zotero, docling, LaTeX and agents stay on the computer; the phone shows what they brought in.
   Every screen works from 360 px wide.
+  Online (0.5): one permission, `INTERNET`. The page still loads nothing; requests go through the app, by `https`, to a fixed list of the storage services' hosts, checked at every redirect, and the account's key stays with the host it was given to.
+  Sign-in is in the phone's browser and comes back as `app.notebook://signin`; tokens are encrypted with a key of the Android Keystore. OneDrive is asked for `Files.ReadWrite` only: `Files.ReadWrite.All` and `Sites.*` need an administrator at most universities.
+  No background service: some seconds after the user leaves, Android cuts the app's network. Being cut or stopped at any point is safe, and the next sync, when the app comes back, goes on from there.
 
 # Version 0.3
 

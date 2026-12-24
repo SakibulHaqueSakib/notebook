@@ -62,7 +62,15 @@ Once installed, PDF reading runs offline on this computer — Notebook never upl
 | **App window storage** (Chromium `localStorage`) | Small UI choices (list/graph view, Zotero tags switch, collapsed collections, narrow paper tab) and unsaved editor drafts until written to disk. | No |
 | **System temp folder** (briefly during Zotero checks and reading list refreshes) | Temporary copy of `zotero.sqlite` (and `-wal`), deleted as soon as the check finishes. | No |
 
-On an Android phone, both folders live inside the app's private storage, outside other apps' reach and excluded from Google backup. This test build has no network permission at all.
+On an Android phone, both folders live inside the app's private storage, outside other apps' reach and excluded from Google backup.
+
+### The Android app and the network
+
+- The app has one permission: internet access. It is used only for the storage you sign in to. Without that, nothing is sent.
+- It can reach only Microsoft's addresses for signing in and for your files: `graph.microsoft.com`, `login.microsoftonline.com`, `*.sharepoint.com`, `*.1drv.com` and `my.microsoftpersonalcontent.com`, always encrypted (`https`). Every other address is refused, also when one of these sends the app on to it.
+- The screens themselves load nothing from the network, as on a computer. Android's own usage reports about the app's window are switched off.
+- You sign in in your phone's browser, so Notebook never sees your password.
+- Sign-in tokens are encrypted with a key that never leaves the phone. On a new or restored phone, you sign in again.
 
 App state folder paths:
 

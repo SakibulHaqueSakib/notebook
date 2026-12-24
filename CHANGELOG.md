@@ -4,6 +4,10 @@ All notable changes to Notebook are listed here.
 
 ## 0.5.0 — unreleased
 
+### Added
+
+- **Android**: the app can go online, for the storage you sign in to and nothing else. It reaches only Microsoft's addresses for signing in and for files. You sign in in the phone's browser, and the sign-in is kept encrypted with a key that never leaves the phone.
+
 ### Changed
 
 - **Licence**: Notebook is now free for personal and other noncommercial use. Before, all rights were reserved.
