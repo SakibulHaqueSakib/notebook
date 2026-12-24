@@ -201,6 +201,9 @@ export interface SyncOptions {
   oneDrive?: (target: StorageTarget) => Remote;
   googleDrive?: (target: StorageTarget) => Remote;
   /** Test interruption hook, called after each durable mutation. */
+  beforeCopyWrite?: (rel: string, file: RemoteFile) => Promise<void>;
+  afterCopyWrite?: () => Promise<void>;
+  afterCopyConflict?: (rel: string, file: RemoteFile) => Promise<void>;
   afterStep?: (step: string) => void | Promise<void>;
 }
 
@@ -406,7 +409,7 @@ export class SyncService {
     await this.verifySeparate(remote);
     await remote.recover?.();
     const base = await this.loadBase(remote);
-    const data = await this.scan(remote, base, force, true);
+    const data = await this.scan(remote, base, force, !this.options.agreed);
     if (this.options.agreed) Object.assign(base.files, await this.options.agreed(data.local, data.remote));
     const list = plans(data.local, data.remote, base, data.clashing).filter(p => !this.options.agreed || !['upload', 'removeRemote'].includes(action(p)));
     // A listing omission must never be interpreted as a deletion.
@@ -496,24 +499,27 @@ export class SyncService {
   async approveRemovals(runId: string): Promise<Result<SyncState>> {
     if (this.state.removals?.runId !== runId || !this.target) return error('Removal list changed. Sync again.', 'changed');
     if (this.running) return error('Sync is running', 'busy');
+    this.running = true;
     try {
       const remote = this.remote(this.target);
-      const base = await this.loadBase(remote);
-      const data = await this.scan(remote, undefined, true, true);
-      const removalPlans = plans(data.local, data.remote, base, data.clashing).filter(removes);
-      // The original signature is saved when the approval is requested.
-      if (!this.pendingSignature || this.pendingSignature !== JSON.stringify(removalPlans.map(p => [p.rel, action(p), p.base, version(p.local), version(p.remote)]))) {
-        return await this.syncNow();
-      }
+      // run() checks the exact signature against a fresh scan before any removal.
       this.approval = this.pendingSignature;
-      return await this.syncNow();
+      return await withLock(this.context().deskId + '-sync', () => this.run(remote));
     } catch (cause) { return this.fail(cause); }
+    finally {
+      this.approval = null;
+      this.running = false;
+    }
   }
   private pendingSignature: string | null = null;
   private async apply(remote: Remote, p: Plan, data: { local: Snapshot; remote: Snapshot }, base: Base, sent: Map<string, string>): Promise<Version | null> {
     const ctx = this.context();
     const localWrite = async (rel: string, bytes: Buffer, expected: Version | null) => {
-      await withLock(ctx.deskId, async () => written(await replaceFile(ctx, rel, bytes, expected)));
+      await withLock(ctx.deskId, async () => {
+        await this.options.beforeCopyWrite?.(rel, { bytes, version: hashBytes(bytes) });
+        written(await replaceFile(ctx, rel, bytes, expected));
+        await this.options.afterCopyWrite?.();
+      });
       await this.step('local replace');
     };
     const remoteWrite = async (rel: string, bytes: Buffer, expected: RemoteFile | null) => {
@@ -559,7 +565,10 @@ export class SyncService {
         const local = p.local!;
         const other = p.remote!;
         if (this.options.agreed) {
-          await withLock(ctx.deskId, () => keepBeside(ctx, p.rel, other));
+          await withLock(ctx.deskId, async () => {
+            await keepBeside(ctx, p.rel, other);
+            await this.options.afterCopyConflict?.(p.rel, local);
+          });
           break;
         }
         const existing = [...new Set([...data.local.keys(), ...data.remote.keys()])].find(name =>

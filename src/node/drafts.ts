@@ -253,7 +253,7 @@ export function draftService(deps: DraftDeps) {
         const dir = buildDir(ctx.deskId, id);
         notify();
         // The app and an agent may build at once, so each has its own working folder.
-        const build = await makePdf({ folder, main, engine: link.engine ?? 'pdflatex', subfolders, dir: path.join(dir, who), pdf: path.join(dir, 'draft.pdf'), signal: controller.signal });
+        const build = await makePdf({ folder, desk: ctx.root, main, engine: link.engine ?? 'pdflatex', subfolders, dir: path.join(dir, who), pdf: path.join(dir, 'draft.pdf'), signal: controller.signal });
         await atomicWrite(path.join(dir, 'result.json'), Buffer.from(JSON.stringify(build)));
         return ok(build);
       } catch (error) {

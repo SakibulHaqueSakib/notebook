@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { createDesk } from '../../src/node/desk';
 import { buildDir } from '../../src/node/draftFiles';
 import { historyEntries } from '../../src/node/files';
-import { findProgram, makePdf, parseLog, sandbox } from '../../src/node/latex';
+import { allowedToolFolder, texRoot, findProgram, makePdf, parseLog, sandbox } from '../../src/node/latex';
 import { SyncService } from '../../src/node/sync';
 import type { Desk, Result } from '../../src/shared/types';
 
@@ -280,7 +280,7 @@ describe.skipIf(!latex)('with a real latexmk', () => {
     await write('main.tex', '\\documentclass{article}\n\\begin{document}\n\\def\\x{\\x}\\x\n\\end{document}\n');
     const deskId = (await user.getSettings()).deskId!;
     const out = path.join(buildDir(deskId, id), 'time');
-    const request = { folder: paper, main: 'main.tex', engine: 'pdflatex' as const, subfolders: [], dir: out, pdf: path.join(out, 'x.pdf') };
+    const request = { folder: paper, desk: deskRoot, main: 'main.tex', engine: 'pdflatex' as const, subfolders: [], dir: out, pdf: path.join(out, 'x.pdf') };
     expect(await makePdf({ ...request, signal: new AbortController().signal, timeout: 1500 }))
       .toMatchObject({ ok: false, problems: [{ message: expect.stringContaining('longer than') as string }] });
     const controller = new AbortController();
@@ -295,16 +295,30 @@ test.skipIf(!latex || !await sandbox())('boxed builds allow shared inputs', asyn
   const out = path.join(dir, 'boxed-build');
   await write('shared/macros.tex', '\\newcommand{\\sharedword}{Shared}\n');
   await write('nested/main.tex', '\\documentclass{article}\n\\input{../shared/macros}\n\\begin{document}\\sharedword\\end{document}\n');
-  const request = { folder: paper, main: 'nested/main.tex', engine: 'pdflatex' as const, subfolders: [], dir: out, pdf: path.join(out, 'x.pdf'), signal: new AbortController().signal };
+  const request = { folder: paper, desk: deskRoot, main: 'nested/main.tex', engine: 'pdflatex' as const, subfolders: [], dir: out, pdf: path.join(out, 'x.pdf'), signal: new AbortController().signal };
   expect(await makePdf(request)).toMatchObject({ ok: true });
 }, 120_000);
 
 test.skipIf(!latex || !await sandbox() || !await findProgram('lualatex'))('boxed Lua cannot see the app environment', async () => {
   const out = path.join(dir, 'boxed-lua');
-  const request = { folder: paper, main: 'nested/main.tex', engine: 'lualatex' as const, subfolders: [], dir: out, pdf: path.join(out, 'x.pdf'), signal: new AbortController().signal };
+  const request = { folder: paper, desk: deskRoot, main: 'nested/main.tex', engine: 'lualatex' as const, subfolders: [], dir: out, pdf: path.join(out, 'x.pdf'), signal: new AbortController().signal };
   process.env.NOTEBOOK_TEST_SECRET = 'INVENTEDENVSECRET';
   try {
     await write('nested/main.tex', '\\documentclass{article}\n\\begin{document}\n\\directlua{local f=io.open("/proc/1/environ"); if f and f:read("*a"):find("NOTEBOOK_TEST_SECRET") then tex.error("Leaked environment") end}\nHello.\\end{document}\n');
     expect(await makePdf({ ...request, engine: 'lualatex' })).toMatchObject({ ok: true });
   } finally { delete process.env.NOTEBOOK_TEST_SECRET; }
 }, 120_000);
+
+test('TeX tool roots cannot expose a desk, state or configuration folder', () => {
+  const home = path.resolve('/invented/home');
+  const local = path.join(home, '.local');
+  const state = path.join(local, 'state/notebook');
+  const desk = path.join(home, 'desk');
+  const tool = path.join(local, 'texlive');
+  expect(texRoot(path.join(tool, 'bin/latexmk'), home)).toBe(tool);
+  expect(texRoot(path.join(tool, 'bin/linux/latexmk'), home)).toBe(tool);
+  for (const folder of [path.parse(home).root, home, local, state, path.join(state, 'history'), desk, path.join(desk, 'notes'), path.join(home, '.config/tools')]) {
+    expect(allowedToolFolder(folder, home, [state, desk])).toBe(false);
+  }
+  expect(allowedToolFolder(tool, home, [state, desk])).toBe(true);
+});

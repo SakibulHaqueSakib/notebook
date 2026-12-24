@@ -648,3 +648,29 @@ test('renaming capitals only on a connected desk syncs without a name clash', as
   expect((await desk.listWork())[0]?.title).toBe('Rig');
   await equalFolders(localDir, storageDir);
 });
+
+test('removal approval holds the sync guard during its scan', async () => {
+  for (let i = 0; i < 8; i++) await put(ctx, 'a' + i + '.md', 'version ' + i);
+  await setup();
+  for (let i = 0; i < 7; i++) await fs.unlink(path.join(remoteRoot, 'a' + i + '.md'));
+  const folder = new FolderRemote(remoteRoot);
+  const sync = service({ target: target(), remote: () => folder });
+  expect((await sync.syncNow()).ok).toBe(true);
+  const first = await sync.getSyncState();
+  let entered!: () => void, release!: () => void;
+  const scanning = new Promise<void>(resolve => { entered = resolve; });
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const list = folder.list.bind(folder);
+  vi.spyOn(folder, 'list').mockImplementationOnce(async () => {
+    entered();
+    await gate;
+    return list();
+  });
+  const approving = sync.approveRemovals(first.removals!.runId);
+  await scanning;
+  expect(await sync.syncNow()).toMatchObject({ ok: false, problem: { code: 'busy' } });
+  expect(await sync.approveRemovals(first.removals!.runId)).toMatchObject({ ok: false });
+  release();
+  expect((await approving).ok).toBe(true);
+  expect(await listFolder(ctx.root)).toEqual(['a7.md', 'desk.json']);
+});

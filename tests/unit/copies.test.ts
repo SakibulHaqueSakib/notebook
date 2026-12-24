@@ -175,3 +175,130 @@ test('rejects cut-off, escaping, clashing, changed and foreign copies', async ()
   await writeFile(zip(), zipSync({ 'desk.json': Buffer.from('{"version":1,"id":"other-desk"}') }));
   for (const act of [previewCopy, bringCopy]) expect(await act(ctx, zip(), null)).toMatchObject({ ok: false, problem: { message: 'This is a copy of another desk.' } });
 });
+
+test('a clash refuses the whole copy before changing other notes', async () => {
+  const computer = on('computer');
+  await put(computer, 'Thoughts/Alpha.md', note('a', 'first'));
+  await put(computer, 'Thoughts/other.md', note('b', 'first'));
+  await saveCopy(computer, zip());
+  const phone = on('phone');
+  await bringCopy(null, zip(), phone.root);
+  await rename(join(phone.root, 'Thoughts/Alpha.md'), join(phone.root, 'Thoughts/alpha.md'));
+  await put(phone, 'Thoughts/other.md', note('b', 'second'));
+  await saveCopy(phone, zip());
+  on('computer');
+  const before = await contents(computer);
+  expect(await previewCopy(computer, zip())).toMatchObject({ ok: false });
+  expect(await bringCopy(computer, zip(), null)).toMatchObject({ ok: false });
+  expect(await contents(computer)).toEqual(before);
+});
+
+test('copy directory rejects overlapping entries and implausible sizes before reading payloads', async () => {
+  const good = Buffer.from(zipSync({ 'desk.json': marker, 'Tasks.md': Buffer.from('words') }));
+  const first = good.readUInt32LE(good.length - 6);
+  const second = first + 46 + good.readUInt16LE(first + 28) + good.readUInt16LE(first + 30) + good.readUInt16LE(first + 32);
+  for (const [offset, value] of [[second + 42, 0], [second + 24, 513 * 1024 * 1024], [second + 24, 10 * 1024 * 1024]]) {
+    const bytes = Buffer.from(good);
+    bytes.writeUInt32LE(value!, offset);
+    await writeFile(zip(), bytes);
+    await expect(withCopy(zip(), async () => undefined)).rejects.toThrow();
+  }
+  const oversizedDirectory = Buffer.alloc(200_000 + 22);
+  const end = oversizedDirectory.length - 22;
+  oversizedDirectory.writeUInt32LE(0x06054b50, end);
+  oversizedDirectory.writeUInt16LE(1, end + 8);
+  oversizedDirectory.writeUInt16LE(1, end + 10);
+  oversizedDirectory.writeUInt32LE(end, end + 12);
+  await writeFile(zip(), oversizedDirectory);
+  await expect(withCopy(zip(), async () => undefined)).rejects.toThrow();
+  await put(ctx, 'Thoughts/repeated.md', note('repeat', 'a'.repeat(300_000)));
+  await put(ctx, 'Drafts/versions/d1/example.pdf', '%PDF-1.7\n' + 'a'.repeat(300_000));
+  await saveCopy(ctx, zip());
+  await withCopy(zip(), async copy => {
+    expect((await copy.read('Thoughts/repeated.md'))?.bytes.length).toBeGreaterThan(300_000);
+    expect((await copy.read('Drafts/versions/d1/example.pdf'))?.bytes.length).toBeGreaterThan(300_000);
+  });
+});
+
+test('a version received through storage and removed stays removed', async () => {
+  const computer = on('computer');
+  const rel = 'Thoughts/a.md';
+  await put(computer, rel, note('a', 'first'));
+  await saveCopy(computer, zip());
+  const phone = on('phone');
+  await bringCopy(null, zip(), phone.root);
+  await put(phone, rel, note('a', 'second'));
+  await saveCopy(phone, zip());
+  on('computer');
+  await put(computer, rel, note('a', 'second')); // arrived through storage
+  await del(computer, rel);
+  expect(await bring(computer)).toEqual([0, 0]);
+  on('phone');
+  await put(phone, rel, note('a', 'third'));
+  await saveCopy(phone, zip());
+  expect(await bring(on('computer'))).toEqual([1, 0]);
+});
+
+test('a deliberate restore travels even when the overwritten version arrived through storage', async () => {
+  const computer = on('computer');
+  await saveSettings({ folder: computer.root });
+  const desk = createDesk({ who: 'user' });
+  const created = await desk.addThought({ title: 'idea', body: 'first' });
+  if (!created.ok) throw new Error(created.problem.message);
+  await saveCopy(computer, zip());
+  const phone = on('phone');
+  await mkdir(phone.root, { recursive: true });
+  // The phone obtained its own counts after receiving the note through storage.
+  await put(phone, 'desk.json', marker.toString());
+  await put(phone, 'Thoughts/idea.md', note(created.value.id, 'second'));
+  await saveCopy(phone, zip());
+  on('computer');
+  await put(computer, 'Thoughts/idea.md', note(created.value.id, 'second'));
+  const history = await desk.listHistory(created.value.id);
+  expect((await desk.restoreVersion(history[0]!.id)).ok).toBe(true);
+  await saveCopy(computer, zip());
+  on('phone');
+  expect(await bring(phone)).toEqual([1, 0]);
+  expect((await readBytes(phone.root, 'Thoughts/idea.md'))?.bytes.toString()).toContain('first');
+});
+
+test('unsafe note titles retain the typed name and use portable file names', async () => {
+  await saveSettings({ folder: ctx.root });
+  const desk = createDesk({ who: 'user' });
+  for (const title of ['Con', 'Aux', 'Nul.txt', 'word\u0001word']) {
+    const created = await desk.addThought({ title, body: 'test' });
+    expect(created).toMatchObject({ ok: true, value: { title } });
+  }
+  const first = (await desk.listThoughts()).find(t => t.title === 'Con')!;
+  expect(await desk.updateThought(first.id, { title: 'Lpt1' })).toMatchObject({ ok: true, value: { title: 'Lpt1' } });
+  expect(await listFolder(ctx.root)).toEqual(expect.arrayContaining(['Thoughts/Lpt1_.md', 'Thoughts/Aux_.md', 'Thoughts/Nul_.txt.md', 'Thoughts/word word.md']));
+});
+
+test.each([false, true])('retry after a crash during a copied rename or write (rename: %s)', async renamed => {
+  const computer = on('computer');
+  const from = 'Thoughts/old.md', to = renamed ? 'Thoughts/new.md' : from;
+  await put(computer, from, note('a', 'first'));
+  await saveCopy(computer, zip());
+  const phone = on('phone');
+  await bringCopy(null, zip(), phone.root);
+  await put(phone, to, note('a', 'second'));
+  if (renamed) await del(phone, from);
+  await saveCopy(phone, zip());
+  // Stop at the journaled write, after bytes reach the desk but before the record is finalized.
+  type Journal = { files: Record<string, { hash: string; clock: Record<string, number>; id?: string }>; pending?: unknown };
+  const theirRecords = JSON.parse(await readFile(join(deskStateDir(phone.deskId), 'copies.json'), 'utf8')) as Journal;
+  on('computer');
+  const recordsPath = join(deskStateDir(computer.deskId), 'copies.json');
+  const records = JSON.parse(await readFile(recordsPath, 'utf8')) as Journal;
+  records.pending = renamed ? { rel: to, known: records.files[from], from } : { rel: to, known: theirRecords.files[to] };
+  await writeFile(recordsPath, JSON.stringify(records));
+  await put(computer, to, note('a', renamed ? 'first' : 'second'));
+  // A newer copy can arrive in place of the interrupted one.
+  on('phone');
+  await put(phone, to, note('a', 'third'));
+  await saveCopy(phone, zip());
+  on('computer');
+  expect(await bringCopy(computer, zip(), null)).toMatchObject({ ok: true });
+  expect((await readBytes(computer.root, to))?.bytes.toString()).toBe(note('a', 'third'));
+  expect(await listFolder(computer.root)).toEqual(['desk.json', to].sort());
+});
