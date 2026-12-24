@@ -240,14 +240,18 @@ export class PhoneOneDriveAuth implements OneDriveAccount {
       redirect_uri: matched.redirectUri,
       code_verifier: matched.verifier,
     }, false);
-    return (await this.accountName()) ?? 'Signed in';
+    return this.currentAccountName() ?? 'Signed in';
+  }
+
+  private currentAccountName(): string | null {
+    return this.tokens
+      ? this.tokens.username + (this.persistent ? '' : ' (until you close the app; secure storage is unavailable)')
+      : null;
   }
 
   async accountName(): Promise<string | null> {
     await this.ready;
-    return this.tokens
-      ? this.tokens.username + (this.persistent ? '' : ' (until you close the app; secure storage is unavailable)')
-      : null;
+    return this.currentAccountName();
   }
 
   async signIn(): Promise<string> {
