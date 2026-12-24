@@ -229,6 +229,31 @@ export interface WorkPatch extends PropertyEdit {
   body?: BodyEdit;
 }
 
+/** A thing on the desk, as the graph of the work draws it. */
+export interface DeskDot {
+  /** The note's id; `file:<path>`; or `task:…`, which holds while the task keeps its words and its note. */
+  id: string;
+  kind: 'work' | 'task' | 'paper' | 'file' | 'draft' | 'meeting' | 'thought';
+  label: string;
+  /** A finished work item, a done task. */
+  done?: boolean;
+  /** Of a file: its path, home as `~`, without a line. */
+  file?: string;
+  /** Of a task: the note it is written in. */
+  source?: Task['source'];
+}
+/** `belongs`: to the work item `to`. `links`: a task's link. `writtenIn`: a task's note. */
+export interface DeskLine {
+  from: string;
+  to: string;
+  kind: 'belongs' | 'links' | 'writtenIn' | 'similar';
+}
+export interface DeskGraph {
+  dots: DeskDot[];
+  /** Two dots have at most one line between them. */
+  lines: DeskLine[];
+}
+
 // ---------- Meetings and thoughts ----------
 
 export interface Meeting extends Twin {
@@ -752,6 +777,8 @@ export interface Desk extends DraftDesk {
   updateWork(id: NoteId, patch: WorkPatch): Promise<Result<WorkItem>>;
   /** Put something into a work item (`on`) or take it out; it is never deleted. Doing it twice changes nothing. */
   setWorkLink(workId: NoteId, item: WorkPart, on: boolean): Promise<Result>;
+  /** Work items, tasks, papers, drafts, meetings, thoughts and linked files, and every line between them. */
+  getWorkGraph(): Promise<DeskGraph>;
 
   // Meetings and thoughts, newest first
   listMeetings(): Promise<Meeting[]>;

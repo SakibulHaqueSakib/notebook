@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { AgentAccessError, createDesk } from '../node/desk';
 import { draftTools } from './draftTools';
+import { around } from '../core/deskGraph';
 import { pictureImage } from '../node/fulltext';
 import { readSettings } from '../node/settings';
 import type { Result } from '../shared/types';
@@ -114,6 +115,10 @@ export const tools = {
       return result.ok ? ok(result.value.paper) : result;
     }),
   list_work: tool('List work items, their status and what belongs to each (links).', paging, async args => ok(page((await desk.listWork()).map(summary), args))),
+  get_work_links: tool('See what belongs to one work item (tasks, papers, files, drafts, notes) and what those are linked to, also in other work items. Paths of files only: this reads no file.', z.strictObject({ id }), async args => {
+    const graph = around(await desk.getWorkGraph(), args.id);
+    return graph ? ok({ things: graph.nodes.map(({ id, kind, label }) => ({ id, kind, name: label })), links: graph.links.map(({ source, target }) => [source, target]) }) : fail('notFound', 'Work item not found.');
+  }),
   add_work: tool('Create a work item.', z.strictObject({ ...workFields, title: id, body: str.optional() }), args => desk.addWork(args)),
   update_work: tool('Update selected work fields. A body edit needs its version.', z.strictObject({ id, patch }), args => desk.updateWork(args.id, args.patch)),
   link_to_work: tool('Put a task (by its exact ref), note, paper or file into a work item, or take it out with on false. Nothing is deleted. Only the path of a file is kept.', z.strictObject({ work: id, on: z.boolean().optional(), item: z.union([z.strictObject({ task: line }), z.strictObject({ note: id }), z.strictObject({ paper }), z.strictObject({ file: id, line: z.int().positive().nullable() })]) }), async args => {

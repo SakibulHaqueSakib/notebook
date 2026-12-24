@@ -129,7 +129,7 @@ The Android app (`.apk`, Android 11 or later) is installed by hand from a releas
 - The phone does **not** sync yet. Carry changes over with a copy, in both directions, as often as you like: see [Copies by hand](sync-and-safety.md#copies-by-hand).
 - The bottom bar shows **Today**, **Tasks**, **Papers**, and **Work**. **More** opens the other screens, search, and Settings. Android's Back button closes what is open, then steps back.
 - **Look:** **Settings → Look** has **Clear**, **Calm** and **Plain**, and **Theme** chooses **Same as system**, **Light**, or **Dark**, and matches the status and navigation bars.
-- **Graph:** drag to move, two fingers to zoom. Tap a dot to see its name and links, tap it again to open it.
+- **Graph:** drag to move, two fingers to zoom. Tap a dot to see its name and links, tap it again to open it. Work has a graph too.
 - **Drafts** shows edits, notes and kept versions with their PDF.
 - Computer-only features are left out: checking Zotero, importing notes, Docling, LaTeX files and builds, AI agents, linked files of tasks, and the Obsidian import. Highlights and pictures are shown.
 - **There is no backup** unless you make one: **Settings → Save a copy**. The notes are inside the app and do not go into Google's backup. Removing the app, clearing its data, or losing the phone loses them.

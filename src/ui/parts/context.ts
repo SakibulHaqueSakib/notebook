@@ -15,8 +15,8 @@ export interface Route {
   word?: PdfWord;
   /** The open paper (`papers`). */
   paper?: PaperRef;
-  /** Show the graph, with this paper in the middle (`papers`). */
-  graph?: NoteId;
+  /** Show the graph, with this in the middle: a paper (`papers`), or any dot of the work's graph (`work`). */
+  graph?: string;
   /** A part of `settings` to show first. */
   section?: 'sync' | 'conflicts' | 'history' | 'desk';
 }
@@ -28,6 +28,8 @@ export interface AppValue {
   shell: Shell;
   route: Route;
   go: (route: Route) => void;
+  /** To where the user was before. */
+  back: () => void;
   quickAdd: (kind?: QuickKind) => void;
 }
 

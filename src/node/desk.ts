@@ -11,6 +11,7 @@ import { cleanLink, linksIn, linksTo, withLinks, writeLink } from '../core/links
 import { mergePapers, parseZoteroKey, zoteroKey, zoteroLink } from '../core/papers';
 import { searchNotes } from '../core/search';
 import { similarPairs } from '../core/graph';
+import { deskGraph } from '../core/deskGraph';
 import { annotationLink } from '../core/highlights';
 import { deskIdForVersion, LOOSE_TASKS_ID } from '../shared/app';
 import type { SummaryKind, PaperNotesSource, Activity, AiLogEntry, BodyEdit, Desk, ImportedNote, LineRef, TaskLink, Meeting, Note, NotesImport, OldVersion, PaperCard, PaperPage, PaperRef, ProblemCode, PropertyEdit, ReferenceToExplore, Result, Task, Thought, WorkItem, WorkspaceSettings } from '../shared/types';
@@ -832,6 +833,10 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange, trash }: 
         return ok(null);
       });
     },
+    async getWorkGraph() {
+      const { notes } = await index();
+      return deskGraph(notes.map(n => ({ id: n.id, kind: n.kind, title: n.title, finished: str(n, 'status') === 'done' && n.kind === 'work', links: n.kind === 'work' ? work(n).links : [], similar: n.kind === 'paper' ? arr(n, 'similar') : [], work: str(n, 'work') })), tasksAcross(notes), homedir());
+    },
     async listMeetings() { return byNewest((await index()).notes.filter(n => n.kind === 'meeting').map(meeting), m => m.date); },
     async addMeeting(m) { return mutate(async ctx => { const r = await add(ctx, 'Meetings', m.title, { date: m.date ?? day(), with: m.with ?? [] }, m.body ?? '## Notes\n\n## Decided\n\n## To do\n'); return r.ok ? ok(meeting(visible(ctx, r.value))) : r; }); },
     async updateMeeting(id, { title, body, version, expected, deskId, ...p }) { return update(id, 'meeting', p, meeting, body, title, { version, expected, deskId }); },
@@ -1216,7 +1221,7 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange, trash }: 
       await watchCurrent(); await syncService(); notify(); return ok(settings);
     } catch(error) { return fail('storage',reason(error)); }
   }
-  const reads = new Set<keyof Desk>(['listDrafts', 'getDraft', 'readDraftFile', 'overview', 'search', 'readNote', 'listTasks', 'listWork', 'listMeetings', 'listThoughts', 'listPapers', 'getPaper', 'getPaperGraph', 'listAiRequests', 'getPaperNotes', 'getPaperText', 'getHighlightPicture', 'getZoteroStatus', 'getZoteroReading', 'listZoteroCollections', 'listZoteroPapers', 'listAiLog', 'listBrokenFiles', 'listActivity', 'getSyncState', 'listConflicts']);
+  const reads = new Set<keyof Desk>(['listDrafts', 'getDraft', 'readDraftFile', 'overview', 'search', 'readNote', 'listTasks', 'listWork', 'listMeetings', 'listThoughts', 'listPapers', 'getPaper', 'getPaperGraph', 'getWorkGraph', 'listAiRequests', 'getPaperNotes', 'getPaperText', 'getHighlightPicture', 'getZoteroStatus', 'getZoteroReading', 'listZoteroCollections', 'listZoteroPapers', 'listAiLog', 'listBrokenFiles', 'listActivity', 'getSyncState', 'listConflicts']);
   const writes = new Set<keyof Desk>(['editDraftFile', 'makeDraftPdf', 'addTask', 'setTaskDone', 'setTaskDue', 'setTaskLinks', 'makeTask', 'addWork', 'updateWork', 'setWorkLink', 'addMeeting', 'updateMeeting', 'addThought', 'updateThought', 'updatePaper', 'savePaperSummary', 'saveMyNotes', 'addPaperNote', 'addToExplore', 'removeToExplore', 'setSimilar', 'importPaperNotes', 'logDone', 'syncNow']);
   return new Proxy(desk, {
     get(target, property: keyof Desk) {

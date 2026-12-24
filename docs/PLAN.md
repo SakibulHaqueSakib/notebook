@@ -102,7 +102,7 @@ Left bar: Today, Tasks, Papers, Work, Meetings, Thoughts, AI log; sync state and
   connector ping. Refresh on selection, Check Zotero and window focus while either control is active. No timer.
   Paper page: imported notes (coloured highlights, legend, links to the page in Zotero),
   My notes, To do, Similar papers (shown on both sides), References to explore. A highlight can become a task or a reference to explore.
-- **Work**: board Now / Next / Later / Done, drag and keyboard. An item's page lists what belongs to it (0.4): **Add…** and
+- **Work**: board Now / Next / Later / Done, drag and keyboard; or the graph of all work (0.4, below: Graph of the work). An item's page lists what belongs to it (0.4): **Add…** and
   **Remove from this work**; tasks, papers, drafts, meetings and thoughts also have **Add to work…** in their menu. What belongs shows the work's title
   as a chip that opens it. Its task counts include tasks from elsewhere.
 - **Meetings, Thoughts**: list + editor. "Make task" on a selected line.
@@ -160,7 +160,7 @@ Read, decide and write happen inside the same lock. Editors outside the app do n
 ## AI agents
 `notebook <command>` and `notebook mcp` (stdio) run from the installed app; no separate Node needed.
 Tools: overview, search, read_note, list_tasks, add_task, set_task_links (paths only, reads no file), complete_task, list_papers, get_zotero_reading, set_paper_status, add_paper_note,
-list_work, add_work, update_work, link_to_work, add_thought, add_meeting, log_done, import_paper_notes, sync_now.
+list_work, get_work_links, add_work, update_work, link_to_work, add_thought, add_meeting, log_done, import_paper_notes, sync_now.
 - Settings has one switch: agents Off / Can read / Can read and change. Starts Off; first run asks. Checked on every call, also in a running MCP session.
 - No delete tool. Every agent change is written to an activity list with the old version, so the user can undo it.
   Undo works only while the file is still as the agent left it. Agents cannot change settings, connect storage or approve removals.
@@ -258,3 +258,10 @@ Decisions for the features asked for on 24 Dec 2026. Everything above still hold
   Its answer is not trusted: only a listed text file inside the linked folder is shown. For the user in the app only.
 - The user can change a file of the linked folder in the app. It is saved only on **Save**, through the same version check as an agent's edit:
   a change by another program is never overwritten. Line ends stay. Unsaved words are kept like those of notes, but never saved by themselves.
+
+## Graph of the work
+- One graph of the desk (`getWorkGraph`, built by `src/core/deskGraph.ts` in one index pass; agents may read it): work items, tasks, papers, files, drafts, meetings, thoughts. Lines: belongs to a work item, a task's links, the note a task is written in, similar papers. The same file is one dot whatever line of it is linked; that is what connects two work items.
+- **One thing in the middle** (a work item's **Graph**, or **Show its links** on any dot): two steps out. A task is a stepping stone and no step of its own, so the work item at the other end of a shared file is in sight. What belongs to that other work item is not shown until it is put in the middle.
+- **All work** (Work → Graph): what belongs to a work item, also through its tasks, and whatever connects two. What hangs on one only is faint. A paper or note linked to no work is not there.
+- Done tasks and finished work are off until asked for; around one thing, finished work is shown, faint. Without the tasks (a filter), what they join is joined directly.
+- It uses the canvas, layout and list of the papers' graph. Kinds differ by shape and are named in the key. Places are kept for each graph while the window lives.

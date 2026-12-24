@@ -920,6 +920,29 @@ a:hover {
   min-width: 0;
 }
 
+/* Today stays one screen: where there is room for both, titles are cut instead of taking a second line. */
+@media (min-width: 900px) {
+  .today-row {
+    flex-wrap: nowrap;
+  }
+
+  .today-row > .list-row {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .today-row > .work-tags {
+    flex: 0 1 auto;
+    flex-wrap: nowrap;
+    max-width: 40%;
+  }
+
+  .today-row .work-tag {
+    flex: 0 1 auto;
+    min-width: 28px;
+  }
+}
+
 /* With chips, the line under the row runs under them too. */
 .today-row:has(.work-tags):not(:last-child) {
   border-bottom: 1px solid var(--border-subtle);

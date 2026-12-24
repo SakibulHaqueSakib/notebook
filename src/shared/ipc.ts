@@ -127,6 +127,7 @@ export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
   ]),
 
   setWorkLink: z.tuple([id, z.union([z.strictObject({ task: lineRef }), z.strictObject({ note: id }), z.strictObject({ paper: paperRef }), z.strictObject({ file: id, line: z.int().positive().nullable() })]), z.boolean()]),
+  getWorkGraph: nothing,
 
   listMeetings: nothing,
   addMeeting: z.tuple([

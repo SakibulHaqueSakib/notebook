@@ -41,7 +41,7 @@ test('agents use stdio, share a desk and obey live access levels', async () => {
     const a = await connect();
     const b = await connect();
     const tools = (await a.listTools()).tools;
-    expect(tools).toHaveLength(32);
+    expect(tools).toHaveLength(33);
     expect(tools.map(tool => tool.name)).toContain('get_zotero_reading');
     async function call<T = Record<string, unknown>>(name: string, args: Record<string, unknown> = {}, client = a) {
       const response = await client.callTool({ name, arguments: args });
@@ -70,6 +70,7 @@ test('agents use stdio, share a desk and obey live access levels', async () => {
     await value('link_to_work', { work: work.id, item: { note: thought.id } });
     expect(await value('list_work')).toMatchObject({ items: [{ links: [{ note: thought.id }] }] });
     await value('link_to_work', { work: work.id, item: { note: thought.id }, on: false });
+    expect(await value('get_work_links', { id: work.id })).toEqual({ things: [{ id: work.id, kind: 'work', name: 'Invented work' }], links: [] });
     await value('log_done', { done: 'Invented check', check: 'Review draft' });
     const [first] = await Promise.all([
       value<{ ref: object }>('add_task', { text: 'First task' }),

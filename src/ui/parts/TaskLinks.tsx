@@ -51,41 +51,60 @@ function Chip({ label, title, name, items, work }: { label: string; title: strin
   );
 }
 
-export function FileChip({ link, onRemove, removeLabel = 'Remove link' }: { link: { file: string; line: number | null }; onRemove: () => void; removeLabel?: string }) {
+type FileLink = { file: string; line: number | null };
+
+/** What can be done with a linked file here: only harmless ones are opened. `viewer` goes anywhere in the tree. */
+export function useLinkedFile(link: FileLink) {
   const { shell } = useApp();
   const state = useLinked(link.file);
   const [viewing, setViewing] = useState(false);
-  const missing = !!state && !state.path;
 
   const open = () => (state?.open === 'text' ? setViewing(true) : void shell.openFile(link.file, 'open').then(report));
   const find = (offered: boolean) =>
     void shell.findFile(link.file, offered).then((result) => report(result) && dispatchEvent(new Event(FOUND)));
+  return {
+    state,
+    open: state?.open ? open : null,
+    show: state?.path ? () => void shell.openFile(link.file, 'show').then(report) : null,
+    find,
+    viewer: viewing && <FileViewer link={link} onClose={() => setViewing(false)} />,
+  };
+}
+
+/** Where a file that is not here may be. Nothing while it is here. */
+export function MissingFile({ state, find }: Pick<ReturnType<typeof useLinkedFile>, 'state' | 'find'>) {
+  if (!state || state.path) return null;
+  return (
+    <>
+      <span className="section-meta">{onPhone ? 'On your computer' : 'Not on this computer'}</span>
+      {!onPhone && (
+        <button type="button" className="source-link" onClick={() => find(false)}>
+          Find it…
+        </button>
+      )}
+      {state.offer && (
+        <button type="button" className="source-link" title={state.offer} onClick={() => find(true)}>
+          Use the one found
+        </button>
+      )}
+    </>
+  );
+}
+
+export function FileChip({ link, onRemove, removeLabel = 'Remove link' }: { link: FileLink; onRemove: () => void; removeLabel?: string }) {
+  const { state, open, show, find, viewer } = useLinkedFile(link);
   const items: [string, () => void][] = [
-    ...(state?.open ? [['Open', open] as [string, () => void]] : []),
-    ...(state?.path ? [['Show in folder', () => void shell.openFile(link.file, 'show').then(report)] as [string, () => void]] : []),
+    ...(open ? [['Open', open] as [string, () => void]] : []),
+    ...(show ? [['Show in folder', show] as [string, () => void]] : []),
     ['Copy path', () => copyText(state?.path ?? link.file)],
     [removeLabel, onRemove],
   ];
 
   return (
-    <span className={missing ? 'link-item is-missing' : 'link-item'}>
+    <span className={state && !state.path ? 'link-item is-missing' : 'link-item'}>
       <Chip label={`Linked file ${nameOf(link)}`} title={link.file} name={nameOf(link)} items={items} />
-      {missing && (
-        <>
-          <span className="section-meta">Not on this computer</span>
-          {!onPhone && (
-            <button type="button" className="source-link" onClick={() => find(false)}>
-              Find it…
-            </button>
-          )}
-          {state.offer && (
-            <button type="button" className="source-link" title={state.offer} onClick={() => find(true)}>
-              Use the one found
-            </button>
-          )}
-        </>
-      )}
-      {viewing && <FileViewer link={link} onClose={() => setViewing(false)} />}
+      <MissingFile state={state} find={find} />
+      {viewer}
     </span>
   );
 }
