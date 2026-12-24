@@ -27,7 +27,7 @@ async function start(): Promise<void> {
 }
 /** As Android does it: without a word to the app. */
 function kill(): void {
-  adb(`run-as ${APP_ID} kill -9 $(pidof ${APP_ID}); while pidof ${APP_ID}; do sleep 0.1; done`);
+  adb(`run-as ${APP_ID} kill -9 $(pidof ${APP_ID}); while pidof ${APP_ID} || dumpsys activity activities 2>/dev/null | grep "topResumedActivity.*${APP_ID}" >/dev/null; do sleep 0.1; done`);
 }
 const bar = (name: string) => page.locator('.rail').getByRole('button', { name: new RegExp(`^${name}`) }).click();
 const menu = async (name: string) => { await bar('More'); await bar(name); };
@@ -132,6 +132,53 @@ test('a desk on the phone keeps everything, also when the app is killed', async 
     await page.waitForTimeout(500);
     expect(page.url()).toBe('https://notebook.invalid/');
   });
+});
+
+test('overlay, font weight and theme changes keep the page, screen and words', async () => {
+  const overlay = 'com.android.theme.font.notoserifsource';
+  const beforeNight = /Night mode: yes/.test(adb('cmd uimode night')) ? 'yes' : 'no';
+  const nextNight = beforeNight === 'yes' ? 'no' : 'yes';
+  adb(`pm clear ${APP_ID}`);
+  await start();
+  const mark = () => page.evaluate(() => { (window as unknown as { kept?: number }).kept = 1; });
+  const kept = () => page.evaluate(() => (window as unknown as { kept?: number }).kept);
+  const configLog = () => adb('logcat -d -s ActivityTaskManager:I');
+  try {
+    // Same CONFIG_ASSETS_PATHS (0x80000000) change that SystemUI fires after boot and on wallpaper or theme changes.
+    await expect(page.getByRole('button', { name: 'Start a new desk' })).toBeVisible();
+    await mark();
+    adb('logcat -c');
+    adb(`cmd overlay enable ${overlay}`);
+    await expect.poll(configLog).toContain('Config changes=80000000');
+    await page.waitForTimeout(300);
+    expect(await kept()).toBe(1);
+    await page.getByRole('button', { name: 'Start a new desk' }).click();
+    await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
+    expect(inApp('ls -d files/notebook/desk*').trim()).toBe('files/notebook/desk');
+
+    // On a note screen while typing: overlay, bold text (fontWeightAdjustment) and dark mode must not recreate the page.
+    await menu('Thoughts');
+    await page.getByRole('button', { name: 'New thought' }).click();
+    await page.locator('dialog').getByRole('textbox').first().fill('After theme change');
+    await page.locator('dialog').getByRole('button', { name: 'Save' }).click();
+    await page.locator('.cm-content').click();
+    await page.keyboard.type('Before change. ');
+    adb('logcat -c');
+    adb(`cmd overlay disable ${overlay}`);
+    adb('settings put secure font_weight_adjustment 300');
+    adb(`cmd uimode night ${nextNight}`);
+    await expect.poll(configLog).toContain('Config changes=80000000');
+    await expect.poll(configLog).toContain('Config changes=10000000');
+    await expect.poll(configLog).toContain('Config changes=200');
+    await page.waitForTimeout(300);
+    expect(await kept()).toBe(1);
+    await expect(page.locator('.cm-content')).toContainText('Before change.');
+    await page.keyboard.type('Still on the same page.');
+    await expect(page.locator('.cm-content')).toContainText('Before change. Still on the same page.');
+    await expect.poll(() => inApp('cat files/notebook/desk/*/*After*')).toContain('Still on the same page.');
+  } finally {
+    adb(`cmd overlay disable ${overlay} >/dev/null 2>&1; settings put secure font_weight_adjustment 0; cmd uimode night no`);
+  }
 });
 
 test('a desk of 100 papers opens, with its highlights and pictures', async () => {
