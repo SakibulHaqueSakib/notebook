@@ -396,7 +396,7 @@ function joining(ctx: FileContext | null, copy: Copy, records: Records, renames:
           if (last === 'mine' || !last && (old(rel, theirs.version) || beside(rel, theirs.version))) kept.add(rel);
           if (!last && !/^Highlights\/[^/]+\.json$/.test(rel)) chosen.add(rel);
         // Removed here after that version, or a conflict that was settled: it does not come back.
-        } else if (!mine && !renames.some(r => r.to === rel) && (known && clock ? !ahead(clock, known) : old(rel, theirs.version))) kept.add(rel);
+        } else if (!mine && !renames.some(r => r.to === rel) && (old(rel, theirs.version) || known && clock && !ahead(clock, known))) kept.add(rel);
         if (kept.has(rel)) base[rel] = theirs.version;
       }
       // A paper removed here but changed there comes back, and what belongs to it with it.

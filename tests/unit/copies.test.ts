@@ -211,3 +211,22 @@ test('copy directory rejects overlapping entries and implausible sizes before re
     expect((await copy.read('Drafts/versions/d1/example.pdf'))?.bytes.length).toBeGreaterThan(300_000);
   });
 });
+
+test('a version received through storage and removed stays removed', async () => {
+  const computer = on('computer');
+  const rel = 'Thoughts/a.md';
+  await put(computer, rel, note('a', 'first'));
+  await saveCopy(computer, zip());
+  const phone = on('phone');
+  await bringCopy(null, zip(), phone.root);
+  await put(phone, rel, note('a', 'second'));
+  await saveCopy(phone, zip());
+  on('computer');
+  await put(computer, rel, note('a', 'second')); // arrived through storage
+  await del(computer, rel);
+  expect(await bring(computer)).toEqual([0, 0]);
+  on('phone');
+  await put(phone, rel, note('a', 'third'));
+  await saveCopy(phone, zip());
+  expect(await bring(on('computer'))).toEqual([1, 0]);
+});
