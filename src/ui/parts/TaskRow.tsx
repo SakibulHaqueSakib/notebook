@@ -1,7 +1,8 @@
 import { useState, type DragEvent } from 'react';
 import type { Task, TaskLink, TaskSourceKind } from '../../shared/types';
+import { sourceLabel } from '../../core/drafts';
 import { Icon } from './bits';
-import { noteRoute, useApp, type Route } from './context';
+import { noteRoute, sourceRouteForDraft, useApp, type Route } from './context';
 import { report } from './data';
 import { DateInput } from './DateInput';
 import { flushAll } from './drafts';
@@ -24,9 +25,6 @@ export function sourceRoute({ kind, noteId }: Task['source']): Route | null {
   if (kind === 'loose') return null;
   return noteRoute(kind === 'ai' ? 'aiLog' : kind, noteId);
 }
-
-/** `intro.tex, line 4`: the file without its folders; the whole path is in the tooltip. */
-const placeText = ({ file, line }: NonNullable<Task['at']>) => file.slice(file.lastIndexOf('/') + 1) + (line ? `, line ${line}` : '');
 
 export function DueLabel({ due }: { due: string | null }) {
   if (!due) return null;
@@ -52,6 +50,9 @@ export function TaskRow({
 }) {
   const { desk, go } = useApp();
   const route = sourceRoute(task.source);
+  const at = task.at;
+  const place = at && sourceLabel(at, true);
+  const canOpen = at && (!onPhone || at.kind === 'paper' || (at.kind === 'pdf' && at.kept));
   const overdue = !task.done && !!task.due && task.due < today();
 
   const tick = (box: HTMLInputElement, done: boolean) => {
@@ -105,15 +106,20 @@ export function TaskRow({
         aria-label={task.text}
         onChange={(e) => tick(e.currentTarget, e.currentTarget.checked)}
       />
-      <span className="task-text">{task.text}</span>
+      <span className="task-text">
+        {task.text}
+        {[task.citation, task.quote && `“${task.quote}”`, task.comment && `Comment: ${task.comment}`].filter(Boolean).map((text, i) => (
+          <span className="task-excerpt section-meta" key={i} title={text}>{text}</span>
+        ))}
+      </span>
       <span className="task-meta">
         <button type="button" className="task-link-btn" title="Link a file…" aria-label={`Link a file to ${task.text}`} onClick={linkFile}>
           <Icon name="link" small />
         </button>
-        {task.at && onPhone && <span className="section-meta" title={task.at.file}>{placeText(task.at)}</span>}
-        {task.at && !onPhone && (
-          <button type="button" className="source-link place-link" title={`Show ${placeText(task.at)}`} onClick={() => go({ screen: 'drafts', id: task.source.noteId, place: task.at })}>
-            <span className="source-name">{placeText(task.at)}</span>
+        {at && !canOpen && <span className="section-meta" title={sourceLabel(at)}>{place}</span>}
+        {at && canOpen && (
+          <button type="button" className="source-link place-link" title={`Show ${sourceLabel(at)}`} onClick={() => go(sourceRouteForDraft(task.source.noteId, { at, quote: task.quote }))}>
+            <span className="source-name">{place}</span>
           </button>
         )}
         {source && route && (

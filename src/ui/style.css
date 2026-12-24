@@ -948,6 +948,12 @@ dialog.modal-dialog:has(.file-view) {
   text-overflow: ellipsis;
 }
 
+.task-excerpt {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .task-row.is-done .task-text {
   text-decoration: line-through;
   color: var(--text-muted);

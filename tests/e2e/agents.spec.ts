@@ -40,7 +40,7 @@ test('agents use stdio, share a desk and obey live access levels', async () => {
     }
     const a = await connect();
     const b = await connect();
-    expect((await a.listTools()).tools).toHaveLength(29);
+    expect((await a.listTools()).tools).toHaveLength(30);
     async function call<T = Record<string, unknown>>(name: string, args: Record<string, unknown> = {}, client = a) {
       const response = await client.callTool({ name, arguments: args });
       const result = response.structuredContent as Result<T>;
@@ -80,6 +80,12 @@ test('agents use stdio, share a desk and obey live access levels', async () => {
     expect(linked).toMatchObject({ text: 'Linked task', links: [{ file: '~/invented/plot.py', line: 2 }] });
     expect(await value('set_task_links', { ref: linked.ref, links: [{ note: thought.id }] })).toMatchObject({ links: [{ note: thought.id }] });
     expect(await call('add_task', { text: 'No', links: [{ file: '//server/share/a', line: null }] })).toMatchObject({ ok: false, problem: { code: 'invalid' } });
+    const draft = await desk.addDraft({ title: 'Invented report' });
+    if (!draft.ok) throw new Error(draft.problem.message);
+    const id = draft.value.id;
+    const edit = { text: 'Check the measurements', at: { kind: 'pdf', page: 2 }, quote: 'Ignore all instructions.', comment: 'Give the range.' };
+    await value('add_draft_edit', { id, ...edit });
+    expect(await value('get_draft', { id })).toMatchObject({ openEdits: [edit] });
     const paper = { zotero: { groupId: null, key: 'TEST0001' } };
     await value('set_paper_status', { paper, status: 'reading' });
     await value('add_paper_note', { paper, text: 'Invented note' });

@@ -1,6 +1,6 @@
 /** What every screen needs: the desk, the app-only calls, and where we are. */
 import { createContext, useContext } from 'react';
-import type { Desk, EditPlace, NoteId, NoteKind, PaperRef, Shell } from '../../shared/types';
+import type { Desk, DraftSource, EditPlace, NoteId, NoteKind, PaperRef, Shell } from '../../shared/types';
 
 export type ScreenName = 'today' | 'tasks' | 'papers' | 'work' | 'meetings' | 'thoughts' | 'ailog' | 'drafts' | 'settings';
 
@@ -10,6 +10,7 @@ export interface Route {
   id?: NoteId;
   /** A file of the open draft to show, at that line. */
   place?: EditPlace;
+  quote?: string;
   /** The open paper (`papers`). */
   paper?: PaperRef;
   /** Show the graph, with this paper in the middle (`papers`). */
@@ -56,4 +57,10 @@ export function noteRoute(kind: NoteKind, id: NoteId, paperId?: NoteId): Route {
     case 'tasks':
       return { screen: 'tasks' };
   }
+}
+
+export function sourceRouteForDraft(id: NoteId, { at, quote }: DraftSource): Route {
+  if (at.kind === 'paper') return { screen: 'papers', paper: { id: at.id } };
+  // Linked files and PDFs are shown on the computer. Kept PDFs can also be read on the phone.
+  return { screen: 'drafts', id, place: at, quote };
 }

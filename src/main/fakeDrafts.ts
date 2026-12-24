@@ -1,12 +1,12 @@
 /** Invented drafts for `fakeDesk`. No folder and no LaTeX: enough to build the screen against. */
-import { draftNotes } from '../core/drafts';
-import type { DraftDesk, DraftNote, DraftPage, KeptVersion, Result, Task } from '../shared/types';
+import { captureSources, draftNotes } from '../core/drafts';
+import type { DraftDesk, DraftSource, DraftNote, DraftPage, KeptVersion, Result, Task } from '../shared/types';
 
 interface FakeTools {
   /** A desk with nothing in it. */
   empty: boolean;
   tasksOf: (noteId: string) => Task[];
-  addEdit: (noteId: string, text: string, at: { file: string; line: number }) => void;
+  addEdit: (noteId: string, text: string, source: DraftSource) => void;
   changed: <T>(value: T) => Result<T>;
   nextId: (prefix: string) => string;
 }
@@ -24,9 +24,11 @@ export function fakeDrafts({ empty, tasksOf, addEdit, changed, nextId }: FakeToo
     make('draft-1', 'Thesis chapter 3', { kind: 'thesis', status: 'review' }),
   ];
   if (!empty) {
-    addEdit('draft-0', 'Say how many probes there were', { file: 'main.tex', line: 4 });
-    addEdit('draft-0', 'Add the dry-down figure', { file: 'main.tex', line: 6 });
+    addEdit('draft-0', 'Say how many probes there were', { at: { file: 'main.tex', line: 4 } });
+    addEdit('draft-0', 'Add the dry-down figure', { at: { file: 'main.tex', line: 6 } });
   }
+  const copies = new Map<string, Uint8Array>();
+  const captured = new Map<string, string>();
   const versions: KeptVersion[] = [];
   const counted = (draft: DraftNote): DraftNote => {
     const edits = tasksOf(draft.id);
@@ -65,7 +67,35 @@ export function fakeDrafts({ empty, tasksOf, addEdit, changed, nextId }: FakeToo
     editDraftFile: async () => noTex(),
     makeDraftPdf: async () => noTex(),
     cancelDraftPdf: async () => ({ ok: true, value: null }),
-    getDraftPdf: async () => null,
+    getDraftPdf: async (_id, _kept, _file, copy) => copy ? copies.get(copy) ?? null : null,
+    keepDraftPdf: async (_id, bytes) => {
+      const key = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', Uint8Array.from(bytes))), n => n.toString(16).padStart(2, '0')).join('');
+      copies.set(key, bytes);
+      return changed(key);
+    },
+    addDraftSources: async (id, entries, version) => {
+      const draft = drafts.find(d => d.id === id);
+      if (!draft) return gone();
+      if (version !== draft.version) return { ok: false, problem: { code: 'changed', message: 'The draft changed. Try again.' } };
+      let edits = captured.get(id) ?? '';
+      let added = 0;
+      for (const { edit, notes, ...source } of entries) {
+        if (edit) {
+          const next = captureSources(edits, [{ ...source, edit }]);
+          edits = next.body;
+          if (next.added) addEdit(id, edit, source);
+          added += next.added;
+        }
+        if (notes) {
+          const next = captureSources('## Notes\n' + draft.body, [{ ...source, notes }]);
+          draft.body = draftNotes(next.body);
+          added += next.added;
+        }
+      }
+      captured.set(id, edits);
+      if (added) draft.version = nextId('v');
+      return changed(added);
+    },
     keepDraftVersion: async (_id, label) => {
       const version = { name: nextId('kept'), label: label || 'Version', at: new Date().toISOString(), files: ['main.tex'], hasPdf: false };
       versions.unshift(version);

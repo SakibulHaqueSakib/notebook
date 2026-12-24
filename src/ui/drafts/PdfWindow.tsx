@@ -1,13 +1,14 @@
 /** Standalone PDF window for a draft (or one of its kept versions): follows rebuilds live. */
 import { useCallback, useEffect, useMemo } from 'react';
 import type { Desk, NoteId, Shell } from '../../shared/types';
-import { AppContext, Empty, moment, useData, type AppValue } from '../parts';
+import { AppContext, Empty, moment, useData, useNotice, type AppValue } from '../parts';
 import { Pdf } from './Pdf';
 import './drafts.css';
 
 const loadSettings = (desk: Desk) => desk.getSettings();
 
 function Body({ draftId, kept, file }: { draftId: NoteId; kept: string | null; file: string | null }) {
+  const notice = useNotice();
   const { data: settings } = useData(loadSettings);
   const load = useCallback((d: Desk) => d.getDraft(draftId), [draftId]);
   const { data: page } = useData(load);
@@ -58,12 +59,13 @@ function Body({ draftId, kept, file }: { draftId: NoteId; kept: string | null; f
         </div>
       )}
       {hasPdf ? (
-        <Pdf id={draftId} kept={kept} file={file} version={version} standalone />
+        <Pdf id={draftId} kept={kept} file={file} version={version} draft={page.draft} standalone />
       ) : (
         <div className="screen-scroll">
           <Empty>{kept !== null ? 'This version has no PDF.' : 'No PDF yet.'}</Empty>
         </div>
       )}
+      <div className={notice ? 'toast is-shown' : 'toast'} role="status">{notice}</div>
     </main>
   );
 }

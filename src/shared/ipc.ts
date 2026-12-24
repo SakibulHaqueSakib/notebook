@@ -5,6 +5,7 @@ import { isMediaPath, MEDIA_CHUNK } from './media';
  * Return types come from the interfaces.
  */
 import { z } from 'zod';
+import { draftCapture, editPlace, pdfCopy, sourceWords } from './draftSource';
 import type { Desk, Shell } from './types';
 
 export type DeskMethod = Exclude<keyof Desk, 'subscribe'>;
@@ -87,8 +88,9 @@ export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
         due: date.optional(),
         noteId: id.optional(),
         paper: paperRef.optional(),
-        at: z.strictObject({ file: id, line: z.int().positive().nullable() }).optional(),
         links: taskLinks.optional(),
+        at: editPlace.optional(),
+        ...sourceWords,
       })
       .refine((task) => !(task.noteId && task.paper), 'Give a note or a paper, not both.'),
   ]),
@@ -242,7 +244,9 @@ export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
   editDraftFile: z.tuple([id, z.strictObject({ file: id, oldText: id, newText: str, version: str })]),
   makeDraftPdf: z.tuple([id]),
   cancelDraftPdf: z.tuple([id]),
-  getDraftPdf: z.tuple([id, id.nullable(), id.nullable()]),
+  getDraftPdf: z.tuple([id, id.nullable(), id.nullable(), pdfCopy.optional()]),
+  keepDraftPdf: z.tuple([id, z.instanceof(Uint8Array)]),
+  addDraftSources: z.tuple([id, z.array(draftCapture).max(2000), str]),
   keepDraftVersion: z.tuple([id, str]),
   removeDraftVersion: z.tuple([id, id, z.boolean()]),
   compareDraftVersions: z.tuple([id, id, id]),

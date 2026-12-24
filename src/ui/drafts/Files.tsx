@@ -1,22 +1,20 @@
 /** A file of the linked folder or of a kept version, to read. */
 import { useCallback, useEffect, useRef } from 'react';
-import type { Desk, DraftPage, EditPlace } from '../../shared/types';
+import type { Desk, DraftPage, DraftSource, EditPlace } from '../../shared/types';
 import { Button, Empty, ErrorLine, report, useApp, useData } from '../parts';
 import { Pdf } from './Pdf';
+import { markQuote, rangeForQuote, SelectionBar, selectWithKeys, textOffset, type SelectionActions } from './Selection';
+
+type FilePlace = Extract<EditPlace, { file: string }>;
 
 export function Files({
-  page,
-  kept,
-  place,
-  onOpen,
-  onEdit,
-}: {
+  page, kept, place, quote, onOpen, onEdit, onNotes,
+}: SelectionActions & {
   page: DraftPage;
   kept: string | null;
-  place: EditPlace | null;
-  onOpen: (place: EditPlace) => void;
-  /** A line was chosen to write an edit about; not for kept versions. */
-  onEdit?: (place: EditPlace) => void;
+  place: FilePlace | null;
+  quote?: string;
+  onOpen: (place: FilePlace) => void;
 }) {
   const { desk } = useApp();
   const id = page.draft.id;
@@ -43,11 +41,11 @@ export function Files({
             Use as the draft’s PDF
           </Button>
         )}
-        {!isPdf && isText && onEdit && <span className="section-meta draft-file-hint">Click a line number to add an edit</span>}
+        {!isPdf && isText && !kept && onEdit && <span className="section-meta draft-file-hint">Click a line number to add an edit</span>}
         {page.moreFiles && <span className="section-meta">Only the first 2,000 files are listed.</span>}
       </div>
-      {file && isPdf && <Pdf id={id} kept={null} file={file} version={String(entry?.size)} />}
-      {file && !isPdf && isText && <Text id={id} file={file} kept={kept} line={place?.line ?? null} onEdit={onEdit} />}
+      {file && isPdf && <Pdf id={id} kept={null} file={file} version={String(entry?.size)} draft={page.draft} onEdit={onEdit} />}
+      {file && !isPdf && isText && <Text key={file} id={id} file={file} kept={kept} place={place} quote={quote} onEdit={onEdit} onNotes={onNotes} />}
       {file && !isPdf && !isText && (
         <Empty>{files.includes(file) ? 'This file cannot be shown here. Use Open folder.' : 'That file is not there any more.'}</Empty>
       )}
@@ -55,35 +53,68 @@ export function Files({
   );
 }
 
-function Text({ id, file, kept, line, onEdit }: { id: string; file: string; kept: string | null; line: number | null; onEdit?: (place: EditPlace) => void }) {
+function Text({ id, file, kept, place, quote, onEdit, onNotes }: SelectionActions & {
+  id: string; file: string; kept: string | null; place: FilePlace | null; quote?: string;
+}) {
   const load = useCallback((d: Desk) => d.readDraftFile(id, file, kept), [id, file, kept]);
   const { data } = useData(load);
   const list = useRef<HTMLOListElement>(null);
-  const loaded = data?.ok;
+  const line = place?.line;
+  const sourceFor = (range: Range): DraftSource | undefined => {
+    const codes = [...(list.current?.querySelectorAll('code') ?? [])].filter(code => range.intersectsNode(code));
+    const first = codes[0];
+    if (!first) return;
+    const words = codes.map(code => {
+      const intersection = range.cloneRange();
+      if (!code.contains(range.startContainer)) intersection.setStart(code, 0);
+      if (!code.contains(range.endContainer)) intersection.setEnd(code, code.childNodes.length);
+      return intersection.toString();
+    }).join('\n').trim();
+    if (!words) return;
+    const offset = first.contains(range.startContainer) ? textOffset(first, range) : undefined;
+    return { at: { file, line: Number(first.parentElement?.dataset['line']), kept: kept ?? undefined, offset }, quote: words };
+  };
 
   useEffect(() => {
-    if (loaded) list.current?.querySelector('.is-shown')?.scrollIntoView({ block: 'center' });
-  }, [loaded, line]);
+    if (!data?.ok) return;
+    const row = list.current?.querySelector('.is-shown');
+    row?.scrollIntoView({ block: 'center' });
+    if (!quote || !row) return;
+    const parts = quote.split('\n');
+    const clear: (() => void)[] = [];
+    let current: Element | null = row;
+    for (const [i, part] of parts.entries()) {
+      const code = current?.querySelector('code');
+      if (code && part.trim()) clear.push(markQuote(rangeForQuote(code, part, i === 0 ? place?.offset : undefined)));
+      current = current?.nextElementSibling ?? null;
+    }
+    return () => clear.forEach(fn => fn());
+  }, [data, place, quote]);
 
   if (!data) return null;
   if (!data.ok) return <ErrorLine>{data.problem.message}</ErrorLine>;
   const lines = data.value.text.replace(/\r?\n$/, '').split(/\r?\n/);
   return (
-    // Reachable by keyboard, so a long file can be scrolled.
-    // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
-    <ol className="draft-lines" ref={list} tabIndex={0} aria-label={`Text of ${file}`}>
-      {lines.map((text, i) => (
-        <li key={i} className={line === i + 1 ? 'is-shown' : undefined}>
-          {onEdit ? (
-            <button type="button" className="line-number num" aria-label={`Write an edit about line ${i + 1}`} title="Write an edit about this line" onClick={() => onEdit({ file, line: i + 1 })}>
-              {i + 1}
-            </button>
-          ) : (
-            <span className="line-number num">{i + 1}</span>
-          )}
-          <code>{text}</code>
-        </li>
-      ))}
-    </ol>
+    <>
+      {/* Reachable by keyboard, so a long file can be scrolled. */}
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex, jsx-a11y/no-noninteractive-element-interactions */}
+      <ol className="draft-lines" ref={list} tabIndex={0} aria-label={`Text of ${file}`}
+        onKeyDown={e => selectWithKeys(e, list.current?.querySelector('.is-shown code, li:focus-within code') ?? list.current?.querySelector('code'))}>
+        {lines.map((text, i) => (
+          <li key={i} data-line={i + 1} className={line === i + 1 ? 'is-shown' : undefined}>
+            {onEdit ? (
+              <button type="button" className="line-number num" aria-label={`Write an edit about line ${i + 1}`} title="Write an edit about this line"
+                onClick={() => onEdit({ at: { file, line: i + 1, kept: kept ?? undefined } })}>
+                {i + 1}
+              </button>
+            ) : (
+              <span className="line-number num">{i + 1}</span>
+            )}
+            <code>{text}</code>
+          </li>
+        ))}
+      </ol>
+      <SelectionBar root={list} sourceFor={sourceFor} onEdit={onEdit} onNotes={onNotes} />
+    </>
   );
 }

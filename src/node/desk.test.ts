@@ -639,3 +639,18 @@ it('keeps the links of a task in its line, home as ~, and refuses a server', asy
   expect(changed).toMatchObject({ ok: true, value: { links: [{ note: 'some-note' }] } });
   expect(await readFile(join(root, 'Tasks.md'), 'utf8')).toContain('- [ ] Fix the plot link:desk/some-note due:2030-01-02');
 });
+it('an edit keeps its quote and place while its links, date and tick change', async () => {
+  const desk=createDesk({who:'user'});
+  expect((await desk.createDesk(join(temp,'desk'))).ok).toBe(true);
+  const draft=await desk.addDraft({title:'Invented report'}); if(!draft.ok) throw new Error(draft.problem.message);
+  const source={at:{kind:'pdf' as const,page:3},quote:'Invented words',comment:'Why?'}, link={file:'/invented/plot 1.py',line:7};
+  const made=await desk.addTask({noteId:draft.value.id,text:'Check this',due:'2030-01-02',links:[link],...source});
+  expect(made).toMatchObject({ok:true,value:{text:'Check this',due:'2030-01-02',links:[link],...source}});
+  let ref=made.ok ? made.value.ref : null!;
+  for (const change of [() => desk.setTaskLinks(ref,[]), () => desk.setTaskLinks(ref,[link]), () => desk.setTaskDue(ref,null), () => desk.setTaskDone(ref,true)]) {
+    const next=await change(); if(!next.ok) throw new Error(next.problem.message);
+    ref=next.value.ref;
+  }
+  const [edit]=(await desk.getDraft(draft.value.id))!.edits;
+  expect(edit).toMatchObject({text:'Check this',due:null,done:true,links:[link],...source});
+});

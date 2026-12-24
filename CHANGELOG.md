@@ -15,6 +15,7 @@ All notable changes to Notebook are listed here.
 - AI agents see a task’s linked paths and can set them (`set_task_links`). Notebook does not read the files for them.
 - **Settings → Your desk**: where the desk folder is, **Open folder**, **Move desk…** and **Open another desk…** (new, on this computer, or synced). Your other settings stay.
 - Moving or making a desk inside a git repository or a cloud-synced folder is said first.
+- Turn selected text in a draft PDF or source file into an edit or a note with a link back to the words. Bring in highlights and comments from a marked-up PDF, or cite a paper and its highlights from your desk.
 
 ### Changed
 

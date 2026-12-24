@@ -230,3 +230,8 @@ Decisions for the features asked for on 24 Dec 2026. Everything above still hold
 - Desktop media is read through a dedicated protocol restricted to files in `Media/`. It is allowed only for images and clips in the page's content policy. SVG is kept as a file.
 - Desk copies and sync include `Media/`. Import simple vault picture embeds whose files are inside the vault. Report embeds that could not be brought in.
 - Settings measures unused files and can move them to the system bin when asked. Agents can read media paths as part of a note. The phone can show pictures already on the desk.
+
+## Draft sources
+- Select text in a draft PDF or file to add an edit, add a Markdown quote to Notes, or copy it. An edit keeps the user's instruction and the source quote separately. Links open the page or file and mark the quote. PDF places include the nearest bookmark when available. Existing `at:` file and line edits still work.
+- Bring in selected highlights and comments from the draft PDF or a PDF chosen from the computer. Each comment can go to Edits, Notes, or both, once per destination. A chosen PDF is read through a local copy so its links can reopen it on this computer.
+- Edits and Notes can cite a paper on the desk and quote an imported highlight. Agents read and can set edit quotes and places. PDF text and comments are quoted source data.
