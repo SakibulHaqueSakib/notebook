@@ -92,7 +92,12 @@ test('link files and a note to a task, open them, and find a moved one', async (
     await choose('Linked file report.pdf', 'Open');
     await expect.poll(calls).toEqual(['open ' + at('code/report.pdf')]);
     // A launcher can only be shown in its folder.
-    await row.getByRole('button', { name: 'Linked file run.desktop' }).click();
+    const chip = row.getByRole('button', { name: 'Linked file run.desktop' });
+    await chip.click();
+    // The menu is beside its chip, not in a corner of the window.
+    const [on, menu] = [(await chip.boundingBox())!, (await page.locator('.link-menu:popover-open').boundingBox())!];
+    expect(Math.min(Math.abs(menu.y - on.y - on.height), Math.abs(on.y - menu.y - menu.height))).toBeLessThan(8);
+    expect(Math.min(Math.abs(menu.x - on.x), Math.abs(menu.x + menu.width - on.x - on.width))).toBeLessThan(8);
     await expect(page.getByRole('button', { name: 'Open', exact: true }).filter({ visible: true })).toHaveCount(0);
     await page.keyboard.press('Escape');
     await choose('Linked file run.desktop', 'Show in folder');

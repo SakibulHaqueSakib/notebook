@@ -16,6 +16,7 @@ All notable changes to Notebook are listed here.
 
 ### Fixed
 
+- The menu of a file or note linked to a task opened in the corner of the window. It now opens beside what you clicked.
 - On a phone, a note changed on both sides, or a copy brought in with other words, stopped with an error. It now gives a conflict to review, as on a computer.
 - If Notebook was stopped in the middle of a sync and you wrote on in a note that had just been sent, the next sync no longer makes a conflict of your own words.
 

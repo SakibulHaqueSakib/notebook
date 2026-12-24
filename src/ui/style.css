@@ -1015,6 +1015,13 @@ a:hover {
   min-width: 0;
 }
 
+/* Beside the chip that opens it (`popoverTarget` ties the two), and inside the window. */
+.menu-popover.link-menu {
+  margin-block: 4px;
+  position-area: block-end span-inline-end;
+  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+}
+
 .link-menu:popover-open {
   display: flex;
   flex-direction: column;
