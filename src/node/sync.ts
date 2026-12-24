@@ -156,10 +156,13 @@ export function conflictInfo(copyPath: string): { path: string; device: string; 
   return { path: match[1] + (match[6] ?? ''), device: match[2]!, at: match[3] + 'T' + match[4] + ':' + match[5] + ':00Z' };
 }
 
-/** Was this once the content of that file here, or a conflict copy of it? */
-export async function history(ctx: FileContext): Promise<(rel: string, version: Version) => boolean> {
-  const seen = new Set((await historyEntries(ctx)).map(e => originalPath(e.path) + '\n' + e.version));
-  return (rel, version) => seen.has(originalPath(rel) + '\n' + version);
+/** Was this once the content of that file here, or a conflict copy of it? `from`: and later than any of these. */
+export async function history(ctx: FileContext): Promise<(rel: string, version: Version, from?: (Version | null)[]) => boolean> {
+  const last = new Map((await historyEntries(ctx)).map((e, i) => [originalPath(e.path) + '\n' + e.version, i]));
+  return (rel, version, from = []) => {
+    const when = (v: Version | null) => last.get(originalPath(rel) + '\n' + v) ?? -1;
+    return when(version) >= 0 && from.every(v => v === version || when(v) < when(version));
+  };
 }
 /** The copy's version of a note, as a conflict of the one here. Once: a copy may be brought in again. */
 export async function keepBeside(ctx: FileContext, rel: string, file: RemoteFile, as = conflictPath(rel, 'copy', file.version)): Promise<void> {

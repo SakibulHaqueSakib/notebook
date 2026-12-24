@@ -1,4 +1,5 @@
-import { expect, test, vi } from 'vitest';
+/** Orders of events that a second look at box.ts found (each went wrong once). */
+import { afterEach, expect, test, vi } from 'vitest';
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -7,10 +8,12 @@ import { FolderRemote } from '../../src/node/remotes/folder';
 import { SyncService } from '../../src/node/sync';
 import { a, b, conflicts, device, dir, drop, must, phone, phoneFiles, place, quiet, same, start, storage, text, trouble, type } from './boxDesks';
 
+afterEach(() => { vi.useRealTimers(); });
+
 const note = (id: string, words: string) => `---\nid: ${id}\ndate: 2030-01-01\n---\n${words}\n`;
 const three = async () => { for (const name of ['here', 'there', 'both', 'gone']) await type(a, `Thoughts/${name}.md`, note(name, 'first')); };
 
-test('concurrent notes.zip with same number rolls phone back to older content and causes spurious conflict', async () => {
+test('two computers write the notes file with one number: the phone does not go back to the older one', async () => {
   await start(three);
   // B edits there.md, syncs with storage, and pauses right before storing notes.zip #N.
   await type(b, 'Thoughts/there.md', note('there', 'from b'));
@@ -35,14 +38,15 @@ test('concurrent notes.zip with same number rolls phone back to older content an
   await b.sync();
   await bWaiting;
   expect(paused).toBe(true);
-  // B's stale notes.zip #N (here.md = 'first') overwrote A's #N (here.md = 'from a') with the same number.
-  // Phone accepts the tie and rolls here.md back to 'first', turning its own continuation into a conflict!
+  // B's file, without A's words, has taken the place of A's.
   await phone.sync();
-  expect(await text(phone, 'Thoughts/here.md')).toBe(note('here', 'first'));
-  expect((await conflicts(phone)).map(([, words]) => words)).toEqual([note('here', 'from a + phone')]);
+  expect(await text(phone, 'Thoughts/here.md')).toBe(note('here', 'from a + phone'));
+  await quiet();
+  expect((await same())['Thoughts/here.md']).toBe(note('here', 'from a + phone'));
+  expect(await conflicts(phone)).toEqual([]);
 });
 
-test('reconnecting phone keeps stale deleted note from cached notes.zip across join', async () => {
+test('a phone connected again to new files sends a note they do not have', async () => {
   await start(three);
   // Delete gone.md on computer A, remove phone sync, and set up phone sync anew on a fresh computer (lower number).
   await drop(a, 'Thoughts/gone.md');
@@ -56,20 +60,18 @@ test('reconnecting phone keeps stale deleted note from cached notes.zip across j
   await b.sync();
   // Phone still has gone.md locally and reconnects to the three files.
   // join() says: "What is not there now is sent, not removed here."
-  // Because join() does not clear this.theirs before reloading notes.zip, stale gone.md stays in this.view,
-  // lands in base.json, is NOT sent during connectStorage, and is deleted on the next sync!
   phone.use();
   must(await new SyncService({ ...phone.ctx, why: 'sync' }, {
     deviceName: 'phone', manual: true,
     phoneFiles: () => new PhoneBox(phoneFiles()).remote(phone.ctx, 'phone'),
   }).connectStorage({ kind: 'box' }));
-  // gone.md was NOT sent to computers, and on the next sync it gets deleted on the phone!
   await phone.sync();
-  expect(await text(phone, 'Thoughts/gone.md')).toBeNull();
-  expect(await text(a, 'Thoughts/gone.md')).toBeNull();
+  expect(await text(phone, 'Thoughts/gone.md')).toBe(note('gone', 'first'));
+  await quiet();
+  expect((await same())['Thoughts/gone.md']).toBe(note('gone', 'first'));
 });
 
-test('reconnecting phone crashes or resurrects deleted note when missing locally across join', async () => {
+test('a phone connected again to new files does not bring back a note that both sides removed', async () => {
   await start(three);
   await drop(a, 'Thoughts/gone.md');
   await a.sync();
@@ -87,11 +89,12 @@ test('reconnecting phone crashes or resurrects deleted note when missing locally
     deviceName: 'phone', manual: true,
     phoneFiles: () => new PhoneBox(phoneFiles()).remote(phone.ctx, 'phone'),
   }).connectStorage({ kind: 'box' }));
-  // Stale gone.md from cached old notes.zip is resurrected onto the phone from local history!
-  expect(await text(phone, 'Thoughts/gone.md')).toBe(note('gone', 'first'));
+  expect(await text(phone, 'Thoughts/gone.md')).toBeNull();
+  await quiet();
+  expect(Object.keys(await same())).not.toContain('Thoughts/gone.md');
 });
 
-test('cloud serving old phone.zip under new stamp for over a minute makes computer miss phone edits forever', async () => {
+test('a cloud that gives the old phone file for minutes, but the new time: the change still arrives', async () => {
   await start(three);
   const patientA = device('a', 60_000);
   await type(phone, 'Thoughts/here.md', note('here', 'v1'));
@@ -108,10 +111,10 @@ test('cloud serving old phone.zip under new stamp for over a minute makes comput
   let now = Date.now();
   const spy = vi.spyOn(Date, 'now').mockImplementation(() => now);
   try {
-    // t = 0: computer reads old content under new stamp -> sure: false.
+    // t = 0: computer reads old content under the new stamp.
     await patientA.sync();
     expect(await text(patientA, 'Thoughts/here.md')).toBe(note('here', 'v1'));
-    // t = 65s: cloud still serves old content -> computer reads again -> sure: true!
+    // t = 65s: still the old content.
     now += 65_000;
     await patientA.sync();
     expect(await text(patientA, 'Thoughts/here.md')).toBe(note('here', 'v1'));
@@ -119,14 +122,11 @@ test('cloud serving old phone.zip under new stamp for over a minute makes comput
     trouble.old = undefined;
     now += 120_000;
     await patientA.sync();
-    now += 600_000;
-    await patientA.sync();
-    // Computer NEVER reads phone.zip #2!
-    expect(await text(patientA, 'Thoughts/here.md')).toBe(note('here', 'v1'));
+    expect(await text(patientA, 'Thoughts/here.md')).toBe(note('here', 'v2'));
   } finally { spy.mockRestore(); }
 });
 
-test('cloud serving old pictures.zip under new stamp for over a minute makes phone miss picture even on lookAnew', async () => {
+test('the same with the pictures, and Sync now looks at once', async () => {
   await start(three);
   a.use();
   await fs.mkdir(path.join(a.ctx.root, 'Media'));
@@ -168,14 +168,14 @@ test('cloud serving old pictures.zip under new stamp for over a minute makes pho
     expect(await text(phone, 'Media/b.png')).toBeNull();
     // Cloud now serves real pictures.zip under the same stamp.
     stale = false;
-    now += 120_000;
     await runPhone();
-    await runPhone(true); // Even Sync now (lookAnew, patience = 0) skips it!
     expect(await text(phone, 'Media/b.png')).toBeNull();
+    await runPhone(true);
+    expect((await fs.readFile(path.join(phone.ctx.root, 'Media', 'b.png'))).equals(picB)).toBe(true);
   } finally { spy.mockRestore(); }
 });
 
-test('corrupted payload in phone.zip is rejected by computer but accepted by phone recover, stalling delivery', async () => {
+test('a note damaged inside the phone file: the phone writes it again', async () => {
   await start(three);
   await type(phone, 'Thoughts/here.md', note('here', 'from phone'));
   await phone.sync();
@@ -184,15 +184,11 @@ test('corrupted payload in phone.zip is rejected by computer but accepted by pho
   const at = mixed.indexOf('desk/Thoughts/here.md') + 'desk/Thoughts/here.md'.length;
   mixed[at + 10]! ^= 255;
   await fs.writeFile(place('phone'), mixed);
-  // Computer checks every entry hash (check = true) and rejects phone.zip; phone recover() uses check = false
-  // and treats phone.zip as intact (lost = false), so phone never re-writes it and the edit never arrives!
   await quiet();
-  expect(await text(phone, 'Thoughts/here.md')).toBe(note('here', 'from phone'));
-  expect(await text(a, 'Thoughts/here.md')).toBe(note('here', 'first'));
-  expect(await text(b, 'Thoughts/here.md')).toBe(note('here', 'first'));
+  expect((await same())['Thoughts/here.md']).toBe(note('here', 'from phone'));
 });
 
-test('phone sync removed and set up again on another computer leaves a new phone edit permanently stuck', async () => {
+test('phone sync set up again on a computer that knows less: a new phone’s change arrives all the same', async () => {
   await start(three);
   // Phone sends 2 edits; only computer A takes them (A.taken = 2, B.taken = 0).
   await type(phone, 'Thoughts/here.md', note('here', 'p1'));
@@ -216,21 +212,11 @@ test('phone sync removed and set up again on another computer leaves a new phone
   await second.sync();
   // Computer A syncs: ignores phone.zip #1 (1 <= A.taken 2) and writes notes.zip with taken: 2, phone: P1.
   await a.sync();
-  // Now A, B, and second phone sync repeatedly without trouble: second phone's edit NEVER arrives!
-  for (let i = 0; i < 3; i++) {
-    await b.sync();
-    await second.sync();
-    await a.sync();
-  }
-  expect(await text(second, 'Thoughts/there.md')).toBe(note('there', 'from second phone'));
-  expect(await text(a, 'Thoughts/there.md')).toBe(note('there', 'first'));
-  expect(await text(b, 'Thoughts/there.md')).toBe(note('there', 'first'));
-  // Even remove() on A succeeds without warning about the unsynced phone change!
-  a.use();
-  expect(await a.box.remove(new FolderRemote(storage()).beside()!)).toEqual({ ok: true, value: null });
+  for (let i = 0; i < 3; i++) for (const one of [b, second, a]) await one.sync();
+  for (const one of [a, b, second]) expect(await text(one, 'Thoughts/there.md')).toBe(note('there', 'from second phone'));
 });
 
-test('phone reverting a note to a version in computer history during concurrent edit loses phone words without conflict', async () => {
+test('the phone goes back to older words while a computer writes on: a conflict, as with any words', async () => {
   await start(three);
   // Move both.md from 'first' to 'second' so 'first' is in A's local history.
   await type(a, 'Thoughts/both.md', note('both', 'second'));
@@ -247,12 +233,11 @@ test('phone reverting a note to a version in computer history during concurrent 
   trouble.old = undefined;
   await quiet();
   const desk = await same();
-  // Computer keeps 'third', and phone's concurrent revert to 'first' is silently dropped with no conflict copy!
   expect(desk['Thoughts/both.md']).toBe(note('both', 'third'));
-  expect(await conflicts(a)).toEqual([]);
+  expect((await conflicts(a)).map(([, words]) => words)).toEqual([note('both', 'first')]);
 });
 
-test('tidy deletes a computer-to-computer conflict copy matching an earlier phone version', async () => {
+test('a conflict between computers over words the phone once had is kept', async () => {
   await start(three);
   // Phone edits both.md -> 'v1', then -> 'v2', so A.sent['Thoughts/both.md'].past contains hash('v1').
   await type(phone, 'Thoughts/both.md', note('both', 'v1'));
@@ -263,37 +248,31 @@ test('tidy deletes a computer-to-computer conflict copy matching an earlier phon
   await phone.sync();
   await quiet();
   await same();
-  // Later, computer A reverts both.md -> 'v1' while computer B edits both.md -> 'v3'.
+  // The day after, A goes back to 'v1' while B writes 'v3'.
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 86_400_000 });
   await type(b, 'Thoughts/both.md', note('both', 'v3'));
   await b.sync();
   await type(a, 'Thoughts/both.md', note('both', 'v1'));
   await a.sync();
   await quiet();
   const desk = await same();
-  // Sync created a conflict copy of A's 'v1', and tidy() immediately deleted it!
   expect(desk['Thoughts/both.md']).toBe(note('both', 'v3'));
-  expect(await conflicts(a)).toEqual([]);
+  expect((await conflicts(a)).map(([, words]) => words)).toEqual([note('both', 'v1')]);
 });
 
-test('first phone reconnecting after second phone re-sends already-taken edit and resurrects deleted note on another computer', async () => {
+test('a phone connected again after another one does not send again what was taken from it', async () => {
   await start(three);
-  // Phone 1 edits here.md -> 'from p1' and syncs; A takes it (taken = 1, phone = P1). Phone 1 and B do not sync yet.
   await type(phone, 'Thoughts/here.md', note('here', 'from p1'));
   await phone.sync();
   await a.sync();
-  // Phone 2 connects, gets 'from p1', deletes here.md, and syncs; A takes it (taken = 2, phone = P2).
   const second = device('second phone');
   second.use();
   must(await new PhoneBox(phoneFiles('second phone')).first(second.ctx.root));
-  expect(await text(second, 'Thoughts/here.md')).toBe(note('here', 'from p1'));
-  await drop(second, 'Thoughts/here.md');
+  await type(second, 'Thoughts/here.md', note('here', 'from p2'));
   await second.sync();
   await a.sync();
-  // Computer B syncs now (never had 'from p1' in its local history).
+  // B never had the first phone's words.
   await b.sync();
-  expect(await text(b, 'Thoughts/here.md')).toBeNull();
-  // Phone 1 reconnects: notes.zip has phone = P2 !== P1, so Phone 1 never clears out['Thoughts/here.md'] (n = 1),
-  // and re-sends 'from p1' as phone.zip #3. Computer B takes it and resurrects the deleted note!
   phone.use();
   must(await new SyncService({ ...phone.ctx, why: 'sync' }, {
     deviceName: 'phone', manual: true,
@@ -301,5 +280,6 @@ test('first phone reconnecting after second phone re-sends already-taken edit an
   }).connectStorage({ kind: 'box' }));
   await b.sync();
   await quiet();
-  expect((await same())['Thoughts/here.md']).toBe(note('here', 'from p1'));
+  expect((await same())['Thoughts/here.md']).toBe(note('here', 'from p2'));
+  expect(await conflicts(a)).toEqual([]);
 });

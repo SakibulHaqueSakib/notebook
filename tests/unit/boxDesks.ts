@@ -123,7 +123,8 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   vi.unstubAllEnvs();
-  await fs.rm(dir, { recursive: true, force: true });
+  // A run may still be putting its last note away.
+  await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
 /** The desk that `fill` makes, on all three. */
