@@ -26,7 +26,7 @@
     "licenses": "node scripts/licenses.mjs",
     "test:deb": "bash scripts/test-deb.sh",
     "android:build": "bash scripts/android.sh build",
-    "android:test": "bash scripts/android.sh test",
+    "android:test": "bash scripts/android.sh build && bash scripts/android.sh test",
     "dist": "node scripts/licenses.mjs && electron-vite build && electron-builder --publish never"
   },
   "dependencies": {

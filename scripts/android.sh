@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # android.sh build: the installable debug app, in release/notebook-debug.apk
-# android.sh test:  installs that in an emulator without a window and drives it. Never touches a real phone.
+# android.sh test:  (npm run android:test builds it first) installs that in an emulator without a window and drives it. Never touches a real phone.
 # Needs Java 17 or later and the Android SDK (android/README.md says how to get it).
 set -euo pipefail
 cd "$(dirname "$0")/.."
