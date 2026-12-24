@@ -64,6 +64,4 @@ installed with the app, next to Chromium's own `LICENSES.chromium.html`.
 
 ## Before a release
 
-- Put the owner's name in `LICENSE`.
-- Set `homepage` in `package.json` and the maintainer address in `scripts/names.cjs`.
 - Buy signing certificates for Windows and macOS.

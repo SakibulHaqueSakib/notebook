@@ -18,7 +18,7 @@ module.exports = {
   artifactName: `${cli}-\${version}-\${arch}.\${ext}`,
   // Written into the packaged package.json, which Electron takes the app's name from.
   extraMetadata: { productName: name, desktopName: `${cli}.desktop` },
-  // The address is a placeholder, as is `homepage` in package.json: set the publisher's before release.
-  linux: { executableName: cli, maintainer: `${name} <noreply@example.invalid>` },
+  // GitHub's address for this account that takes no mail: a .deb must name one.
+  linux: { executableName: cli, maintainer: `${name} <SakibulHaqueSakib@users.noreply.github.com>` },
   deb: { packageName: cli },
 };
