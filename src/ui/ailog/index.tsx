@@ -14,6 +14,7 @@ import {
   report,
   Screen,
   Tag,
+  TwinMark,
   useApp,
   useData,
 } from '../parts';
@@ -42,6 +43,7 @@ function Entry({ entry, checks, shown }: { entry: AiLogEntry; checks: Task[]; sh
       </time>
       <div>
         {entry.project && <Tag>{entry.project}</Tag>}
+        <TwinMark of={entry} />
         <p className="ai-log-summary">{entry.done}</p>
         {checks.map((task) => (
           <label key={task.ref.line} className="ai-check-item">

@@ -65,7 +65,9 @@ Tasks.md                      loose tasks
   A task is addressed by note id + line + exact text. If that line no longer has that text, refuse with `changed` and reload. Never guess.
 - Changing one property or one task replaces only that property's or line's characters (use the YAML parser's source ranges, never
   re-write the whole block). Everything else stays byte for byte: comments, quotes, unknown properties, CRLF, BOM, final newline.
-- Two files with the same `id`: both are listed as broken until the user fixes it. Files with `(conflict ` in the name are not notes; only the conflict list shows them.
+- Two files with the same `id` (a note renamed on one computer, and changed or renamed on another): both are in every list, marked, and are one conflict
+  in the conflict screen: Keep this one, Keep that one (the other goes to local history), or Keep both (one of them gets a new `id`). Nothing is merged or removed by itself.
+  The first by path answers to the `id`; a task that is in both counts once. (User, 24 Dec 2026, for 0.3; before, both were hidden as broken.) Files with `(conflict ` in the name are not notes; only the conflict list shows them.
 - `log_done` with a check writes the check as a task line in that AI log note.
 - `zoteroKeys` entries are `KEY` (My Library) or `<groupId>/KEY`.
 - A file with broken properties is shown with a plain message and never rewritten until fixed.
@@ -112,6 +114,8 @@ Content is identified by the SHA-256 of its bytes. `base` is the last agreed sta
 4. Both changed and one is absent: the existing version wins.
 5. Both changed, different content: `Highlights/*.json` takes the later import (the other goes to history). Any other file keeps both: the remote version keeps the
    name, the local one becomes `name (conflict DEVICE YYYY-MM-DD HHMM <first 6 of hash>).md` and is uploaded too.
+What belongs to a paper (highlights, summaries) is found by the paper's id, never by file name: it stays while its paper stays, under whatever name.
+If two computers each keep another of two files with one `id`, both come back. Removals come last in a run, so a renamed note is there before its old name goes.
 Removing means moving to local history, or to the remote `.notebook-trash/`.
 
 Safety rules, each with a test:
@@ -119,7 +123,7 @@ Safety rules, each with a test:
   run, otherwise stop: this catches an unmounted or empty folder and a wrong folder. Connecting to a folder with another desk's id is refused.
 - **First connection** starts from an empty `base`, so it never removes anything. The user first sees how many files go up, come down and differ, and confirms.
 - **Listing errors stop the run.** Each file that looks deleted on the remote is checked again by name before anything is removed.
-- **Many removals.** If a run would remove more than max(5, min(20, 10 % of files)), stop and ask; the approval covers exactly that list.
+- **Many removals.** If a run would remove more than max(5, min(20, 10 % of files)), stop and ask; the approval covers exactly that list. A note that goes on under a new name is no removal.
 - **Folder remote has no locks.** To replace or remove a remote file: write the new one as a temp file, move the old one into the trash, hash what was moved. If it
   is not the version we planned on, another computer was faster: keep its bytes as a conflict file. Then rename the temp file into place and read it back. On mounts without hard links, there is a short gap before rename in which both computers retain their own version in local history.
 - **Crash at any point.** Steps are ordered so that a copy of every version exists before one is replaced; `base` for a path is written last; names of conflict and trash files come

@@ -1,7 +1,7 @@
 /** The tree, and next to it the papers on your desk or in one collection. */
 import { useCallback, useState, type ReactNode } from 'react';
-import type { Desk, PaperCard, PaperRef, PaperStatus, ZoteroPaper, ZoteroRef } from '../../shared/types';
-import { Button, Empty, ErrorLine, Loading, onPhone, plural, Screen, Segmented, Splitter, Tag, useApp, useData, usePane } from '../parts';
+import type { Desk, PaperCard, PaperRef, PaperStatus, Twin, ZoteroPaper, ZoteroRef } from '../../shared/types';
+import { Button, Empty, ErrorLine, Loading, onPhone, plural, Screen, Segmented, Splitter, Tag, TwinMark, useApp, useData, usePane } from '../parts';
 import { CheckZotero, ImportButton, StatusPicker, ZoteroButton } from './bits';
 import { collectionId, Tree } from './Tree';
 
@@ -26,7 +26,7 @@ const loadLibrary = async (desk: Desk) => {
 };
 
 /** A row in either list. */
-interface Item {
+interface Item extends Twin {
   key: string;
   ref: PaperRef;
   title: string;
@@ -45,6 +45,7 @@ interface Item {
 
 const fromCard = (p: PaperCard): Item => ({
   key: p.id ?? p.title,
+  twin: p.twin,
   ref: p.id ? { id: p.id } : { zotero: p.zoteroKeys[0]! },
   title: p.title,
   authors: p.authors,
@@ -62,6 +63,7 @@ const fromCard = (p: PaperCard): Item => ({
 
 const fromZotero = (z: ZoteroPaper, card: PaperCard | undefined): Item => ({
   key: `${z.ref.groupId ?? 0}/${z.ref.key}`,
+  twin: card?.twin,
   ref: { zotero: z.ref },
   title: z.title,
   authors: z.authors,
@@ -102,6 +104,7 @@ function Row({ item, mine }: { item: Item; mine: boolean }) {
           {item.tags.map((tag) => (
             <Tag key={tag}>{tag}</Tag>
           ))}
+          <TwinMark of={item} />
         </div>
       </div>
       <div className="paper-row-actions">

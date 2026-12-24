@@ -7,6 +7,9 @@ const folders: Record<string, NoteKind> = { Thoughts: 'thought', Meetings: 'meet
 export const kindOf = (path: string): NoteKind | undefined => path === 'Tasks.md' ? 'tasks' : /^(?:[^/]+)\/[^/]+\.md$/.test(path) && !path.includes('(conflict ') && !ignoredPath(path) ? folders[path.split('/')[0]!] : undefined;
 /** The file a sync conflict copy was made from; other paths stay as they are. */
 export const originalPath = (path: string) => path.replace(/ \(conflict [^/]*\)(?=\.[^./]*$|$)/, '');
+/** The id a second file of one note has on the screens (`Twin`), and the id in the file. */
+export const twinId = (id: string, path: string) => id + '?file=' + path;
+export const ownId = (id: string) => id.split('?file=')[0]!;
 export type Properties = Record<string, unknown>;
 export interface ParsedNote extends Note {
   raw: string;

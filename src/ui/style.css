@@ -912,6 +912,20 @@ dialog.modal-dialog:has(.file-view) {
   color: var(--accent-text);
 }
 
+/* `span`, so that it also holds in a row that lays out its own spans. */
+span.twin-mark {
+  display: inline-block;
+  align-self: flex-start;
+  max-width: 100%;
+  height: auto;
+  line-height: 18px;
+  background: var(--warning-bg);
+  border-color: var(--warning-border);
+  color: var(--warning-text);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* Task Rows */
 .task-row {
   display: grid;

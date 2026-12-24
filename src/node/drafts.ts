@@ -6,7 +6,7 @@ import { deskIdForVersion } from '../shared/app';
 import { pdfCopy } from '../shared/draftSource';
 import { diffLines, hunks } from '../core/diff';
 import { captureSources, draftNotes, setDraftNotes } from '../core/drafts';
-import { setBody, type ParsedNote, type Properties } from '../core/notes';
+import { ownId, setBody, type ParsedNote, type Properties } from '../core/notes';
 import { tasksIn } from '../core/tasks';
 import { buildDir, draftsStateDir, editable, findMain, hiddenPath, isFolder, KEPT, listProject, MAX_FILES, readLinks, readProjectText, Unreadable, writeLinks, type Link } from './draftFiles';
 import { atomicWrite, hashBytes, historyRoom, inside, readBytes, removeFile, replaceFile, safePath, stateDir, validateRelative, withLock, type FileContext } from './files';
@@ -23,7 +23,8 @@ const ok = <T>(value: T): Result<T> => ({ ok: true, value });
 const fail = (code: ProblemCode, message: string): Result<never> => ({ ok: false, problem: { code, message } });
 const gone = () => fail('notFound', 'That draft is no longer there.');
 const noFolder = () => fail('notFound', 'The folder of this draft is not on this computer.');
-const versionsPath = (id: NoteId) => {
+const versionsPath = (twin: NoteId) => {
+  const id = ownId(twin);
   if (!/^[a-zA-Z0-9_-]+$/.test(id)) throw new Error('The id of this draft cannot be used as a folder name.');
   return 'Drafts/versions/' + id;
 };
@@ -48,7 +49,7 @@ export function draftNote(n: ParsedNote): DraftNote {
   const text = (key: string) => typeof n.properties[key] === 'string' ? n.properties[key] : '';
   const tasks = tasksIn(n);
   return {
-    id: n.id, title: n.title, kind: (text('kind') || 'other') as DraftNote['kind'], status: (text('status') || 'writing') as DraftNote['status'],
+    id: n.id, twin: n.twin, title: n.title, kind: (text('kind') || 'other') as DraftNote['kind'], status: (text('status') || 'writing') as DraftNote['status'],
     venue: text('venue'), due: text('due') || null, work: text('work'), body: draftNotes(n.body), version: n.version,
     openEdits: tasks.filter(t => !t.done).length, doneEdits: tasks.filter(t => t.done).length,
   };
@@ -70,7 +71,7 @@ export function draftService(deps: DraftDeps) {
   const userOnly = () => fail('notAllowed', 'Only the user can do this, in the app.');
 
   async function linkOf(ctx: FileContext, id: NoteId): Promise<Link | undefined> {
-    return (await readLinks(ctx.deskId))[id];
+    return (await readLinks(ctx.deskId))[ownId(id)];
   }
   /** The linked folder if it is there; null if none or missing. */
   async function folderOf(ctx: FileContext, id: NoteId): Promise<string | null> {
@@ -95,13 +96,13 @@ export function draftService(deps: DraftDeps) {
     const chosen = link?.pdf ?? (main ? main.replace(/\.(tex|ltx)$/i, '.pdf') : null);
     const theirs = folder && chosen && !hiddenPath(chosen) && /\.pdf$/i.test(chosen)
       ? await safePath(folder, chosen).then(async full => ({ file: chosen, full, ...await stamp(full) }), () => null) : null;
-    const madeFile = path.join(buildDir(ctx.deskId, id), 'draft.pdf');
+    const madeFile = path.join(buildDir(ctx.deskId, ownId(id)), 'draft.pdf');
     const made = await stamp(madeFile);
     if (theirs?.version && (link?.pdf || !made || theirs.time! > made.time)) return { root: folder!, rel: theirs.file, at: theirs.at!, version: theirs.version, made: false };
     return made ? { root: path.dirname(madeFile), rel: 'draft.pdf', at: made.at, version: made.version, made: true } : null;
   }
   async function lastBuild(ctx: FileContext, id: NoteId): Promise<DraftBuild | null> {
-    try { return JSON.parse(await fs.readFile(path.join(buildDir(ctx.deskId, id), 'result.json'), 'utf8')) as DraftBuild; }
+    try { return JSON.parse(await fs.readFile(path.join(buildDir(ctx.deskId, ownId(id)), 'result.json'), 'utf8')) as DraftBuild; }
     catch { return null; }
   }
   async function manifest(ctx: FileContext, id: NoteId, name: string): Promise<KeptVersion | null> {
@@ -133,6 +134,7 @@ export function draftService(deps: DraftDeps) {
       });
     },
     async updateDraft(id, { title, body, version, expected, deskId, ...props }) {
+      if (props.work) props.work = ownId(props.work);
       if (!body) return deps.update(id, 'draft', props, draftNote, undefined, title, { version, expected, deskId });
       return mutate(async (ctx, idx) => {
         const n = note(idx, id);
@@ -153,7 +155,7 @@ export function draftService(deps: DraftDeps) {
       return {
         draft: draftNote(n), edits: tasksIn(n), folder: link?.folder ?? null, found: !!listed, files: listed?.files ?? [], moreFiles: !!listed?.more,
         main, engine: link?.engine ?? 'pdflatex', pdfFile: link?.pdf ?? null, pdf: pdf && { version: pdf.version, at: pdf.at, made: pdf.made },
-        build: await lastBuild(ctx, id), building: building.has(id), boxed: !!await sandbox(), versions: await versions(ctx, id),
+        build: await lastBuild(ctx, id), building: building.has(ownId(id)), boxed: !!await sandbox(), versions: await versions(ctx, id),
       };
     },
     async linkDraftFolder(id, chosen) {
@@ -171,7 +173,8 @@ export function draftService(deps: DraftDeps) {
           if (inside(folder, other) || inside(other, folder)) return fail('invalid', 'Choose a folder outside your desk, its storage and the app’s own files.');
         }
         const links = await readLinks(ctx.deskId);
-        if (links[id]?.folder !== folder) links[id] = { folder, engine: links[id]?.engine };
+        const own = ownId(id);
+        if (links[own]?.folder !== folder) links[own] = { folder, engine: links[own]?.engine };
         await writeLinks(ctx.deskId, links);
         return ok(null);
       });
@@ -179,13 +182,13 @@ export function draftService(deps: DraftDeps) {
     async setDraftFiles(id, { main, pdf, engine }) {
       if (who === 'agent') return userOnly();
       return mutate(async ctx => {
-        const links = await readLinks(ctx.deskId), link = links[id];
+        const links = await readLinks(ctx.deskId), link = links[ownId(id)];
         const folder = await folderOf(ctx, id);
         if (!link || !folder) return noFolder();
         const files = main || pdf ? (await listProject(folder)).files : [];
         const listed = (file: string, type: RegExp) => type.test(file) && files.some(f => f.file === file);
         if (main && !listed(main, /\.(tex|ltx)$/i) || pdf && !listed(pdf, /\.pdf$/i)) return fail('notFound', 'That file is not in the folder.');
-        links[id] = { ...link, ...(main && { main }), ...(pdf !== undefined && { pdf }), ...(engine && { engine }) };
+        links[ownId(id)] = { ...link, ...(main && { main }), ...(pdf !== undefined && { pdf }), ...(engine && { engine }) };
         await writeLinks(ctx.deskId, links);
         return ok(null);
       });
@@ -236,9 +239,9 @@ export function draftService(deps: DraftDeps) {
       const found = await open(id);
       if (!found) return gone();
       const { ctx, link } = found;
-      if (building.has(id)) return fail('busy', 'This PDF is already being made.');
+      if (building.has(ownId(id))) return fail('busy', 'This PDF is already being made.');
       const controller = new AbortController();
-      building.set(id, controller);
+      building.set(ownId(id), controller);
       try {
         const folder = link && await folderOf(ctx, id);
         if (!folder) return noFolder();
@@ -247,7 +250,7 @@ export function draftService(deps: DraftDeps) {
         if (!main) return fail('notFound', 'No main .tex file: none has a \\documentclass line.');
         const prefix = path.posix.dirname(main) === '.' ? '' : path.posix.dirname(main) + '/';
         const subfolders = [...new Set(files.filter(f => f.file.startsWith(prefix)).map(f => path.posix.dirname(f.file.slice(prefix.length))).filter(d => d !== '.'))];
-        const dir = buildDir(ctx.deskId, id);
+        const dir = buildDir(ctx.deskId, ownId(id));
         notify();
         // The app and an agent may build at once, so each has its own working folder.
         const build = await makePdf({ folder, desk: ctx.root, main, engine: link.engine ?? 'pdflatex', subfolders, dir: path.join(dir, who), pdf: path.join(dir, 'draft.pdf'), signal: controller.signal });
@@ -256,12 +259,12 @@ export function draftService(deps: DraftDeps) {
       } catch (error) {
         return fail(error instanceof CannotBuild ? 'invalid' : 'storage', error instanceof Error ? error.message : 'Could not make the PDF.');
       } finally {
-        building.delete(id);
+        building.delete(ownId(id));
         notify();
       }
     },
     async cancelDraftPdf(id) {
-      building.get(id)?.abort();
+      building.get(ownId(id))?.abort();
       return ok(null);
     },
     async addDraftSources(id, entries, version) {

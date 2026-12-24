@@ -20,6 +20,13 @@
 .conflict-list { list-style: none; margin: 0; padding: 0; }
 .conflict { margin-bottom: var(--space-6); }
 .conflict .diff-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.conflict-why { margin: 0 0 var(--space-3); font-size: var(--text-sm); color: var(--text-secondary); }
+.conflict .diff-body { font-family: var(--font-sans); font-size: var(--text-sm); }
+.diff-props { margin: 0 0 var(--space-3); padding-bottom: var(--space-3); border-bottom: 1px solid var(--border-subtle); }
+.diff-props > div { display: grid; grid-template-columns: minmax(80px, 30%) minmax(0, 1fr); gap: var(--space-2); padding: 2px 6px; border-radius: 2px; }
+.diff-props dt { color: var(--text-muted); }
+.diff-props .diff-line--changed dt { color: inherit; }
+.diff-props dd { margin: 0; overflow-wrap: anywhere; }
 .diff-grid > * { min-width: 0; }
 .diff-body { max-height: 320px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 

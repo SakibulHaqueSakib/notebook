@@ -78,6 +78,7 @@ export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
       sources: z
         .array(z.enum(['loose', 'thought', 'meeting', 'work', 'paper', 'ai', 'draft']))
         .optional(),
+      noteId: id.optional(),
       includeDone: z.boolean().optional(),
     }),
   ]),

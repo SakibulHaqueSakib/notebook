@@ -277,10 +277,10 @@ function sample() {
       copyPath: `Meetings/Lab meeting (conflict Laptop ${day(-1)} 1810 3fa9c1).md`,
       device: 'Laptop',
       at: at(-1, '18:10'),
-      text: '## Notes\n\nWritten on the office computer.\n',
+      text: `---\nid: meeting-9\ndate: ${day(-2)}\nwith: [Sam]\n---\n## Notes\n\nWritten on the office computer.\n`,
       version: 'original-version',
       copyVersion: 'copy-version',
-      copyText: '## Notes\n\nWritten on the laptop, on the train.\n',
+      copyText: `---\nid: meeting-9\ndate: ${day(-2)}\nwith: [Sam, Kim]\n---\n## Notes\n\nWritten on the laptop, on the train.\n`,
     },
   ];
 
@@ -603,11 +603,11 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
       codex: '[mcp_servers.notebook]\ncommand = "/demo/notebook"\nargs = ["mcp"]',
     }),
 
-    listTasks: async ({ sources, includeDone }) =>
+    listTasks: async ({ sources, noteId, includeDone }) =>
       tasks
         .filter((t) => includeDone || !t.done)
         .map(toTask)
-        .filter((t) => !sources || sources.includes(t.source.kind))
+        .filter((t) => (!sources || sources.includes(t.source.kind)) && (!noteId || t.source.noteId === noteId))
         .sort(byDue),
     addTask: async ({ text, due, noteId, paper, links, ...source }) => {
       const refused = needDesk();

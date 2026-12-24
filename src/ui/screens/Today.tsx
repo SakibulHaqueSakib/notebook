@@ -16,6 +16,7 @@ import {
   Splitter,
   TaskRow,
   today,
+  twinWords,
   useApp,
   useData,
   usePane,
@@ -121,7 +122,7 @@ function Work({ title, items, limit, empty, sub }: { title: string; items: WorkI
             key={item.id}
             to={noteRoute('work', item.id)}
             title={item.title}
-            sub={[item.area, sub(item)].filter(Boolean).join(' · ')}
+            sub={[item.area, sub(item), twinWords(item)].filter(Boolean).join(' · ')}
             right={workTasks(item)}
           />
         ))}
@@ -183,7 +184,7 @@ const paperRow = (paper: PaperCard) => (
     key={paper.id}
     to={paper.id ? { screen: 'papers', paper: { id: paper.id } } : { screen: 'papers' }}
     title={paper.title}
-    sub={[paper.authors.slice(0, 2).join(' & '), paper.year, paper.hasNotes ? '' : 'no notes yet'].filter(Boolean).join(' · ')}
+    sub={[paper.authors.slice(0, 2).join(' & '), paper.year, paper.hasNotes ? '' : 'no notes yet', twinWords(paper)].filter(Boolean).join(' · ')}
   />
 );
 
@@ -342,7 +343,7 @@ export function Today() {
                         key={note.id}
                         to={note.to}
                         title={note.title}
-                        sub={note.sub}
+                        sub={[note.sub, twinWords(note)].filter(Boolean).join(' · ')}
                         right={note.date === today() ? 'Today' : shortDate(note.date)}
                       />
                     ))}

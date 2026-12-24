@@ -22,6 +22,16 @@ All notable changes to Notebook are listed here.
 - A desk folder that was moved by hand, or is on a disk that is not connected, is said at start, with **Find it…** and **Try again**.
 - “Storage holds a different desk” now says what it means, shows which notes the other desk lacks, and offers **Open that desk here**.
 - The folder suggested for a new desk is always a free one (**Notebook**, **Notebook 2**, …).
+- **A note renamed on one computer and changed on another** no longer disappears from the lists. Both files are shown, marked **In two files**, and **Sync conflicts** lets you keep one or both. Versions before 0.3 still hide both until you have chosen.
+- The conflict screen shows a note as its words and its properties by name, not as the text of the file.
+- With **Only when I press Sync**, the side bar names conflicts before the changes that wait.
+
+### Fixed
+
+- A paper whose file was renamed keeps its highlights and summaries when another computer removes the paper, in sync and in copies by hand.
+- Renaming many notes at once no longer asks you to approve removals.
+- **Keep both** gives the second note a title of its own, also when its title is not its file name.
+- The time of the last sync stays when you change **When to sync**.
 
 ## 0.2.1 — 2026-12-24
 

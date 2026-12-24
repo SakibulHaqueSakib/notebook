@@ -1,6 +1,6 @@
 /** Small shared pieces: icon, button, tag, status mark, segmented control, screen frame. */
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
-import type { PaperStatus } from '../../shared/types';
+import type { PaperStatus, Twin } from '../../shared/types';
 
 const ICONS = {
   desk: 'M3 2.5h10a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1ZM6 2.5v11M8.5 6h3.5M8.5 8.5h2.5',
@@ -172,4 +172,10 @@ export function Screen({
       )}
     </section>
   );
+}
+
+/** A note renamed on one computer and changed on another: two files until the user chooses, under Sync conflicts. */
+export const twinWords = ({ twin }: Twin) => (twin ? `In two files: ${twin.replace(/\.md$/, '')}` : '');
+export function TwinMark({ of }: { of: Twin }) {
+  return of.twin ? <span className="tag twin-mark">{twinWords(of)}</span> : null;
 }

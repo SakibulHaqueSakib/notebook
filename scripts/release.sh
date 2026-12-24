@@ -106,8 +106,17 @@ cmd_notes() {
   deb=$(one_file "$files_dir" '*.deb')
   appimage=$(one_file "$files_dir" '*.AppImage')
   exe=$(one_file "$files_dir" '*.exe')
-  dmg_arm64=$(one_file "$files_dir" '*-arm64.dmg')
-  dmg_x64=$(one_file "$files_dir" '*-x64.dmg')
+  local mac="- **macOS**: not in this version yet; its tests did not finish."
+  if list_installers "$files_dir" | grep -q '\.dmg$'; then
+    dmg_arm64=$(one_file "$files_dir" '*-arm64.dmg')
+    dmg_x64=$(one_file "$files_dir" '*-x64.dmg')
+    mac="- **macOS**: \`$dmg_arm64\` for an Apple chip, \`$dmg_x64\` for an Intel Mac. Open the \`.dmg\` and drag **Notebook** into **Applications**. The app is not signed, so macOS stops it the first time:
+  1. Open **Notebook** from Applications. Click **Done**, not **Move to Trash**.
+  2. Open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to Notebook.
+  3. Click **Open** and confirm.
+
+  If macOS says instead that the app is damaged, run \`xattr -dr com.apple.quarantine /Applications/Notebook.app\` once in Terminal and open it again."
+  fi
 
   changes=$(extract_changelog "$version" "$changelog")
 
@@ -128,12 +137,7 @@ These installers are not signed yet.
 - **Linux (Ubuntu / Debian)**: \`$deb\` — install with \`sudo apt install ./$deb\` (also puts \`notebook\` on your \`PATH\`).
 - **Linux (other)**: \`$appimage\` — run \`chmod +x $appimage\` and start it. Ubuntu 23.10+ blocks its sandbox; use the \`.deb\` there.
 - **Windows**: \`$exe\` — installs for you alone, without administrator rights. On the first run, click **More info**, then **Run anyway**.
-- **macOS**: \`$dmg_arm64\` for an Apple chip, \`$dmg_x64\` for an Intel Mac. Open the \`.dmg\` and drag **Notebook** into **Applications**. The app is not signed, so macOS stops it the first time:
-  1. Open **Notebook** from Applications. Click **Done**, not **Move to Trash**.
-  2. Open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to Notebook.
-  3. Click **Open** and confirm.
-
-  If macOS says instead that the app is damaged, run \`xattr -dr com.apple.quarantine /Applications/Notebook.app\` once in Terminal and open it again.
+$mac
 
 ### SHA-256
 

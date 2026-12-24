@@ -111,6 +111,15 @@ test('a conflict shows both versions and is solved', async () => {
   await expect(page.getByRole('region', { name: 'Synced version' })).toContainText('office computer');
   await expect(page.getByRole('region', { name: 'Version from Laptop' })).toContainText('on the train');
   await expect(page.locator('.conflict .diff-line').first()).toHaveCSS('display', 'block');
+  // Properties by name; the text at the top of the file is not for reading.
+  const laptop = page.getByRole('region', { name: 'Version from Laptop' });
+  await expect(laptop.locator('.diff-props .diff-line--changed')).toHaveText('WithSam, Kim');
+  await expect(laptop).not.toContainText('---');
+  await expect(laptop).not.toContainText('meeting-9');
+  if (process.env['SHOTS']) {
+    await page.setViewportSize({ width: 1000, height: 860 });
+    await page.screenshot({ path: join(process.env['SHOTS'], 'conflict.png') });
+  }
   const found: string[] = [];
   await axe('conflict', found);
   expect(found).toEqual([]);

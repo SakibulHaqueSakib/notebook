@@ -52,8 +52,18 @@ export interface BodyEdit {
 
 export type NoteKind = 'thought' | 'meeting' | 'work' | 'paper' | 'aiLog' | 'tasks' | 'summary' | 'draft';
 
+/**
+ * A note renamed on one computer and changed on another is in two files with one `id`. Both are listed
+ * until the user chooses (`SyncConflict.twin`). The first by path has that id here; another one gets an id of
+ * its own for as long as it lasts (`twinId`), which is never written to a file.
+ */
+export interface Twin {
+  /** Set while another file holds this note too: the name of this one's file. */
+  twin?: string;
+}
+
 /** Any note, raw. For "open source note" and the agents' `read_note`. */
-export interface Note {
+export interface Note extends Twin {
   /** On a summary, the paper this file belongs to. */
   paperId?: NoteId;
   id: NoteId;
@@ -142,6 +152,8 @@ export type TaskLink = { file: string; line: number | null } | { note: NoteId };
 export interface TaskFilter {
   /** Omit for all sources. */
   sources?: TaskSourceKind[];
+  /** Only the tasks of this note, and all of them. Without it, a task in two files of one note is given once. */
+  noteId?: NoteId;
   /** Omit or false: open tasks only. True: open and done. */
   includeDone?: boolean;
 }
@@ -165,7 +177,7 @@ export interface NewTask {
 
 export type WorkStatus = 'now' | 'next' | 'later' | 'done';
 
-export interface WorkItem {
+export interface WorkItem extends Twin {
   id: NoteId;
   title: string;
   status: WorkStatus;
@@ -207,7 +219,7 @@ export interface WorkPatch extends PropertyEdit {
 
 // ---------- Meetings and thoughts ----------
 
-export interface Meeting {
+export interface Meeting extends Twin {
   id: NoteId;
   title: string;
   date: IsoDate;
@@ -232,7 +244,7 @@ export interface MeetingPatch extends PropertyEdit {
   body?: BodyEdit;
 }
 
-export interface Thought {
+export interface Thought extends Twin {
   id: NoteId;
   title: string;
   date: IsoDate;
@@ -298,7 +310,7 @@ export interface PaperTextSource {
 export interface PaperNotesSource { myNotes: string; imported: ImportedNote | null; legend: Legend; source: string }
 export interface AiRequest { paper: PaperCard; of: SummaryKind; steps: string[] }
 
-export interface PaperCard {
+export interface PaperCard extends Twin {
   aiNotes?: 'wanted' | null;
   aiFullText?: 'wanted' | null;
   /** null while there is no paper file. */
@@ -499,7 +511,7 @@ export interface VaultImportReport {
 
 // ---------- AI log and agent changes ----------
 
-export interface AiLogEntry {
+export interface AiLogEntry extends Twin {
   id: NoteId;
   when: IsoDateTime;
   done: string;
@@ -599,6 +611,11 @@ export interface SyncConflict {
   copyText: string;
   version: Version | null;
   copyVersion: Version;
+  /**
+   * Not a conflict copy: `path` and `copyPath` are two files of one note, renamed on one computer and changed
+   * on another. `at` here is when `path` was saved on this computer, `at` above the same of `copyPath`.
+   */
+  twin?: { at: IsoDateTime };
 }
 
 /** What a first connection would do. It never removes anything. */
@@ -632,7 +649,7 @@ export interface Overview {
   thoughts: Thought[];
 }
 
-export interface SearchHit {
+export interface SearchHit extends Twin {
   paperId?: NoteId;
   kind: NoteKind;
   id: NoteId;
@@ -884,7 +901,7 @@ export interface DraftCapture extends DraftSource {
 }
 
 /** `Drafts/<name>.md`. */
-export interface DraftNote {
+export interface DraftNote extends Twin {
   id: NoteId;
   title: string;
   kind: DraftKind;

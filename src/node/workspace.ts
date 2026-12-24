@@ -2,7 +2,7 @@ import { watch } from 'node:fs';
 import { readdir, mkdir } from 'node:fs/promises';
 import { basename, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { kindOf, parseNote } from '../core/notes';
+import { kindOf, parseNote, twinId } from '../core/notes';
 import type { ParsedNote } from '../core/notes';
 import type { BrokenFile } from '../shared/types';
 import { APP_NAME, DESK_VERSION } from '../shared/app';
@@ -65,14 +65,15 @@ export async function indexWorkspace(ctx: FileContext): Promise<WorkspaceIndex> 
       } catch { broken.push({ path, message: 'Cannot read file.' }); }
     }));
   }
-  const counts = new Map<string, number>();
-  for (const note of notes) counts.set(note.id, (counts.get(note.id) ?? 0) + 1);
-  const valid = notes.filter(n => {
-    if (counts.get(n.id) === 1) return true;
-    broken.push({ path: n.path, message: 'Another note has the same id.' });
-    return false;
-  });
-  return { notes: valid.sort((a,b) => a.path.localeCompare(b.path)), broken };
+  // Files with one id: the first by path has it, on every computer alike.
+  const first = new Map<string, ParsedNote>();
+  for (const note of notes.sort((a, b) => a.path < b.path ? -1 : 1)) {
+    const other = first.get(note.id);
+    if (!other) { first.set(note.id, note); continue; }
+    for (const n of [other, note]) n.twin = n.path.split('/').at(-1)!;
+    note.id = twinId(note.id, note.path);
+  }
+  return { notes: notes.sort((a,b) => a.path.localeCompare(b.path)), broken };
 }
 export function watchWorkspace(ctx: Pick<FileContext, 'root'>, listener: () => void, wanted?: (name: string) => boolean): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;

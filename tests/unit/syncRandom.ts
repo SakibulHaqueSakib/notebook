@@ -14,7 +14,7 @@ const ROUNDS = 100;
 
 /**
  * 500 seeded rounds in all: `sync-random-1` to `-5` each run 100 of them side by side.
- * Both computers save Tasks.md, papers and meetings, also while files travel; conflicts are decided at random.
+ * Both computers save, rename and remove Tasks.md, papers and meetings, also while files travel; conflicts are decided at random.
  * After every round each version ever saved is on a desk, in a conflict, in Older versions or in the storage trash.
  */
 export const randomRounds = (start: number, alternative?: { remote: () => Remote; bytes: () => Buffer[] }) => test('two computers, seeded rounds with typing during transfers: every version stays findable (seed ' + start + ')', async () => {
@@ -92,10 +92,38 @@ export const randomRounds = (start: number, alternative?: { remote: () => Remote
     const notes = (await listFolder(context.root)).filter(rel => /^(Papers|Meetings)\/(?!.*\(conflict ).*\.md$/.test(rel));
     const rel = notes[random(notes.length || 1)];
     if (!rel) return;
-    // Now and then a rename in place of a removal.
-    const to = rel.slice(0, rel.indexOf('/') + 1) + 'r' + random(2) + '.md';
-    if (random(3) === 0 && !await readBytes(context.root, to)) await put(context, to, (await readBytes(context.root, rel))!.bytes.toString());
     await del(context, rel);
+  }
+  /** As in the app: the note under its new name first, then the old name goes. Now and then with new words. */
+  async function rename(index: number): Promise<void> {
+    use(index);
+    const context = contexts[index]!;
+    const notes = (await listFolder(context.root)).filter(rel => /^(Papers|Meetings)\/(?!.*\(conflict ).*\.md$/.test(rel));
+    const rel = notes[random(notes.length || 1)];
+    if (!rel) return;
+    const to = rel.slice(0, rel.indexOf('/') + 1) + ['a', 'b', 'r0', 'r1', 'r2'][random(5)] + '.md';
+    if (await readBytes(context.root, to)) return;
+    const words = (await readBytes(context.root, rel))!.bytes.toString();
+    const token = 'typed-' + ++counter + '-' + index + '!';
+    const more = random(3) === 0;
+    if (more) typed.add(token);
+    await put(context, to, more ? words + token + '\n' : words);
+    await del(context, rel);
+    renamed++;
+  }
+  let renamed = 0, twins = 0;
+  /** No note is out of sight: each file is in a list, and two files of one note are a conflict. */
+  async function inSight(index: number): Promise<void> {
+    use(index);
+    const desk = desks[index]!;
+    const files = (await listFolder(contexts[index]!.root)).filter(rel => /^Meetings\/(?!.*\(conflict ).*\.md$/.test(rel));
+    const meetings = await desk.listMeetings();
+    expect(await desk.listBrokenFiles()).toEqual([]);
+    expect(meetings).toHaveLength(files.length);
+    expect(new Set(meetings.map(m => m.id)).size).toBe(files.length);
+    const pairs = (await syncs[index]!.listConflicts()).filter(c => c.twin);
+    expect(pairs.length > 0).toBe((await desk.listMeetings()).some(m => m.twin) || !!pairs.find(c => c.path.startsWith('Papers/')));
+    twins += pairs.length;
   }
 
   const words = new Map<string, string[]>();
@@ -153,7 +181,8 @@ export const randomRounds = (start: number, alternative?: { remote: () => Remote
     for (const index of alone === null ? [0, 1] : [alone]) {
       use(index);
       const choice = random(10);
-      if (choice < 7) await type(index);
+      if (choice < 6) await type(index);
+      else if (choice < 8) await rename(index);
       else if (choice < 9) await remove(index);
     }
     const first = alone ?? random(2);
@@ -173,8 +202,9 @@ export const randomRounds = (start: number, alternative?: { remote: () => Remote
       }
     }
     await findable(round);
+    await inSight(round % 2);
   }
   await settle();
   await findable(ROUNDS);
-  expect(Math.min(chosen.original, chosen.copy, chosen.both)).toBeGreaterThan(0);
+  expect(Math.min(chosen.original, chosen.copy, chosen.both, renamed, twins)).toBeGreaterThan(0);
 }, process.platform === 'win32' ? 600_000 : 120_000);

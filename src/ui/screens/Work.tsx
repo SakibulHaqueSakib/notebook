@@ -15,6 +15,7 @@ import {
   shortDate,
   Tag,
   today,
+  TwinMark,
   useApp,
   useData,
   type FieldName,
@@ -149,6 +150,7 @@ function Board({ items }: { items: WorkItem[] }) {
                     </h3>
                     <div className="work-slip-meta">
                       {item.area && <Tag>{item.area}</Tag>}
+                      <TwinMark of={item} />
                       {item.openTasks + item.doneTasks > 0 && (
                         <span className="num">
                           {item.doneTasks} / {item.openTasks + item.doneTasks} tasks

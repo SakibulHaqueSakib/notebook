@@ -55,6 +55,7 @@ Files are compared by SHA-256 hash against `base` (the last agreed state):
 1. Both sides match → nothing to do.
 2. Only one side changed → that side wins.
 3. One side changed and the other removed the file → the existing file wins.
+   Highlights and summaries stay with their paper, also if its file has another name by now.
 4. Both sides changed differently → both versions are kept as a conflict. (For `Highlights/*.json`, including `Highlights/legend.json`, the newer timestamp wins and the older copy goes to local history.)
 
 **Safety checks on every run**:
@@ -62,7 +63,7 @@ Files are compared by SHA-256 hash against `base` (the last agreed state):
 - **Right desk**: remote `desk.json` must be readable and carry your desk ID (catches unmounted, empty, or wrong folders).
 - **First connection**: starts from an empty base, previews counts (send, get, differ), and never removes anything.
 - **No silent deletions**: listing errors stop the run. Apparent remote deletions are re-checked by name before removing anything locally. Removed files go to local history and remote `.notebook-trash/`.
-- **Many removals**: if a run would remove more than `max(5, min(20, 10% of files))`, sync pauses and asks you to approve that exact list.
+- **Many removals**: if a run would remove more than `max(5, min(20, 10% of files))`, sync pauses and asks you to approve that exact list. Renamed notes do not count.
 - **Timestamp lies**: automatic runs use size and modification time as hints; **Sync now** and a once-a-day scan read and hash every remote file.
 - **Never synced**: `.git`, `node_modules`, `__pycache__`, `.trash`, `.notebook-trash`, `.notebook-tmp-*`, and `*.tmp`.
 
@@ -73,6 +74,17 @@ Files are compared by SHA-256 hash against `base` (the last agreed state):
 A conflict happens when the same note changes on two computers before they sync. Nothing is deleted: the synced version keeps the original name, and your local version is saved beside it as `name (conflict DEVICE YYYY-MM-DD HHMM <hash>).md` and synced too.
 
 Click **Review conflict** in the banner (or **Settings → Sync → Review**) to compare both versions and pick **Keep both** (gives the copy a new ID so both notes appear), **Keep the synced one**, or **Keep the one from \<device\>**. Any dropped version goes to local history.
+
+### One note, two names
+
+A note you rename on one computer arrives on the others as renamed, with nothing to do. But if it was changed or renamed on another computer before they synced, it is in two files afterwards. Both are in your lists, marked **In two files**, and the same task in both counts once. **Review conflict** shows them side by side with their names, when each was saved on this computer, and what differs:
+
+- **Keep this one** or **Keep that one**: the other goes to **Older versions**.
+- **Keep both**: they become two separate notes. For a paper, the highlights, summaries and Zotero link stay with the file they are named after.
+
+You can change the words of either before you choose, but not its name. If two computers each keep a different one before they sync, both files come back and you are asked again.
+
+A computer or phone with Notebook 0.2 cannot show this: its lists show neither of the two, and Today says that two notes could not be read. Nothing is lost. Choose on a computer with 0.3 and sync; the note is then back there too.
 
 If a note changes on disk while you type, your words stay in the editor beside the other version with **Keep both**, **Keep mine**, or **Use the other**.
 
@@ -99,8 +111,7 @@ Every overwrite or removal keeps the previous copy on this computer for **90 day
 - **Mounts without hard links**: folder sync prefers hard links. Without them, it falls back to a checked rename; simultaneous uploads to the same file can overwrite one remote copy (both computers still keep theirs in local history).
 - **Hardware, OS, or mount faults**: sudden power loss, disk corruption, bad bytes returned by a mount, or changes created and deleted between scans.
 - **Same-computer symlink tampering**: paths reject symlinks and `..` right before use, but another local program with write access to your desk folder could swap a directory in between.
-- **The same note renamed on two computers** (known fault): if each computer gives a note a new name before they sync, both files stay in the desk folder, but the lists show neither and the app names both as a problem. Delete one of the two files in the folder to get the note back.
-- **A paper's file renamed by hand** (known fault): if you rename a file in `Papers/` outside the app and the paper is then removed on another computer, its highlights and summaries go too. They stay in **Older versions**.
+- **Notebook 0.2 on one of the computers**: it still pairs a paper with its highlights by file name. If you rename a file in `Papers/` outside the app and the paper is removed elsewhere, a sync on that computer can take the highlights and summaries along. They stay in **Older versions**. Install 0.3 on every computer.
 - **Untested environments**: tested on Linux (local folders, and a real OneDrive folder from one computer) and on Windows 11 (local folders and a network share). OneDrive's own Windows folder and sync on a Mac have not been tested yet.
 
 ## Where files live, backup, and leaving

@@ -122,7 +122,9 @@ jobs:
     needs: [linux, windows]
     if: ${{ !failure() && !cancelled() && (inputs.release || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref_name == 'mac')) }}
     runs-on: macos-latest
-    timeout-minutes: 20
+    # A release without the Mac files is better than none for Windows and Linux.
+    continue-on-error: ${{ inputs.release == true }}
+    timeout-minutes: 30
     # Only to write the branch ci-results-mac.
     permissions:
       contents: write
@@ -142,13 +144,14 @@ jobs:
             ~/Library/Caches/electron-builder
           key: electron-mac-${{ hashFiles('package-lock.json') }}
       - name: Build and test
-        timeout-minutes: 17
+        timeout-minutes: 27
         shell: bash
         run: |
           mkdir -p ci-results
           bash scripts/ci-mac.sh 2>&1 | tee ci-results/run.log
       - uses: actions/upload-artifact@v7
-        if: always()
+        # A release takes only tested ones.
+        if: ${{ success() || (always() && !inputs.release) }}
         with:
           name: installers-macOS
           path: release/*.dmg

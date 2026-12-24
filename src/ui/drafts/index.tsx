@@ -1,6 +1,6 @@
 /** The user's own papers and reports: a list by status, and a page for each. */
 import type { Desk, DraftNote } from '../../shared/types';
-import { Button, DueLabel, ErrorLine, List, Loading, plural, report, Screen, Tag, useApp, useData } from '../parts';
+import { Button, DueLabel, ErrorLine, List, Loading, plural, report, Screen, Tag, TwinMark, useApp, useData } from '../parts';
 import { DraftPageView } from './DraftPage';
 import './drafts.css';
 import { KINDS, STATUSES } from './words';
@@ -56,6 +56,7 @@ function DraftList() {
                     <span className="draft-row-main">
                       <span className="draft-row-title">{draft.title}</span>
                       {draft.venue && <span className="draft-row-venue">{draft.venue}</span>}
+                      <TwinMark of={draft} />
                     </span>
                     <span className="draft-row-meta num">
                       <Tag>{kindLabel(draft.kind)}</Tag>

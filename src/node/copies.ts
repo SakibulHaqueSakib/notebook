@@ -17,6 +17,7 @@ import { ignoredPath } from '../core/syncPlan';
 import { atomicWrite, deskStateDir, hashBytes, historyEntries, isMissing, readBytes, removeFile, replaceFile, withLock, type FileContext } from './files';
 import { checkFileNames, listFolder, type Remote, type RemoteFile } from './remotes/folder';
 import { conflictInfo, downloadDesk, keepBeside, SyncService, type Snapshot } from './sync';
+import { isPaper, isPart, ofPaper, samePaper } from './sameNote';
 import { refuseNewer } from './workspace';
 import type { Result, StoragePreview, Version } from '../shared/types';
 
@@ -431,12 +432,14 @@ function joining(ctx: FileContext | null, copy: Copy, records: Records, renames:
         }
       }
       // A paper removed here but changed there comes back, and what belongs to it with it.
-      for (const rel of remote.keys()) {
-        const paper = /^Papers\/([^/]+)\.md$/.exec(rel)?.[1];
-        if (!paper || local.has(rel) || kept.has(rel)) continue;
-        for (const part of [`Highlights/${paper}.json`, `Summaries/${paper} (notes).md`, `Summaries/${paper} (full text).md`]) {
-          if (!local.has(part) && kept.delete(part)) delete base[part];
-        }
+      const parts = [...remote.keys()].filter(rel => isPart(rel) && !local.has(rel) && kept.has(rel));
+      const papers = async (names: Iterable<string>, read: (rel: string) => Promise<{ bytes: Buffer } | null>) =>
+        Promise.all((parts.length ? [...names].filter(isPaper) : []).map(async rel => ofPaper(rel, (await read(rel))?.bytes)));
+      const here = await papers(local.keys(), rel => readBytes(ctx.root, rel));
+      const coming = await papers([...remote.keys()].filter(rel => !local.has(rel) && !kept.has(rel)), rel => copy.read(rel));
+      for (const rel of parts) {
+        const paper = ofPaper(rel, (await copy.read(rel))?.bytes);
+        if (coming.some(p => samePaper(p, paper)) && !here.some(p => samePaper(p, paper)) && kept.delete(rel)) delete base[rel];
       }
       if (persist) await withLock(ctx.deskId, () => saveRecords(ctx.deskId, records));
       return base;

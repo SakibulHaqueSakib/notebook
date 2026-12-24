@@ -118,7 +118,7 @@ export function NoteTasks({ noteId }: { noteId: NoteId }) {
   const { desk } = useApp();
   const [text, setText] = useState('');
   const load = useCallback(
-    async (d: Desk) => (await d.listTasks({ includeDone: true })).filter((t) => t.source.noteId === noteId),
+    (d: Desk) => d.listTasks({ noteId, includeDone: true }),
     [noteId],
   );
   const tasks = useData(load).data ?? [];
