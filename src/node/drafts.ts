@@ -219,10 +219,11 @@ export function draftService(deps: DraftDeps) {
     async listDraftFiles() {
       const ctx = await context();
       if (!ctx) return [];
-      const drafts = (await deps.index()).notes.filter(n => n.kind === 'draft');
+      const seen = new Set<string>();
+      const drafts = (await deps.index()).notes.filter(n => n.kind === 'draft' && !seen.has(ownId(n.id)) && !!seen.add(ownId(n.id)));
       return (await Promise.all(drafts.map(async ({ id, title }) => {
         const folder = await folderOf(ctx, id);
-        const listed = folder ? await listProject(folder).catch(() => null) : null;
+        const listed = folder ? await listProject(folder, { stat: false }).catch(() => null) : null;
         return { id, title, files: listed?.files.map(f => f.file) ?? [] };
       }))).filter(draft => draft.files.length);
     },

@@ -707,12 +707,14 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange, trash }: 
     async listBrokenFiles() { return (await index()).broken; },
     async readNote(id) { const n = find(await index(), id); return n ? { ...noteView(n), media: mediaInNote(n.body, n.path) } : null; },
     async search(query) {
+      if (!query.trim()) return [];
       const idx = await index();
-      const papers = new Set(idx.notes.filter(n => n.kind === 'paper').map(n => n.id));
-      return searchNotes(idx.notes.filter(n => n.kind !== 'summary' || papers.has(str(n, 'paper'))), query).map(hit => {
-        const summary = idx.notes.find(n => n.id === hit.id && n.kind === 'summary');
-        return summary ? { ...hit, paperId: str(summary, 'paper') } : hit;
-      });
+      const papers = new Set<string>();
+      const summaryPaper = new Map<string, string>();
+      for (const n of idx.notes) if (n.kind === 'paper') papers.add(n.id);
+      for (const n of idx.notes) if (n.kind === 'summary' && papers.has(str(n, 'paper'))) summaryPaper.set(n.id, str(n, 'paper'));
+      return searchNotes(idx.notes.filter(n => n.kind !== 'summary' || summaryPaper.has(n.id)), query)
+        .map(hit => hit.kind === 'summary' ? { ...hit, paperId: summaryPaper.get(hit.id) } : hit);
     },
     async removeNote(id, version) {
       if (who === 'agent') return fail('notAllowed', 'Agents cannot remove notes.');
