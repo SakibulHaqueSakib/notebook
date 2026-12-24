@@ -87,14 +87,6 @@ export function Tree({ collections, chosen, toggled, toggle, choose, deskCount, 
     // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <nav className="collection-tree" aria-label="Collections" data-list onKeyDown={arrowList}>
       <div>
-        {hasZotero && (
-          <div className={chosen === ALL_ZOTERO ? 'tree-item-wrap is-active' : 'tree-item-wrap'}>
-            <button type="button" className="tree-btn" data-row aria-current={chosen === ALL_ZOTERO ? 'page' : undefined} onClick={() => choose(ALL_ZOTERO)}>
-              <Icon name="folder" small />
-              <span className="tree-name">All of Zotero</span>
-            </button>
-          </div>
-        )}
         <div className="tree-section-label">On your desk</div>
         <div className={chosen ? 'tree-item-wrap' : 'tree-item-wrap is-active'}>
           <button type="button" className="tree-btn" data-row aria-current={chosen ? undefined : 'page'} onClick={() => choose('')}>
@@ -104,6 +96,17 @@ export function Tree({ collections, chosen, toggled, toggle, choose, deskCount, 
           </button>
         </div>
       </div>
+      {hasZotero && (
+        <div>
+          <div className="tree-section-label">Zotero</div>
+          <div className={chosen === ALL_ZOTERO ? 'tree-item-wrap is-active' : 'tree-item-wrap'}>
+            <button type="button" className="tree-btn" data-row aria-current={chosen === ALL_ZOTERO ? 'page' : undefined} onClick={() => choose(ALL_ZOTERO)}>
+              <Icon name="folder" small />
+              <span className="tree-name">All of Zotero</span>
+            </button>
+          </div>
+        </div>
+      )}
       {libraries.map((groupId) => {
         const name = collections.find((c) => c.ref.groupId === groupId)!.libraryName;
         const id = `library:${groupId ?? 0}`;

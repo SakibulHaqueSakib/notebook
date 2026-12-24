@@ -45,7 +45,7 @@ test.afterEach(async () => {
 
 test('Zotero reading order and saved tabs work across lists and visits', async () => {
   const sort = page.getByRole('combobox', { name: 'Sort' });
-  const tabs = page.getByRole('checkbox', { name: 'Open in Zotero' });
+  const tabs = page.locator('.papers-toolbar').getByRole('button', { name: 'Open in Zotero', exact: true });
   const titles = page.locator('.paper-row-title');
   await sort.selectOption({ label: 'Recently opened in Zotero' });
   await expect(row(FIRST).getByText('Opened yesterday')).toBeVisible();
@@ -54,7 +54,9 @@ test('Zotero reading order and saved tabs work across lists and visits', async (
   await expect(titles.nth(1)).toHaveText(FIRST);
   await expect(titles).toHaveCount(21);
   await expect(row(UNREAD).getByText(/^Opened today /)).toBeVisible();
-  await tabs.press('Space');
+  await tabs.focus();
+  await page.keyboard.press('Space');
+  await expect(tabs).toHaveAttribute('aria-pressed', 'true');
   await expect(titles).toHaveCount(2);
   await expect(page.getByText('Zotero is closed. These were open when it closed.')).toBeVisible();
   await page.getByRole('searchbox', { name: 'Filter papers' }).fill('field sensors');
@@ -63,7 +65,7 @@ test('Zotero reading order and saved tabs work across lists and visits', async (
   await expect(titles.first()).toHaveText(UNREAD);
   await nav(/^Tasks/);
   await nav(/^Papers/);
-  await expect(tabs).toBeChecked();
+  await expect(tabs).toHaveAttribute('aria-pressed', 'true');
   await expect(sort).toHaveValue('recent');
   await tree().getByRole('button', { name: /^My papers/ }).click();
   await expect(titles).toHaveText([FIRST]);

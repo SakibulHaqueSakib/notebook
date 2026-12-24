@@ -420,43 +420,57 @@ export function Library({ switcher }: { switcher?: ReactNode }) {
         )}
         <div className="papers-main">
           <div className="papers-toolbar">
-            <Segmented as="filters" label="Show by status" options={FILTERS} value={filter} onChange={setFilter} />
-            {showZoteroControls && (
-              <label className="ai-check-item">
-                <input type="checkbox" className="task-check" checked={openOnly} onChange={(e) => {
-                  setOpenOnly(e.target.checked);
-                  localStorage.setItem(OPEN, String(e.target.checked));
-                }} />
-                Open in Zotero
-              </label>
-            )}
-            <input
-              type="search"
-              className="input papers-search"
-              aria-label="Filter papers"
-              placeholder="Filter by title, author, tag…"
-              value={words}
-              onChange={(e) => setWords(e.target.value)}
-              onKeyDown={(e) => e.key === 'Escape' && setWords('')}
-            />
-            {showZoteroControls && (
-              <label className="papers-sort">
-                Sort
-                <select className="select" value={recent ? 'recent' : 'list'} onChange={(e) => {
-                  const next = e.target.value === 'recent';
-                  setRecent(next);
-                  localStorage.setItem(RECENT, String(next));
-                }}>
-                  <option value="list">As in the list</option>
-                  <option value="recent">Recently opened in Zotero</option>
-                </select>
-              </label>
-            )}
-            {(update?.running || stale.length > 0) && (
-              <Button icon="refresh" disabled={update?.running} onClick={() => void updateAll()}>
-                Update all ({stale.length})
-              </Button>
-            )}
+            <div className="papers-toolbar-filters">
+              <Segmented as="filters" label="Show by status" options={FILTERS} value={filter} onChange={setFilter} />
+              {showZoteroControls && (
+                <>
+                  <span className="papers-toolbar-sep" aria-hidden="true" />
+                  <span className="segmented segmented--filters">
+                    <button
+                      type="button"
+                      className="seg-btn"
+                      aria-pressed={openOnly}
+                      onClick={() => {
+                        const next = !openOnly;
+                        setOpenOnly(next);
+                        localStorage.setItem(OPEN, String(next));
+                      }}
+                    >
+                      Open in Zotero
+                    </button>
+                  </span>
+                </>
+              )}
+            </div>
+            <div className="papers-toolbar-tools">
+              <input
+                type="search"
+                className="input papers-search"
+                aria-label="Filter papers"
+                placeholder="Filter by title, author, tag…"
+                value={words}
+                onChange={(e) => setWords(e.target.value)}
+                onKeyDown={(e) => e.key === 'Escape' && setWords('')}
+              />
+              {showZoteroControls && (
+                <label className="papers-sort">
+                  Sort
+                  <select className="select" value={recent ? 'recent' : 'list'} onChange={(e) => {
+                    const next = e.target.value === 'recent';
+                    setRecent(next);
+                    localStorage.setItem(RECENT, String(next));
+                  }}>
+                    <option value="list">As in the list</option>
+                    <option value="recent">Recently opened in Zotero</option>
+                  </select>
+                </label>
+              )}
+              {(update?.running || stale.length > 0) && (
+                <Button small icon="refresh" disabled={update?.running} onClick={() => void updateAll()}>
+                  Update all ({stale.length})
+                </Button>
+              )}
+            </div>
           </div>
           {/* Always there, so the words are read out when they change. */}
           <p className="update-line" role="status">
