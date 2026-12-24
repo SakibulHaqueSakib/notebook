@@ -140,6 +140,8 @@ export function GraphCanvas(props: GraphCanvasProps) {
         none: colour('--border-strong'),
       };
       const surface = colour('--bg-surface');
+      // The look without hues for kinds: here too the shapes alone say it.
+      const plain = document.documentElement.dataset['look'] === 'plain';
 
       // What the pointer, the search or "Show in graph" picks out; the rest steps back.
       const around = (id: string) => new Set([id, ...(near.get(id) ?? [])]);
@@ -185,7 +187,7 @@ export function GraphCanvas(props: GraphCanvasProps) {
         ctx.lineWidth = 1.5;
         if (node.kind !== 'tag' && !node.paper) {
           // The work's graph: a shape for each kind, filled if it is still to be done.
-          const hue = colour(`--kind-${HUES[node.kind]}`);
+          const hue = colour(plain ? '--text-secondary' : `--kind-${HUES[node.kind]}`);
           ctx.save();
           ctx.translate(x, y);
           ctx.scale(r, r);

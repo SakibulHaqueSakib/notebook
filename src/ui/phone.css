@@ -116,7 +116,7 @@ html.phone {
   .graph-switch input { width: 22px; height: 22px; }
   /* Two rows, the filters pushed sideways: the room is for the graph. */
   .graph-toolbar { gap: var(--space-2); padding-block: var(--space-2); }
-  .graph-toolbar .papers-search { flex: 1; width: 0; }
+  .graph-toolbar .papers-search { flex: 1; width: 0; max-width: none; }
   .graph-filters { display: flex; order: 1; flex: 1 0 100%; min-width: 0; gap: var(--space-3); overflow-x: auto; scrollbar-width: none; }
   .graph-filters > * { flex: none; }
   .graph-key { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; white-space: nowrap; }

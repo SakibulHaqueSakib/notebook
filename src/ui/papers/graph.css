@@ -1,7 +1,7 @@
 .graph-main { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
 .graph-toolbar { justify-content: flex-start; }
 .graph-filters { display: contents; }
-.graph-toolbar .papers-search { margin-left: auto; }
+.graph-toolbar .papers-search { flex: 1 1 130px; max-width: 220px; margin-left: auto; }
 .graph-switch { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-sm); color: var(--text-secondary); white-space: nowrap; }
 .graph-as-list[aria-pressed='true'] { border-color: var(--text-primary); font-weight: var(--weight-semibold); }
 
