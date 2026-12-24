@@ -40,11 +40,15 @@ public final class MainActivity extends Activity {
   private View bottom;
   private WebView web;
   Copies copies;
+  Net net;
+  SignIn signIn;
 
   @Override
   protected void onCreate(Bundle state) {
     super.onCreate(state);
     copies = new Copies(this, files());
+    net = new Net(this);
+    signIn = new SignIn(this);
     // Not again when Android brings the window back, or when it is opened from the recent apps.
     if (state == null && (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) shared(getIntent());
     frame = new FrameLayout(this);
@@ -84,9 +88,10 @@ public final class MainActivity extends Activity {
     return root;
   }
 
-  /** A copy of the desk that another app shares, or opens with this one. */
+  /** The way back from signing in, or a copy of the desk that another app shares or opens with this one. */
   @SuppressWarnings("deprecation")
   private void shared(Intent intent) {
+    if (signIn.came(intent)) return;
     Uri file = Intent.ACTION_SEND.equals(intent.getAction()) ? intent.getParcelableExtra(Intent.EXTRA_STREAM)
         : Intent.ACTION_VIEW.equals(intent.getAction()) ? intent.getData() : null;
     if (file != null) copies.receive(file);
@@ -96,6 +101,12 @@ public final class MainActivity extends Activity {
   protected void onNewIntent(Intent intent) {
     super.onNewIntent(intent);
     shared(intent);
+  }
+
+  @Override
+  protected void onResume() {
+    super.onResume();
+    signIn.resumed();
   }
 
   @Override
@@ -126,6 +137,8 @@ public final class MainActivity extends Activity {
     settings.setAllowFileAccess(false);
     settings.setAllowContentAccess(false);
     settings.setGeolocationEnabled(false);
+    // The app has the network now (Net), its page still has not.
+    settings.setBlockNetworkLoads(true);
     // Our CSS handles dark mode; keep WebView from darkening our light theme when the phone is dark.
     if (Build.VERSION.SDK_INT >= 33) settings.setAlgorithmicDarkeningAllowed(false);
     web.setWebViewClient(new WebViewClient() {
@@ -142,6 +155,7 @@ public final class MainActivity extends Activity {
         // The page's process was stopped, mostly to free memory. Start it again.
         frame.removeView(web);
         web.destroy();
+        net.stopAll();
         openPage();
         return true;
       }
@@ -152,11 +166,15 @@ public final class MainActivity extends Activity {
     web.loadUrl("https://" + HOST + "/");
   }
 
-  /** The app's own files; every other address is refused. */
+  /** The app's own files, and what Net has got for the page; every other address is refused. */
   private WebResourceResponse serve(Uri url) {
     if ("data".equals(url.getScheme())) return null;
     String path = "/".equals(url.getPath()) ? "/index.html" : url.getPath();
     if ("https".equals(url.getScheme()) && HOST.equals(url.getAuthority()) && path != null) {
+      if (path.startsWith("/net/")) {
+        WebResourceResponse came = net.take(path.substring(5));
+        if (came != null) return came;
+      }
       String ending = path.substring(path.lastIndexOf('.') + 1);
       String type = ending.equals("js") ? "text/javascript" : MimeTypeMap.getSingleton().getMimeTypeFromExtension(ending);
       try { return new WebResourceResponse(type, "utf-8", getAssets().open("web" + path)); }
@@ -204,6 +222,7 @@ public final class MainActivity extends Activity {
 
   @Override
   protected void onDestroy() {
+    net.stopAll();
     if (web != null) {
       frame.removeView(web);
       web.destroy();

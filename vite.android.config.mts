@@ -19,7 +19,7 @@ export const phoneModules: Record<string, string> = {
 /** Parts of the desk service that are not in the app: Zotero, docling, LaTeX, the vault import, the setup text for agents. */
 const computerOnly = /^(\.\/(zotero|fulltext|latex|extras|vaultImport|place)|\.\.\/agent\/setup)$/;
 
-const phone: Plugin = {
+export const phone: Plugin = {
   name: 'phone',
   enforce: 'pre',
   resolveId(id, importer) {
@@ -30,7 +30,10 @@ const phone: Plugin = {
   },
   transformIndexHtml: {
     order: 'pre',
-    handler: (html) => html.replace('<script type="module"', '<script type="module" src="../android/main.ts"></script>\n    $&'),
+    handler: (html) => html
+      // What Net.java got for `phoneFetch` comes from the app's own address.
+      .replace("connect-src 'none'", "connect-src 'self'")
+      .replace('<script type="module"', '<script type="module" src="../android/main.ts"></script>\n    $&'),
   },
 };
 

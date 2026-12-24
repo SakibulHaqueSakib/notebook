@@ -15,6 +15,13 @@ export interface Phone {
   pick(save: boolean): void;
   came(): string;
   send(whole: boolean): void;
+  netBody(id: string, piece: string): boolean;
+  net(id: string, method: string, address: string, headers: string): void;
+  netStop(id: string): void;
+  signIn(address: string): boolean;
+  signedIn(): string;
+  seal(plain: string): string;
+  unseal(closed: string): string;
   look(top: number, bottom: number, dark: boolean): void;
 }
 

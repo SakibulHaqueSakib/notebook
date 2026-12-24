@@ -4,13 +4,10 @@ import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { atomicWrite, stateDir } from './files';
 import { OneDriveRemote } from './remotes/onedrive';
+import type { TokenStorage } from './tokenStorage';
 
 const scopes = ['Files.ReadWrite', 'offline_access'];
-export interface TokenStorage {
-  available(): Promise<boolean>;
-  encrypt(text: string): Promise<Buffer>;
-  decrypt(bytes: Buffer): Promise<string>;
-}
+export type { TokenStorage };
 
 export class OneDriveAuth {
   private client: PublicClientApplication;

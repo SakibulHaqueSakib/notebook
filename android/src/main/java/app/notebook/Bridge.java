@@ -13,10 +13,12 @@ import android.webkit.JavascriptInterface;
 import java.io.File;
 import java.io.FileDescriptor;
 import java.io.InterruptedIOException;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 
 /**
- * What the page may ask of the phone: files in the app's own folder, and opening a link.
+ * What the page may ask of the phone: files in the app's own folder, opening a link, and the storage services (Net).
  * The other side is src/android/native.ts. Every call answers with a string: `=` and the result,
  * or `!` and the name of the system error (`ENOENT`), as Node names them. File content travels as
  * one character per byte. Calls come one at a time, on a thread of the WebView.
@@ -194,4 +196,36 @@ final class Bridge {
 
   @JavascriptInterface
   public void send(boolean whole) { activity.runOnUiThread(() -> activity.copies.send(whole)); }
+
+  /** A request to a storage service: see Net. First its body, if it has one. False: that is too large. */
+  @JavascriptInterface
+  public boolean netBody(String id, String piece) { return activity.net.body(id, piece); }
+
+  @JavascriptInterface
+  public void net(String id, String method, String address, String headers) { activity.net.start(id, method, address, headers); }
+
+  @JavascriptInterface
+  public void netStop(String id) { activity.net.stop(id); }
+
+  /** See SignIn. False: the phone's browser did not open. */
+  @JavascriptInterface
+  public boolean signIn(String address) { return activity.signIn.open(address); }
+
+  @JavascriptInterface
+  public String signedIn() { return activity.signIn.answer(); }
+
+  private interface Lock { byte[] turn(byte[] bytes) throws GeneralSecurityException, IOException; }
+
+  private static String turned(String text, Lock lock) {
+    try { return "=" + new String(lock.turn(text.getBytes(StandardCharsets.ISO_8859_1)), StandardCharsets.ISO_8859_1); }
+    // Some phones' key stores fail with a RuntimeException of their own.
+    catch (GeneralSecurityException | IOException | RuntimeException error) { return "!EKEY"; }
+  }
+
+  /** See Secrets. */
+  @JavascriptInterface
+  public String seal(String plain) { return turned(plain, Secrets::seal); }
+
+  @JavascriptInterface
+  public String unseal(String closed) { return turned(closed, Secrets::open); }
 }

@@ -13,6 +13,7 @@ import { isAllowedLink } from '../shared/links';
 import type { Desk, Problem, Result, Shell } from '../shared/types';
 import { readdir, readFile, rm } from './fs';
 import { phone } from './native';
+import './online';
 import { fileStorage } from './storage';
 import { argb } from './theme';
 import '../ui/phone.css';
