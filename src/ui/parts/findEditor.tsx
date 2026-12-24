@@ -32,9 +32,17 @@ function makeSearch(find: Finder, setMatches: (matches: Matches) => void) {
     setMatches({ count: looked.from.length, at: at >= 0 && looked.to[at] === main.to ? at : -1 });
   };
 
+  const surface = {
+    step: (by: 1 | -1) => void (view && (by > 0 ? findNext : findPrevious)(view)),
+    home: () => view?.focus(),
+  };
+
   /** Tell the editor what the bar asks for. */
   const tell = () => {
-    if (!view) return;
+    if (!view) {
+      sought = now.seek;
+      return;
+    }
     if (now.open !== searchPanelOpen(view.state)) (now.open ? openSearchPanel : closeSearchPanel)(view);
     if (!now.open) return;
     const query = new SearchQuery({ search: now.words, caseSensitive: now.capitals, literal: true, replace: now.instead });
@@ -59,7 +67,11 @@ function makeSearch(find: Finder, setMatches: (matches: Matches) => void) {
       // Runs again when the whole state is set anew.
       ViewPlugin.define((editor) => {
         view = editor;
-        queueMicrotask(tell);
+        queueMicrotask(() => {
+          if (view !== editor) return;
+          now.connect(surface);
+          tell();
+        });
         return { destroy: () => { if (view === editor) view = undefined; } };
       }),
       EditorView.updateListener.of((update) => {
@@ -69,10 +81,6 @@ function makeSearch(find: Finder, setMatches: (matches: Matches) => void) {
     ask: (next: Finder) => {
       now = next;
       tell();
-    },
-    surface: {
-      step: (by: 1 | -1) => void (view && (by > 0 ? findNext : findPrevious)(view)),
-      home: () => view?.focus(),
     },
     replace: {
       one: () => void (view && replaceNext(view)),
@@ -90,9 +98,7 @@ function makeSearch(find: Finder, setMatches: (matches: Matches) => void) {
 /** `extension` belongs in the editor. `bar` goes anywhere: it is shown inside the editor, over the text. */
 export function useFindEditor(find: Finder, extra: { more?: ReactNode; children?: ReactNode } = {}) {
   const [matches, setMatches] = useState<Matches>(NONE);
-  const [{ slot, extension, ask, surface, replace }] = useState(() => makeSearch(find, setMatches));
+  const [{ slot, extension, ask, replace }] = useState(() => makeSearch(find, setMatches));
   useEffect(() => ask(find), [ask, find]);
-  const { connect } = find;
-  useEffect(() => connect(surface), [connect, surface]);
   return { extension, bar: find.open && createPortal(<FindBar find={find} matches={matches} replace={replace} more={extra.more}>{extra.children}</FindBar>, slot) };
 }

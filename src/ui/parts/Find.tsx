@@ -45,10 +45,10 @@ let last: Place | undefined;
 
 const inside = (place: Place, node: Node | null) => !!place.root()?.contains(node);
 const size = (place: Place) => (place.root()?.clientWidth ?? 0) * (place.root()?.clientHeight ?? 0);
-/** The one with the focus, else the one last used, else the largest. */
+/** The one that fills the screen or has the focus, else the one last used, else the largest. */
 function here(): Place | undefined {
   const seen = [...places].filter((place) => place.root()?.getClientRects().length);
-  return seen.find((place) => inside(place, document.activeElement)) ?? seen.find((place) => place === last) ?? seen.sort((a, b) => size(b) - size(a))[0];
+  return seen.find((place) => place.root()?.matches('.pdf-view--full')) ?? seen.find((place) => inside(place, document.activeElement)) ?? seen.find((place) => place === last) ?? seen.sort((a, b) => size(b) - size(a))[0];
 }
 
 /** The keys, once for each window. `search` opens the app's own search, for where there is nothing to find in. */
@@ -295,6 +295,7 @@ export function useFindShown(find: Finder, root: RefObject<HTMLElement | null>, 
   useEffect(() => {
     const asked = sought.current !== seek;
     sought.current = seek;
+    if (!open) shown.current = null;
     // The matches are places in what was drawn, so they are known only now.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (!open || text === null || !root.current) return setFound((old) => (old.ranges.length ? { ranges: [], at: -1 } : old));
@@ -313,7 +314,9 @@ export function useFindShown(find: Finder, root: RefObject<HTMLElement | null>, 
     return markFound('find-now', [now]);
   }, [now]);
 
-  useEffect(() => connect({
+  const reading = text !== null;
+  // While it is being changed, the editor has the keys.
+  useEffect(() => (reading ? connect({
     step: (by) => {
       const { ranges } = found;
       if (!ranges.length) return;
@@ -323,7 +326,7 @@ export function useFindShown(find: Finder, root: RefObject<HTMLElement | null>, 
       reveal(ranges[at]!);
     },
     home: () => root.current?.focus({ preventScroll: true }),
-  }), [connect, found, first, root]);
+  }) : undefined), [reading, connect, found, first, root]);
 
   return { count: found.ranges.length, at: found.at };
 }

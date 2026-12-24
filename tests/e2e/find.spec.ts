@@ -197,6 +197,23 @@ test('a file of a draft: reading, changing, all files', async () => {
   expect(await page.evaluate(() => getSelection()!.toString())).toBe('probe two');
   await page.locator('.draft-file-tools').getByRole('button', { name: /^(Close|Cancel)$/ }).click();
   await expect(lines).toBeVisible();
+
+  // To and fro: the keys go to what is shown.
+  await lines.focus();
+  await page.keyboard.press('ControlOrMeta+f');
+  await words().fill('probe');
+  await says(/of 4$/);
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(editor).toBeFocused();
+  await says(/^4 found|of 4$/);
+  await page.keyboard.press('ControlOrMeta+Home');
+  await page.keyboard.press('F3');
+  await says('1 of 4');
+  await page.locator('.draft-file-tools').getByRole('button', { name: /^(Close|Cancel)$/ }).click();
+  await expect(lines).toBeVisible();
+  await says('4 found');
+  await words().press('Enter');
+  await says(/of 4$/);
 });
 
 test('a file of 1 MB: the first match in under half a second', async () => {
@@ -259,9 +276,13 @@ test('a PDF of 200 pages, full screen and in its own window', async () => {
   await page.keyboard.press('Escape');
   await expect(bar()).toHaveCount(0);
   await expect(pages).toBeFocused();
+  // The notes were used last; the PDF fills the screen.
+  await page.locator('.draft-notes .cm-content').click();
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
   await page.keyboard.press('f');
   await expect(page.locator('.pdf-view--full')).toBeVisible();
   await page.keyboard.press('ControlOrMeta+f');
+  await expect(page.locator('.pdf-view--full').getByRole('textbox', { name: 'Find' })).toBeFocused();
   await words().fill('field');
   await says('1 of 1');
   await page.keyboard.press('Escape');
@@ -308,6 +329,14 @@ test('a note: writing and reading', async () => {
   await says('1 of 1');
   await inSight('.editor-pane');
   await shots('read');
+  await page.getByRole('button', { name: 'Write', exact: true }).click();
+  await words().fill('sensor');
+  // With the one in the link's address.
+  await says('1 of 3');
+  await page.keyboard.press('F3');
+  await says('2 of 3');
+  await page.keyboard.press('Escape');
+  await expect(note).toBeFocused();
 });
 
 test('where there is nothing to find in, it is the search of the app', async () => {
