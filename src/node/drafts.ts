@@ -348,7 +348,7 @@ export function draftService(deps: DraftDeps) {
 
         const root = await fs.realpath(folder);
         // A PDF from elsewhere may name its files from where it, or its main file, is.
-        const bases = [path.dirname(path.join(folder, pdf.made ? '' : pdf.rel)), path.dirname(path.join(folder, main ?? ''))];
+        const bases = [folder, ...[pdf.made ? null : pdf.rel, main].filter(f => f !== null).map(f => path.dirname(path.join(folder, f)))].reverse();
         const same = (a: string, b: string) => process.platform === 'linux' ? a === b : a.normalize('NFC').toLowerCase() === b.normalize('NFC').toLowerCase();
         for (const answer of answers) {
           for (const base of bases) {

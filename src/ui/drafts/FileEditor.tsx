@@ -1,6 +1,6 @@
 /** A file of the linked folder, to change: plain text, saved only with Save, never over someone else's change. */
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
-import { EditorState } from '@codemirror/state';
+import { EditorState, Transaction } from '@codemirror/state';
 import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from '@codemirror/view';
 import { useEffect, useRef, useState } from 'react';
 import { findWord, keepLineEnds, splitLines } from '../../core/texFile';
@@ -94,7 +94,8 @@ export default function FileEditor({ id, title, data, at, onClose }: {
     if (!editor || editor.state.doc.toString() === draft.text) return;
     given.current = true;
     const line = editor.state.doc.lineAt(editor.state.selection.main.head).number;
-    editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: draft.text } });
+    // Undo must not bring back what this replaces: it would be saved over someone else's change.
+    editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: draft.text }, annotations: Transaction.addToHistory.of(false) });
     editor.dispatch({ selection: { anchor: editor.state.doc.line(Math.min(line, editor.state.doc.lines)).from } });
     given.current = false;
   }, [draft.text]);

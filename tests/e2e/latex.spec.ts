@@ -247,6 +247,10 @@ test('change a file in the app: nothing typed is lost, and nothing of another pr
     await page.getByRole('button', { name: 'Yes, drop my words' }).click();
     await expect(editor).toContainText('elsewhere1x');
     await expect(state).toHaveText('Saved');
+    await editor.focus();
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(editor).toContainText('elsewhere1x');
+    await expect(state).toHaveText('Saved');
 
     // Save: only that line differs, with its line ends as they were.
     await editor.focus();
