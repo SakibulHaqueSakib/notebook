@@ -1,14 +1,16 @@
 /** One paper: what came from Zotero on the left, the user's own words and links beside it. */
-import { useCallback, useEffect, useState } from 'react';
-import type { Desk, PaperCard as Card, PaperPage as Page, PaperRef } from '../../shared/types';
+import { useCallback, useEffect, useId, useState } from 'react';
+import type { Desk, PaperCard as Card, PaperPage as Page, PaperRef, ZoteroRef } from '../../shared/types';
 import {
   ago,
   arrowList,
   Button,
+  copyText,
   currentDraftKey,
   Editor,
   Empty,
   ErrorLine,
+  GroupHead,
   Loading,
   Icon,
   KindIcon,
@@ -41,10 +43,23 @@ const loadDeskPapers = (desk: Desk) => desk.listPapers({});
 
 const notes = (page: Page): Saved => ({ text: page.myNotes, version: page.myNotesVersion });
 
+const MAX_ZOTERO_TAGS = 8;
+
 function Tags({ page, paperRef }: { page: Page; paperRef: PaperRef }) {
   const { desk } = useApp();
   const [adding, setAdding] = useState(false);
+  const [allZotero, setAllZotero] = useState(false);
+  const zoteroLabelId = useId();
   const { tags } = page.paper;
+  const own = new Set(tags.map((t) => t.toLowerCase()));
+  const seen = new Set<string>();
+  const zoteroTags = (page.paper.zoteroTags ?? []).filter((tag) => {
+    const key = tag.toLowerCase();
+    if (own.has(key) || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  const visibleZotero = allZotero ? zoteroTags : zoteroTags.slice(0, MAX_ZOTERO_TAGS);
   return (
     <>
       {tags.map((tag) => (
@@ -71,6 +86,25 @@ function Tags({ page, paperRef }: { page: Page; paperRef: PaperRef }) {
         <Button small variant="ghost" onClick={() => setAdding(true)}>
           + Tag
         </Button>
+      )}
+      {zoteroTags.length > 0 && (
+        <span className="zotero-tags" role="group" aria-labelledby={zoteroLabelId}>
+          <span id={zoteroLabelId} className="zotero-tags-label">From Zotero</span>
+          {visibleZotero.map((tag) => (
+            <span key={tag} className="tag tag-zotero">{tag}</span>
+          ))}
+          {zoteroTags.length > MAX_ZOTERO_TAGS && (
+            <button
+              type="button"
+              className="link"
+              aria-expanded={allZotero}
+              onClick={() => setAllZotero(!allZotero)}
+            >
+              {allZotero ? 'Show fewer' : `+${zoteroTags.length - MAX_ZOTERO_TAGS} more`}
+              <span className="sr-only"> Zotero tags</span>
+            </button>
+          )}
+        </span>
       )}
     </>
   );
@@ -134,38 +168,100 @@ function LinkPaper({ choices, link }: { choices: Card[]; link: (id: string) => P
   );
 }
 
+const sameZotero = (a: ZoteroRef, b: ZoteroRef) => a.groupId === b.groupId && a.key === b.key;
+
 function Similar({ page, paperRef }: { page: Page; paperRef: PaperRef }) {
   const { desk, go } = useApp();
   const { data: all } = useData(loadDeskPapers);
   const linked = new Set([page.paper.id, ...page.similar.map((p) => p.id)]);
+  const linkedZotero = [...page.paper.zoteroKeys, ...page.similar.flatMap((p) => p.zoteroKeys)];
+  const related = (page.zotero?.related ?? []).filter(
+    (r) => !(r.id && linked.has(r.id)) && !linkedZotero.some((k) => sameZotero(k, r.ref)),
+  );
   const choices = (all ?? []).filter((p) => p.id && !linked.has(p.id));
   return (
     <section className="sheet" aria-label="Similar papers">
       <SectionHead title="Similar papers" icon="link" count={page.similar.length || undefined}>Linked on both sides</SectionHead>
-      <ul className="rows">
-        {page.similar.map((p) => (
-          <li key={p.id} className="side-row">
-            <div>
-              <button type="button" className="side-row-title" onClick={() => go({ screen: 'papers', paper: { id: p.id! } })}>
-                {p.title}
-              </button>
-              <div className="section-meta">{[p.authors.join(', '), p.year].filter(Boolean).join(' · ')}</div>
-            </div>
-            {p.status && <StatusMark status={p.status} />}
-            <Button
-              small
-              variant="ghost"
-              aria-label={`Unlink ${p.title}`}
-              onClick={() => void undoable(desk, 'Unlinked.', () => desk.setSimilar(paperRef, { id: p.id! }, false))}
-            >
-              Unlink
-            </Button>
-          </li>
-        ))}
-      </ul>
-      {!page.similar.length && <Empty>No similar papers yet.</Empty>}
+      {page.similar.length > 0 && (
+        <ul className="rows">
+          {page.similar.map((p) => (
+            <li key={p.id} className="side-row">
+              <div>
+                <button type="button" className="side-row-title" onClick={() => go({ screen: 'papers', paper: { id: p.id! } })}>
+                  {p.title}
+                </button>
+                <div className="section-meta">{[p.authors.join(', '), p.year].filter(Boolean).join(' · ')}</div>
+              </div>
+              {p.status && <StatusMark status={p.status} />}
+              <Button
+                small
+                variant="ghost"
+                aria-label={`Unlink ${p.title}`}
+                onClick={() => void undoable(desk, 'Unlinked.', () => desk.setSimilar(paperRef, { id: p.id! }, false))}
+              >
+                Unlink
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {!page.similar.length && !related.length && <Empty>No similar papers yet.</Empty>}
+      {related.length > 0 && (
+        <div className="zotero-related" role="group" aria-label="Related in Zotero">
+          <GroupHead title="Related in Zotero" count={related.length} />
+          <ul className="rows">
+            {related.map((r) => {
+              const target: PaperRef = r.id ? { id: r.id } : { zotero: r.ref };
+              const title = r.title || 'Untitled paper';
+              return (
+                <li key={`${r.ref.groupId ?? ''}/${r.ref.key}`} className="side-row">
+                  <div>
+                    <button type="button" className="side-row-title" onClick={() => go({ screen: 'papers', paper: target })}>
+                      {title}
+                    </button>
+                    <div className="section-meta">{[r.authors.join(', '), r.year].filter(Boolean).join(' · ')}</div>
+                  </div>
+                  {r.status && <StatusMark status={r.status} />}
+                  <Button
+                    small
+                    variant="ghost"
+                    aria-label={`Add ${title} to similar`}
+                    onClick={() => void desk.setSimilar(paperRef, target, true).then(report)}
+                  >
+                    Add to similar
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
       {choices.length > 0 && (
         <LinkPaper choices={choices} link={(id) => desk.setSimilar(paperRef, { id }, true).then(report)} />
+      )}
+    </section>
+  );
+}
+
+function Bibtex({ bibtex, fromZotero }: { bibtex: string; fromZotero: boolean }) {
+  if (!bibtex && (!fromZotero || onPhone)) return null;
+  return (
+    <section className="sheet" aria-label="BibTeX">
+      <SectionHead title="BibTeX" icon="summaries">
+        {bibtex && (
+          <Button small variant="ghost" onClick={() => copyText(bibtex)}>
+            Copy
+          </Button>
+        )}
+      </SectionHead>
+      {bibtex ? (
+        // Keyboard users can focus the scrollable block to scroll it.
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+        <pre className="bibtex-block mono" tabIndex={0}>
+          <code>{bibtex}</code>
+        </pre>
+      ) : (
+        <Empty>Press Check Zotero to get it.</Empty>
       )}
     </section>
   );
@@ -401,6 +497,7 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
               {page.exploreCode && <NoteText text={page.exploreCode} />}
               <AddLine label="Add a reference" add={(text) => desk.addToExplore(paperRef, text)} />
             </section>
+            <Bibtex bibtex={page.zotero?.bibtex?.trim() ?? ''} fromZotero={fromZotero} />
           </div>
         </div>
       </div>

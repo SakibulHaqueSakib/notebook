@@ -6,10 +6,10 @@ All notable changes to Notebook are listed here.
 
 ### Added
 
-- Filter papers by Zotero tag, even before importing. **Update notes** now saves related papers and a BibTeX entry for offline use.
 - **Summaries** in the left bar lists what AI agents summed up, for all papers, with the paper one click away. Search opens a summary there too. `Ctrl+9` goes to it.
 - **Open paper text** and **Show in folder** on a paper open the Markdown file, and the folder with its pictures, that Docling made of the PDF.
 - **Undo** and **Redo** for what you do with a click: tags, status, dates, ticks, links, references, and deleted tasks and notes. Press `Ctrl+Z`, and `Ctrl+Shift+Z` or `Ctrl+Y`, or use the commands in `Ctrl+K`. After you remove something, the message at the bottom has an **Undo** button. Words you typed since then stay.
+- On a paper’s page: Zotero tags beside your own, **Related in Zotero** under Similar papers (open or **Add to similar**), and **BibTeX** with **Copy**. **Update notes** keeps them on your desk and phone. The filter of the paper lists finds Zotero tags too.
 
 ### Changed
 

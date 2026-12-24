@@ -1,3 +1,4 @@
+import { toBibtex } from '../core/bibtex';
 import { mediaInNote } from '../core/media';
 /**
  * An in-memory `Desk` with invented data, for building the screens. Also runs in a plain
@@ -131,6 +132,12 @@ function sample() {
     // 0-11 have imported notes, 12-15 only a status.
     status: i >= 12 ? pick(['planned', 'reading', 'read', 'planned'] as const, i) : pick(['reading', 'read', 'planned', null] as const, i),
     tags: pick([['methods'], [], ['methods', 'key paper'], ['to cite']], i),
+    zoteroTags:
+      i === 0
+        ? ['methods', 'soil moisture', 'calibration', 'field sensors', 'hydrology', 'drift', 'probes', 'time series', 'low-cost', 'vadose zone', 'monitoring']
+        : i < 11 && i % 2 === 1
+          ? ['hydrology', 'fieldwork']
+          : [],
     why: i % 3 === 0 ? 'Closest to the design in chapter 3.' : '',
     added: day(-i * 5),
     hasNotes: i < 12,
@@ -266,6 +273,10 @@ function sample() {
     ['paper-0', 'paper-1'],
     ['paper-2', 'paper-0'],
   ];
+  // paper-1 is already similar to paper-0; paper-4 is on the desk; extra[0] is only in Zotero.
+  const relatedRefs = new Map<string, ZoteroRef[]>([
+    ['paper-0', [papers[1]!.zoteroKeys[0]!, papers[4]!.zoteroKeys[0]!, extra[0]!.ref]],
+  ]);
 
   const activity: Activity[] = [
     { id: 'act-0', at: at(0, '08:12'), summary: 'Added a task to Supervision with Dr. Rowan', path: 'Meetings/Supervision.md', noteId: 'meeting-0', undone: false, canUndo: true },
@@ -287,7 +298,7 @@ function sample() {
     },
   ];
 
-  return { work, meetings, thoughts, aiLog, papers, extra, collections, places, annotations, picture, tasks, myNotes, toExplore, similar, activity, conflicts };
+  return { work, meetings, thoughts, aiLog, papers, extra, collections, places, annotations, picture, tasks, myNotes, toExplore, similar, relatedRefs, activity, conflicts };
 }
 
 export interface FakeDeskOptions {
@@ -306,7 +317,7 @@ export function createFakeDesk({ empty = false, noCloud = false, removals = fals
       else if (value instanceof Map) value.clear();
     }
   }
-  const { work, meetings, thoughts, aiLog, papers, extra, collections, places, annotations, picture, tasks, myNotes, toExplore, similar, activity, conflicts } = data;
+  const { work, meetings, thoughts, aiLog, papers, extra, collections, places, annotations, picture, tasks, myNotes, toExplore, similar, relatedRefs, activity, conflicts } = data;
 
   let settings: WorkspaceSettings = {
     folder: empty ? null : '/demo/Notebook',
@@ -459,11 +470,35 @@ export function createFakeDesk({ empty = false, noCloud = false, removals = fals
     const id = card.id;
     const linked = similar.flatMap(([a, b]) => (a === id ? [b] : b === id ? [a] : []));
     const found = id ? annotations.get(id) : undefined;
+    const related = (id ? relatedRefs.get(id) ?? [] : []).flatMap((ref) => {
+      const existing = findPaper({ zotero: ref });
+      if (existing) return [{ ref, title: existing.title, authors: existing.authors, year: existing.year, id: existing.id, status: existing.status }];
+      const unread = extra.find((e) => sameRef(e.ref, ref));
+      return unread ? [{ ref, title: unread.title, authors: unread.authors, year: unread.year, id: null, status: null }] : [];
+    });
+    const bibtex =
+      card.hasNotes && card.zoteroKeys.length > 0
+        ? toBibtex({
+            type: 'journalArticle',
+            citekey: card.citekeys[0] ?? null,
+            creators: card.authors.map((name) => {
+              const parts = name.split(' ');
+              return { first: parts.slice(0, -1).join(' '), last: parts.at(-1) ?? name, role: 'author' };
+            }),
+            fields: {
+              title: card.title,
+              date: card.year ? `${card.year}-06-00` : '',
+              publicationTitle: card.venue,
+              DOI: card.doi,
+            },
+          })
+        : '';
     return copy({
       paper: card,
       myNotes: (id && myNotes.get(id)) || '',
       myNotesVersion: notesVersion(id),
-      imported: id && found ? { paperId: id, importedAt: at(-3), tags: card.tags, annotations: found } : null,
+      imported: id && found ? { paperId: id, importedAt: at(-3), tags: card.zoteroTags ?? [], annotations: found } : null,
+      zotero: related.length || bibtex ? { related, bibtex } : undefined,
       tasks: tasks.filter((t) => t.noteId === id).map(toTask),
       similar: papers.filter((p) => linked.includes(p.id as string)),
       toExplore: toExplore.filter((e) => e.paperId === id).map(explored),
