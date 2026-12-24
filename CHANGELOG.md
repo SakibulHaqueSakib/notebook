@@ -6,17 +6,17 @@ All notable changes to Notebook are listed here.
 
 ### Added
 
-- **Sync an Android phone** through three files you choose in Android’s file window. Set up a phone in Settings → Sync on a computer. The standard Android build needs no internet permission. OneDrive sign-in builds include the network permission.
 - **Open in Zotero on Android** copies the paper title and opens Zotero so you can paste it into search.
 - **Android with a OneDrive client ID**: the app can go online, for the storage you sign in to and nothing else. It reaches only Microsoft's addresses for signing in and for files. You sign in in the phone's browser, and the sign-in is kept encrypted with a key that never leaves the phone.
 - **OneDrive sync on Android** (when built with `VITE_NOTEBOOK_ONEDRIVE_CLIENT_ID`): PKCE sign-in without MSAL (survives Android stopping the app while the browser is open), working with both university/work (OneDrive for Business) and personal accounts using `Files.ReadWrite` only.
 - **Direct OneDrive sign-in → Open your synced desk**: automatically finds OneDrive folders holding a `desk.json` and offers them first, previews note count and total size before downloading, and downloads with progress, cancel, and resume from where it stopped.
 - **Phone Settings → Sync**: sync state, **Sync now**, **Automatic** or **Only when I press Sync**, **Sign out**, and **Check every file**. Automatic mode syncs when you open or return to the app, shortly after changes, and when you leave it (never on a background timer; quiet when offline and retries when back online). A phone with an existing desk from a copy connects cleanly when the desk ID matches and never mixes two different desks.
-- **Phone sync without a sign-in**: for universities that allow no app of ours in OneDrive. A computer keeps three files beside your desk's storage, the phone reads and writes them through the cloud's own app. Changes, renames and removals go both ways, with any number of computers and one phone. Works with a synced folder, OneDrive and Google Drive.
+- **Sync an Android phone without a sign-in**: for universities that allow no app of ours in OneDrive. **Settings → Sync → Set up a phone** on a computer keeps three files beside your desk's storage, the phone reads and writes them through the cloud's own app. Changes, renames and removals go both ways, with any number of computers and one phone. Works with a synced folder, OneDrive and Google Drive. You choose the files once in Android’s own file window. The standard Android app asks for no permission at all, not even the network; only builds with a OneDrive client ID have it.
 - **Thumb-friendly conflicts and removal approvals** on narrow screens, in light, dark, and all three looks.
 
 ### Fixed
 
+- On a phone, a note changed on both sides, or a copy brought in with other words, stopped with an error. It now gives a conflict to review, as on a computer.
 - If Notebook was stopped in the middle of a sync and you wrote on in a note that had just been sent, the next sync no longer makes a conflict of your own words.
 
 ### Changed

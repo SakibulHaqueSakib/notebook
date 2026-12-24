@@ -61,6 +61,7 @@ for (const entry of phone().list('/state').slice(1).split('/')) if (/^fbox-.*\.z
 const documents = phoneSync(window.localStorage);
 Object.assign(window, { documentDone, documentProgress, documentsChosen, phoneSync: documents.picker });
 documentsChosen();
+void documents.tidy();
 const service = createDesk({
   phoneBox: documents.box,
   who: 'user',
@@ -80,7 +81,10 @@ const desk: Desk = {
   async disconnectStorage() {
     const wasBox = (await service.getSettings()).storage?.kind === 'box';
     const result = await service.disconnectStorage();
-    if (result.ok && wasBox) await documents.forget();
+    if (result.ok && wasBox) {
+      await documents.forget();
+      dispatchEvent(new Event('documentschosen'));
+    }
     return result;
   },
   /** Made in the app's own folder, then handed to the place the user chose. */

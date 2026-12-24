@@ -3,6 +3,7 @@ export interface Phone {
   stat(path: string): string;
   list(path: string): string;
   read(path: string, from: number, length: number): string;
+  hash(path: string): string;
   write(path: string, content: string, how: 'x' | 'w' | 'a'): string;
   keep(path: string, content: string): string;
   sync(path: string): string;

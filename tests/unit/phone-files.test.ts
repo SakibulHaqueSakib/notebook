@@ -97,6 +97,12 @@ test('chosen in any order, opened, changed on both sides, and a lost one chosen 
   expect(await phone.listThoughts()).toHaveLength(3);
   expect(Date.parse((await phone.phoneStatus()).lastFromComputers!)).toBeGreaterThanOrEqual(before);
 
+  // Chosen again for nothing: 80 MB of pictures must not stay twice.
+  const spare = join(dir, 'state-phone', 'chosen-pictures.zip');
+  await fs.copyFile(uriOf('pictures'), spare);
+  await phoneSync(storage).tidy();
+  await expect(fs.stat(spare)).rejects.toThrow('ENOENT');
+
   android.grants.delete(uriOf('notes'));
   expect(Object.keys((await picker.selected()).sizes).sort()).toEqual(['phone', 'pictures']);
   expect(await phone.syncNow()).toMatchObject({ ok: false });

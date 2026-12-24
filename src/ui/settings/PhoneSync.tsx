@@ -72,7 +72,7 @@ export function PhoneFiles({ firstRun, repair, onDone }: { firstRun?: boolean; r
   const { desk, shell } = useApp();
   const picker = window.phoneSync;
   const { data: sync } = useData(syncState);
-  const [selection, setSelection] = useState<Selection | null>(null);
+  const [selection, setSelection] = useState<Selection | null>(picker ? null : { sizes: {} });
   const [busy, setBusy] = useState<'pick' | 'open' | null>(null);
   const [transfer, setTransfer] = useState('');
   const [problem, setProblem] = useState('');
@@ -95,7 +95,10 @@ export function PhoneFiles({ firstRun, repair, onDone }: { firstRun?: boolean; r
   }
   // Also after each sync: Android can take a permission back at any time.
   useEffect(() => { if (!runs) void picker?.selected().then(setSelection); }, [picker, runs]);
-  const goOn = useEffectEvent(() => { if (picker?.waiting()) void pick(); });
+  const goOn = useEffectEvent(() => {
+    if (picker?.waiting()) void pick();
+    else void picker?.selected().then(setSelection);
+  });
   useEffect(() => {
     const start = setTimeout(goOn);
     addEventListener('documentschosen', goOn);

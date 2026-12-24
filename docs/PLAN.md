@@ -286,14 +286,9 @@ Decisions for the features asked for on 24 Dec 2026. Everything above still hold
 
 # Version 0.5
 
-## Three files for one Android phone
-- With storage connected, Settings → Sync → Set up a phone makes three fixed files beside the synced folder. Computers update notes and pictures, the phone writes its own changes. Write in place to preserve the document grants. Use the normal sync service on the phone. A computer running Notebook passes changes along.
-- Android keeps the grants to the three documents chosen through Files. Recognise by content and desk ID, release others, name a lost file and let the user choose it again. Stream on a Java worker. Progress, cancel and restart for setup. The storage app supplies the network.
-- Open in Zotero on the phone copies the title to the clipboard and launches org.zotero.android for a search.
-
 ## OneDrive sync on Android
 - Direct OAuth2 authorization code + PKCE against `https://login.microsoftonline.com/common/oauth2/v2.0/{authorize,token}` in `src/android/onedrive.ts` (without `@azure/msal-node`), sharing a small `OneDriveAccount` interface with the desktop `OneDriveAuth`. Scopes: `Files.ReadWrite offline_access openid profile` (never `Files.ReadWrite.All` or `Sites.*`). Stable account id (`homeAccountId` = `uid.utid` from `client_info`). Tokens encrypted with Android's keystore; single-flight refresh; refused refresh leaves the local desk untouched and asks to sign in again; sign-in survives Android stopping the app while the browser is open.
-- Client id from `VITE_NOTEBOOK_ONEDRIVE_CLIENT_ID` at build time (also accepted on computers alongside `MAIN_VITE_NOTEBOOK_ONEDRIVE_CLIENT_ID`). Without it, offer the three files and copies by hand.
+- Client id from `VITE_NOTEBOOK_ONEDRIVE_CLIENT_ID` at build time (also accepted on computers alongside `MAIN_VITE_NOTEBOOK_ONEDRIVE_CLIENT_ID`). Without it, the three files and copies by hand are offered.
 - First run ("Open your synced desk") and Settings → Sync: OneDrive automatically finds folders holding `desk.json` and offers them first, previews note count and total size without downloading file bytes, and downloads with progress, cancel, and resume from where it stopped. OneDrive for Business / SharePoint quirks (`If-None-Match: *` 400 fallback, `@microsoft.graph.downloadUrl` on `<tenant>-my.sharepoint.com`, flattened deleted-item delta parents) are supported alongside personal accounts.
 - Automatic mode on the phone syncs on open, when returning to the app, shortly after local changes, and when leaving — never on a background timer. Offline stays quiet and retries when the network returns. Conflicts and removal approvals are laid out for thumb use at 360 px.
 
@@ -306,4 +301,8 @@ Many universities register no app, so the phone gets no sign-in there. But the c
 - **No counts of changes** as in copies by hand: a note that reaches the second computer through the storage would be counted as its own change there, and then look changed on both sides. What a change was made from tells the same without that.
 - **Several computers**: each run is sync, notes file, phone's file, sync again if that changed anything, then write what differs. Two may do it at once. A computer that finds a notes file it does not know syncs again before it writes, so a later number is never an older desk. `taken` in the notes file says up to which number the phone's changes are in the storage; until then the phone sends them again. The same words twice as conflict copies become one, and a copy of words that the phone has written further itself goes to history (`sent` in the notes file).
 - **One phone.** A second one takes over only when nothing of the first is still on its way; the first then says so and stops.
-- On the phone the pictures are read one at a time, and the file with them only when one is missing.
+- On the phone the pictures are read one at a time, and the file with them only when one is missing, in a second pass: notes never wait for pictures, in or out.
+- The phone reads the notes file itself when its last look is over a minute old, and at each **Sync now**: a cloud's app may go on showing an old size and time.
+- **Android** (`Documents.java`): the files are chosen in Android's own file window and the app keeps the permission for these three only, not the network. They are known by content and desk, never by name. Their content is streamed in Java. The choice survives Android stopping the app, also behind the file window. One that is lost is named in Settings and chosen again alone.
+- Out of sight the phone's file layer never waits for a timer (Android gives a hidden page one a second), so that what was just written gets out before the app is frozen.
+- **Open in Zotero** on the phone copies the title and starts `org.zotero.android`, which takes no links.

@@ -163,5 +163,4 @@ Open Notebook on one computer now and then so changes reach both sides. [How pho
 - **Graph:** drag to move, two fingers to zoom. Tap a dot to see its name and links, tap it again to open it. Work has a graph too.
 - **Drafts** shows edits, notes and kept versions with their PDF.
 - Computer-only features are left out: checking Zotero, importing notes, Docling, LaTeX files and builds, AI agents, linked files of tasks, and the Obsidian import. Highlights and pictures are shown.
-- **Open in Zotero** copies only the paper title. Paste it into the search box in Zotero.
 - **Backup**: use **Settings → Save a copy**. Android keeps your notes inside Notebook and leaves them out of Google’s backup. Sync before removing the app or clearing its data.

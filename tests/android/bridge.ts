@@ -1,4 +1,5 @@
 /** The calls of Bridge.java over this computer's files, so the phone's file layer can be tested without a phone. */
+import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import { dirname } from 'node:path';
 import type { Phone } from '../../src/android/native';
@@ -35,6 +36,7 @@ export const bridge: Phone = {
         fs.closeSync(fd);
       }
     }),
+  hash: (path) => answer(() => createHash('sha256').update(fs.readFileSync(path)).digest('hex')),
   write: (path, content, how) => answer(() => fs.writeFileSync(path, content, { encoding: 'latin1', flag: how === 'x' ? 'wx' : how })),
   keep: (path, content) =>
     answer(() => {

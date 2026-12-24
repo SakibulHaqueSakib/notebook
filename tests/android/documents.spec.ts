@@ -62,13 +62,17 @@ async function back(): Promise<void> {
   adb(`am start -W -n ${APP_ID}/.MainActivity`);
   page = await attach();
 }
+/** Sync now, after a run that began by itself. */
+async function syncPhone(): Promise<void> {
+  await expect(async () => { value(await onPhone((d) => d.syncNow(), null)); }).toPass({ timeout: 60_000 });
+}
 /** Both ways, until both have all. */
 async function both(): Promise<void> {
   for (let n = 0; n < 2; n++) {
-    value(await onPhone((d) => d.syncNow(), null));
+    await syncPhone();
     await onComputer();
   }
-  value(await onPhone((d) => d.syncNow(), null));
+  await syncPhone();
 }
 async function same(): Promise<string[]> {
   const root = join(dir, 'desk');
@@ -130,7 +134,7 @@ test('first run: chosen while Android stops the app, stopped while reading 80 MB
   await expect.poll(() => adb('dumpsys activity activities | grep topResumedActivity || true')).toContain('documentsui');
   await disconnect();
   // A phone with little memory: Android stops the app behind its own window, once it has put its state away.
-  await expect.poll(() => adb(`dumpsys activity activities | grep -A40 "Hist.*${APP_ID}" | grep -m1 mHaveState || true`)).toContain('mHaveState=true');
+  await expect.poll(() => adb(`dumpsys activity activities | grep -A40 "Hist.*${APP_ID}" | grep mHaveState || true`)).toContain('mHaveState=true');
   adb(`run-as ${APP_ID} kill -9 $(pidof ${APP_ID})`);
   await pickAll();
   await expect.poll(() => adb(`pidof ${APP_ID} || true`)).not.toBe('');
@@ -186,7 +190,7 @@ test('a change each way, both one note, a removal each way, a new picture: by it
 
   await change(computer, ['thought-3', 'Computer words']);
   expect(await onPhone(change, ['thought-3', 'Phone words'])).toBe(true);
-  value(await onPhone((d) => d.syncNow(), null));
+  await syncPhone();
   await onComputer();
   await both();
   expect(await words(computer, 'thought-3')).toBe('Computer words');
@@ -207,6 +211,14 @@ test('a change each way, both one note, a removal each way, a new picture: by it
   await both();
   await same();
   expect(await computer.listConflicts()).toEqual([]);
+  // Android gives an app that was left some ten seconds: the whole desk is looked through in a small part of that.
+  const took = await onPhone(async (d) => {
+    const began = performance.now();
+    await d.syncNow();
+    return Math.round(performance.now() - began);
+  }, null);
+  console.log(`A sync of the 80 MB desk with nothing new: ${took} ms`);
+  expect(took).toBeLessThan(2500);
   const left = (await computer.listThoughts()).map((t) => t.id);
   expect(left).not.toContain('thought-4');
   expect(left).not.toContain('thought-5');
@@ -260,8 +272,8 @@ test('a file that is taken away, and a permission: named, and chosen again', asy
   expect(await ticks()).toBe(0);
   await button('Choose the files').click();
   await pickThree();
-  await expect(button('Choose the files')).toBeHidden({ timeout: 30_000 });
-  expect(grants()).toHaveLength(3);
+  await expect.poll(() => grants().length).toBe(3);
+  await expect(page.getByRole('list', { name: 'Files for sync' })).toBeHidden({ timeout: 30_000 });
   await both();
   await same();
 

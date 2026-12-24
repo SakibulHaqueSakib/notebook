@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { chromium, expect, test, type Browser, type ElectronApplication, type Page } from '@playwright/test';
+import { chromium, expect, test, type Browser, type ElectronApplication, type Locator, type Page } from '@playwright/test';
 import { createServer, type ViteDevServer } from 'vite';
 import { launch } from './launch';
 
@@ -218,33 +218,42 @@ test('three files at 360 px: choose one later, cancel, resume and reach Sync', a
   try {
     await page.evaluate(() => {
       let count = 0;
+      let now = {};
       const sizes = { notes: 1048576, phone: 512 };
-      Object.assign(window, { phoneSync: {
-        selected: async () => ({ sizes: {} }),
-        choose: async () => ++count === 1 ? { sizes } : { sizes: { ...sizes, pictures: 80 * 1048576 } },
+      Object.assign(window, { lose: () => { now = sizes; }, phoneSync: {
+        selected: async () => ({ sizes: now }),
+        waiting: () => false,
+        choose: async () => {
+          now = ++count === 1 ? sizes : { ...sizes, pictures: 80 * 1048576 };
+          return { sizes: now };
+        },
         progress: () => () => undefined,
         cancel: () => undefined,
       } });
     });
     const button = (name: string) => page.getByRole('button', { name, exact: true });
+    const shots = async (name: string, at?: Locator) => {
+      for (const look of ['clear', 'calm', 'plain']) {
+        for (const theme of ['light', 'dark']) {
+          await page.evaluate(([l, t]) => {
+            document.documentElement.dataset['look'] = l;
+            document.documentElement.dataset['theme'] = t;
+          }, [look, theme] as const);
+          await assertFitsPhone(page);
+          await at?.scrollIntoViewIfNeeded();
+          if (shotsDir) await page.waitForTimeout(220);
+          if (shotsDir) await page.screenshot({ path: join(shotsDir, `${name}-${look}-${theme}.png`) });
+        }
+      }
+    };
     await button('Open your synced desk').click();
     await button('Choose the files').click();
     await expect(page.getByText(/Still needed: .*2/)).toBeVisible();
     await expect(button('Open desk')).toHaveCount(0);
     await button('Choose the missing file').click();
     await expect(page.getByText(/81.0 MB/)).toBeVisible();
-    for (const look of ['clear', 'calm', 'plain']) {
-      for (const theme of ['light', 'dark']) {
-        await page.evaluate(([l, t]) => {
-          document.documentElement.dataset['look'] = l;
-          document.documentElement.dataset['theme'] = t;
-        }, [look, theme] as const);
-        await assertFitsPhone(page);
-        await assertThumbButton(page, 'Open desk');
-        if (shotsDir) await page.waitForTimeout(220);
-        if (shotsDir) await page.screenshot({ path: join(shotsDir, 'three-' + look + '-' + theme + '.png') });
-      }
-    }
+    await shots('three');
+    await assertThumbButton(page, 'Open desk');
     await button('Open desk').click();
     await expect(page.getByRole('progressbar')).toBeVisible();
     await button('Cancel').click();
@@ -255,7 +264,17 @@ test('three files at 360 px: choose one later, cancel, resume and reach Sync', a
     await page.locator('.rail').getByRole('button', { name: 'Settings' }).click();
     await expect(page.getByText(/Last from your computers/)).toBeVisible();
     await button('Only when I press Sync').click();
+    // A file that is lost is named here, and only then.
+    await expect(button('Choose the missing file')).toHaveCount(0);
+    await page.evaluate(() => (window as unknown as { lose(): void }).lose());
     await button('Sync now').click();
+    await page.locator('.rail').getByRole('button', { name: 'Today' }).click();
+    await page.locator('.rail').getByRole('button', { name: 'More' }).click();
+    await page.locator('.rail').getByRole('button', { name: 'Settings' }).click();
+    await expect(page.getByText('Notebook cannot open Notebook 2 pictures.zip any more. Choose it again.')).toBeVisible();
+    await shots('lost', page.getByRole('list', { name: 'Files for sync' }));
+    await button('Choose the missing file').click();
+    await expect(button('Choose the missing file')).toHaveCount(0);
     await button('Disconnect').click();
     await expect(button('Choose the files')).toBeVisible();
     await expect(button('Sign in to OneDrive')).toHaveCount(0);

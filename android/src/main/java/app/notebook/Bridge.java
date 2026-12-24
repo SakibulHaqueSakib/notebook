@@ -16,6 +16,8 @@ import java.io.InterruptedIOException;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import org.json.JSONException;
 
 /**
@@ -102,6 +104,24 @@ final class Bridge {
           done += n;
         }
         return new String(bytes, 0, done, StandardCharsets.ISO_8859_1);
+      } finally { Os.close(fd); }
+    });
+  }
+
+  /** SHA-256 of a whole file, in hex. JavaScript would take many times as long, at every sync, for every picture. */
+  @JavascriptInterface
+  public String hash(String path) {
+    return answer(() -> {
+      FileDescriptor fd = Os.open(file(path), OsConstants.O_RDONLY | OsConstants.O_NOFOLLOW, 0);
+      try {
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        byte[] piece = new byte[256 * 1024];
+        for (int n; (n = Os.read(fd, piece, 0, piece.length)) > 0; ) digest.update(piece, 0, n);
+        StringBuilder hex = new StringBuilder();
+        for (byte one : digest.digest()) hex.append(Character.forDigit(one >> 4 & 15, 16)).append(Character.forDigit(one & 15, 16));
+        return hex.toString();
+      } catch (NoSuchAlgorithmException impossible) {
+        throw new IllegalStateException(impossible);
       } finally { Os.close(fd); }
     });
   }

@@ -53,11 +53,13 @@ export function phoneSync(storage: Storage, identify = boxPart) {
     await rm(copyOf(part), { force: true });
   }
   async function forget() {
-    for (const part of PARTS) await drop(part);
+    // All at once: a screen may ask what is chosen at any moment.
+    const dropped = PARTS.map(drop);
     delete state.deskId;
     state.pending = [];
     save();
     giveBack();
+    await Promise.all(dropped);
   }
 
   async function selected(): Promise<Selection> {
@@ -140,5 +142,9 @@ export function phoneSync(storage: Storage, identify = boxPart) {
     save();
     dispatchEvent(new Event('documentschosen'));
   });
-  return { picker, box, forget };
+  /** At a start of the app: what the first sync had no use for, up to all the pictures. */
+  async function tidy() {
+    if ((await readSettings()).storage?.kind === 'box' && !picker.waiting()) for (const part of PARTS) await rm(copyOf(part), { force: true });
+  }
+  return { picker, box, forget, tidy };
 }

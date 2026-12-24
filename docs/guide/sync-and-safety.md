@@ -6,13 +6,15 @@ Notebook works offline first. Every screen works without a network; sync copies 
 
 Use **one phone** and run Notebook on a computer now and then. With OneDrive, sign in to the same account in the OneDrive app on the phone and on your computer. You can use any app that appears in Android’s file window and lets Notebook read and write the files again.
 
-1. On your computer, go to **Settings → Sync**. Connect storage if needed. Click **Set up a phone**. If your synced folder is called `Lab`, look beside it for `Lab phone`. Wait until OneDrive has uploaded all three files.
+1. On your computer, go to **Settings → Sync**. Connect storage if needed. Click **Set up a phone**. If your synced folder is called `Lab`, look beside it for `Lab phone`. Your synced folder has to lie inside another folder of your cloud, or there is no room beside it. Wait until OneDrive has uploaded all three files.
 2. On the phone, tap **Open your synced desk**. If you brought in a copy of the same desk earlier, open **Settings → Sync**. Tap **Choose the files**. Open the menu in Android’s file window, tap **OneDrive**, and go to `Lab phone`.
 3. Hold one file and tap the other two, then tap **Select**. You can choose one at a time. Notebook ticks each file it recognises. If a tick is missing, choose just that file. Check the size, then tap **Open desk** or **Connect**. Leave Notebook open for the first transfer. If interrupted, return to the same screen and continue.
 
-Keep the files in place. **Notebook 1 notes.zip** and **Notebook 2 pictures.zip** come from the computers. The second holds pictures and other large files. **Notebook 3 from phone.zip** takes your changes back. Let Notebook update them. Deleting a file and uploading another with the same name breaks Android’s link.
+Keep the files in place. **Notebook 1 notes.zip** and **Notebook 2 pictures.zip** come from the computers. The second holds pictures and other large files. **Notebook 3 from phone.zip** takes your changes back. Let Notebook update them; your other computers find them by themselves. They are a second copy of your desk in your cloud, and a picture you remove stays in the second file until that is next written. If one is deleted, moved or replaced by a new file, the phone loses it: **Settings → Sync** on the phone then names it, and you choose only that one again.
 
-**Automatic** sync runs when you open or leave Notebook and shortly after you make a change. The storage app passes the files along. For a quick check, tap **Sync now** on the phone, wait for OneDrive, click **Sync now** on the computer, then sync the phone again. If changes are slow, check the time in **Settings → Sync** on both devices. For a missing file or lost access, choose the file named there again. A file from another desk is refused.
+**Automatic** sync runs when you open or leave Notebook and shortly after you make a change. The storage app passes the files along. For a quick check, tap **Sync now** on the phone, wait for OneDrive, click **Sync now** on the computer, then sync the phone again. A computer looks every 10 minutes by itself. If changes are slow, compare **Last from your computers** on the phone and **Last from the phone** on the computer. A file from another desk is refused.
+
+If you changed a note on the phone and on a computer, the computer’s words keep the name and the phone’s are saved beside it as a conflict. If you removed many notes on the phone, the computer asks first. One phone at a time: a second one can take over, and the first then says so and stops.
 
 To stop, go to **Settings → Sync → Stop syncing with the phone** on the computer and confirm. The phone keeps its desk. **Disconnect** on the phone releases access to the files.
 
@@ -29,25 +31,6 @@ Open **Settings → Sync** to choose how and when your desk syncs:
   - **Synced folder** (computers): any local folder synced by another tool (a OneDrive mount, Dropbox, Nextcloud, Syncthing, or a network drive). AI agents can call `sync_now` for a synced folder.
   - **Google Drive** (computers): shown only when built with a Google client ID (see [Connect Google Drive](../googledrive-setup.md)). Uses the `drive.file` scope and tracks files by Drive ID. Choose an existing Notebook folder or create a new one, then review the preview.
   - **OneDrive** (computers and Android phones): shown only when built with a Microsoft app ID (see [Connect OneDrive](../onedrive-setup.md)). Notebook finds OneDrive folders that already hold a `desk.json` and offers them first. On a phone, initial downloads show progress, can be cancelled, and continue where they stopped. If a phone already has a desk from a copy, connecting to the same desk ID links them; another desk is never mixed.
-
-### A phone without a sign-in
-
-Many universities do not let Notebook sign in to OneDrive. The phone can then sync through three files in your cloud folder:
-
-- On a computer with storage connected, set up phone sync once. Notebook makes a folder beside your desk's folder, named like it with **phone** at the end, with three files: **Notebook 1 notes**, **Notebook 2 pictures** and **Notebook 3 from phone**. Your other computers find them by themselves.
-- On the phone, choose these three files once. From then on it syncs like any other storage.
-- Leave the files where they are. If one is removed, renamed or replaced, the phone loses it, and you choose the three again.
-- What you change or remove on the phone arrives when a computer syncs next, so a computer has to be on. Every 10 minutes is usual; **Sync now** does it at once.
-- If a note changed on the phone and on a computer, the computer's keeps its name and the phone's is saved beside it as a conflict. If many notes were removed on the phone, the computer asks first.
-- One phone at a time. A second phone can take over; the first one then says so and stops.
-- The storage folder must lie inside another folder of your cloud, or there is no room beside it.
-- The files are a second copy of your desk in your cloud. A picture you remove stays in the pictures file until that is next written.
-
-Sync compares sizes and dates and reads only the files that changed. **Check every file** in the same place reads them all; use it if a change does not come through. If you close the app during a sync, it asks first: a sync stopped part way is finished by the next one.
-
-Making the same desk on two computers: set it up on the first and connect storage, then choose **Open a synced desk** on the second. Two desks made separately, even from the same vault, cannot share a storage folder: see [Where your desk is](#where-your-desk-is).
-
-During a first connection or upload, you see counts first and can keep working while files sync.
 
 ## Where your desk is
 

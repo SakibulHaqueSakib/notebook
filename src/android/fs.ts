@@ -101,6 +101,11 @@ export async function open(path: string, flags: number | 'r' | 'wx' | 'w') {
   return {
     stat: () => lstat(path),
     readFile: () => readFile(path),
+    /** Not in Node: readVersion (files.ts) takes it instead of reading the file. */
+    async sha256() {
+      await rest();
+      return result(phone().hash(path), 'open', path);
+    },
     async read(into: Uint8Array, offset: number, length: number, position: number) {
       await rest();
       const bytes = piece(path, position, Math.min(length, PIECE));
