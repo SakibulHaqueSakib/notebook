@@ -182,17 +182,18 @@ test('all work: Board or Graph, a click picks and a second opens, and the same a
   await expect(canvas()).toBeVisible();
   await expect(page.getByText('3 work items')).toBeVisible();
 
-  // Point at the canvas until something is under the mouse.
-  const box = (await canvas().boundingBox())!;
-  let name = '';
-  for (let y = 20; !name && y < box.height; y += 8) {
-    for (let x = 20; !name && x < box.width; x += 8) {
-      await page.mouse.move(box.x + x, box.y + y);
-      name = (await canvas().getAttribute('title')) ?? '';
-      if (['Rig', 'Chapter', 'New idea'].includes(name)) await page.mouse.click(box.x + x, box.y + y);
-      else name = '';
+  // Look for a work item: the canvas names what is under the pointer.
+  const { name, x, y } = await canvas().evaluate((el: HTMLCanvasElement) => {
+    const box = el.getBoundingClientRect();
+    for (let y = box.top + 10; y < box.bottom; y += 10) {
+      for (let x = box.left + 10; x < box.right; x += 10) {
+        el.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, pointerType: 'mouse' }));
+        if (['Rig', 'Chapter', 'New idea'].includes(el.title)) return { name: el.title, x, y };
+      }
     }
-  }
+    throw new Error('No work item in the graph.');
+  });
+  await page.mouse.click(x, y);
   await expect(picked().getByRole('heading', { level: 2 })).toHaveText(name);
   await page.mouse.down();
   await page.mouse.up();
