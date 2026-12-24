@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeDesk } from './fakeDesk';
 import type { BodyEdit, Result } from '../shared/types';
 import type { DraftFinder, Saved } from '../ui/parts/drafts';
@@ -103,4 +103,107 @@ it('reports a newly failed pending save before the caller can remove a note', as
   finish({ ok: false, problem: { code: 'storage', message: 'Could not save.' } });
   await pending;
   expect(values.get(scoped('a'))).toContain('Retain these words');
+});
+
+describe('manual save while a save is running', () => {
+  const fileKey = 'file:draft1:main.tex';
+  const fileScoped = (id: string) => prefix + `desk:${id}:${fileKey}`;
+  const fileKept = (id: string, text: string) => JSON.stringify({
+    title: 'main.tex', route: { screen: 'drafts', id: 'draft1' }, text,
+    base: { text: 'Start', version: `desk:${id}:file:v1` },
+  });
+
+  async function setup(save: (edit: BodyEdit, base: Saved) => Promise<Result<Saved>>, load: () => Promise<Saved | null>) {
+    const values = storage([[fileScoped('a'), fileKept('a', 'A')]]);
+    const store = await import('../ui/parts/drafts');
+    const { desk } = await switchedDesk('a');
+    store.connectDrafts(Object.assign((key: string) => key === fileKey ? { save, load, manual: true } : null, { desk }));
+    // connectDrafts does not auto-flush manual drafts; wait for desk settings to connect.
+    await new Promise(resolve => setTimeout(resolve, 20));
+    return { values, store };
+  }
+
+  it('runs a queued save once with the newest words and keeps the first save version chain', async () => {
+    const calls: { text: string; version: string }[] = [];
+    let releaseFirst!: (r: Result<Saved>) => void;
+    const save = vi.fn((edit: BodyEdit): Promise<Result<Saved>> => {
+      calls.push({ text: edit.text, version: edit.version });
+      if (calls.length === 1) return new Promise(resolve => { releaseFirst = resolve; });
+      return Promise.resolve({ ok: true, value: { text: edit.text, version: 'desk:a:file:v3' } });
+    });
+    const { values, store } = await setup(save, async () => null);
+    const first = store.saveDraft(fileKey);
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+
+    store.typeDraft(fileKey, 'AB');
+    const second = store.saveDraft(fileKey);
+    store.typeDraft(fileKey, 'ABC');
+    const third = store.saveDraft(fileKey);
+
+    releaseFirst({ ok: true, value: { text: 'A', version: 'desk:a:file:v2' } });
+    await Promise.all([first, second, third]);
+
+    expect(calls).toEqual([
+      { text: 'A', version: 'desk:a:file:v1' },
+      { text: 'ABC', version: 'desk:a:file:v2' },
+    ]);
+    expect(values.has(fileScoped('a'))).toBe(false);
+  });
+
+  it('does not save words typed after the first Ctrl+S without a second Ctrl+S', async () => {
+    let releaseFirst!: (r: Result<Saved>) => void;
+    const save = vi.fn((): Promise<Result<Saved>> => new Promise(resolve => { releaseFirst = resolve; }));
+    const { values, store } = await setup(save, async () => null);
+    const first = store.saveDraft(fileKey);
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    store.typeDraft(fileKey, 'AB');
+    releaseFirst({ ok: true, value: { text: 'A', version: 'desk:a:file:v2' } });
+    await first;
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(values.get(fileScoped('a'))).toContain('"text":"AB"');
+  });
+
+  it('does not overwrite after a failed or refused first save', async () => {
+    for (const outcome of [
+      { result: { ok: false, problem: { code: 'storage', message: 'Disk full' } } as Result<Saved>, load: async () => null },
+      { result: { ok: false, problem: { code: 'changed', message: 'Changed' } } as Result<Saved>, load: async () => ({ text: 'Other', version: 'desk:a:file:v9' }) },
+      { result: { ok: false, problem: { code: 'changed', message: 'Changed' } } as Result<Saved>, load: async () => ({ text: 'A', version: 'desk:a:file:v9' }) },
+    ]) {
+      let releaseFirst!: (r: Result<Saved>) => void;
+      const save = vi.fn((): Promise<Result<Saved>> => {
+        if (save.mock.calls.length === 1) return new Promise(resolve => { releaseFirst = resolve; });
+        return Promise.resolve({ ok: true, value: { text: 'AB', version: 'desk:a:file:v10' } });
+      });
+      const { values, store } = await setup(save, outcome.load);
+      const first = store.saveDraft(fileKey);
+      await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+      store.typeDraft(fileKey, 'AB');
+      const second = store.saveDraft(fileKey);
+      releaseFirst(outcome.result);
+      await Promise.all([first, second]);
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(values.get(fileScoped('a'))).toContain('"text":"AB"');
+      vi.resetModules();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('keeps saving automatic notes without a second save request', async () => {
+    const calls: { text: string; version: string }[] = [];
+    let releaseFirst!: (r: Result<Saved>) => void;
+    const values = storage([[scoped('a'), kept('a', 'A')]]);
+    const store = await import('../ui/parts/drafts');
+    const { desk } = await switchedDesk('a');
+    const save = vi.fn((edit: BodyEdit): Promise<Result<Saved>> => {
+      calls.push({ text: edit.text, version: edit.version });
+      if (calls.length === 1) return new Promise(resolve => { releaseFirst = resolve; });
+      return Promise.resolve({ ok: true, value: { text: edit.text, version: edit.version } });
+    });
+    store.connectDrafts(Object.assign((key: string) => key === rawKey ? { save, load: async () => null } : null, { desk }));
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    store.typeDraft(rawKey, 'AB');
+    releaseFirst({ ok: true, value: { text: 'A', version: `desk:a:hash:Meetings%2FExample.md` } });
+    await vi.waitFor(() => expect(values.has(scoped('a'))).toBe(false));
+    expect(calls.map(c => c.text)).toEqual(['A', 'AB']);
+  });
 });

@@ -460,3 +460,80 @@ test('change a file in the app: nothing typed is lost, and nothing of another pr
     await end();
   }
 });
+
+test('a second Ctrl+S while the first save runs saves the newest words once', async () => {
+  const { app, page, paper, end } = await start({ 'main.tex': MAIN });
+  const source = join(paper, 'main.tex');
+  try {
+    await tab(page, 'Files').click();
+    await expect(page.locator('.draft-lines')).toBeVisible();
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    const main = page.getByRole('textbox', { name: 'Edit main.tex' });
+    await expect(main).toBeFocused();
+    const state = page.locator('.draft-file-tools .editor-state');
+
+    await app.evaluate(({ ipcMain }) => {
+      const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (...a: unknown[]) => unknown> })._invokeHandlers;
+      const origEdit = handlers.get('desk:editDraftFile')!;
+      const origRead = handlers.get('desk:readDraftFile')!;
+      const g = globalThis as unknown as {
+        __dsEdits?: string[];
+        __dsEditHeld?: boolean;
+        __dsStaleReady?: boolean;
+        __dsStartEdit?: () => void;
+        __dsReleaseRead?: () => void;
+      };
+      g.__dsEdits = [];
+      g.__dsEditHeld = false;
+      g.__dsStaleReady = false;
+      handlers.set('desk:readDraftFile', async (...args: unknown[]) => {
+        const result = await origRead(...args) as { ok: boolean; value?: { file: string; text: string; version: string } };
+        if (g.__dsEditHeld && !g.__dsStaleReady && result.ok && result.value) {
+          g.__dsStaleReady = true;
+          await new Promise<void>((resolve) => { g.__dsReleaseRead = resolve; });
+          // Return a pre-save snapshot whose version differs from what `useFile` last held so React runs `arrived`.
+          return { ok: true, value: { ...result.value, version: 'stale-before-save-1' } };
+        }
+        return result;
+      });
+      handlers.set('desk:editDraftFile', async (...args: unknown[]) => {
+        g.__dsEdits!.push((args[2] as { newText: string }).newText);
+        if (g.__dsEdits!.length === 1) {
+          g.__dsEditHeld = true;
+          await new Promise<void>((resolve) => { g.__dsStartEdit = resolve; });
+          g.__dsEditHeld = false;
+          const out = await origEdit(...args);
+          // Release the stale read right after save #1 returns so React delivers it while `saving` flips false.
+          const release = g.__dsReleaseRead;
+          setImmediate(() => release?.());
+          return out;
+        }
+        return origEdit(...args);
+      });
+    });
+
+    await page.keyboard.press('ControlOrMeta+Home');
+    await page.keyboard.type('A');
+    await page.keyboard.press('ControlOrMeta+s');
+    await expect.poll(() => app.evaluate(() => Boolean((globalThis as unknown as { __dsEditHeld?: boolean }).__dsEditHeld))).toBe(true);
+
+    // Trigger a concurrent `useFile` read while save #1 is held.
+    await page.evaluate(async () => {
+      const [draft] = await window.desk!.listDrafts();
+      await window.desk!.addTask({ text: 'Notify watcher', noteId: draft!.id });
+    });
+    await expect.poll(() => app.evaluate(() => Boolean((globalThis as unknown as { __dsStaleReady?: boolean }).__dsStaleReady))).toBe(true);
+
+    await page.keyboard.type('B');
+    await page.keyboard.press('ControlOrMeta+s');
+    await page.waitForTimeout(50);
+
+    await app.evaluate(() => (globalThis as unknown as { __dsStartEdit?: () => void }).__dsStartEdit?.());
+    await expect.poll(() => readFileSync(source, 'utf8')).toBe('AB' + MAIN);
+    await expect(state).toHaveText('Saved');
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    expect(await app.evaluate(() => (globalThis as unknown as { __dsEdits: string[] }).__dsEdits)).toEqual(['A' + MAIN, 'AB' + MAIN]);
+  } finally {
+    await end();
+  }
+});

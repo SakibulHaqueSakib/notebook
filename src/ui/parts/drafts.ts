@@ -62,6 +62,7 @@ const active = (key: string) => !!activeDesk && scopeOf(key) === activeDesk;
 const belongs = (key: string, saved: Saved) => !deskIdForVersion(saved.version) || deskIdForVersion(saved.version) === scopeOf(key);
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 const running = new Map<string, Promise<void>>();
+const wanted = new Set<string>();
 const listeners = new Set<() => void>();
 
 const listen = (listener: () => void) => {
@@ -129,37 +130,70 @@ export function flushDraft(key: string, asked = false): Promise<void> {
   if (!active(key)) return Promise.resolve();
   clearTimeout(timers.get(key));
   const busy = running.get(key);
-  if (busy) return busy.then(() => flushDraft(key, asked));
+  if (busy) {
+    if (asked) wanted.add(key);
+    return busy;
+  }
   const draft = drafts.get(key);
   const calls = io.get(key);
   if (calls?.manual && !asked) return Promise.resolve();
   if (!draft || !calls || draft.theirs || draft.problem || draft.text === draft.base.text) return Promise.resolve();
-  const job = write(key, calls).finally(() => running.delete(key));
+  const job = run(key, calls).finally(() => {
+    running.delete(key);
+    wanted.delete(key);
+  });
   running.set(key, job);
-  return job.then(() => flushDraft(key));
+  return job;
 }
 
 /** The user pressed Save. */
 export function saveDraft(key: string): Promise<void> {
-  patch(keyFor(key), { problem: null });
+  key = keyFor(key);
+  if (!running.has(key)) patch(key, { problem: null });
   return flushDraft(key, true);
 }
 
-async function write(key: string, calls: Calls, again = true): Promise<void> {
+const canWrite = (key: string) => {
+  const draft = drafts.get(key);
+  const calls = io.get(key);
+  return !!draft && !!calls && active(key) && !draft.theirs && !draft.problem && draft.text !== draft.base.text;
+};
+
+async function run(key: string, calls: Calls): Promise<void> {
+  for (;;) {
+    const step = await write(key, calls);
+    if (step === 'more' || (step === 'ok' && wanted.delete(key) && canWrite(key))) {
+      calls = io.get(key)!;
+      continue;
+    }
+    return;
+  }
+}
+
+type WriteStep = 'more' | 'ok' | 'stop';
+
+async function write(key: string, calls: Calls, again = true): Promise<WriteStep> {
   const draft = drafts.get(key)!;
   const { text } = draft;
   let base = draft.base;
   patch(key, { saving: true });
-  const wrongDesk = () => patch(key, { saving: false, problem: { code: 'changed', message: 'Open the original desk to save these words.' } });
+  const wrongDesk = (): WriteStep => {
+    patch(key, { saving: false, problem: { code: 'changed', message: 'Open the original desk to save these words.' } });
+    return 'stop';
+  };
   try {
     // A field's visible value must agree with the loaded version before we attach it to an edit.
     if (calls.property && !base.version) {
       const loaded = await calls.load();
       if (!active(key) || (loaded && !belongs(key, loaded))) return wrongDesk();
-      if (!loaded) return patch(key, { saving: false, problem: { code: 'notFound', message: 'This note is no longer there.' } });
+      if (!loaded) {
+        patch(key, { saving: false, problem: { code: 'notFound', message: 'This note is no longer there.' } });
+        return 'stop';
+      }
       if (loaded.text !== base.text) {
-        if (loaded.text === text) return patch(key, { saving: false, base: loaded });
-        return patch(key, { saving: false, theirs: loaded });
+        if (loaded.text === text) patch(key, { saving: false, base: loaded });
+        else patch(key, { saving: false, theirs: loaded });
+        return 'stop';
       }
       base = loaded;
       patch(key, { base });
@@ -170,24 +204,39 @@ async function write(key: string, calls: Calls, again = true): Promise<void> {
       if (!belongs(key, result.value)) return wrongDesk();
       // The service can tidy a title, a list or a Markdown heading. Keep later keystrokes.
       const current = drafts.get(key);
-      return patch(key, { saving: false, base: result.value, ...(current?.text === text ? { text: result.value.text } : {}) });
+      const next = io.get(key);
+      const requested = wanted.delete(key);
+      const nextText = current?.text === text ? result.value.text : current?.text;
+      // Keep `saving` true straight into the next save so a stale file read cannot slip in as a conflict.
+      const more = !!current && !!next && active(key) && !current.theirs && !current.problem && nextText !== result.value.text && (!next.manual || requested);
+      patch(key, { saving: more, base: result.value, ...(current?.text === text ? { text: result.value.text } : {}) });
+      return more ? 'more' : 'ok';
     }
     if (!active(key)) return wrongDesk();
-    if (result.problem.code !== 'changed') return patch(key, { saving: false, problem: result.problem });
+    if (result.problem.code !== 'changed') {
+      patch(key, { saving: false, problem: result.problem });
+      return 'stop';
+    }
     const theirs = await calls.load();
     if (!active(key) || (theirs && !belongs(key, theirs))) return wrongDesk();
     if (!theirs) {
-      return patch(key, { saving: false, problem: { code: 'notFound', message: 'This note is no longer there.' } });
+      patch(key, { saving: false, problem: { code: 'notFound', message: 'This note is no longer there.' } });
+      return 'stop';
     }
-    if (theirs.text === text) return patch(key, { saving: false, base: theirs });
+    if (theirs.text === text) {
+      patch(key, { saving: false, base: theirs });
+      return 'stop';
+    }
     // Only something else in the note moved (its date, say): save on top of it.
     if (!calls.manual && theirs.text === base.text && again) {
       patch(key, { base: theirs });
       return await write(key, calls, false);
     }
     patch(key, { saving: false, theirs });
+    return 'stop';
   } catch {
     patch(key, { saving: false, problem: { code: 'unexpected', message: 'Could not save.' } });
+    return 'stop';
   }
 }
 
@@ -249,6 +298,7 @@ export function retryDraft(key: string): void {
 export function discardDraft(key: string): void {
   if (!drafts.has(key)) key = keyFor(key);
   clearTimeout(timers.get(key));
+  wanted.delete(key);
   localStorage.removeItem(PREFIX + key);
   const next = new Map(drafts);
   next.delete(key);

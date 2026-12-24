@@ -30,6 +30,7 @@ All notable changes to Notebook are listed here.
 - Dark mode: the grey words on the search result under the mouse are easier to read.
 - macOS: `Shift+F10` opens the menu of the focused row, as on Windows and Linux.
 - **+** at Papers says in time that there are no Zotero collections yet, also in a window in the background.
+- Pressing `Ctrl+S` (`Cmd+S`) again in a draft’s LaTeX file while the first save is still running now saves the newest words right after it, once. It no longer stops because an older read of the file arrived between the two saves, and it never overwrites after a failed or refused save.
 
 ## 0.3.0 — 2026-12-24
 
