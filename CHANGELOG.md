@@ -6,8 +6,13 @@ All notable changes to Notebook are listed here.
 
 ### Added
 
+- **From the PDF to its LaTeX**: `Ctrl`+click (`Cmd` on a Mac) a word in a draft’s PDF, and **Files** opens at the line that made it, with the word marked. Also **Show LaTeX** on selected text and on a right click, and from the PDF’s own window and full screen. Make an older PDF once more first.
+- **Change LaTeX files in the app**: **Edit** in **Files**, or double-click a line, then **Save** (`Ctrl+S`). A change made meanwhile in another program is never overwritten, and words you have not saved are kept.
+- **Open in my editor** hands a LaTeX file to your usual program.
+
 ### Fixed
 
+- Words can be selected where they are on PDF pages that lie on their side.
 - Dark mode: the grey words on the search result under the mouse are easier to read.
 - macOS: `Shift+F10` opens the menu of the focused row, as on Windows and Linux.
 - **+** at Papers says in time that there are no Zotero collections yet, also in a window in the background.

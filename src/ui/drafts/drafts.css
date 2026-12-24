@@ -497,18 +497,23 @@ li:last-child > .draft-row {
   padding: var(--space-2) var(--space-3);
   border-bottom: 1px solid var(--border-subtle);
 }
+/* The ring needs room of its own: the text and its scroll bar would cover it. */
 .draft-file-text {
   flex: 1;
   min-height: 0;
+  padding: 2px;
+}
+.draft-file-text:focus-within {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
 }
 .draft-file-text .cm-editor {
   height: 100%;
   background: var(--bg-surface);
   color: var(--text-primary);
 }
-.draft-file-text .cm-editor.cm-focused {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: -2px;
+.draft-file-text :is(.cm-editor.cm-focused, .cm-content) {
+  outline: none;
 }
 .draft-file-text .cm-scroller {
   font-family: var(--font-mono);
