@@ -4,7 +4,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import * as fs from 'node:fs/promises';
-import { platform, userInfo } from 'node:os';
+import { platform } from 'node:os';
 import path from 'node:path';
 import { CANCELLED, checkRoom, download, downloadFor, Plain, plainReason, unpack, type Download } from './download';
 import { withLock } from './files';
@@ -64,9 +64,9 @@ async function newPlace(signal: AbortSignal): Promise<string> {
   await fs.mkdir(ownLatexDir(), { recursive: true });
   await fs.writeFile(ownLatexPlace(), place);
   await fs.mkdir(place);
-  // There, other users of the computer could add files. This one, the system and administrators only.
+  // There, other users of the computer could add files. Its owner, the system and administrators only.
   if (apart) {
-    const { code } = await runProgram(path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'icacls.exe'), [place, '/inheritance:r', '/grant:r', (process.env.USERDOMAIN ? process.env.USERDOMAIN + '\\' : '') + userInfo().username + ':(OI)(CI)F', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F'],
+    const { code } = await runProgram(path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'icacls.exe'), [place, '/inheritance:r', '/grant:r', '*S-1-3-4:(OI)(CI)F', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F'],
       { cwd: place, env: process.env, timeout: 60_000, signal });
     if (code !== 0) throw new Plain('No safe place for LaTeX was found on this computer.');
   }

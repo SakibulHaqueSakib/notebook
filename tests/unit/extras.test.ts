@@ -281,7 +281,8 @@ test.runIf(process.env['NOTEBOOK_REAL_DOWNLOADS'] === 'docling')('Docling on a c
   try {
     await installDocling();
     expect(await fullTextStatus()).toMatchObject({ installed: true, own: true });
-    expect((await fs.readdir(path.join(state, 'uv'))).sort()).toEqual(['python', windows ? 'uv.exe' : 'uv'].sort());
+    // The cache is gone. A Python is there only if the computer had no fitting one.
+    expect((await fs.readdir(path.join(state, 'uv'))).filter(name => name !== 'python')).toEqual([windows ? 'uv.exe' : 'uv']);
     const program = path.join(state, 'docling', windows ? 'Scripts/docling.exe' : 'bin/docling');
     expect(execFileSync(program, ['--version'], { encoding: 'utf8' })).toContain('Docling version');
     await removeDocling();
