@@ -1,9 +1,9 @@
 # Free Mac and Windows minutes are few: `main` runs Linux only. Push to the branch `mac` or
-# `windows`, or start the workflow by hand, for the others.
+# `windows` or `arm`, or start the workflow by hand, for the others.
 name: ci
 on:
   push:
-    branches: [main, mac, windows]
+    branches: [main, mac, windows, arm]
   pull_request:
   workflow_dispatch:
   workflow_call:
@@ -114,6 +114,107 @@ jobs:
         if: always() && inputs.release
         with:
           name: report-windows
+          path: release-report/
+          retention-days: 7
+
+  arm:
+    if: inputs.release || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref_name == 'arm')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - job: linux-arm64
+            runner: ubuntu-24.04-arm
+          - job: windows-arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
+    continue-on-error: ${{ inputs.release == true }}
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.24.0
+          architecture: arm64
+          cache: npm
+      - name: Build and test on ARM
+        timeout-minutes: 40
+        run: |
+          mkdir -p ci-results
+          exec > >(tee ci-results/run.log) 2>&1
+          set -x
+          node -e "console.log(process.platform, process.arch); process.exitCode = Number(process.arch !== 'arm64')"
+          npm ci
+          ./check.sh
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+            npm run e2e
+          fi
+          npm run dist -- --arm64
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            test "$(dpkg-deb -f release/*-arm64.deb Architecture)" = arm64
+            sudo apt-get update
+            sudo apt-get install -y ./release/*-arm64.deb
+            export NOTEBOOK_TEST_BINARY=/opt/Notebook/notebook
+            # Extract without FUSE and check that the AppImage carries the same app.
+            release/*-arm64.AppImage --appimage-extract
+            cmp squashfs-root/notebook "$NOTEBOOK_TEST_BINARY"
+            cmp squashfs-root/resources/app.asar /opt/Notebook/resources/app.asar
+            xvfb-run -a npx playwright test packaged agents
+          else
+            pwsh -NoProfile -Command '
+              $setup = (Get-Item release/*-arm64.exe).FullName
+              $p = Start-Process $setup -ArgumentList /S -Wait -PassThru
+              exit $p.ExitCode'
+            app="$LOCALAPPDATA/Programs/notebook"
+            # Windows can run x64 under emulation. Check the installed Electron itself.
+            ELECTRON_RUN_AS_NODE=1 "$app/Notebook.exe" -e "require('node:assert').strictEqual(process.arch, 'arm64')"
+            NOTEBOOK_TEST_BINARY="$app/Notebook.exe" npx playwright test packaged
+            NOTEBOOK_TEST_BINARY="$app/resources/bin/notebook.exe" npx playwright test agents
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installers-${{ matrix.job }}
+          path: |
+            release/*-arm64.AppImage
+            release/*-arm64.deb
+            release/*-arm64.exe
+          if-no-files-found: error
+          retention-days: 7
+      - name: Leave the run log on ci-results-${{ matrix.job }}
+        if: always()
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p ci-results
+          cd ci-results
+          branch=ci-results-${{ matrix.job }}
+          echo "${{ matrix.job }} ${{ job.status }} in run $GITHUB_RUN_NUMBER of $GITHUB_SHA" > status.txt
+          git init -q -b "$branch"
+          git add status.txt
+          if [ -f run.log ]; then git add -f run.log; fi
+          git -c user.name=ci -c user.email=ci@example.invalid commit -qm "$(cat status.txt)"
+          git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" "$branch"
+      - name: Save release report
+        if: always() && inputs.release
+        shell: bash
+        run: |
+          mkdir -p release-report
+          printf '%s\n' "${{ job.status }}" > release-report/status.txt
+          if [ "${{ job.status }}" != success ] && [ -f ci-results/run.log ]; then
+            cp ci-results/run.log release-report/run.log
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always() && inputs.release
+        with:
+          name: report-${{ matrix.job }}
           path: release-report/
           retention-days: 7
 
