@@ -99,6 +99,7 @@ export const tools = {
   }),
   set_task_links: tool('Set what a task links to; give all of its links, using its exact ref. Only the paths are kept: this reads no file.', z.strictObject({ ref: line, links }), args => desk.setTaskLinks(args.ref, args.links)),
   complete_task: tool('Mark a task done using its exact ref.', z.strictObject({ ref: line }), args => desk.setTaskDone(args.ref, true)),
+  get_zotero_reading: tool('Read recently opened and open Zotero papers by library and key. When closed, open refers to the saved session.', z.strictObject({}), () => desk.getZoteroReading()),
   list_papers: tool('List papers on the desk.', paperFilter.extend(pageFields),
     async ({ offset, limit, ...filter }) => ok(page(await desk.listPapers(filter), { offset, limit }))),
   set_paper_status: tool('Set or clear a paper status.', z.strictObject({ paper, status: z.enum(['planned', 'reading', 'read']).nullable() }),

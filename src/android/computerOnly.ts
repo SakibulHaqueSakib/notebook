@@ -14,6 +14,7 @@ const MESSAGE = 'This works on a computer only.';
 const no = (): never => { throw new Error(MESSAGE); };
 
 export const checkZotero: typeof Zotero.checkZotero = async () => ({ ok: false, problem: { code: 'notAllowed', message: MESSAGE } });
+export const getZoteroReading: typeof Zotero.getZoteroReading = async () => ({ ok: false, problem: { code: 'notAllowed', message: MESSAGE } });
 export const findZotero: typeof Zotero.findZotero = async () => null;
 export const listZoteroCollections: typeof Zotero.listZoteroCollections = () => [];
 export const listZoteroPapers: typeof Zotero.listZoteroPapers = () => [];

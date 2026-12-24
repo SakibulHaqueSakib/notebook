@@ -446,6 +446,8 @@ export interface ZoteroCollection {
 
 /** An item as Zotero has it, joined with what the desk knows about it. */
 export interface ZoteroPaper {
+  /** First copy across libraries, for matching the reading list. */
+  readingRef?: ZoteroRef;
   ref: ZoteroRef;
   title: string;
   authors: string[];
@@ -459,6 +461,15 @@ export interface ZoteroPaper {
   newNotes: boolean;
   annotationCount: number;
   link: string;
+}
+
+export interface ZoteroReading {
+  running: boolean;
+  /** False when Zotero has no lastRead column. */
+  recorded: boolean;
+  /** Newest first, one entry per merged paper. */
+  opened: { ref: ZoteroRef; at: IsoDateTime }[];
+  open: ZoteroRef[];
 }
 
 export interface ZoteroStatus {
@@ -772,12 +783,14 @@ export interface Desk extends DraftDesk {
 
   // Zotero (read only)
   getZoteroStatus(): Promise<ZoteroStatus>;
+  /** Small read of PDF times and tabs, also on focus with a reading control active. */
+  getZoteroReading(): Promise<Result<ZoteroReading>>;
   /** Look for the Zotero data folder and remember it. To set one by hand use `updateSettings`. */
   findZotero(): Promise<Result<ZoteroStatus>>;
   /** Read a fresh copy. Only on the user's (or agent's) request, never on a timer. */
   checkZotero(): Promise<Result<ZoteroStatus>>;
   listZoteroCollections(): Promise<ZoteroCollection[]>;
-  listZoteroPapers(collection: ZoteroRef): Promise<ZoteroPaper[]>;
+  listZoteroPapers(collection: ZoteroRef | null): Promise<ZoteroPaper[]>;
   /** Import notes / Update notes: reads Zotero afresh first. Rewrites only `Highlights/`; never My notes. */
   importPaperNotes(ref: PaperRef): Promise<Result<NotesImport>>;
   /** Update all: one read of Zotero for the whole list. Fails as a whole only if Zotero cannot be read. */
