@@ -95,6 +95,12 @@ You see how many files will be sent, received, or differ before anything moves. 
 
 Click **Find Zotero** to look where Zotero’s own settings say its data is, and in `~/Zotero`, or **Choose folder myself** to pick the folder holding `zotero.sqlite`. Notebook only reads a temporary copy of Zotero's database and never changes your library.
 
+**No Zotero add-on is needed**, and none for Obsidian. What comes in are the highlights and comments you make in Zotero's own PDF reader.
+
+- Highlights from another PDF program: open the PDF in Zotero, then **File → Import Annotations…**. Zotero takes them out of the PDF, so keep a copy if you need them there.
+- Picture highlights come in once Zotero has drawn them: scroll past them in its reader.
+- Citation keys are optional: Notebook shows those in Zotero's **Citation Key** field. The add-on Better BibTeX can make them.
+
 ### Step 4: AI agents (optional)
 
 ![Let AI agents use your desk?](img/first-run-agents.png)

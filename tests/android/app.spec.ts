@@ -211,13 +211,13 @@ test('dark mode follows the phone and Settings (System, Light, Dark) with matchi
 
     // System light + Theme = Same as system
     await expect.poll(state).toEqual({ prefersDark: false, scheme: 'light' });
-    await expect.poll(bars).toEqual({ top: '#ffffff', bottom: '#efece5' });
+    await expect.poll(bars).toEqual({ top: '#ffffff', bottom: '#e6e0d3' });
     snap('today-light');
 
     // Live toggle to system dark: WebView sees prefers-color-scheme: dark and bars turn dark.
     adb('cmd uimode night yes');
     await expect.poll(state).toEqual({ prefersDark: true, scheme: 'dark' });
-    await expect.poll(bars).toEqual({ top: '#1c1b18', bottom: '#10100e' });
+    await expect.poll(bars).toEqual({ top: '#22201c', bottom: '#0c0c0a' });
     snap('today-dark');
 
     // Settings -> Light while system is dark, including after a cold restart (regression check for #fff).
@@ -225,7 +225,7 @@ test('dark mode follows the phone and Settings (System, Light, Dark) with matchi
     const group = page.getByRole('group', { name: 'Theme' });
     await group.getByRole('button', { name: 'Light', exact: true }).click();
     await expect.poll(state).toEqual({ prefersDark: true, scheme: 'light' });
-    await expect.poll(bars).toEqual({ top: '#ffffff', bottom: '#efece5' });
+    await expect.poll(bars).toEqual({ top: '#ffffff', bottom: '#e6e0d3' });
     snap('settings-light-under-sysdark');
 
     adb(`am force-stop ${APP_ID}`);
@@ -233,20 +233,20 @@ test('dark mode follows the phone and Settings (System, Light, Dark) with matchi
     await page.emulateMedia({ colorScheme: null });
     await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
     await expect.poll(state).toEqual({ prefersDark: true, scheme: 'light' });
-    await expect.poll(bars).toEqual({ top: '#ffffff', bottom: '#efece5' });
+    await expect.poll(bars).toEqual({ top: '#ffffff', bottom: '#e6e0d3' });
 
     // System light + Settings -> Dark
     adb('cmd uimode night no');
     await menu('Settings');
     await page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'Dark', exact: true }).click();
     await expect.poll(state).toEqual({ prefersDark: false, scheme: 'dark' });
-    await expect.poll(bars).toEqual({ top: '#1c1b18', bottom: '#10100e' });
+    await expect.poll(bars).toEqual({ top: '#22201c', bottom: '#0c0c0a' });
     snap('settings-dark-under-syslight');
 
     // Back to Same as system (light), then cold start in system dark.
     await page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'Same as system', exact: true }).click();
     await expect.poll(state).toEqual({ prefersDark: false, scheme: 'light' });
-    await expect.poll(bars).toEqual({ top: '#ffffff', bottom: '#efece5' });
+    await expect.poll(bars).toEqual({ top: '#ffffff', bottom: '#e6e0d3' });
 
     adb('cmd uimode night yes');
     adb(`am force-stop ${APP_ID}`);
@@ -254,7 +254,7 @@ test('dark mode follows the phone and Settings (System, Light, Dark) with matchi
     await page.emulateMedia({ colorScheme: null });
     await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
     await expect.poll(state).toEqual({ prefersDark: true, scheme: 'dark' });
-    await expect.poll(bars).toEqual({ top: '#1c1b18', bottom: '#10100e' });
+    await expect.poll(bars).toEqual({ top: '#22201c', bottom: '#0c0c0a' });
   } finally {
     adb('cmd uimode night no');
   }

@@ -26,6 +26,23 @@ do not: there the AppImage says so and stops. It never switches the sandbox off 
 
 Neither is signed with a developer certificate.
 
+## Set up Zotero
+
+**No Zotero add-on is needed.** Notebook reads Zotero's own database, from a copy, and never changes it. Zotero may be open or closed.
+
+1. Have a current [Zotero](https://www.zotero.org/download/) on the same computer (tested with version 10).
+2. Highlight and comment in **Zotero's own PDF reader** (double-click the PDF in Zotero). That is what **Import notes** brings in, with colours, comments, pages and tags.
+3. In Notebook, go to **Settings → Zotero and highlight colours** and click **Find Zotero**. If it is not found, choose Zotero's **data folder**, the one with `zotero.sqlite` in it, not the program. Zotero shows it under **Settings → Advanced → Files and Folders → Show Data Directory**.
+4. Open a paper and click **Import notes**. After new highlights, **Update notes**.
+
+Worth knowing:
+
+- **Highlights made in another PDF program** (Acrobat, a tablet): open the PDF in Zotero and use **File → Import Annotations…**. Zotero then keeps them itself and takes them out of the PDF, so keep a copy of the PDF if you need them there too.
+- **Picture highlights** (a box around a figure) come in once Zotero has drawn them: open the PDF in Zotero and scroll past them.
+- **Citation keys** are optional. Notebook shows the ones in Zotero's **Citation Key** field, or a `Citation Key:` line in **Extra**. The add-on [Better BibTeX](https://retorque.re/zotero-better-bibtex/) can make them; nothing else depends on it.
+- **Full papers for AI** use Docling, not Zotero: **Settings → Full paper reading** installs it.
+- Obsidian and its Zotero plugins are not needed. Notes they made come in with **Bring in an Obsidian vault**.
+
 ## Build
 
 Node 22.12 or later.
