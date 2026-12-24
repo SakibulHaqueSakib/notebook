@@ -95,7 +95,7 @@ function Storage({ settings, sync }: { settings: WorkspaceSettings; sync: SyncSt
           )}
         </Row>
       )}
-      {!onPhone && storage && <ComputerPhone busy={sync.status === 'syncing'} />}
+      {!onPhone && storage && <ComputerPhone storage={storage} busy={sync.status === 'syncing'} />}
       {storage && !box && (
         <Row label="Check every file" help="Use this if a change in storage did not come through.">
           <Button disabled={sync.status === 'syncing'} onClick={() => void desk.checkEveryFile().then(report)}>Check every file</Button>

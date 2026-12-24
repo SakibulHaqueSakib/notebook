@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
 import { PARTS, type Selection } from '../../shared/phoneSync';
-import type { Desk } from '../../shared/types';
+import type { Desk, StorageTarget } from '../../shared/types';
 import { ago, Button, ErrorLine, notify, report, useApp, useData } from '../parts';
 
 const status = (desk: Desk) => desk.phoneStatus();
 const syncState = (desk: Desk) => desk.getSyncState();
 
-export function ComputerPhone({ busy }: { busy: boolean }) {
+export function ComputerPhone({ busy, storage }: { busy: boolean; storage: StorageTarget }) {
   const { desk } = useApp();
   const { data } = useData(status);
+  const driveRoot = storage.kind === 'folder' && /(?:^|[\\/])(?:OneDrive(?: - [^\\/]+)?|Dropbox|Google Drive|Nextcloud|iCloud Drive|Syncthing)[\\/]*$/i.test(storage.path);
   const [working, setWorking] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [problem, setProblem] = useState('');
@@ -31,6 +32,10 @@ export function ComputerPhone({ busy }: { busy: boolean }) {
         {data.on ? (
           <>
             <p className="setting-help">Last from the phone: {data.lastFromPhone ? ago(data.lastFromPhone) : 'Waiting for the first sync.'}</p>
+            {driveRoot && <p role="alert" className="setting-help">
+              This folder may be outside your synced storage. Check that you can see it on the phone.
+              If it is missing, use a folder inside your synced storage for the desk.
+            </p>}
             <ol className="phone-steps">
               <li>On your phone, open Notebook and tap <b>Open your synced desk</b>.</li>
               <li>Tap <b>Choose the files</b>. In your storage app, open <span className="mono">{data.folder}</span>.</li>
