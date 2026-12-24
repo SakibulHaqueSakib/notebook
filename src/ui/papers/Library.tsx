@@ -1,11 +1,15 @@
 /** The tree, and next to it the papers on your desk or in one collection. */
-import { useCallback, useState, type ReactNode } from 'react';
-import type { Desk, NoteId, PaperCard, PaperRef, PaperStatus, Twin, ZoteroPaper, ZoteroRef } from '../../shared/types';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { Desk, NoteId, PaperCard, PaperRef, PaperStatus, Twin, ZoteroPaper, ZoteroReading, ZoteroRef } from '../../shared/types';
 import { Button, Empty, ErrorLine, Loading, MenuButton, onPhone, plural, report, Screen, Segmented, Splitter, StageGlyph, STATUS_LABEL, Tag, TwinMark, useApp, useData, usePane, WorkTags } from '../parts';
 import { choices, myNotesDraft, useNewArea, useRowMenu } from '../screens/actions';
 import { CheckZotero, ImportButton, StatusPicker, ZoteroButton } from './bits';
-import { collectionId, Tree } from './Tree';
+import { zoteroKey } from '../../core/papers';
+import { shortDate, today } from '../parts/format';
+import { ALL_ZOTERO, collectionId, Tree } from './Tree';
 
+const RECENT = 'notebook:papers:recent';
+const OPEN = 'notebook:papers:open';
 const VIEW = 'notebook:papers:view';
 const TOGGLED = 'notebook:papers:tree';
 
@@ -33,6 +37,7 @@ interface Item extends Twin {
   /** Set when the paper has a file on the desk. */
   id: NoteId | null;
   zotero?: ZoteroRef;
+  readingKeys: string[];
   title: string;
   authors: string[];
   year: number | null;
@@ -53,6 +58,7 @@ const fromCard = (p: PaperCard): Item => ({
   ref: p.id ? { id: p.id } : { zotero: p.zoteroKeys[0]! },
   id: p.id,
   zotero: p.zoteroKeys[0],
+  readingKeys: p.zoteroKeys.map(zoteroKey),
   title: p.title,
   authors: p.authors,
   year: p.year,
@@ -73,6 +79,7 @@ const fromZotero = (z: ZoteroPaper, card: PaperCard | undefined): Item => ({
   ref: { zotero: z.ref },
   id: card?.id ?? z.paperId ?? null,
   zotero: card?.zoteroKeys[0] ?? z.ref,
+  readingKeys: [zoteroKey(z.readingRef ?? z.ref)],
   title: z.title,
   authors: z.authors,
   year: z.year,
@@ -94,7 +101,15 @@ interface Update {
   text: string;
 }
 
-function Row({ item, mine }: { item: Item; mine: boolean }) {
+function openedLabel(at: string) {
+  const date = new Date(at);
+  const two = (n: number) => String(n).padStart(2, '0');
+  const day = `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
+  if (day === today()) return `Opened today ${two(date.getHours())}:${two(date.getMinutes())}`;
+  return day === today(-1) ? 'Opened yesterday' : 'Opened ' + shortDate(day);
+}
+
+const Row = memo(function Row({ item, mine, at, open }: { item: Item; mine: boolean; at?: string; open: boolean }) {
   const { desk, shell, go } = useApp();
   const { link, status } = item;
   const { menu, dialog } = useRowMenu('paper', item, {
@@ -118,6 +133,8 @@ function Row({ item, mine }: { item: Item; mine: boolean }) {
           </button>
         </h2>
         <div className="paper-row-meta">
+          {open && <Tag accent>Open in Zotero</Tag>}
+          {at && <time className="num" dateTime={at}>{openedLabel(at)}</time>}
           {item.authors.length > 0 && <span>{item.authors.join(', ')}</span>}
           {item.year && <span className="num">{item.year}</span>}
           {item.venue && <span className="venue">{item.venue}</span>}
@@ -147,7 +164,7 @@ function Row({ item, mine }: { item: Item; mine: boolean }) {
       {dialog}
     </li>
   );
-}
+});
 
 type Filter = 'all' | PaperStatus;
 const FILTERS = [
@@ -168,16 +185,46 @@ export function Library({ switcher }: { switcher?: ReactNode }) {
   const [words, setWords] = useState('');
   const [update, setUpdate] = useState<Update | null>(null);
 
+  const [recent, setRecent] = useState(() => !onPhone && localStorage.getItem(RECENT) === 'true');
+  const [openOnly, setOpenOnly] = useState(() => !onPhone && localStorage.getItem(OPEN) === 'true');
+  const [reading, setReading] = useState<ZoteroReading>();
+  const [error, setError] = useState('');
+  const folder = data?.zotero.folder;
+  const checked = data?.zotero.checkedAt;
+  const previousCheck = useRef(checked);
+  useEffect(() => {
+    const pressed = previousCheck.current !== undefined && previousCheck.current !== checked;
+    previousCheck.current = checked;
+    if (onPhone || !folder) return;
+    let request = 0;
+    const refresh = async () => {
+      const id = ++request;
+      const result = await desk.getZoteroReading().catch(() => null);
+      if (id !== request) return;
+      setReading(result?.ok ? result.value : undefined);
+      setError(result?.ok ? '' : result?.problem.message ?? 'Could not read Zotero.');
+    };
+    const active = recent || openOnly;
+    if (active || pressed) void refresh();
+    const focus = () => void refresh();
+    if (active) window.addEventListener('focus', focus);
+    return () => {
+      request++;
+      window.removeEventListener('focus', focus);
+    };
+  }, [desk, folder, checked, recent, openOnly]);
+
+  const allLibraries = !onPhone && view === ALL_ZOTERO;
   const collection = data?.collections.find((c) => collectionId(c.ref) === view);
-  const chosen = collection ? view : '';
+  const chosen = collection || allLibraries ? view : '';
   const groupId = collection?.ref.groupId ?? null;
   const key = collection?.ref.key ?? '';
   const loadPapers = useCallback(
     async (d: Desk) => {
       const ref: ZoteroRef = { groupId, key };
-      return { of: collectionId(ref), papers: key ? await d.listZoteroPapers(ref) : [] };
+      return { of: chosen, papers: chosen ? await d.listZoteroPapers(allLibraries ? null : ref) : [] };
     },
-    [groupId, key],
+    [groupId, key, chosen, allLibraries],
   );
   const inCollection = useData(loadPapers).data;
 
@@ -194,19 +241,30 @@ export function Library({ switcher }: { switcher?: ReactNode }) {
     });
 
   const cards = data?.cards ?? [];
-  const byId = new Map(cards.map((c) => [c.id, c]));
-  const items = !collection
-    ? data && cards.map(fromCard)
-    : inCollection && inCollection.of === chosen
-      ? inCollection.papers.map((z) => fromZotero(z, byId.get(z.paperId)))
-      : undefined;
+  const items = useMemo(() => {
+    if (!chosen) return data?.cards.map(fromCard);
+    if (!data || inCollection?.of !== chosen) return;
+    const byId = new Map(data.cards.map((c) => [c.id, c]));
+    return inCollection.papers.map((z) => fromZotero(z, byId.get(z.paperId)));
+  }, [chosen, data, inCollection]);
+
+  const times = new Map(reading?.opened.map(({ ref, at }) => [zoteroKey(ref), at]));
+  const tabs = new Set(reading?.open.map(zoteroKey));
+  const opened = (i: Item) => i.readingKeys.reduce((latest, key) => {
+    const at = times.get(key);
+    return at && at > latest ? at : latest;
+  }, '');
+  const isOpen = (i: Item) => i.readingKeys.some(key => tabs.has(key));
 
   const needle = words.trim().toLowerCase();
   const shown = items?.filter(
     (i) =>
+      (!openOnly || isOpen(i)) &&
       (filter === 'all' || i.status === filter) &&
       (!needle || [i.title, ...i.authors, ...i.tags, i.citekey, i.venue, i.year ?? ''].join('\n').toLowerCase().includes(needle)),
   );
+
+  if (recent && reading?.recorded) shown?.sort((a, b) => opened(b).localeCompare(opened(a)));
 
   const stale = items?.filter((i) => i.newNotes) ?? [];
   const updateAll = async () => {
@@ -236,9 +294,9 @@ export function Library({ switcher }: { switcher?: ReactNode }) {
   return (
     <Screen
       bare
-      title={collection?.name ?? 'My papers'}
+      title={allLibraries ? 'All of Zotero' : collection?.name ?? 'My papers'}
       subtitle={
-        collection ? `Zotero collection · ${collection.count} items` : 'Papers with imported notes or a status'
+        allLibraries ? 'All libraries' : collection ? `Zotero collection · ${collection.count} items` : 'Papers with imported notes or a status'
       }
       actions={(
         <>
@@ -266,6 +324,15 @@ export function Library({ switcher }: { switcher?: ReactNode }) {
         <div className="papers-main">
           <div className="papers-toolbar">
             <Segmented as="filters" label="Show by status" options={FILTERS} value={filter} onChange={setFilter} />
+            {!onPhone && (
+              <label className="ai-check-item">
+                <input type="checkbox" className="task-check" checked={openOnly} onChange={(e) => {
+                  setOpenOnly(e.target.checked);
+                  localStorage.setItem(OPEN, String(e.target.checked));
+                }} />
+                Open in Zotero
+              </label>
+            )}
             <input
               type="search"
               className="input papers-search"
@@ -275,6 +342,19 @@ export function Library({ switcher }: { switcher?: ReactNode }) {
               onChange={(e) => setWords(e.target.value)}
               onKeyDown={(e) => e.key === 'Escape' && setWords('')}
             />
+            {!onPhone && (
+              <label className="papers-sort">
+                Sort
+                <select className="select" value={recent ? 'recent' : 'list'} onChange={(e) => {
+                  const next = e.target.value === 'recent';
+                  setRecent(next);
+                  localStorage.setItem(RECENT, String(next));
+                }}>
+                  <option value="list">As in the list</option>
+                  <option value="recent">Recently opened in Zotero</option>
+                </select>
+              </label>
+            )}
             {(update?.running || stale.length > 0) && (
               <Button icon="refresh" disabled={update?.running} onClick={() => void updateAll()}>
                 Update all ({stale.length})
@@ -290,6 +370,11 @@ export function Library({ switcher }: { switcher?: ReactNode }) {
           <div className="papers-list-scroll" tabIndex={0} onContextMenu={area.onContextMenu}>
             {!items && !failed && <Loading />}
             {failed && <ErrorLine>The papers could not be read.</ErrorLine>}
+            {(recent || openOnly) && error && <ErrorLine>{error}</ErrorLine>}
+            {recent && reading && !reading.recorded && <p className="update-line" role="status">This Zotero does not record it.</p>}
+            {openOnly && reading && !reading.running && (
+              <p className="update-line" role="status">Zotero is closed. These were open when it closed.</p>
+            )}
             {zotero?.problem && <ErrorLine>{zotero.problem.message}</ErrorLine>}
             {!onPhone && zotero && !zotero.folder && (
               <p className="empty-line">
@@ -301,14 +386,16 @@ export function Library({ switcher }: { switcher?: ReactNode }) {
             )}
             <ul className="rows">
               {shown?.map((item) => (
-                <Row key={item.key} item={item} mine={!collection} />
+                <Row key={item.key} item={item} mine={!chosen} at={recent ? opened(item) : undefined} open={isOpen(item)} />
               ))}
             </ul>
             {shown?.length === 0 && (
               <Empty>
                 {items?.length
                   ? 'No paper matches.'
-                  : collection
+                  : allLibraries
+                    ? zotero?.checkedAt ? 'No papers in Zotero.' : 'Press Check Zotero to see all papers.'
+                    : collection
                     ? 'No papers in this collection.'
                     : onPhone
                       ? 'No papers on this desk yet. They come from Zotero on your computer.'

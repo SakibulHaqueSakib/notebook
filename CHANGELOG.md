@@ -7,6 +7,8 @@ All notable changes to Notebook are listed here.
 ### Added
 
 - **What belongs to a work item**: put tasks, papers, drafts, meetings, thoughts, other work items and files into it, with **Add…** on its page or **Add to work…** in their menus. They show the work’s title as a label, and its task counts include them. AI agents can do the same with `link_to_work`.
+- **Papers** on computers has **All of Zotero** across libraries. Sort by **Recently opened in Zotero** or tick **Open in Zotero** in any list, including **My papers**. Agents with read access can use `get_zotero_reading`.
+
 ### Fixed
 
 - Dark mode: the grey words on the search result under the mouse are easier to read.

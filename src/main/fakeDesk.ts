@@ -768,6 +768,11 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
         ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 160"><rect width="320" height="160" fill="#fff"/><path d="M20 140 C90 130 130 40 300 30" fill="none" stroke="#2ea8e5" stroke-width="4"/><path d="M20 10 V140 H305" fill="none" stroke="#666"/></svg>')}`
         : null,
 
+    getZoteroReading: async () => ok({
+      running: false, recorded: true,
+      opened: [extra[5]!.ref, papers[0]!.zoteroKeys[0]!].map((ref, i) => ({ ref, at: new Date(Date.now() - i * 86400000).toISOString() })),
+      open: [extra[5]!.ref, papers[0]!.zoteroKeys[0]!],
+    }),
     getZoteroStatus: async () => copy(zotero),
     findZotero: async () => {
       zotero = { ...zotero, folder: '/demo/Zotero' };
@@ -781,8 +786,8 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
     },
     listZoteroCollections: async () => copy(zotero.folder ? collections : []),
     listZoteroPapers: async (collection) => {
-      const keys = below(collections, collection);
-      const here = (ref: ZoteroRef) => ref.groupId === collection.groupId && keys.has(places.get(ref.key) ?? '');
+      const keys = collection && below(collections, collection);
+      const here = (ref: ZoteroRef) => !collection || !keys || (ref.groupId === collection.groupId && keys.has(places.get(ref.key) ?? ''));
       return copy([
         ...papers.flatMap((p) => p.zoteroKeys.filter(here).map((ref) => zoteroPaper(p, ref))),
         ...extra.filter((e) => here(e.ref) && !findPaper({ zotero: e.ref })),

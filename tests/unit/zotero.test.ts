@@ -2,18 +2,57 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { makeZoteroDatabase } from '../fixtures/zotero';
-import { checkZotero, listZoteroCollections, listZoteroPapers, preparePaperNotes, writePreparedPaperNotes } from '../../src/node/zotero';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { addReading, makeZoteroDatabase } from '../fixtures/zotero';
+import { getZoteroReading, sessionAttachments, checkZotero, listZoteroCollections, listZoteroPapers, preparePaperNotes, writePreparedPaperNotes } from '../../src/node/zotero';
 import { withLock } from '../../src/node/files';
 import { annotationLink, highlightColor } from '../../src/core/highlights';
 import type { ImportedNote } from '../../src/shared/types';
 
 let folder: string;
 beforeEach(async () => { folder = await mkdtemp(join(tmpdir(), 'td-zotero-test-')); });
-afterEach(async () => { await rm(folder, { recursive: true, force: true }); });
+afterEach(async () => { vi.unstubAllGlobals(); await rm(folder, { recursive: true, force: true }); });
 
 describe('Zotero', () => {
+  it('uses the matching profile and newest PDF time across libraries without reading annotations', async () => {
+    const db = makeZoteroDatabase(folder);
+    try {
+      const ping = vi.fn().mockResolvedValueOnce(new Response('ok')).mockRejectedValue(new Error('Closed'));
+      vi.stubGlobal('fetch', ping);
+      addReading(db);
+      const checked = await checkZotero(folder);
+      if (!checked.ok) throw new Error(checked.problem.message);
+      expect(listZoteroPapers(checked.value, null)).toHaveLength(2);
+      expect(listZoteroPapers(checked.value, { groupId: 42, key: 'COLL0003' })[0]?.readingRef?.key).toBe('TEST0001');
+      db.exec('DROP TABLE itemAnnotations');
+      const profiles = join(folder, 'profiles');
+      for (const name of ['match', 'other']) {
+        const dir = join(profiles, name);
+        await mkdir(dir, { recursive: true });
+        const path = name === 'match' ? folder : join(folder, 'elsewhere');
+        await writeFile(join(dir, 'prefs.js'), `user_pref("extensions.zotero.dataDir", ${JSON.stringify(path)});`);
+        await writeFile(join(dir, 'session.json'), JSON.stringify({ windows: name === 'other' ? [] : [
+          { type: 'pane', tabs: [null, ...[6, 10, 12, 16, '15'].map(itemID => ({ type: 'reader-unloaded', data: { itemID } }))] },
+        ] }));
+      }
+      const one = { groupId: null, key: 'TEST0001' };
+      const two = { groupId: null, key: 'TEST0003' };
+      expect(await getZoteroReading(folder, profiles)).toMatchObject({ ok: true, value: {
+        running: true, recorded: true, open: [one], opened: [{ ref: one, at: new Date(1000000).toISOString() }, { ref: two, at: new Date(800000).toISOString() }],
+      } });
+      expect(ping).toHaveBeenCalledWith('http://127.0.0.1:23119/connector/ping', expect.objectContaining({ redirect: 'error' }));
+      db.exec('ALTER TABLE itemAttachments DROP COLUMN lastRead');
+      await writeFile(join(profiles, 'match', 'session.json'), JSON.stringify({ windows: [{ type: 'reader', itemID: 15 }] }));
+      expect(await getZoteroReading(folder, profiles)).toMatchObject({ ok: true, value: { running: false, recorded: false, opened: [], open: [two] } });
+      await writeFile(join(profiles, 'match', 'session.json'), '{');
+      expect(await getZoteroReading(folder, profiles)).toMatchObject({ ok: true, value: { open: [] } });
+    } finally { db.close(); }
+  });
+
+  it('ignores invalid session shapes, fractional, unsafe and negative ids', () => {
+    expect(sessionAttachments({ windows: [null, { type: 'pane', tabs: {} }, ...[-1, 0, 2.5, '3', 2 ** 54].map(itemID => ({ type: 'reader', itemID }))] }).size).toBe(0);
+  });
+
   it('reads the WAL, groups copies, and skips deleted records without changing source bytes', async () => {
     const db = makeZoteroDatabase(folder);
     try {

@@ -38,6 +38,7 @@ Pressing **Install Docling** in **Settings → Full paper reading** downloads Py
 ### 4. Links you click
 
 - Clicking an `https://` link opens your system browser.
+- To show Zotero reading times and open papers, Notebook reads the matching profile’s saved session and a temporary database copy. It checks whether Zotero is running by contacting only `127.0.0.1:23119/connector/ping` on this computer. Agents with read access can request these lists.
 - Clicking a `zotero://` link opens your local Zotero app. Zotero links are built from checked IDs, never taken raw from note text.
 
 ## What is stored where
@@ -51,7 +52,7 @@ Pressing **Install Docling** in **Settings → Full paper reading** downloads Py
 | **App state folder** (`google-tokens-<clientId hash>`) | Google Drive sign-in tokens. If your OS has no secure keychain (e.g. Linux without a keyring), tokens stay in memory only until you close the app. | Yes (OS keychain via Electron `safeStorage`) |
 | **App state folder** (`onedrive-tokens-<clientId>`) | OneDrive sign-in tokens, saved only when a secure OS keychain is available. | Yes (OS keychain via Electron `safeStorage`) |
 | **App window storage** (Chromium `localStorage`) | Small UI choices (list/graph view, Zotero tags switch, collapsed collections, narrow paper tab) and unsaved editor drafts until written to disk. | No |
-| **System temp folder** (briefly during **Check Zotero**) | Temporary copy of `zotero.sqlite` (and `-wal`), deleted as soon as the check finishes. | No |
+| **System temp folder** (briefly during Zotero checks and reading list refreshes) | Temporary copy of `zotero.sqlite` (and `-wal`), deleted as soon as the check finishes. | No |
 
 On an Android phone, both folders live inside the app's private storage, outside other apps' reach and excluded from Google backup. This test build has no network permission at all.
 

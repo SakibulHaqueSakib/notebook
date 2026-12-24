@@ -185,10 +185,11 @@ export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
   getHighlightPicture: z.tuple([z.string().regex(/^(?!\.\.?$)[^/\\]+$/)]),
 
   getZoteroStatus: nothing,
+  getZoteroReading: nothing,
   findZotero: nothing,
   checkZotero: nothing,
   listZoteroCollections: nothing,
-  listZoteroPapers: z.tuple([zoteroRef]),
+  listZoteroPapers: z.tuple([zoteroRef.nullable()]),
   importPaperNotes: z.tuple([paperRef]),
   updatePaperNotes: z.tuple([z.array(paperRef)]),
 

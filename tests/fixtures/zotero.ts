@@ -57,3 +57,13 @@ export function makeZoteroDatabase(folder: string): DatabaseSync {
   `);
   return db;
 }
+
+export function addReading(db: DatabaseSync) {
+  db.exec(`
+    ALTER TABLE itemAttachments ADD COLUMN contentType TEXT;
+    ALTER TABLE itemAttachments ADD COLUMN lastRead INTEGER;
+    UPDATE itemAttachments SET contentType='application/pdf', lastRead=itemID*100;
+    INSERT INTO items VALUES (15,2,1,'FILE0004','2026-01-01'),(16,2,1,'FILE0005','2026-01-01');
+    INSERT INTO itemAttachments VALUES (15,3,'application/pdf',800),(16,3,'text/html',2000);
+  `);
+}

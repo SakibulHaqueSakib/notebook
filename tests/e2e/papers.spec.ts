@@ -43,6 +43,54 @@ test.afterEach(async () => {
   else process.env['NOTEBOOK_FAKE'] = fake;
 });
 
+test('Zotero reading order and saved tabs work across lists and visits', async () => {
+  const sort = page.getByRole('combobox', { name: 'Sort' });
+  const tabs = page.getByRole('checkbox', { name: 'Open in Zotero' });
+  const titles = page.locator('.paper-row-title');
+  await sort.selectOption({ label: 'Recently opened in Zotero' });
+  await expect(row(FIRST).getByText('Opened yesterday')).toBeVisible();
+  await tree().getByRole('button', { name: 'All of Zotero' }).click();
+  await expect(titles.first()).toHaveText(UNREAD);
+  await expect(titles.nth(1)).toHaveText(FIRST);
+  await expect(titles).toHaveCount(21);
+  await expect(row(UNREAD).getByText(/^Opened today /)).toBeVisible();
+  await tabs.press('Space');
+  await expect(titles).toHaveCount(2);
+  await expect(page.getByText('Zotero is closed. These were open when it closed.')).toBeVisible();
+  await page.getByRole('searchbox', { name: 'Filter papers' }).fill('field sensors');
+  await expect(titles).toHaveCount(1);
+  await tree().getByRole('button', { name: /^Methods/ }).click();
+  await expect(titles.first()).toHaveText(UNREAD);
+  await nav(/^Tasks/);
+  await nav(/^Papers/);
+  await expect(tabs).toBeChecked();
+  await expect(sort).toHaveValue('recent');
+  await tree().getByRole('button', { name: /^My papers/ }).click();
+  await expect(titles).toHaveText([FIRST]);
+  await page.getByRole('group', { name: 'Show by status' }).getByRole('button', { name: 'Read', exact: true }).click();
+  await expect(titles).toHaveCount(0);
+  await expect.poll(opened).toEqual([]);
+});
+
+test('focus and Check Zotero refresh reading without a timer or a full check on focus', async () => {
+  await app.evaluate(({ ipcMain }) => {
+    let reads = 0;
+    ipcMain.removeHandler('desk:getZoteroReading');
+    ipcMain.handle('desk:getZoteroReading', () => ({
+      ok: true, value: {
+        running: true, recorded: ++reads > 1, opened: [],
+        open: reads === 2 ? [{ groupId: null, key: 'ITEM1000' }] : [],
+      },
+    }));
+  });
+  await page.getByRole('combobox', { name: 'Sort' }).selectOption('recent');
+  await expect(page.getByText('This Zotero does not record it.')).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(row(FIRST).getByText('Open in Zotero', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Check Zotero' }).click();
+  await expect(row(FIRST).getByText('Open in Zotero', { exact: true })).toHaveCount(0);
+});
+
 test('tree: opens with the keyboard, remembers, opens in Zotero', async () => {
   const thesis = tree().getByRole('button', { name: /^Thesis \d/ });
   await expect(tree().getByRole('button', { name: /^Chapter 2/ })).toHaveCount(0);

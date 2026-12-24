@@ -5,7 +5,7 @@ import { isAbsolute, join, resolve, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { annotationChanges, annotationIdentity, annotationLink, carryImportedPictures, highlightColor, zoteroKey, zoteroLink } from '../core/highlights.ts';
 import { readBytes, replaceFile, type FileContext } from './files.ts';
-import type { AnnotationType, ImportedNote, Result, Version, ZoteroAnnotation, ZoteroCollection, ZoteroPaper, ZoteroRef } from '../shared/types';
+import type { AnnotationType, ImportedNote, Result, Version, ZoteroAnnotation, ZoteroCollection, ZoteroPaper, ZoteroReading, ZoteroRef } from '../shared/types';
 
 export interface ZoteroRecord extends ZoteroPaper {
   tags: string[];
@@ -18,6 +18,7 @@ export interface ZoteroSnapshot {
   collections: ZoteroCollection[];
   papers: ZoteroRecord[];
   merged: ZoteroRecord[][];
+  copiesByKey: Map<string, ZoteroRecord[]>;
   members: Record<string, string[]>;
   annotations: Record<string, ZoteroAnnotation[]>;
   /** Lower left corner of each picture annotation, by annotation identity. */
@@ -38,24 +39,31 @@ export async function paperPdfs(snapshot: ZoteroSnapshot, keys: ZoteroRef[], lin
   });
 }
 
-/** The data folders set in Zotero's own settings, the profile used last first. */
-async function zoteroSettingsFolders(): Promise<string[]> {
-  const profiles = platform() === 'win32' ? join(process.env.APPDATA || join(homedir(), 'AppData', 'Roaming'), 'Zotero', 'Zotero', 'Profiles')
+function profileRoot() {
+  return platform() === 'win32' ? join(process.env.APPDATA || join(homedir(), 'AppData', 'Roaming'), 'Zotero', 'Zotero', 'Profiles')
     : platform() === 'darwin' ? join(homedir(), 'Library', 'Application Support', 'Zotero', 'Profiles')
       : join(homedir(), '.zotero', 'zotero');
-  const found: { folder: string; at: number }[] = [];
+}
+
+// Prefer the most recently used profile when several point to the same library.
+async function zoteroSettingsFolders(profiles = profileRoot()) {
+  const found: { folder: string; profile: string; at: number }[] = [];
   for (const name of await readdir(profiles).catch(() => [])) {
     try {
       const file = join(profiles, name, 'prefs.js');
-      const value = /^user_pref\("extensions\.zotero\.dataDir", ("(?:[^"\\]|\\.)*")\);/m.exec(await readFile(file, 'utf8'))?.[1];
-      const folder: unknown = value && JSON.parse(value);
-      if (typeof folder === 'string' && isAbsolute(folder)) found.push({ folder, at: (await stat(file)).mtimeMs });
-    } catch { /* Not a profile, or one without a folder of its own. */ }
+      const prefs = await readFile(file, 'utf8');
+      const value = /^user_pref\("extensions\.zotero\.dataDir", ("(?:[^"\\]|\\.)*")\);/m.exec(prefs)?.[1];
+      const custom = !/^user_pref\("extensions\.zotero\.useDataDir", false\);/m.test(prefs);
+      const folder: unknown = custom && value ? JSON.parse(value) : join(homedir(), 'Zotero');
+      if (typeof folder === 'string' && isAbsolute(folder)) {
+        found.push({ folder, profile: join(profiles, name), at: (await stat(file)).mtimeMs });
+      }
+    } catch { /* Skip unreadable profiles. */ }
   }
-  return found.sort((a, b) => b.at - a.at).map(({ folder }) => folder);
+  return found.sort((a, b) => b.at - a.at);
 }
 export async function findZotero(): Promise<string | null> {
-  for (const folder of [...await zoteroSettingsFolders(), join(homedir(), 'Zotero')]) {
+  for (const folder of [...(await zoteroSettingsFolders()).map(p => p.folder), join(homedir(), 'Zotero')]) {
     if (await stat(join(folder, 'zotero.sqlite')).then(info => info.isFile(), () => false)) return folder;
   }
   return null;
@@ -135,8 +143,7 @@ export function mergeZoteroPapers(papers: ZoteroRecord[]): ZoteroRecord[][] {
   return groups;
 }
 
-function readSnapshot(db: DatabaseSync, folder: string): ZoteroSnapshot {
-  validate(db);
+function readPapers(db: DatabaseSync, identityOnly: boolean) {
   const rows = (sql: string) => db.prepare(sql).all();
   const libraries = new Map(rows(`SELECT l.libraryID, l.type, g.groupID, g.name
     FROM libraries l LEFT JOIN groups g ON g.libraryID=l.libraryID
@@ -167,7 +174,8 @@ function readSnapshot(db: DatabaseSync, folder: string): ZoteroSnapshot {
     fields.set(Number(row.itemID), {});
   }
   for (const row of rows(`SELECT d.itemID, f.fieldName, v.value FROM itemData d
-    JOIN fields f ON f.fieldID=d.fieldID JOIN itemDataValues v ON v.valueID=d.valueID`)) {
+    JOIN fields f ON f.fieldID=d.fieldID JOIN itemDataValues v ON v.valueID=d.valueID
+    ${identityOnly ? "WHERE f.fieldName IN ('title','date','DOI')" : ''}`)) {
     const data = fields.get(Number(row.itemID));
     if (data) data[String(row.fieldName)] = String(row.value ?? '');
   }
@@ -179,6 +187,13 @@ function readSnapshot(db: DatabaseSync, folder: string): ZoteroSnapshot {
     paper.doi = data.DOI || '';
     paper.citekey = data.citationKey || data.extra?.match(/^Citation Key:\s*(.+)$/im)?.[1]?.trim() || null;
   }
+  return { records, libraries, ref };
+}
+
+function readSnapshot(db: DatabaseSync, folder: string): ZoteroSnapshot {
+  validate(db);
+  const rows = (sql: string) => db.prepare(sql).all();
+  const { records, libraries, ref } = readPapers(db, false);
   for (const row of rows(`SELECT ic.itemID, c.firstName, c.lastName FROM itemCreators ic
     JOIN creators c ON c.creatorID=ic.creatorID ORDER BY ic.itemID, ic.orderIndex`)) {
     const name = [row.firstName, row.lastName].filter(Boolean).join(' ');
@@ -242,6 +257,8 @@ function readSnapshot(db: DatabaseSync, folder: string): ZoteroSnapshot {
   const papers = [...records.values()];
   for (const paper of papers) paper.modifiedAt = utc(paper.modifiedAt);
   const merged = mergeZoteroPapers(papers);
+  const copiesByKey = new Map<string, ZoteroRecord[]>();
+  for (const group of merged) for (const paper of group) copiesByKey.set(zoteroKey(paper.ref), group);
   const copyGroup = new Map(merged.flatMap((group, index) => group.map((paper) => [zoteroKey(paper.ref), index] as const)));
   const members: Record<string, string[]> = {};
   for (const row of rows('SELECT collectionID, itemID FROM collectionItems')) {
@@ -274,11 +291,11 @@ function readSnapshot(db: DatabaseSync, folder: string): ZoteroSnapshot {
       (pdfs[zoteroKey(paper.ref)] ??= []).push({ attachment: ref(row), path: String(row.path) });
     }
   }
-  return { pdfs, folder, checkedAt: new Date().toISOString(), collections: [...collectionMap.values()], papers, merged, members, annotations, corners };
+  return { pdfs, folder, checkedAt: new Date().toISOString(), collections: [...collectionMap.values()], papers, merged, copiesByKey, members, annotations, corners };
 }
 
 /** Read only a stable temporary copy, and release it even when validation fails. */
-export async function checkZotero(folder: string): Promise<Result<ZoteroSnapshot>> {
+async function readCopy<T>(folder: string, read: (db: DatabaseSync) => T): Promise<Result<T>> {
   let temp: string | undefined;
   try {
     const file = join(folder, 'zotero.sqlite');
@@ -301,7 +318,7 @@ export async function checkZotero(folder: string): Promise<Result<ZoteroSnapshot
       if (before.some((stamp, i) => stamp !== after[i])) continue;
       const db = new DatabaseSync(copy, { readOnly: true });
       try {
-        return { ok: true, value: readSnapshot(db, folder) };
+        return { ok: true, value: read(db) };
       } finally {
         db.close();
       }
@@ -314,15 +331,95 @@ export async function checkZotero(folder: string): Promise<Result<ZoteroSnapshot
   }
 }
 
+export function checkZotero(folder: string): Promise<Result<ZoteroSnapshot>> {
+  return readCopy(folder, db => readSnapshot(db, folder));
+}
+
+/** A tab may be unloaded, or a PDF may have its own window. Ignore all other data. */
+export function sessionAttachments(session: unknown): Set<number> {
+  const ids = new Set<number>();
+  const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+  const add = (data: unknown) => {
+    if (!object(data)) return;
+    const id = data.itemID;
+    if (typeof id === 'number' && Number.isSafeInteger(id) && id > 0) ids.add(id);
+  };
+  if (object(session) && Array.isArray(session.windows)) {
+    for (const win of session.windows) {
+      if (!object(win)) continue;
+      if (win.type === 'reader') add(win);
+      if (win.type === 'pane' && Array.isArray(win.tabs)) {
+        for (const tab of win.tabs) if (object(tab)) add(tab.data);
+      }
+    }
+  }
+  return ids;
+}
+
+async function openAttachments(folder: string, profiles: string) {
+  for (const entry of await zoteroSettingsFolders(profiles)) {
+    if (resolve(entry.folder) !== resolve(folder)) continue;
+    try {
+      const file = join(entry.profile, 'session.json');
+      const info = await stat(file);
+      if (!info.isFile() || info.size > 8 * 1024 * 1024) break;
+      return sessionAttachments(JSON.parse(await readFile(file, 'utf8')));
+    } catch { /* A missing or unfinished session has no known tabs. */ }
+    break;
+  }
+  return new Set<number>();
+}
+
+async function pingZotero() {
+  try {
+    const response = await fetch('http://127.0.0.1:23119/connector/ping', {
+      redirect: 'error', signal: AbortSignal.timeout(500),
+    });
+    await response.body?.cancel();
+    return response.ok;
+  } catch { return false; }
+}
+
+export async function getZoteroReading(folder: string, profiles = profileRoot()): Promise<Result<ZoteroReading>> {
+  const [tabs, running] = await Promise.all([openAttachments(folder, profiles), pingZotero()]);
+  return readCopy(folder, db => {
+    const columns = new Set(db.prepare("SELECT name FROM pragma_table_info('itemAttachments')").all().map(r => r.name));
+    const recorded = columns.has('lastRead');
+    if (!columns.has('contentType')) return { running, recorded, opened: [], open: [] };
+    const { records } = readPapers(db, true);
+    const parents = new Map<ZoteroRecord, ZoteroRef>();
+    for (const group of mergeZoteroPapers([...records.values()])) {
+      for (const paper of group) parents.set(paper, group[0]!.ref);
+    }
+    const open = new Set<ZoteroRef>();
+    const newest = new Map<ZoteroRef, number>();
+    const pdfs = db.prepare(`SELECT a.itemID, a.parentItemID, ${recorded ? 'a.lastRead' : 'NULL'} AS at
+      FROM itemAttachments a WHERE a.contentType='application/pdf'
+      AND NOT EXISTS (SELECT 1 FROM deletedItems d WHERE d.itemID=a.itemID)`);
+    for (const row of pdfs.iterate()) {
+      const paper = records.get(Number(row.parentItemID));
+      if (!paper) continue;
+      const ref = parents.get(paper)!;
+      if (tabs.has(Number(row.itemID))) open.add(ref);
+      const at = Number(row.at);
+      if (Number.isSafeInteger(at) && at > (newest.get(ref) ?? 0) && at <= 253402300799) newest.set(ref, at);
+    }
+    const opened = [...newest].sort((a, b) => b[1] - a[1]).map(([ref, seconds]) => ({
+      ref, at: new Date(seconds * 1000).toISOString(),
+    }));
+    return { running, recorded, opened, open: [...open] };
+  });
+}
+
 export function listZoteroCollections(snapshot: ZoteroSnapshot): ZoteroCollection[] {
   return snapshot.collections;
 }
 
-export function listZoteroPapers(snapshot: ZoteroSnapshot, collection: ZoteroRef): ZoteroRecord[] {
-  const members = new Set(snapshot.members[zoteroKey(collection)] ?? []);
+export function listZoteroPapers(snapshot: ZoteroSnapshot, collection: ZoteroRef | null): ZoteroRecord[] {
+  const members = collection && new Set(snapshot.members[zoteroKey(collection)] ?? []);
   return snapshot.merged.flatMap((group) => {
-    const paper = group.find((copy) => members.has(zoteroKey(copy.ref)));
-    return paper ? [{ ...paper, annotationCount: group.reduce((sum, copy) => sum + copy.annotationCount, 0) }] : [];
+    const paper = members ? group.find((copy) => members.has(zoteroKey(copy.ref))) : group[0];
+    return paper ? [{ ...paper, readingRef: group[0]!.ref, annotationCount: group.reduce((sum, copy) => sum + copy.annotationCount, 0) }] : [];
   });
 }
 

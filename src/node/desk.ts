@@ -363,12 +363,12 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange, trash }: 
   async function card(ctx: FileContext, n: ParsedNote): Promise<PaperCard> {
     const keys = arr(n, 'zoteroKeys').map(parseZoteroKey).filter(k => zoteroLink(k) !== null);
     const importedNote = await imported(ctx,n);
-    const group = snapshot?.merged.find(group => group.some(p => keys.some(k => zoteroKey(k) === zoteroKey(p.ref))));
+    const group = keys.map(k => snapshot?.copiesByKey.get(zoteroKey(k))).find(Boolean);
     const allKeys = [...new Map([...keys,...(group?.map(p=>p.ref) ?? [])].map(k=>[zoteroKey(k),k])).values()];
     return { aiNotes: nullable(n, 'aiNotes') as PaperCard['aiNotes'], aiFullText: nullable(n, 'aiFullText') as PaperCard['aiFullText'], id: n.id, twin: shownTwin(n), title: n.title, authors: arr(n, 'authors'), year: n.properties['year'] as number | null ?? null, venue: str(n, 'venue'), doi: str(n, 'doi'), zoteroKeys: allKeys, citekeys: arr(n, 'citekeys'), status: nullable(n, 'status') as PaperCard['status'], tags: arr(n, 'tags'), why: str(n, 'why'), added: nullable(n, 'added'), hasNotes: !!importedNote, newNotes: !!group?.some(p => p.annotationCount > 0 && (!importedNote || Date.parse(p.modifiedAt) > Date.parse(importedNote.importedAt))), zoteroLink: keys[0] ? zoteroLink(keys[0]) : null };
   }
   function copies(ref: PaperRef) {
-    return 'zotero' in ref ? snapshot?.merged.find(group => group.some(p => zoteroKey(p.ref) === zoteroKey(ref.zotero))) : undefined;
+    return 'zotero' in ref ? snapshot?.copiesByKey.get(zoteroKey(ref.zotero)) : undefined;
   }
   const paperNote = (idx: WorkspaceIndex, ref: PaperRef) => idx.notes.find(n => n.kind === 'paper' && ('id' in ref ? n.id === ref.id : arr(n, 'zoteroKeys').some(k => k === zoteroKey(ref.zotero) || copies(ref)?.some(p => zoteroKey(p.ref) === k))));
   async function ensurePaper(ctx: FileContext, idx: WorkspaceIndex, ref: PaperRef): Promise<Result<ParsedNote>> {
@@ -984,14 +984,28 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange, trash }: 
       if (folder) reading = { folder, result };
       return result;
     },
+    async getZoteroReading() {
+      const folder = (await readSettings()).zoteroFolder;
+      if (!folder) return fail('zoteroMissing', 'Choose a Zotero folder.');
+      const result = await zotero.getZoteroReading(folder);
+      return (await readSettings()).zoteroFolder === folder ? result : changed();
+    },
     async listZoteroCollections() { return snapshot ? zotero.listZoteroCollections(snapshot) : []; },
     async listZoteroPapers(collection) {
       if (!snapshot) return [];
       const source = snapshot;
       const idx = await index(), ctx = await context();
       if (source !== snapshot || (await readSettings()).zoteroFolder !== source.folder) return [];
+      const notes = new Map<string, ParsedNote>();
+      for (const n of idx.notes) {
+        if (n.kind === 'paper') for (const key of arr(n, 'zoteroKeys')) if (!notes.has(key)) notes.set(key, n);
+      }
+      for (const group of source.merged) {
+        const note = group.map(p => notes.get(zoteroKey(p.ref))).find(Boolean);
+        if (note) for (const p of group) notes.set(zoteroKey(p.ref), note);
+      }
       return Promise.all(zotero.listZoteroPapers(source,collection).map(async p => {
-        const n = paperNote(idx,{zotero:p.ref});
+        const n = notes.get(zoteroKey(p.ref));
         const c = n && ctx ? await card(ctx,n) : null;
         return { ...p,paperId:c?.id ?? null,status:c?.status ?? null,hasNotes:c?.hasNotes ?? false,newNotes:c?.newNotes ?? false };
       }));
@@ -1202,7 +1216,7 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange, trash }: 
       await watchCurrent(); await syncService(); notify(); return ok(settings);
     } catch(error) { return fail('storage',reason(error)); }
   }
-  const reads = new Set<keyof Desk>(['listDrafts', 'getDraft', 'readDraftFile', 'overview', 'search', 'readNote', 'listTasks', 'listWork', 'listMeetings', 'listThoughts', 'listPapers', 'getPaper', 'getPaperGraph', 'listAiRequests', 'getPaperNotes', 'getPaperText', 'getHighlightPicture', 'getZoteroStatus', 'listZoteroCollections', 'listZoteroPapers', 'listAiLog', 'listBrokenFiles', 'listActivity', 'getSyncState', 'listConflicts']);
+  const reads = new Set<keyof Desk>(['listDrafts', 'getDraft', 'readDraftFile', 'overview', 'search', 'readNote', 'listTasks', 'listWork', 'listMeetings', 'listThoughts', 'listPapers', 'getPaper', 'getPaperGraph', 'listAiRequests', 'getPaperNotes', 'getPaperText', 'getHighlightPicture', 'getZoteroStatus', 'getZoteroReading', 'listZoteroCollections', 'listZoteroPapers', 'listAiLog', 'listBrokenFiles', 'listActivity', 'getSyncState', 'listConflicts']);
   const writes = new Set<keyof Desk>(['editDraftFile', 'makeDraftPdf', 'addTask', 'setTaskDone', 'setTaskDue', 'setTaskLinks', 'makeTask', 'addWork', 'updateWork', 'setWorkLink', 'addMeeting', 'updateMeeting', 'addThought', 'updateThought', 'updatePaper', 'savePaperSummary', 'saveMyNotes', 'addPaperNote', 'addToExplore', 'removeToExplore', 'setSimilar', 'importPaperNotes', 'logDone', 'syncNow']);
   return new Proxy(desk, {
     get(target, property: keyof Desk) {
