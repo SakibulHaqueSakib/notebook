@@ -8,6 +8,7 @@ import { PhoneBuffer } from '../../src/android/buffer';
 import * as phoneFs from '../../src/android/fs';
 import * as phonePath from '../../src/android/path';
 import { sha256 } from '../../src/android/sha256';
+import { argb } from '../../src/android/theme';
 
 let dir: string;
 beforeEach(async () => { dir = await real.mkdtemp(nodePath.join(tmpdir(), 'phone-layer-')); });
@@ -65,4 +66,15 @@ test('what is remembered is what is on the disk, after any order of changes', as
     const names = (list: unknown) => (Array.isArray(list) ? list.sort() : list);
     expect(names(await settle(phoneFs.readdir(see)))).toEqual(names(await settle(real.readdir(see))));
   }
+});
+
+test('argb expands 3-digit hex (Vite minifies #ffffff to #fff) with opaque alpha', () => {
+  expect(argb('#fff')).toBe(0xffffffff | 0);
+  expect(argb('#ffffff')).toBe(0xffffffff | 0);
+  expect(argb('#1c1b18')).toBe(0xff1c1b18 | 0);
+  expect(argb('#10100e')).toBe(0xff10100e | 0);
+  expect(argb('#efece5')).toBe(0xffefece5 | 0);
+  expect(argb('  #0aF  ')).toBe(0xff00aaff | 0);
+  expect(argb('')).toBe(0);
+  expect(argb('#12345')).toBe(0);
 });

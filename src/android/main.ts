@@ -14,6 +14,7 @@ import type { Desk, Problem, Result, Shell } from '../shared/types';
 import { readdir, readFile, rm } from './fs';
 import { phone } from './native';
 import { fileStorage } from './storage';
+import { argb } from './theme';
 import '../ui/phone.css';
 
 document.documentElement.classList.add('phone');
@@ -126,12 +127,10 @@ void readSettings()
 
 /** The strips beside the page (status bar, navigation bar) take the colours of what is next to them. */
 function look(): void {
-  const colour = (name: string) => {
-    const hex = getComputedStyle(document.documentElement).getPropertyValue(name).trim().slice(1);
-    return parseInt(`ff${hex}`, 16) | 0;
-  };
-  phone().look(colour('--bg-surface'), colour('--bg-rail'), getComputedStyle(document.documentElement).colorScheme === 'dark');
+  const style = getComputedStyle(document.documentElement);
+  phone().look(argb(style.getPropertyValue('--bg-surface')), argb(style.getPropertyValue('--bg-rail')), style.colorScheme === 'dark');
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', look);
 new MutationObserver(look).observe(document.documentElement, { attributeFilter: ['data-theme'] });
-addEventListener('load', look);
+if (document.readyState === 'complete') look();
+else addEventListener('load', look);

@@ -74,7 +74,7 @@ list_installers() {
   (
     cd "$dir"
     shopt -s nullglob
-    local -a found=(*.AppImage *.deb *.dmg *.exe)
+    local -a found=(*.AppImage *.apk *.deb *.dmg *.exe)
     if [ "${#found[@]}" -gt 0 ]; then
       printf '%s\n' "${found[@]}" | LC_ALL=C sort
     fi
@@ -101,7 +101,7 @@ cmd_notes() {
   local out=${3:?output file required}
   local changelog=${4:-CHANGELOG.md}
   local version=${tag#v}
-  local deb appimage exe dmg_arm64 dmg_x64 changes sums
+  local deb appimage exe dmg_arm64 dmg_x64 apk changes sums
 
   deb=$(one_file "$files_dir" '*.deb')
   appimage=$(one_file "$files_dir" '*.AppImage')
@@ -116,6 +116,13 @@ cmd_notes() {
   3. Click **Open** and confirm.
 
   If macOS says instead that the app is damaged, run \`xattr -dr com.apple.quarantine /Applications/Notebook.app\` once in Terminal and open it again."
+  fi
+  local android=""
+  local signing_note="These installers are not signed yet."
+  if list_installers "$files_dir" | grep -q '\.apk$'; then
+    apk=$(one_file "$files_dir" '*.apk')
+    android=$'\n'"- **Android**: \`$apk\` — Android 11 or later, signed with Notebook’s release key. Open the \`.apk\` on your phone to install or update (allow installs from that app the first time). If you installed an earlier debug build, save a copy of your desk first (**Settings → Save a copy**) and remove the old app before installing this one."
+    signing_note="The computer installers are not signed yet."
   fi
 
   changes=$(extract_changelog "$version" "$changelog")
@@ -132,12 +139,12 @@ $changes
 
 ### Install
 
-These installers are not signed yet.
+$signing_note
 
 - **Linux (Ubuntu / Debian)**: \`$deb\` — install with \`sudo apt install ./$deb\` (also puts \`notebook\` on your \`PATH\`).
 - **Linux (other)**: \`$appimage\` — run \`chmod +x $appimage\` and start it. Ubuntu 23.10+ blocks its sandbox; use the \`.deb\` there.
 - **Windows**: \`$exe\` — installs for you alone, without administrator rights. On the first run, click **More info**, then **Run anyway**.
-$mac
+$mac$android
 
 ### SHA-256
 
@@ -202,7 +209,7 @@ cmd_report() {
     echo "time: $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
     echo ""
     echo "jobs:"
-    for job in check linux windows mac; do
+    for job in check linux windows mac android; do
       if [ -f "$reports_dir/report-$job/status.txt" ]; then
         status=$(tr -d '\r\n' < "$reports_dir/report-$job/status.txt")
       elif [ "$job" = check ]; then
