@@ -231,7 +231,7 @@ Decisions for the features asked for on 24 Dec 2026. Everything above still hold
 ## Other systems
 - **Windows**: the same app. Built and tested in a Windows virtual machine.
 - **macOS**: the same app. Apple allows macOS virtual machines only on Apple computers, so it is built and tested on GitHub's Mac machines.
-- **Android**: the same screens and the same desk service, on the phone's own copy of the desk, synced through OneDrive, Google Drive or a copy by hand. Zotero, docling, LaTeX and agents stay on the computer; the phone shows what they brought in.
+- **Android**: the same screens and the same desk service, on the phone's own copy of the desk, synced through OneDrive, Google Drive, the three files or a copy by hand. Zotero, docling, LaTeX and agents stay on the computer; the phone shows what they brought in.
   Every screen works from 360 px wide.
   The standard build needs no permissions. Only builds with a OneDrive client ID include Net and one permission, `INTERNET`. The page still loads nothing; requests go through the app, by `https`, to a fixed list of the storage services' hosts, checked at every redirect, and the account's key stays with the host it was given to.
   Sign-in is in the phone's browser and comes back as `app.notebook://signin`; tokens are encrypted with a key of the Android Keystore. OneDrive is asked for `Files.ReadWrite` only: `Files.ReadWrite.All` and `Sites.*` need an administrator at most universities.
@@ -286,8 +286,13 @@ Decisions for the features asked for on 24 Dec 2026. Everything above still hold
 
 # Version 0.5
 
+## Three files for one Android phone
+- With storage connected, Settings → Sync → Set up a phone makes three fixed files beside the synced folder. Computers update notes and pictures, the phone writes its own changes. Write in place to preserve the document grants. Use the normal sync service on the phone. A computer running Notebook passes changes along.
+- Android keeps the grants to the three documents chosen through Files. Recognise by content and desk ID, release others, name a lost file and let the user choose it again. Stream on a Java worker. Progress, cancel and restart for setup. The storage app supplies the network.
+- Open in Zotero on the phone copies the title to the clipboard and launches org.zotero.android for a search.
+
 ## OneDrive sync on Android
 - Direct OAuth2 authorization code + PKCE against `https://login.microsoftonline.com/common/oauth2/v2.0/{authorize,token}` in `src/android/onedrive.ts` (without `@azure/msal-node`), sharing a small `OneDriveAccount` interface with the desktop `OneDriveAuth`. Scopes: `Files.ReadWrite offline_access openid profile` (never `Files.ReadWrite.All` or `Sites.*`). Stable account id (`homeAccountId` = `uid.utid` from `client_info`). Tokens encrypted with Android's keystore; single-flight refresh; refused refresh leaves the local desk untouched and asks to sign in again; sign-in survives Android stopping the app while the browser is open.
-- Client id from `VITE_NOTEBOOK_ONEDRIVE_CLIENT_ID` at build time (also accepted on computers alongside `MAIN_VITE_NOTEBOOK_ONEDRIVE_CLIENT_ID`). Without it, phone sync stays hidden and copies by hand are offered.
+- Client id from `VITE_NOTEBOOK_ONEDRIVE_CLIENT_ID` at build time (also accepted on computers alongside `MAIN_VITE_NOTEBOOK_ONEDRIVE_CLIENT_ID`). Without it, offer the three files and copies by hand.
 - First run ("Open your synced desk") and Settings → Sync: OneDrive automatically finds folders holding `desk.json` and offers them first, previews note count and total size without downloading file bytes, and downloads with progress, cancel, and resume from where it stopped. OneDrive for Business / SharePoint quirks (`If-None-Match: *` 400 fallback, `@microsoft.graph.downloadUrl` on `<tenant>-my.sharepoint.com`, flattened deleted-item delta parents) are supported alongside personal accounts.
 - Automatic mode on the phone syncs on open, when returning to the app, shortly after local changes, and when leaving — never on a background timer. Offline stays quiet and retries when the network returns. Conflicts and removal approvals are laid out for thumb use at 360 px.

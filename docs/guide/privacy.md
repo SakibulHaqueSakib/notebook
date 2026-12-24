@@ -46,7 +46,7 @@ Once installed, PDF reading runs offline on this computer — Notebook never upl
 
 - Clicking an `https://` link opens your system browser.
 - To show Zotero reading times and open papers, Notebook reads the matching profile’s saved session and a temporary database copy. It checks whether Zotero is running by contacting only `127.0.0.1:23119/connector/ping` on this computer. Agents with read access can request these lists.
-- Clicking a `zotero://` link opens your local Zotero app. Zotero links are built from checked IDs, never taken raw from note text.
+- On a computer, clicking a `zotero://` link opens your local Zotero app. Zotero links are built from checked IDs, never taken raw from note text.
 
 ## What is stored where
 
@@ -69,7 +69,7 @@ On an Android phone, both folders live inside the app's private storage, outside
 - The standard app asks for no permissions. Android remembers which three files you chose for sync. Notebook can read and write them after a restart. Your storage app, such as OneDrive, transfers them over its own connection.
 - Builds with a OneDrive app ID have one permission, internet access, for direct sign-in and sync.
 - On Android, **Open in Zotero** copies the paper title to the clipboard and opens the Zotero app.
-- It can reach only Microsoft's addresses for signing in and for your files: `graph.microsoft.com`, `login.microsoftonline.com`, `*.sharepoint.com`, `*.1drv.com` and `my.microsoftpersonalcontent.com`, always encrypted (`https`). Every other address is refused, also when one of these sends the app on to it.
+- The direct sign-in build can reach only Microsoft's addresses for signing in and for your files: `graph.microsoft.com`, `login.microsoftonline.com`, `*.sharepoint.com`, `*.1drv.com` and `my.microsoftpersonalcontent.com`, always encrypted (`https`). Every other address is refused, also when one of these sends the app on to it.
 - The screens themselves load nothing from the network, as on a computer. Android's own usage reports about the app's window are switched off.
 - You sign in in your phone's browser (`app.notebook://signin`), so Notebook never sees your password.
 - Sign-in tokens are encrypted with a key that never leaves the phone. On a new or restored phone, you sign in again.

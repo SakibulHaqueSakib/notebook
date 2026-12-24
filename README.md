@@ -29,7 +29,7 @@ Notebook does not support 32-bit computer systems.
 | **Ubuntu, Debian, Raspberry Pi OS** | `-amd64.deb` for Intel or AMD, `-arm64.deb` for Raspberry Pi and other ARM computers. | Run `uname -m`. Choose `amd64` for `x86_64` and `arm64` for `aarch64`. |
 | **Other Linux** | `-x86_64.AppImage` for Intel or AMD, `-arm64.AppImage` for ARM. | Run `uname -m`. Choose `arm64` for `aarch64`. |
 | **macOS** | `-arm64.dmg` (Apple chip), `-x64.dmg` (Intel) | |
-| **Android** 11 or later | One `.apk` for all phone processors. | Shows and edits your desk. Does not sync by itself yet: carry changes with **Save a copy**. |
+| **Android** 11 or later | One `.apk` for all phone processors. | Syncs through [three files you choose](docs/guide/sync-and-safety.md#sync-an-android-phone). The standard build has no permissions. A build with a OneDrive client ID includes direct sign-in and internet access. |
 
 On Windows you can install for your account without administrator rights. On Ubuntu 23.10 and later, use the `.deb` for sandbox support.
 See [installation steps](docs/guide/start.md#1-install) for the Linux commands.

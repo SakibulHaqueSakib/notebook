@@ -9,7 +9,7 @@ directly to and from private files. No document bytes pass through the WebView d
 
 Set `VITE_NOTEBOOK_ONEDRIVE_CLIENT_ID` in the build environment to include OneDrive sign-in, Net and
 the sole permission `INTERNET`. Use the same environment for Vite and Gradle. To run the online tests,
-build the debug APK with this variable set to a test ID.
+build the debug APK with this variable set to a test ID. `npm run android:test` supplies one for the emulator.
 
 `src/android/online.ts` is the way out:
 
@@ -22,7 +22,7 @@ There is no background service. When the user leaves the app, a sync goes on for
 app's network, soon pauses the app, and may stop it (Android 16 in the emulator: within 10 to 20 seconds, paused within
 40). A sync can be cut at any point: requests end as if offline, and the next sync goes on from there.
 
-The debug app may also talk to `http://10.0.2.2`, the computer that runs the emulator. A release may not
+The online debug app may also talk to `http://10.0.2.2`, the computer that runs the emulator. A release may not
 (`TEST_HOST` in `build.gradle`; `android.sh release` checks the finished APK).
 
     npm run android:build          # release/notebook-debug.apk

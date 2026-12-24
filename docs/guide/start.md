@@ -142,13 +142,26 @@ Click **Open my desk**. Press `Ctrl+N` to add something, or `Ctrl+K` to search a
 
 The Android app (`.apk`, Android 11 or later) is installed by hand from a release. Open the `.apk` on your phone (allow installs from that app the first time). If you installed an earlier debug build, save a copy of your desk first (**Settings → Save a copy**) and remove the old app before installing a signed release build.
 
-- **Open your synced desk** (when built with a OneDrive app ID; see [Connect OneDrive](../onedrive-setup.md)): sign in to OneDrive in your phone's browser, choose your desk folder (Notebook finds folders containing `desk.json` automatically), check how many notes and how large it is, and tap **Download**. You can cancel a download and continue where it stopped.
+### Use the desk on your computer
+
+1. On your computer, open **Settings → Sync**. Connect your storage first. For example, use a folder synced by OneDrive. Click **Set up a phone** and wait for OneDrive to upload the three files to the folder shown.
+2. On Android, sign in to the OneDrive app. Open Notebook and tap **Open your synced desk → Choose the files**. Already brought in a copy of this desk? Go to **Settings → Sync → Choose the files** instead.
+3. In Android’s file window, open OneDrive and the folder shown on your computer. Hold one file and tap the other two, then tap **Select**. You can also choose them one at a time. Look for three ticks, check the size, then tap **Open desk** (or **Connect** for a desk you already have).
+
+You can use any app that appears in Android’s file window and lets you keep reading and writing the files.
+Open Notebook on one computer now and then so changes reach both sides. [How phone sync works](sync-and-safety.md#sync-an-android-phone).
+
+### Other ways to start
+
+- If **Sign in to OneDrive** appears, you can also sign in directly in **Open your synced desk** and download a synced folder. See [Connect OneDrive](../onedrive-setup.md).
 - **Bring in a copy** puts the desk from your computer on the phone without cloud sync. On the computer: **Settings → Save a copy**. Send the ZIP to the phone (OneDrive, Google Drive, mail, a cable), then choose it here, or share it to Notebook from the other app. If you later connect that same desk to OneDrive in **Settings → Sync**, it links cleanly.
 - **Start a new desk** makes an empty desk on the phone. Two desks cannot be joined later: if you have one on your computer, open your synced desk or bring in a copy of it.
-- **Sync on the phone**: in **Settings → Sync**, see sync state, tap **Sync now**, choose **Automatic** (syncs when you open or return to the app, shortly after changes, and when you leave it — never on a background timer; quiet when offline and retries when back online) or **Only when I press Sync**, **Sign out**, or **Check every file**. Without a OneDrive app ID in the build, carry changes over with **Save a copy** / **Bring in a copy** instead: see [Copies by hand](sync-and-safety.md#copies-by-hand).
+- **Sync on the phone**: in **Settings → Sync**, see sync state, tap **Sync now**, choose **Automatic** (syncs when you open or return to the app, shortly after changes, and when you leave it — never on a background timer; quiet when offline and retries when back online) or **Only when I press Sync**. Direct account connections also have **Sign out** and **Check every file**.
+- **Open in Zotero** copies the paper title and opens Zotero. Paste it into the search box there.
 - The bottom bar shows **Today**, **Tasks**, **Papers**, and **Work**. **More** opens the other screens, search, and Settings. Android's Back button closes what is open, then steps back.
 - **Look:** **Settings → Look** has **Clear**, **Calm** and **Plain**, and **Theme** chooses **Same as system**, **Light**, or **Dark**, and matches the status and navigation bars.
 - **Graph:** drag to move, two fingers to zoom. Tap a dot to see its name and links, tap it again to open it. Work has a graph too.
 - **Drafts** shows edits, notes and kept versions with their PDF.
 - Computer-only features are left out: checking Zotero, importing notes, Docling, LaTeX files and builds, AI agents, linked files of tasks, and the Obsidian import. Highlights and pictures are shown.
-- **There is no backup** unless you make one: **Settings → Save a copy**. The notes are inside the app and do not go into Google's backup. Removing the app, clearing its data, or losing the phone loses them.
+- **Open in Zotero** copies only the paper title. Paste it into the search box in Zotero.
+- **Backup**: use **Settings → Save a copy**. Android keeps your notes inside Notebook and leaves them out of Google’s backup. Sync before removing the app or clearing its data.

@@ -2,6 +2,20 @@
 
 Notebook works offline first. Every screen works without a network; sync copies changes between your desk folder and one remote folder.
 
+## Sync an Android phone
+
+Use **one phone** and run Notebook on a computer now and then. With OneDrive, sign in to the same account in the OneDrive app on the phone and on your computer. You can use any app that appears in Android’s file window and lets Notebook read and write the files again.
+
+1. On your computer, go to **Settings → Sync**. Connect storage if needed. Click **Set up a phone**. If your synced folder is called `Lab`, look beside it for `Lab phone`. Wait until OneDrive has uploaded all three files.
+2. On the phone, tap **Open your synced desk**. If you brought in a copy of the same desk earlier, open **Settings → Sync**. Tap **Choose the files**. Open the menu in Android’s file window, tap **OneDrive**, and go to `Lab phone`.
+3. Hold one file and tap the other two, then tap **Select**. You can choose one at a time. Notebook ticks each file it recognises. If a tick is missing, choose just that file. Check the size, then tap **Open desk** or **Connect**. Leave Notebook open for the first transfer. If interrupted, return to the same screen and continue.
+
+Keep the files in place. **Notebook 1 notes.zip** and **Notebook 2 pictures.zip** come from the computers. The second holds pictures and other large files. **Notebook 3 from phone.zip** takes your changes back. Let Notebook update them. Deleting a file and uploading another with the same name breaks Android’s link.
+
+**Automatic** sync runs when you open or leave Notebook and shortly after you make a change. The storage app passes the files along. For a quick check, tap **Sync now** on the phone, wait for OneDrive, click **Sync now** on the computer, then sync the phone again. If changes are slow, check the time in **Settings → Sync** on both devices. For a missing file or lost access, choose the file named there again. A file from another desk is refused.
+
+To stop, go to **Settings → Sync → Stop syncing with the phone** on the computer and confirm. The phone keeps its desk. **Disconnect** on the phone releases access to the files.
+
 ## Storage settings
 
 ![Sync settings](img/storage-settings.png)
