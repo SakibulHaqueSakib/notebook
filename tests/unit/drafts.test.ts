@@ -115,13 +115,28 @@ test('an agent replaces text that occurs once, and the user can undo it', async 
   expect(await read(file)).toContain('the user typed on');
 });
 
+test('a chosen PDF and its captured sources can be reopened with the real desk', async () => {
+  const draft = value(await user.addDraft({ title: 'Marked-up report' }));
+  const bytes = Buffer.from('%PDF-1.4\n% invented bytes for the copy service\n');
+  const copy = value(await user.keepDraftPdf(draft.id, bytes));
+  expect(value(await user.keepDraftPdf(draft.id, bytes))).toBe(copy);
+  expect(await user.getDraftPdf(draft.id, null, null, copy)).toEqual(bytes);
+  const entry = { at: { kind: 'pdf' as const, page: 2, copy, annotation: 'b'.repeat(64) }, quote: 'Probe range', comment: 'Check the units', edit: 'Review PDF comment', notes: true };
+  expect(value(await user.addDraftSources(draft.id, [entry, entry], draft.version))).toBe(2);
+  const page = (await agent.getDraft(draft.id))!;
+  expect(page.edits).toMatchObject([{ text: 'Review PDF comment', at: entry.at, quote: entry.quote, comment: entry.comment }]);
+  expect(page.draft.body).toContain('Probe range');
+  expect(value(await user.addDraftSources(draft.id, [entry], page.draft.version))).toBe(0);
+  expect(await user.addDraftSources(draft.id, [entry], draft.version)).toMatchObject({ ok: false, problem: { code: 'changed' } });
+});
+
 test('edits are tasks with a place, and access levels hold', async () => {
   value(await user.addTask({ text: 'Say how many probes', noteId: id, at: { file: 'chapters/intro.tex', line: 1 } }));
   const [task] = await user.listTasks({ sources: ['draft'] });
   expect(task).toMatchObject({ text: 'Say how many probes', at: { file: 'chapters/intro.tex', line: 1 } });
   // A place that is gone still shows.
   value(await user.addTask({ text: 'Old', noteId: id, at: { file: 'gone.tex', line: null } }));
-  expect((await user.getDraft(id))!.edits.map(e => e.at?.file)).toEqual(['chapters/intro.tex', 'gone.tex']);
+  expect((await user.getDraft(id))!.edits.map(e => e.at && 'file' in e.at ? e.at.file : undefined)).toEqual(['chapters/intro.tex', 'gone.tex']);
 
   value(await user.updateSettings({ agentAccess: 'read' }));
   await agent.getDraft(id);

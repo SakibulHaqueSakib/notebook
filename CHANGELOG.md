@@ -2,6 +2,10 @@
 
 All notable changes to Notebook are listed here.
 
+## 0.3.0 — unreleased
+
+- Turn selected text in a draft PDF or source file into an edit or a note with a link back to the words. Bring in highlights and comments from a marked-up PDF, or cite a paper and its highlights from your desk.
+
 ## 0.2.1 — 2026-12-24
 
 ### Changed

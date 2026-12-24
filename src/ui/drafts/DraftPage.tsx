@@ -1,6 +1,6 @@
 /** One draft: title, details, edits and notes on one side; PDF, files or kept versions on the other. */
 import { useCallback, useRef, useState, type FormEvent } from 'react';
-import type { Desk, DraftPage, EditPlace, NoteId, Result, WorkItem } from '../../shared/types';
+import type { Desk, DraftPage, DraftSource, EditPlace, NoteId, Result, WorkItem } from '../../shared/types';
 import {
   Button,
   DateInput,
@@ -29,6 +29,8 @@ import {
 import { NoteMenu } from '../screens/NoteParts';
 import { Files } from './Files';
 import { Pdf } from './Pdf';
+import { Reference } from './Reference';
+import { saveCaptures } from './capture';
 import { Versions } from './Versions';
 import { ENGINES, KINDS, placeWords, STATUSES } from './words';
 
@@ -37,25 +39,44 @@ interface View {
   tab: Tab;
   place: EditPlace | null;
   kept: string | null;
+  quote?: string;
+  takeComments?: boolean;
+}
+
+function fromPlace(place: EditPlace | undefined, quote?: string): View {
+  return {
+    tab: place && (!place.kind || place.kind === 'file') ? 'files' : 'pdf',
+    place: place ?? null,
+    kept: place && 'kept' in place ? place.kept ?? null : null,
+    quote,
+  };
 }
 
 const loadWork = (desk: Desk) => desk.listWork();
 
 export function DraftPageView({ id }: { id: NoteId }) {
-  const { go, route } = useApp();
+  const { desk, go, route } = useApp();
   const load = useCallback((d: Desk) => d.getDraft(id), [id]);
   const { data: page, failed } = useData(load);
   const work = useData(loadWork).data;
   const cols = usePane('draft:cols', { mode: 'ratio', defaultSize: 0.34, min: 250, otherMin: 360 });
   const leftSplit = usePane('draft:leftSplit', { mode: 'ratio', defaultSize: 0.48, min: 140, otherMin: 150 });
-  const [view, setView] = useState<View>({ tab: route.place ? 'files' : 'pdf', place: route.place ?? null, kept: null });
-  const [editAt, setEditAt] = useState<EditPlace | null>(null);
+  const [view, setView] = useState<View>(() => fromPlace(route.place, route.quote));
+  const [source, setSource] = useState<DraftSource | null>(null);
+  const [reference, setReference] = useState<'edit' | 'notes'>();
+  const addEdit = (picked: DraftSource) => {
+    setSource(picked);
+    requestAnimationFrame(() => editBox.current?.focus());
+  };
+  const addNotes = (picked: DraftSource) => {
+    if (page) void saveCaptures(desk, page.draft, [{ ...picked, notes: true }]);
+  };
   const editBox = useRef<HTMLInputElement>(null);
   // A link to a place ("main.tex, line 4") was followed, perhaps from this page itself.
   const [followed, setFollowed] = useState(route);
   if (route !== followed) {
     setFollowed(route);
-    if (route.place) setView({ tab: 'files', place: route.place, kept: null });
+    if (route.place) setView(fromPlace(route.place, route.quote));
   }
 
   const kept = onPhone && page?.versions.find((v) => v.name === view.kept);
@@ -71,7 +92,7 @@ export function DraftPageView({ id }: { id: NoteId }) {
           </Button>
         }
       >
-        <Pdf id={id} kept={kept.name} file={null} version={kept.name} />
+        <Pdf id={id} kept={kept.name} file={null} version={kept.name} place={view.place?.kind === 'pdf' ? view.place : undefined} quote={view.quote} />
       </Screen>
     );
   }
@@ -99,12 +120,12 @@ export function DraftPageView({ id }: { id: NoteId }) {
               <div className="draft-left-panes" style={leftSplit.varStyle('--draft-edits')}>
                 {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
                 <section className="draft-edits-pane" aria-label="Edits" tabIndex={0}>
-                  <Edits page={page} at={editAt} setAt={setEditAt} input={editBox} />
+                  <Edits page={page} source={source} setSource={setSource} input={editBox} onReference={() => setReference('edit')} />
                 </section>
                 <Splitter pane={leftSplit} orientation="horizontal" label="Resize edits and notes" />
                 {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
                 <section className="draft-notes-pane" aria-label="Notes" tabIndex={0}>
-                  <Notes page={page} />
+                  <Notes page={page} onReference={() => setReference('notes')} />
                 </section>
               </div>
             </div>
@@ -120,13 +141,12 @@ export function DraftPageView({ id }: { id: NoteId }) {
                 page={page}
                 view={view}
                 setView={setView}
-                onEdit={(place) => {
-                  setEditAt(place);
-                  editBox.current?.focus();
-                }}
+                onEdit={addEdit}
+                onNotes={addNotes}
               />
             )}
           </div>
+          {reference && <Reference onClose={() => setReference(undefined)} add={reference === 'edit' ? addEdit : addNotes} />}
         </div>
       )}
     </Screen>
@@ -190,13 +210,15 @@ function Head({ page, work }: { page: DraftPage; work: WorkItem[] }) {
 
 function Edits({
   page,
-  at,
-  setAt,
+  source,
+  setSource,
   input,
+  onReference,
 }: {
   page: DraftPage;
-  at: EditPlace | null;
-  setAt: (at: EditPlace | null) => void;
+  source: DraftSource | null;
+  setSource: (source: DraftSource | null) => void;
+  onReference: () => void;
   input: React.RefObject<HTMLInputElement | null>;
 }) {
   const { desk } = useApp();
@@ -204,12 +226,18 @@ function Edits({
   const open = page.edits.filter((e) => !e.done);
   const done = page.edits.filter((e) => e.done);
   const files = page.files.filter((f) => f.text).map((f) => f.file);
+  const at = source?.at;
+  const manual = at && (!at.kind || at.kind === 'file') ? at : null;
+  const preview = source && (source.quote || source.citation || source.comment || !manual || manual.kept);
+  const setAt = (place: EditPlace | null) => setSource(place ? { at: place } : null);
 
   const add = (event: FormEvent) => {
     event.preventDefault();
     if (!text.trim()) return;
-    void desk.addTask({ text: text.trim(), noteId: page.draft.id, ...(at && { at }) }).then((result) => {
-      if (!report(result)) return;
+    const saved = source ? saveCaptures(desk, page.draft, [{ ...source, edit: text.trim() }]) :
+      desk.addTask({ text: text.trim(), noteId: page.draft.id }).then(report);
+    void saved.then((result) => {
+      if (!result) return;
       setText((now) => (now === text ? '' : now));
       setAt(null);
     });
@@ -226,28 +254,35 @@ function Edits({
 
   return (
     <div className="task-section">
-      <SectionHead title="Edits">{open.length} open</SectionHead>
+      <SectionHead title="Edits">{open.length} open <Button small onClick={onReference}>Add reference</Button></SectionHead>
       <form className="edit-form" onSubmit={add}>
         <input ref={input} className="input edit-text" aria-label="What to change" placeholder="What to change" value={text} onChange={(e) => setText(e.target.value)} />
+        {preview && at && (
+          <div className="draft-source-preview section-meta">
+            <span>{placeWords(at)}</span> <Button small onClick={() => setSource(null)}>Remove source</Button>
+            {source.citation && <div>{source.citation}</div>}
+            {source.quote && <blockquote>{source.quote}</blockquote>}
+          </div>
+        )}
         <div className="edit-place">
-          {!onPhone && <select className="select" aria-label="In which file" value={at?.file ?? ''} onChange={(e) => setAt(e.target.value ? { file: e.target.value, line: null } : null)}>
+          {!preview && !onPhone && <select className="select" aria-label="In which file" value={manual?.file ?? ''} onChange={(e) => setAt(e.target.value ? { file: e.target.value, line: null } : null)}>
             <option value="">No place</option>
-            {at && !files.includes(at.file) && <option value={at.file}>{at.file}</option>}
+            {manual && !files.includes(manual.file) && <option value={manual.file}>{manual.file}</option>}
             {files.map((file) => (
               <option key={file} value={file}>
                 {file}
               </option>
             ))}
           </select>}
-          {at && (
+          {!preview && manual && (
             <input
               type="number"
               min={1}
               className="input edit-line num"
               aria-label="Line"
               placeholder="Line"
-              value={at.line ?? ''}
-              onChange={(e) => setAt({ file: at.file, line: Math.max(0, Math.floor(Number(e.target.value))) || null })}
+              value={manual.line ?? ''}
+              onChange={(e) => setAt({ file: manual.file, line: Math.max(0, Math.floor(Number(e.target.value))) || null })}
             />
           )}
           <Button type="submit">Add edit</Button>
@@ -268,25 +303,38 @@ function Edits({
   );
 }
 
-function Notes({ page }: { page: DraftPage }) {
+function Notes({ page, onReference }: { page: DraftPage; onReference: () => void }) {
   const { desk } = useApp();
   const draft = page.draft;
   const spec = noteDraft(desk, 'draft', draft.id, draft.title);
   return (
     <div className="draft-notes">
-      <SectionHead title="Notes" />
+      <SectionHead title="Notes"><Button small onClick={onReference}>Add reference</Button></SectionHead>
       <Editor {...spec} key={spec.draftId} label="Notes" saved={{ text: draft.body, version: draft.version }} />
     </div>
   );
 }
 
-function Right({ page, view, setView, onEdit }: { page: DraftPage; view: View; setView: (view: View) => void; onEdit: (place: EditPlace) => void }) {
+function Right({ page, view, setView, onEdit, onNotes }: { page: DraftPage; view: View; setView: (view: View) => void; onEdit: (source: DraftSource) => void; onNotes: (source: DraftSource) => void }) {
   const { desk, shell } = useApp();
   const id = page.draft.id;
+  const picker = useRef<HTMLInputElement>(null);
   const [asked, setAsked] = useState(false);
   const [keeping, setKeeping] = useState(false);
   const making = asked || page.building;
   const kept = page.versions.find((v) => v.name === view.kept);
+  const pdfPlace = view.place?.kind === 'pdf' ? view.place : undefined;
+  const filePlace = view.place && (!view.place.kind || view.place.kind === 'file') ? view.place : null;
+  const chosenPdf = pdfPlace?.copy;
+  const pickPdf = async (file: File) => {
+    if (file.size > 100 * 1024 * 1024) return notify('The PDF is larger than 100 MB.');
+    try {
+      const copied = await desk.keepDraftPdf(id, new Uint8Array(await file.arrayBuffer()));
+      if (report(copied)) setView({ tab: 'pdf', kept: null, place: { kind: 'pdf', page: 1, copy: copied.value }, takeComments: true });
+    } catch {
+      notify('Could not open this PDF.');
+    }
+  };
 
   const choose = async () => {
     const folder = await shell.pickFolder();
@@ -334,7 +382,18 @@ function Right({ page, view, setView, onEdit }: { page: DraftPage; view: View; s
           value={view.tab}
           onChange={(tab) => setView({ ...view, tab })}
         />
-        {view.tab === 'pdf' && !kept && page.pdf && (
+        {view.tab === 'pdf' && (
+          <>
+            <input type="file" ref={picker} hidden accept=".pdf,application/pdf" onChange={e => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (file) void pickPdf(file);
+            }} />
+            <Button small onClick={() => picker.current?.click()}>Choose PDF for comments</Button>
+            {(chosenPdf || pdfPlace?.file) && <Button small onClick={() => setView({ tab: 'pdf', kept: null, place: null })}>Back to draft PDF</Button>}
+          </>
+        )}
+        {view.tab === 'pdf' && !kept && !chosenPdf && page.pdf && (
           <span className="section-meta draft-pdf-stamp">
             {page.pdf.made ? 'Made here' : 'From the folder'} · {moment(page.pdf.at)}
           </span>
@@ -429,15 +488,14 @@ function Right({ page, view, setView, onEdit }: { page: DraftPage; view: View; s
       )}
       <div className="draft-view">
         {view.tab === 'pdf' &&
-          (kept ? (
-            kept.hasPdf ? <Pdf id={id} kept={kept.name} file={null} version={kept.name} /> : <Empty>This version has no PDF.</Empty>
-          ) : page.pdf ? (
-            <Pdf id={id} kept={null} file={null} version={page.pdf.version} />
+          (chosenPdf || pdfPlace?.file || kept?.hasPdf || (!kept && page.pdf) ? (
+            <Pdf id={id} kept={kept?.name ?? null} file={pdfPlace?.file ?? null} copy={chosenPdf}
+              version={chosenPdf ?? kept?.name ?? page.pdf?.version ?? ''} place={pdfPlace} quote={view.quote} takeComments={view.takeComments} draft={page.draft} onEdit={onEdit} />
           ) : (
-            <Empty>{page.found ? 'No PDF yet. Press Make PDF.' : 'No PDF yet. Choose a LaTeX folder above, then press Make PDF.'}</Empty>
+            <Empty>{kept ? 'This version has no PDF.' : page.found ? 'No PDF yet. Press Make PDF.' : 'No PDF yet. Choose a LaTeX folder above, then press Make PDF.'}</Empty>
           ))}
         {view.tab === 'files' && (
-          <Files page={page} kept={view.kept} place={view.place} onOpen={(place) => setView({ ...view, place })} onEdit={view.kept ? undefined : onEdit} />
+          <Files page={page} kept={view.kept} place={filePlace} quote={view.quote} onOpen={(place) => setView({ ...view, place, quote: undefined })} onEdit={onEdit} onNotes={onNotes} />
         )}
         {view.tab === 'versions' && <Versions page={page} onShow={(name, tab) => setView({ tab, kept: name, place: null })} />}
       </div>

@@ -2,6 +2,9 @@
 import { getDocument, PDFWorker, TextLayer, type PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import PdfWorker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?worker';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { DraftCapture, DraftSource } from '../../shared/types';
+import { PdfComments, type PdfOrigin, type PdfPlace } from './PdfComments';
+import { markQuote, rangeForQuote, SelectionBar, selectWithKeys, textOffset, type SelectionActions } from './Selection';
 import { Button, Empty, ErrorLine, onPhone, useApp } from '../parts';
 
 let worker: PDFWorker | undefined;
@@ -59,15 +62,27 @@ export function PdfView({
   name,
   onNewWindow,
   standalone = false,
-}: {
+  origin,
+  show,
+  takeComments,
+  save,
+  onEdit,
+  onNotes,
+}: SelectionActions & {
   data: Uint8Array;
   name: string;
   onNewWindow?: () => void;
   standalone?: boolean;
+  origin: PdfOrigin;
+  show?: { at: PdfPlace; quote?: string };
+  takeComments?: boolean;
+  save?: (entries: DraftCapture[]) => Promise<boolean>;
 }) {
   const { shell } = useApp();
   const [doc, setDoc] = useState<{ pdf: PDFDocumentProxy; width: number; height: number }>();
   const [failed, setFailed] = useState(false);
+  const [comments, setComments] = useState(!!takeComments);
+  const [headings, setHeadings] = useState<{ page: number; y: number; text: string }[]>([]);
   const [zoom, setZoom] = useState<ZoomMode>('width');
   const [boxSize, setBoxSize] = useState({ w: 0, h: 0 });
   /** While two fingers zoom, pages stretch; they are drawn again when the fingers are gone. */
@@ -106,6 +121,8 @@ export function PdfView({
         if (alive) {
           setDoc({ pdf, width: first.width, height: first.height });
           setFailed(false);
+          setHeadings([]);
+          void pdfHeadings(pdf).then(items => { if (alive) setHeadings(items); }).catch(() => undefined);
         }
       })
       .catch(() => alive && setFailed(true));
@@ -228,6 +245,39 @@ export function PdfView({
     [doc, name],
   );
 
+  useLayoutEffect(() => {
+    // Updating the page field together with the scroll keeps both at the linked page.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (show) goTo(show.at.page);
+  }, [show, goTo]);
+
+  const selectionSource = (range: Range, quote: string): DraftSource | undefined => {
+    const element = (node: Node) => node instanceof Element ? node : node.parentElement;
+    const layer = element(range.startContainer)?.closest<HTMLElement>('.textLayer');
+    const end = element(range.endContainer)?.closest<HTMLElement>('.textLayer');
+    const box = layer?.parentElement;
+    const number = Number(box?.dataset['page']);
+    if (!layer || !end || !box || !number) return;
+    const firstRange = range.cloneRange();
+    let spanning: Pick<PdfPlace, 'first' | 'following'> = {};
+    if (layer !== end) {
+      firstRange.setEnd(layer, layer.childNodes.length);
+      const last = Number(end.parentElement?.dataset['page']);
+      const following: string[] = [];
+      for (let n = number + 1; n <= last; n++) {
+        const next = scroller.current?.querySelector<HTMLElement>(`[data-page="${n}"] .textLayer`);
+        const part = new Range();
+        if (next) part.selectNodeContents(next);
+        if (next === end) part.setEnd(range.endContainer, range.endOffset);
+        following.push(part.toString());
+      }
+      spanning = { first: firstRange.toString(), following };
+    }
+    const y = (firstRange.getBoundingClientRect().top - box.getBoundingClientRect().top) / box.offsetHeight;
+    const heading = headings.findLast(item => item.page < number || (item.page === number && item.y <= y))?.text;
+    return { at: { ...origin, page: number, heading, offset: textOffset(layer, range), ...spanning }, quote };
+  };
+
   const step = useCallback(
     (by: 1 | -1) => {
       const next = by > 0 ? ZOOM.find((z) => z > scale + 0.01) : [...ZOOM].reverse().find((z) => z < scale - 0.01);
@@ -349,24 +399,39 @@ export function PdfView({
             )}
           </span>
         )}
+        {!onPhone && doc && save && (
+          <Button small onClick={() => setComments(true)}>Take in comments from this PDF</Button>
+        )}
       </div>
       {failed && <ErrorLine>This PDF could not be shown.</ErrorLine>}
       {!doc && !failed && <Empty>Opening…</Empty>}
       {/* Reachable by keyboard, so it can be scrolled with the arrows. */}
-      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
-      <div className="pdf-pages" ref={scroller} onScroll={onScroll} tabIndex={0} role="region" aria-label="PDF pages">
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex, jsx-a11y/no-noninteractive-element-interactions */}
+      <div className="pdf-pages" ref={scroller} onScroll={onScroll} tabIndex={0} role="region" aria-label="PDF pages"
+        onKeyDown={event => selectWithKeys(event, scroller.current?.querySelector(`[data-page="${page}"] .textLayer`))}>
         {doc &&
           Array.from({ length: doc.pdf.numPages }, (_, i) => (
-            <Page key={i} pdf={doc.pdf} number={i + 1} scale={scale} drawn={drawn ?? scale} width={doc.width} height={doc.height} />
+            <Page key={i} pdf={doc.pdf} number={i + 1} scale={scale} drawn={drawn ?? scale} width={doc.width} height={doc.height} show={show} />
           ))}
       </div>
+      {!onPhone && <SelectionBar root={scroller} sourceFor={selectionSource}
+        onEdit={onEdit && (source => {
+          if (full && !standalone) setFullMode(false);
+          onEdit(source);
+        })} onNotes={onNotes} />}
+      {comments && doc && save && <PdfComments pdf={doc.pdf} origin={origin} onClose={() => setComments(false)} save={save} />}
     </div>
   );
 }
 
 /** One page: an empty box of the right size until it is near, and empty again when it is far. */
-function Page({ pdf, number, scale, drawn, width, height }: { pdf: PDFDocumentProxy; number: number; scale: number; drawn: number; width: number; height: number }) {
+function Page({ pdf, number, scale, drawn, width, height, show }: {
+  pdf: PDFDocumentProxy; number: number; scale: number; drawn: number; width: number; height: number;
+  show?: { at: PdfPlace; quote?: string };
+}) {
   const box = useRef<HTMLDivElement>(null);
+  const [rendered, setRendered] = useState<HTMLDivElement | null>(null);
+  const followed = useRef<typeof show>(undefined);
   const [near, setNear] = useState(false);
   const [size, setSize] = useState({ width, height });
 
@@ -402,7 +467,10 @@ function Page({ pdf, number, scale, drawn, width, height }: { pdf: PDFDocumentPr
       const layer = new TextLayer({ textContentSource: page.streamTextContent(), container: words, viewport });
       cancel = () => layer.cancel();
       await layer.render();
-      if (alive) holder.replaceChildren(canvas, words);
+      if (alive) {
+        holder.replaceChildren(canvas, words);
+        setRendered(words);
+      }
     })().catch(() => undefined);
     return () => {
       alive = false;
@@ -414,6 +482,22 @@ function Page({ pdf, number, scale, drawn, width, height }: { pdf: PDFDocumentPr
     if (!near) box.current!.replaceChildren();
   }, [near]);
 
+  useLayoutEffect(() => {
+    if (!near || !rendered?.isConnected || !show?.quote) return;
+    const index = number - show.at.page;
+    const quote = index === 0 ? show.at.first ?? show.quote : show.at.following?.[index - 1];
+    const range = quote && rangeForQuote(rendered, quote, index === 0 ? show.at.offset : undefined);
+    if (!range) return;
+    const clear = markQuote(range);
+    if (index !== 0 || followed.current === show) return clear;
+    const frame = requestAnimationFrame(() => {
+      const scroll = box.current!.parentElement!;
+      scroll.scrollTop += range.getBoundingClientRect().top - scroll.getBoundingClientRect().top - scroll.clientHeight / 4;
+      followed.current = show;
+    });
+    return () => { cancelAnimationFrame(frame); clear(); };
+  }, [near, number, rendered, show]);
+
   return (
     <div
       ref={box}
@@ -424,4 +508,32 @@ function Page({ pdf, number, scale, drawn, width, height }: { pdf: PDFDocumentPr
       style={{ width: size.width * scale, height: size.height * scale, ['--total-scale-factor' as string]: scale * (96 / 72) }}
     />
   );
+}
+
+/** Embedded bookmarks supply headings when the PDF has them. */
+async function pdfHeadings(pdf: PDFDocumentProxy) {
+  const headings: { page: number; y: number; text: string }[] = [];
+  type PageRef = Parameters<PDFDocumentProxy['getPageIndex']>[0];
+  type Destination = [number | PageRef, { name?: string }?, ...unknown[]];
+  interface Bookmark { title: string; dest: string | Destination | null; items: Bookmark[] }
+  const outline = await pdf.getOutline() as Bookmark[] | null;
+  if (!outline) return headings;
+  const queue = [...outline];
+  for (let i = 0; i < queue.length; i++) {
+    const item = queue[i]!;
+    for (const child of item.items) queue.push(child);
+    if (!item.dest || !item.title) continue;
+    try {
+      const dest = typeof item.dest === 'string' ? await pdf.getDestination(item.dest) as Destination | null : item.dest;
+      const ref = dest?.[0];
+      if (ref == null) continue;
+      const index = typeof ref === 'number' ? ref : await pdf.getPageIndex(ref);
+      const sheet = await pdf.getPage(index + 1);
+      const viewport = sheet.getViewport({ scale: 1 });
+      const top = dest?.[1]?.name === 'XYZ' ? dest[3] : dest?.[1]?.name === 'FitH' ? dest[2] : null;
+      const y = typeof top === 'number' ? (viewport.convertToViewportPoint(0, top) as number[])[1]! / viewport.height : 0;
+      headings.push({ page: index + 1, y, text: item.title });
+    } catch { /* A bookmark may point outside this PDF. */ }
+  }
+  return headings.sort((a, b) => a.page - b.page || a.y - b.y);
 }

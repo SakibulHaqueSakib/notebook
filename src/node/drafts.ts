@@ -2,12 +2,14 @@
 import * as fs from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
+import { deskIdForVersion } from '../shared/app';
+import { pdfCopy } from '../shared/draftSource';
 import { diffLines, hunks } from '../core/diff';
-import { draftNotes, setDraftNotes } from '../core/drafts';
+import { captureSources, draftNotes, setDraftNotes } from '../core/drafts';
 import { setBody, type ParsedNote, type Properties } from '../core/notes';
 import { tasksIn } from '../core/tasks';
 import { buildDir, draftsStateDir, editable, findMain, hiddenPath, isFolder, KEPT, listProject, MAX_FILES, readLinks, readProjectText, Unreadable, writeLinks, type Link } from './draftFiles';
-import { atomicWrite, historyRoom, readBytes, removeFile, replaceFile, safePath, stateDir, validateRelative, withLock, type FileContext } from './files';
+import { atomicWrite, hashBytes, historyRoom, readBytes, removeFile, replaceFile, safePath, stateDir, validateRelative, withLock, type FileContext } from './files';
 import { CannotBuild, makePdf, sandbox } from './latex';
 import { checkNames, listFolder } from './remotes/folder';
 import { readSettings } from './settings';
@@ -267,11 +269,39 @@ export function draftService(deps: DraftDeps) {
       building.get(id)?.abort();
       return ok(null);
     },
-    async getDraftPdf(id, kept, file) {
+    async addDraftSources(id, entries, version) {
+      return mutate(async (ctx, idx) => {
+        const n = note(idx, id);
+        if (!n) return gone();
+        if (!deps.matches(ctx, n, version)) return fail('changed', 'The draft changed. Try again.');
+        const captured = captureSources(n.body, entries);
+        if (!captured.added) return ok(0);
+        const saved = await deps.write(ctx, n.path, setBody(n, captured.body), n);
+        return saved.ok ? ok(captured.added) : saved;
+      }, deskIdForVersion(version) ?? undefined);
+    },
+    async keepDraftPdf(id, bytes) {
+      if (who === 'agent') return userOnly();
+      const found = await open(id);
+      if (!found) return gone();
+      if (bytes.byteLength > PDF_LIMIT) return fail('invalid', 'The PDF is larger than 100 MB.');
+      const data = Buffer.from(bytes);
+      if (!data.subarray(0, 1024).includes('%PDF-')) return fail('invalid', 'Choose a PDF file.');
+      const key = hashBytes(data);
+      const root = path.join(draftsStateDir(found.ctx.deskId), 'pdf-copies');
+      const rel = key + '.pdf';
+      try {
+        await fs.mkdir(root, { recursive: true });
+        if (!await readBytes(root, rel)) await atomicWrite(await safePath(root, rel), data);
+        return ok(key);
+      } catch { return fail('storage', 'Could not keep a copy of this PDF.'); }
+    },
+    async getDraftPdf(id, kept, file, copy) {
       const found = await open(id);
       if (!found) return null;
       const { ctx, link } = found;
       try {
+        if (copy !== undefined) return pdfCopy.safeParse(copy).success ? (await readBytes(path.join(draftsStateDir(ctx.deskId), 'pdf-copies'), copy + '.pdf'))?.bytes ?? null : null;
         if (kept !== null) return (await manifest(ctx, id, kept))?.hasPdf ? keptBytes(ctx, id, kept, 'draft.pdf') : null;
         const folder = link ? await folderOf(ctx, id) : null;
         let from: { root: string; rel: string } | null = null;

@@ -13,7 +13,7 @@ import type { SummaryKind, PaperNotesSource, Activity, AiLogEntry, BodyEdit, Des
 import { atomicWrite, deskStateDir, historyEntries, isMissing, readBytes, readHistory, removeFile, replaceFile, safePath, withLock, safeName as name } from './files';
 import type { FileContext, HistoryEntry } from './files';
 import { mcpSetup } from '../agent/setup';
-import { addEditLine, writePlace } from '../core/drafts';
+import { addEditLine, editEntry } from '../core/drafts';
 import { draftService, replaceLinked } from './drafts';
 import { indexWorkspace, newWorkspace, openWorkspace, watchWorkspace } from './workspace';
 import type { WorkspaceIndex } from './workspace';
@@ -674,10 +674,11 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange }: {
         }
         if (!n || n.kind === 'summary') return missing();
         if (task.at && n.kind !== 'draft') return fail('invalid', 'Only an edit of a draft has a place.');
-        const text = '- [ ] ' + task.text + (task.at ? ' ' + writePlace(task.at) : '') + (task.due ? ' due:' + task.due : '');
+        const { at, quote, comment, citation } = task;
+        const text = editEntry(task.text, at ? { at, quote, comment, citation } : undefined, task.due);
         const raw = setBody(n, n.kind === 'draft' ? addEditLine(n.body, text) : n.kind === 'paper' ? appendPaperSection(n.body, 'To do', text) : appendSection(n.body, n.kind === 'tasks' ? null : 'To do', text, n.kind === 'meeting' ? ['Notes', 'Decided', 'To do'] : ['To do']));
         const result = await write(ctx, n.path, raw, n);
-        return result.ok ? ok(tasksIn(result.value).filter(t => t.ref.text === text).at(-1)!) : result;
+        return result.ok ? ok(tasksIn(result.value).filter(t => t.ref.text === text.split('\n', 1)[0]).at(-1)!) : result;
       });
     },
     async setTaskDone(ref, done) { return taskEdit(ref, changeTask(ref, 'done', done ? day() : null)); },

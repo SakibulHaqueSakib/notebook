@@ -729,3 +729,60 @@ li:last-child > .draft-row {
     flex-wrap: wrap;
   }
 }
+
+.draft-selection {
+  position: fixed;
+  z-index: 70;
+  display: flex;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 2px 8px #0004;
+}
+.draft-lines .line-number,
+.pdf-page-box canvas {
+  user-select: none;
+}
+::highlight(draft-quote) {
+  background-color: #f9c45799;
+}
+.draft-source-preview {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.draft-source-preview blockquote {
+  margin: var(--space-1) 0;
+  white-space: pre-line;
+}
+.draft-comment-list {
+  display: grid;
+  gap: var(--space-2);
+}
+.draft-comment-list fieldset {
+  min-width: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+.draft-comment-list label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-right: var(--space-3);
+}
+.draft-comment-color {
+  display: inline-block;
+  width: .85em;
+  height: .85em;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  vertical-align: middle;
+}
+.draft-reference {
+  display: grid;
+  gap: var(--space-2);
+}
+.draft-reference > * {
+  min-width: 0;
+}

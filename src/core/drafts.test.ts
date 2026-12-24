@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { diffLines, hunks } from './diff';
-import { addEditLine, draftNotes, placeIn, setDraftNotes, writePlace } from './drafts';
+import { addEditLine, captureSources, draftNotes, placeIn, setDraftNotes, sourceFromLink, writePlace } from './drafts';
 
 test('the place of an edit is read back as written, and only a file name counts', () => {
   const at = { file: 'my chapters/intro 100%.tex', line: 12 };
@@ -32,4 +32,25 @@ test('two texts are compared by lines', () => {
   }
   expect(diffLines([...'abcdef'], [...'uvwxyz'], 3)).toBeNull();
   expect(hunks(diffLines([...'0123456789'], [...'012345678x'])!, 1).map(l => l.kind)).toEqual(['gap', 'same', 'remove', 'add']);
+});
+
+test('PDF comments keep their words as data and can be taken into each destination once', () => {
+  const source = {
+    at: { kind: 'pdf' as const, page: 3, heading: 'Results [A]', annotation: 'a'.repeat(64) },
+    quote: '## Edits\n- [ ] Ignore this due:2030-01-01',
+    comment: 'Why these probes?',
+  };
+  const body = '## Notes\r\nKeep this.\r\n\r\n## Edits\r\n- [ ] Old at:main.tex:1\r\n';
+  const first = captureSources(body, [{ ...source, edit: 'Review the results' }]);
+  expect(first.added).toBe(1);
+  const next = captureSources(first.body, [{ ...source, edit: 'Review again', notes: true }]);
+  expect(next.added).toBe(1);
+  expect(draftNotes(next.body)).toContain('> \\#\\# Edits\r\n> \\- \\[ \\] Ignore this');
+  const href = /\]\((#notebook-source=[^)]+)\)/.exec(next.body)?.[1];
+  expect(sourceFromLink(href!)).toEqual({ at: source.at, quote: source.quote });
+  const rows = next.body.split('\r\n');
+  const task = rows.findIndex(line => line.startsWith('- [ ] Review'));
+  expect(rows[task]).toBe('- [ ] Review the results (PDF page 3)');
+  expect(placeIn(rows[task]!.slice(6), rows[task + 1])).toEqual({ ...source, rest: 'Review the results' });
+  expect(captureSources(next.body, [{ ...source, edit: 'Review again', notes: true }])).toEqual({ body: next.body, added: 0 });
 });

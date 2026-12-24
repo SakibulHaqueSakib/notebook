@@ -518,7 +518,7 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
   const drafts = fakeDrafts({
     empty,
     tasksOf: (noteId) => tasks.filter((t) => t.noteId === noteId).map(toTask),
-    addEdit: (noteId, text, at) => Object.assign(newTask(noteId, text, null), { at }),
+    addEdit: (noteId, text, source) => Object.assign(newTask(noteId, text, null), source),
     changed,
     nextId,
   });
@@ -600,11 +600,11 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
         .map(toTask)
         .filter((t) => !sources || sources.includes(t.source.kind))
         .sort(byDue),
-    addTask: async ({ text, due, noteId, paper }) => {
+    addTask: async ({ text, due, noteId, paper, ...source }) => {
       const refused = needDesk();
       if (refused) return refused;
       const target = paper ? ensure(paper)?.id : (noteId ?? LOOSE_TASKS_ID);
-      return target ? changed(toTask(newTask(target, text, due ?? null))) : gone();
+      return target ? changed(toTask(Object.assign(newTask(target, text, due ?? null), source))) : gone();
     },
     setTaskDone: async (ref, done) => {
       const task = findTask(ref);

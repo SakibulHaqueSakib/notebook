@@ -6,15 +6,17 @@ import type { Task, TaskSourceKind, LineRef } from '../shared/types';
 export function tasksIn(note: ParsedNote): Task[] {
   if (note.kind === 'summary') return [];
   const kind: TaskSourceKind = note.kind === 'tasks' ? 'loose' : note.kind === 'aiLog' ? 'ai' : note.kind;
-  return lines(note.body).flatMap(line => {
+  return lines(note.body).flatMap((line, i, all) => {
     const match = !line.fenced && /^(\s*- \[([ xX])\] )(.*)$/.exec(line.text);
     if (!match) return [];
     let text = match[3]!;
     const due = /(?:^|\s)due:(\d{4}-\d{2}-\d{2})(?=\s|$)/.exec(text)?.[1] ?? null;
     const doneOn = /(?:^|\s)done:(\d{4}-\d{2}-\d{2})(?=\s|$)/.exec(text)?.[1] ?? null;
-    const place = note.kind === 'draft' ? placeIn(text) : null;
+    const place = note.kind === 'draft' ? placeIn(text, all[i + 1]?.text) : null;
     if (place) text = place.rest;
-    return [{ ref: { noteId: note.id, line: line.line, text: line.text }, ...(place && { at: place.at }), text: text.replace(/(?:^|\s)(?:due|done):\d{4}-\d{2}-\d{2}(?=\s|$)/g, '').trim(), done: match[2]!.toLowerCase() === 'x', due, doneOn, source: { kind, noteId: note.id, title: note.title } }];
+    const { rest: _rest, ...source } = place ?? { rest: '' };
+    void _rest;
+    return [{ ref: { noteId: note.id, line: line.line, text: line.text }, ...source, text: text.replace(/(?:^|\s)(?:due|done):\d{4}-\d{2}-\d{2}(?=\s|$)/g, '').trim(), done: match[2]!.toLowerCase() === 'x', due, doneOn, source: { kind, noteId: note.id, title: note.title } }];
   });
 }
 export function changeLine(note: ParsedNote, ref: LineRef, replacement: string): string | null {

@@ -126,6 +126,9 @@ export interface Task {
   source: { kind: TaskSourceKind; noteId: NoteId; title: string };
   /** Edits of a draft only: the place named by `at:`. Not part of `text`. */
   at?: EditPlace;
+  quote?: string;
+  comment?: string;
+  citation?: string;
 }
 
 export interface TaskFilter {
@@ -144,6 +147,9 @@ export interface NewTask {
   paper?: PaperRef;
   /** For an edit of a draft. */
   at?: EditPlace;
+  quote?: string;
+  comment?: string;
+  citation?: string;
 }
 
 // ---------- Work ----------
@@ -802,11 +808,24 @@ export type DraftKind = 'paper' | 'report' | 'thesis' | 'slides' | 'other';
 export type DraftStatus = 'writing' | 'review' | 'submitted' | 'done';
 export type LatexEngine = 'pdflatex' | 'xelatex' | 'lualatex';
 
-/** A place in a draft's linked folder. */
-export interface EditPlace {
-  /** Relative to the linked folder, `/` separated. */
-  file: string;
-  line: number | null;
+/** A source that can be opened from a draft. */
+export type EditPlace =
+  | { kind?: 'file'; file: string; line: number | null; kept?: string; offset?: number }
+  | { kind: 'pdf'; page: number; file?: string; kept?: string; copy?: string; heading?: string; annotation?: string;
+      author?: string; color?: string; offset?: number; following?: string[]; first?: string }
+  | { kind: 'paper'; id: NoteId; page?: string };
+
+export interface DraftSource {
+  at: EditPlace;
+  quote?: string;
+  comment?: string;
+  citation?: string;
+}
+
+export interface DraftCapture extends DraftSource {
+  /** A supplied edit instruction, separate from quoted source material. */
+  edit?: string;
+  notes?: boolean;
 }
 
 /** `Drafts/<name>.md`. */
@@ -936,7 +955,9 @@ export interface DraftDesk {
   makeDraftPdf(id: NoteId): Promise<Result<DraftBuild>>;
   cancelDraftPdf(id: NoteId): Promise<Result>;
   /** `kept` and `file` null: the draft's PDF. */
-  getDraftPdf(id: NoteId, kept: string | null, file: string | null): Promise<Uint8Array | null>;
+  getDraftPdf(id: NoteId, kept: string | null, file: string | null, copy?: string): Promise<Uint8Array | null>;
+  keepDraftPdf(id: NoteId, bytes: Uint8Array): Promise<Result<string>>;
+  addDraftSources(id: NoteId, entries: DraftCapture[], version: Version): Promise<Result<number>>;
   keepDraftVersion(id: NoteId, label: string): Promise<Result<KeptVersion>>;
   /** Into local history. Where that has no room, nothing happens and `removed` is false, unless `forGood`. */
   removeDraftVersion(id: NoteId, name: string, forGood: boolean): Promise<Result<{ removed: boolean }>>;

@@ -2,7 +2,8 @@
 import DOMPurify from 'dompurify';
 import MarkdownIt from 'markdown-it';
 import { useLayoutEffect, useMemo, useRef, type MouseEvent } from 'react';
-import { useApp } from './context';
+import { sourceFromLink } from '../../core/drafts';
+import { sourceRouteForDraft, useApp } from './context';
 import { report } from './data';
 import { mathsSpan } from './drawMaths';
 import { dateWords } from './format';
@@ -50,7 +51,7 @@ function putBack(root: HTMLElement, maths: Maths[]) {
 }
 
 export function NoteText({ text }: { text: string }) {
-  const { shell } = useApp();
+  const { shell, route, go } = useApp();
   const holder = useRef<HTMLDivElement>(null);
   const { html, maths } = useMemo(() => {
     const { words, maths } = setAside(text);
@@ -75,7 +76,13 @@ export function NoteText({ text }: { text: string }) {
     const link = (event.target as HTMLElement).closest('a');
     if (!link) return;
     event.preventDefault();
-    void shell.openLink(link.getAttribute('href') ?? '').then(report);
+    const url = link.getAttribute('href') ?? '';
+    const source = sourceFromLink(url);
+    if (source && route.screen === 'drafts' && route.id) {
+      go(sourceRouteForDraft(route.id, source));
+      return;
+    }
+    void shell.openLink(url).then(report);
   };
   // The links inside are what is clicked and reached by keyboard.
   return (
