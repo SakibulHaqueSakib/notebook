@@ -11,7 +11,7 @@ import { ownId, setBody, type ParsedNote, type Properties } from '../core/notes'
 import { tasksIn } from '../core/tasks';
 import { buildDir, draftsStateDir, editable, findMain, generated, hiddenPath, isFolder, KEPT, listProject, MAX_FILES, readLinks, readProjectText, Unreadable, writeLinks, type Link } from './draftFiles';
 import { atomicWrite, hashBytes, historyRoom, inside, readBytes, removeFile, replaceFile, safePath, stateDir, validateRelative, withLock, type FileContext } from './files';
-import { askSynctex, CannotBuild, makePdf, sandbox } from './latex';
+import { askSynctex, CannotBuild, makePdf, realpath, sandbox } from './latex';
 import { checkNames, listFolder } from './remotes/folder';
 import { readSettings } from './settings';
 import { watchWorkspace, type WorkspaceIndex } from './workspace';
@@ -177,7 +177,7 @@ export function draftService(deps: DraftDeps) {
       if (who === 'agent') return userOnly();
       return mutate(async (ctx, idx) => {
         if (!note(idx, id)) return gone();
-        const real = (file: string) => fs.realpath(file).catch(() => path.resolve(file));
+        const real = (file: string) => realpath(file).catch(() => path.resolve(file));
         const folder = await real(chosen);
         if (!await isFolder(folder)) return fail('notFound', 'That folder is not there.');
         const home = await real(homedir());
@@ -346,13 +346,13 @@ export function draftService(deps: DraftDeps) {
           : 'There is no up-to-date SyncTeX file next to this PDF, so its LaTeX cannot be found.');
         const answers = await askSynctex({ data, packed: beside.rel.endsWith('.gz'), desk: ctx.root, dir: buildDir(ctx.deskId, ownId(id)), page, x, y });
 
-        const root = await fs.realpath(folder);
+        const root = await realpath(folder);
         // A PDF from elsewhere may name its files from where it, or its main file, is.
         const bases = [folder, ...[pdf.made ? null : pdf.rel, main].filter(f => f !== null).map(f => path.dirname(path.join(folder, f)))].reverse();
         const same = (a: string, b: string) => process.platform === 'linux' ? a === b : a.normalize('NFC').toLowerCase() === b.normalize('NFC').toLowerCase();
         for (const answer of answers) {
           for (const base of bases) {
-            const real = await fs.realpath(path.resolve(base, answer.file)).catch(() => null);
+            const real = await realpath(path.resolve(base, answer.file)).catch(() => null);
             const rel = real && path.relative(root, real).split(path.sep).join('/');
             const listed = rel && files.find(f => f.text && same(f.file, rel));
             if (!listed) continue;

@@ -29,6 +29,7 @@ export const removeDocling: typeof Fulltext.removeDocling = no;
 export const paperText: typeof Fulltext.paperText = no;
 
 export const sandbox: typeof Latex.sandbox = async () => null;
+export const realpath: typeof Latex.realpath = no;
 export const makePdf: typeof Latex.makePdf = no;
 export const askSynctex: typeof Latex.askSynctex = no;
 export class CannotBuild extends Error {}
