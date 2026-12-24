@@ -60,19 +60,20 @@ test('a stale lock with a reused PID is reclaimed', async () => {
 test.runIf(process.platform === 'win32')('a file another program holds is saved once it lets go, or refused in plain words', async () => {
   const file = path.join(ctx.root, 'a.md');
   await fs.writeFile(file, 'before');
-  const hold = async (ms: number) => {
+  const hold = async () => {
     const child = spawn('powershell.exe', ['-NoProfile', '-Command',
-      `$f = [IO.File]::Open('${file}', 'Open', 'Read', 'Read'); 'held'; Start-Sleep -Milliseconds ${ms}; $f.Close()`], { stdio: ['ignore', 'pipe', 'inherit'] });
+      `$f = [IO.File]::Open('${file}', 'Open', 'Read', 'Read'); 'held'; Start-Sleep -Seconds 60; $f.Close()`], { stdio: ['ignore', 'pipe', 'inherit'] });
     await once(child.stdout, 'data');
     return child;
   };
-  let child = await hold(700);
+  let child = await hold();
+  // Its end lets go of the file for certain; on ARM a PowerShell that should do so by itself did not.
+  setTimeout(() => child.kill(), 700);
   const save = async () => (await replaceFile(ctx, 'a.md', Buffer.from('after'), hashBytes(Buffer.from('before')))).ok;
   // GitHub's computers can take seconds to end a program: there it may be the next save that gets through.
   if (process.env['CI']) await expect.poll(save, { timeout: 30_000 }).toBe(true);
   else expect(await save()).toBe(true);
-  child.kill();
-  child = await hold(60_000);
+  child = await hold();
   try {
     expect(await replaceFile(ctx, 'a.md', Buffer.from('later'), hashBytes(Buffer.from('after'))))
       .toMatchObject({ ok: false, problem: { message: 'Another program has this file open. Close it there and try again.' } });

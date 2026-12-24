@@ -114,6 +114,7 @@ test('in a narrow window nothing scrolls sideways', async () => {
   expect(await wide(), 'a draft').toEqual([]);
   await nav(/^Papers/);
   const pickers = page.locator('.paper-row .status-picker');
+  await expect(pickers.first()).toBeVisible();
   const lefts = await pickers.evaluateAll((all) => all.slice(0, 5).map((el) => Math.round(el.getBoundingClientRect().left)));
   expect(new Set(lefts).size).toBe(1);
 });
