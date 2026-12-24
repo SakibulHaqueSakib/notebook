@@ -161,6 +161,7 @@ export async function downloadDesk(remote: Remote, folder: string, copied?: Reco
     staging = await fs.mkdtemp(path.join(path.dirname(root), '.notebook-tmp-download-'));
     const ctx = { root: staging, deskId: id };
     return await withLock(id + '-sync', async () => {
+      await remote.recover?.();
       const names = await remote.list();
       const files = await snapshot(names, async rel => {
         const file = await readRemote(remote, rel);
@@ -421,7 +422,8 @@ export class SyncService {
     const list = plans(data.local, data.remote, base, data.clashing).filter(p => !this.options.agreed || !['upload', 'removeRemote'].includes(action(p)));
     // A listing omission must never be interpreted as a deletion.
     await parallel(list.filter(p => p.base && !p.remote), async p => {
-      if (await readRemote(remote, p.rel)) throw new Error('Storage listing missed ' + p.rel);
+      const missing = remote.confirmMissing ? await remote.confirmMissing(p.rel) : !await readRemote(remote, p.rel);
+      if (!missing) throw new Error('Storage listing missed ' + p.rel);
     });
     const removalPlans = list.filter(removes);
     const work = list.filter(p => action(p) !== 'equal' || p.base !== version(p.local));

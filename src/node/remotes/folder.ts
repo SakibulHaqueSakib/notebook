@@ -19,6 +19,7 @@ export interface Remote {
   identity?(): Promise<string>;
   hints?(names: string[]): Promise<Record<string, string>>;
   read(rel: string): Promise<RemoteFile | null>;
+  confirmMissing?(rel: string): Promise<boolean>;
   /** Preserve any replaced bytes before publishing. Return false if the expected version changed. */
   replace(rel: string, bytes: Buffer, expected: RemoteFile | null): Promise<boolean>;
   remove(rel: string, expected: RemoteFile): Promise<boolean>;
@@ -116,8 +117,8 @@ export class FolderRemote implements Remote {
   async read(rel: string): Promise<RemoteFile | null> { return readBytes(this.root, rel); }
 
   /** Finish a move that was interrupted after the old file left its original name. */
-  private async finishTrash(staging: string, prepared?: Move): Promise<boolean> {
-    const moved = await readBytes(this.root, staging + '/data');
+  private async finishTrash(staging: string, prepared?: Move, keepPending = false, recovered?: RemoteFile): Promise<boolean> {
+    const moved = recovered ?? await readBytes(this.root, staging + '/data');
     if (!moved) return false;
     // A crash during creation of move.json leaves no data to recover.
     const metaFile = prepared ? null : await readBytes(this.root, staging + '/move.json');
@@ -129,7 +130,7 @@ export class FolderRemote implements Remote {
     // When the moved bytes are the expected version, the pending data itself
     // can be published to its hash name. Unexpected bytes must remain pending
     // until their conflict copy is also published.
-    if (moved.version === meta.expected) {
+    if (moved.version === meta.expected && !keepPending) {
       const previous = await this.read(trashRel);
       if (previous && previous.version !== moved.version) throw new Error('Damaged storage history: ' + trashRel);
       if (!previous) {
@@ -146,8 +147,10 @@ export class FolderRemote implements Remote {
         }
       }
     } else {
-      await atomicWrite(trash, moved.bytes, async () => !await this.read(trashRel), true).catch(async error => {
-        if ((await this.read(trashRel))?.version !== moved.version) throw error;
+      const existing = await readBytes(this.root, trashRel);
+      if (existing && existing.version !== moved.version) throw new Error('Damaged storage history: ' + trashRel);
+      if (!existing) await atomicWrite(trash, moved.bytes, async () => !await readBytes(this.root, trashRel), true).catch(async error => {
+        if ((await readBytes(this.root, trashRel))?.version !== moved.version) throw error;
       });
     }
     await this.afterStep?.('remote trash hash');
@@ -165,23 +168,58 @@ export class FolderRemote implements Remote {
       }
       await this.afterStep?.('remote conflict');
     }
-    const pending = await safePath(this.root, staging);
-    await fs.rm(pending, { recursive: true, force: true });
-    await this.afterStep?.('remote trash finish');
+    if (!keepPending) await this.clearPending(staging);
     return moved.version === meta.expected;
   }
-  async recover(): Promise<void> {
+  private async clearPending(staging: string): Promise<void> {
+    await fs.rm(await safePath(this.root, staging), { recursive: true, force: true });
+    await this.afterStep?.('remote trash finish');
+  }
+  private async trashEntries(): Promise<string[]> {
     const trash = await safePath(this.root, '.notebook-trash');
-    const entries = await fs.readdir(trash).catch(error => {
+    return fs.readdir(trash).catch(error => {
       if (isMissing(error)) return [];
       throw error;
     });
-    for (const entry of entries) {
-      if (entry.startsWith('pending-')) await this.finishTrash('.notebook-trash/' + entry);
+  }
+  private async restoreReplacement(staging: string, rel?: string): Promise<boolean> {
+    const metadata = await readBytes(this.root, staging + '/move.json');
+    if (!metadata) return false;
+    let meta: Move;
+    try { meta = JSON.parse(metadata.bytes.toString('utf8')) as Move; }
+    catch { return false; } // The writer has not finished preparing the record.
+    if (rel !== undefined && meta.rel !== rel) return false;
+    validateRelative(meta.rel);
+    const moved = await readBytes(this.root, staging + '/data');
+    if (!moved) return true; // Treat absence during the move as unsettled.
+    if (!await this.read(meta.rel)) {
+      const destination = await safePath(this.root, meta.rel);
+      await atomicWrite(destination, moved.bytes, async () => !await this.read(meta.rel), true).catch(async error => {
+        if (!await this.read(meta.rel)) throw error;
+      });
+    }
+    // The old version is safe under its original name or in the trash before
+    // the record goes away. A writer still running either publishes or retries.
+    await this.finishTrash(staging, meta, true, moved);
+    await this.clearPending(staging);
+    return true;
+  }
+  async confirmMissing(rel: string): Promise<boolean> {
+    if (await this.read(rel)) return false;
+    for (const entry of await this.trashEntries()) {
+      if (entry.startsWith('replace-') && await this.restoreReplacement('.notebook-trash/' + entry, rel)) return false;
+    }
+    // The writer may have cleared the record after publishing during our check.
+    return !await this.read(rel);
+  }
+  async recover(): Promise<void> {
+    for (const entry of await this.trashEntries()) {
+      const staging = '.notebook-trash/' + entry;
+      if (entry.startsWith('pending-')) await this.finishTrash(staging);
+      if (entry.startsWith('replace-')) await this.restoreReplacement(staging);
     }
   }
-  private async moveToTrash(rel: string, expected: RemoteFile): Promise<boolean> {
-    const staging = '.notebook-trash/pending-' + expected.version + '-' + randomUUID();
+  private async moveToTrash(rel: string, expected: RemoteFile, staging: string, keepPending = false): Promise<boolean> {
     const stagePath = await safePath(this.root, staging + '/data');
     const meta: Move = { rel, expected: expected.version, at: new Date().toISOString() };
     await writeStagingFile(path.join(path.dirname(stagePath), 'move.json'), Buffer.from(JSON.stringify(meta)));
@@ -189,13 +227,13 @@ export class FolderRemote implements Remote {
     try { await rename(await safePath(this.root, rel), stagePath); }
     catch (error) {
       // A mount can complete the rename and still report a failure.
-      if (await this.read(staging + '/data')) return this.finishTrash(staging, meta);
-      await fs.rm(path.dirname(stagePath), { recursive: true, force: true });
+      if (await readBytes(this.root, staging + '/data')) return this.finishTrash(staging, meta, keepPending);
+      await this.clearPending(staging);
       if (isMissing(error)) return false;
       throw error;
     }
     await this.afterStep?.('remote move to trash');
-    return this.finishTrash(staging, meta);
+    return this.finishTrash(staging, meta, keepPending);
   }
   async replace(rel: string, bytes: Buffer, expected: RemoteFile | null): Promise<boolean> {
     const destination = await safePath(this.root, rel);
@@ -207,21 +245,26 @@ export class FolderRemote implements Remote {
       const current = await this.read(rel);
       if (current?.version === hash) return true;
       if ((current?.version ?? null) !== (expected?.version ?? null)) return false;
-      if (expected && !await this.moveToTrash(rel, expected)) return false;
-      if (expected) await safePath(this.root, rel);
+      const staging = expected ? '.notebook-trash/replace-' + randomUUID() : null;
+      if (staging && !await this.moveToTrash(rel, expected!, staging, true)) {
+        await this.restoreReplacement(staging);
+        return false;
+      }
       try {
         await publishTemp(temp, destination, bytes, async () => !await this.read(rel));
       } catch {
         if ((await this.read(rel))?.version !== hash) return false;
       }
       await this.afterStep?.('remote publish');
+      if (staging) await this.clearPending(staging);
       return true;
     } finally { await fs.rm(temp, { force: true }); }
   }
   async remove(rel: string, expected: RemoteFile): Promise<boolean> {
     const current = await this.read(rel);
     if (current?.version !== expected.version) return false;
-    return await this.moveToTrash(rel, expected) && !await this.read(rel);
+    const staging = '.notebook-trash/pending-' + expected.version + '-' + randomUUID();
+    return await this.moveToTrash(rel, expected, staging) && !await this.read(rel);
   }
 }
 

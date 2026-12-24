@@ -288,7 +288,7 @@ test.each(['supported', 'unsupported', 'partial', 'partial-error', 'ambiguous'] 
   const link = fs.link;
   const spy = vi.spyOn(mutableFs, 'link').mockImplementation(async (from, to) => {
     if (kind === 'unsupported') throw Object.assign(new Error('unsupported'), { code: 'ENOTSUP' });
-    if (kind === 'partial' || kind === 'partial-error') {
+    if ((kind === 'partial' || kind === 'partial-error') && to === path.join(remoteRoot, 'file.md')) {
       await fs.writeFile(to, 'compl');
       if (kind === 'partial-error') throw Object.assign(new Error('partial'), { code: 'EIO' });
       return;
@@ -329,6 +329,26 @@ test('an agent with OneDrive storage gets an app-only sync response', async () =
   await saveSettings({ folder: ctx.root, agentAccess: 'write', storage: { kind: 'onedrive', path: 'invented' } });
   const desk = createDesk({ who: 'agent' });
   expect(await desk.syncNow()).toMatchObject({ ok: false, problem: { message: 'Sync OneDrive in the app.' } });
+});
+
+test('another computer can sync first after a replacement stops with the original name missing', async () => {
+  await put(ctx, 'a.md', 'before');
+  await setup();
+  const peer = path.join(dir, 'peer');
+  await fs.mkdir(peer);
+  const opened = await downloadDesk(new FolderRemote(remoteRoot), peer);
+  if (!opened.ok) throw new Error(opened.problem.message);
+  await put(ctx, 'a.md', 'after');
+  const remote = new FolderRemote(remoteRoot, step => {
+    if (step === 'remote move to trash') throw new Error('stopped');
+  });
+  expect((await service({ target: target(), remote: () => remote }).syncNow()).ok).toBe(false);
+  const second = new SyncService(opened.value, { deviceName: 'peer', target: target() });
+  expect((await second.syncNow()).ok).toBe(true);
+  expect(await text(peer, 'a.md')).toBe('before');
+  expect(await text(remoteRoot, 'a.md')).toBe('before');
+  expect((await service({ target: target() }).syncNow()).ok).toBe(true);
+  expect(await text(remoteRoot, 'a.md')).toBe('after');
 });
 
 test('a caught interruption after moving remote bytes to trash can be retried', async () => {

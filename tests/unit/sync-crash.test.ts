@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import { expect, test } from 'vitest';
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
-import { hashBytes, readBytes, readHistory } from '../../src/node/files';
+import { deskStateDir, hashBytes, readBytes, readHistory } from '../../src/node/files';
 import { bytes, ctx, del, dir, marker, put, remoteRoot, service, setup, target, equalFolders } from './syncDesk';
 
 test('real process kills after each durable sync step converge and retain each version', async () => {
@@ -21,6 +21,13 @@ test('real process kills after each durable sync step converge and retain each v
     await put(ctx, 'e.md', 'before remote removal');
     await put(ctx, 'Highlights/f.json', '{"importedAt":"2026-01-01"}');
     await setup();
+    const peer = { ...ctx, root: path.join(dir, 'peer') };
+    const peerState = path.join(dir, 'peer-state');
+    await fs.rm(peer.root, { recursive: true, force: true });
+    await fs.rm(peerState, { recursive: true, force: true });
+    await fs.cp(ctx.root, peer.root, { recursive: true });
+    await fs.mkdir(path.join(peerState, 'desks'), { recursive: true });
+    await fs.cp(deskStateDir(ctx.deskId), path.join(peerState, 'desks', ctx.deskId), { recursive: true });
     await put(ctx, 'a.md', 'local edit');
     await fs.writeFile(path.join(remoteRoot, 'a.md'), 'remote edit');
     await del(ctx, 'b.md');
@@ -65,6 +72,17 @@ test('real process kills after each durable sync step converge and retain each v
     else expect(process.platform === 'win32' ? code : signal, stderr).toBe(process.platform === 'win32' ? 1 : 'SIGKILL');
     const steps = Number(await fs.readFile(countFile, 'utf8'));
     if (stop !== Infinity) expect(steps, stderr).toBe(stop);
+    const state = process.env.NOTEBOOK_STATE;
+    process.env.NOTEBOOK_STATE = peerState;
+    try {
+      const { SyncService } = await import('../../src/node/sync');
+      const second = new SyncService(peer, { deviceName: 'peer', target: target() });
+      expect(await second.syncNow()).toMatchObject({ ok: true });
+      for (const rel of ['a.md', 'c.md', 'd.md', 'Highlights/f.json']) {
+        expect(await readBytes(peer.root, rel), rel).not.toBeNull();
+        expect(await readBytes(remoteRoot, rel), rel).not.toBeNull();
+      }
+    } finally { process.env.NOTEBOOK_STATE = state; }
     const resumed = service({ target: target() });
     expect((await resumed.syncNow()).ok).toBe(true);
     await equalFolders(ctx.root, remoteRoot);
@@ -79,6 +97,10 @@ test('real process kills after each durable sync step converge and retain each v
     for (const name of await fs.readdir(trash)) {
       // A kill during a write leaves its temp file; those are ignored everywhere.
       if (name.startsWith('.notebook-tmp-')) continue;
+      if (name.startsWith('replace-')) {
+        expect(await readBytes(trash, name + '/data')).toBeNull();
+        continue;
+      }
       if (name.startsWith('pending-')) {
         expect(await readBytes(trash, name + '/data')).toBeNull();
       } else expect(hashBytes(await fs.readFile(path.join(trash, name)))).toBe(name);
