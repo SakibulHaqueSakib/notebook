@@ -50,12 +50,12 @@ async function order(desk: Desk, kind: MenuKind): Promise<NoteId[]> {
   return (await desk.listPapers({})).flatMap((p) => p.id ?? []);
 }
 
-/** Wait for a screen that was just asked for. */
-function whenShown(selector: string, then: (found: HTMLElement) => void, otherwise?: () => void, tries = 100): void {
+/** Wait for a screen that was just asked for. By the clock: a window in the background gets its turns late. */
+function whenShown(selector: string, then: (found: HTMLElement) => void, otherwise?: () => void, until = Date.now() + 3000): void {
   setTimeout(() => {
     const found = document.querySelector<HTMLElement>(selector);
     if (found) then(found);
-    else if (tries > 1) whenShown(selector, then, otherwise, tries - 1);
+    else if (Date.now() < until) whenShown(selector, then, otherwise, until);
     else otherwise?.();
   }, 30);
 }

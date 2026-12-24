@@ -67,7 +67,8 @@ step 'app from the x64 .dmg' install x64
 step 'x64 signature' signature x64
 # Under Rosetta, so this is not the same as a real Intel Mac.
 # It translates on the first start, which can take minutes: the second try is quick.
-NOTEBOOK_SLOW=1 step 'x64 app under Rosetta: first run and MCP' packaged x64 packaged agents -g 'first run makes|agents use stdio' --timeout=180000 --retries=1
+# MCP starts many programs in a row, too slow there: the arm64 app is asked instead.
+NOTEBOOK_SLOW=1 step 'x64 app under Rosetta: first run' packaged x64 packaged -g 'first run makes' --timeout=180000 --retries=1
 
 echo "failed steps: ${failed[*]:-none}"
 [ ${#failed[@]} -eq 0 ]

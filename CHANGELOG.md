@@ -7,6 +7,8 @@ All notable changes to Notebook are listed here.
 ### Fixed
 
 - Dark mode: the grey words on the search result under the mouse are easier to read.
+- macOS: `Shift+F10` opens the menu of the focused row, as on Windows and Linux.
+- **+** at Papers says in time that there are no Zotero collections yet, also in a window in the background.
 
 ## 0.3.0 — 2026-12-24
 
