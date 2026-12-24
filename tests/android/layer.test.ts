@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import * as real from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import './bridge';
 import { PhoneBuffer } from '../../src/android/buffer';
 import * as phoneFs from '../../src/android/fs';
@@ -91,4 +91,19 @@ test('argb expands 3-digit hex (Vite minifies #ffffff to #fff) with opaque alpha
   expect(argb('  #0aF  ')).toBe(0xff00aaff | 0);
   expect(argb('')).toBe(0);
   expect(argb('#12345')).toBe(0);
+});
+
+test('out of sight nothing waits for a timer: Android gives a page there one a second, and little time', async () => {
+  const file = nodePath.join(dir, 'large.bin');
+  await real.writeFile(file, 'x');
+  const timers = vi.spyOn(globalThis, 'setTimeout');
+  const work = async () => { for (let n = 0, end = performance.now() + 200; performance.now() < end; n++) await phoneFs.readFile(file); };
+  await work();
+  expect(timers).toHaveBeenCalled();
+  timers.mockClear();
+  vi.stubGlobal('document', { hidden: true });
+  try {
+    await work();
+    expect(timers).not.toHaveBeenCalled();
+  } finally { vi.unstubAllGlobals(); timers.mockRestore(); }
 });

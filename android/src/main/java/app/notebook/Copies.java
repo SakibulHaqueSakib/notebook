@@ -137,10 +137,14 @@ final class Copies {
   }
 
   private static String words(Exception error, String otherwise) {
+    return full(error) ? "There is not enough room for it." : otherwise;
+  }
+
+  static boolean full(Throwable error) {
     for (Throwable cause = error; cause != null; cause = cause.getCause()) {
-      if (cause instanceof ErrnoException && ((ErrnoException) cause).errno == OsConstants.ENOSPC) return "There is not enough room for it.";
+      if (cause instanceof ErrnoException && ((ErrnoException) cause).errno == OsConstants.ENOSPC) return true;
     }
-    return otherwise;
+    return false;
   }
 
   private void drop(Uri uri, boolean onlyEmpty) {

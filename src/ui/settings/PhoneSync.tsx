@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { PARTS, type Selection } from '../../shared/phoneSync';
 import type { Desk, StorageTarget } from '../../shared/types';
 import { ago, Button, ErrorLine, notify, report, useApp, useData } from '../parts';
@@ -65,23 +65,19 @@ export function ComputerPhone({ busy, storage }: { busy: boolean; storage: Stora
 }
 
 const names = { notes: 'Notebook 1 notes.zip', pictures: 'Notebook 2 pictures.zip', phone: 'Notebook 3 from phone.zip' };
+const and = (words: string[]) => words.join(' and ');
 
+/** On the phone: choosing the three files. `repair`: shown only when one of them is lost. */
 export function PhoneFiles({ firstRun, repair, onDone }: { firstRun?: boolean; repair?: boolean; onDone?: () => void }) {
   const { desk, shell } = useApp();
   const picker = window.phoneSync;
   const { data: sync } = useData(syncState);
-  const [selection, setSelection] = useState<Selection>({ sizes: {} });
+  const [selection, setSelection] = useState<Selection | null>(null);
   const [busy, setBusy] = useState<'pick' | 'open' | null>(null);
   const [transfer, setTransfer] = useState('');
   const [problem, setProblem] = useState('');
-  useEffect(() => {
-    void picker?.selected().then(setSelection).catch((e: Error) => setProblem(e.message));
-    return picker?.progress(setTransfer);
-  }, [picker]);
-  const { sizes } = selection;
-  const missing = PARTS.filter(part => sizes[part] === undefined);
-  const total = Object.values(sizes).reduce((sum, bytes) => sum + bytes, 0);
-  const progress = sync?.progress;
+  const stopped = useRef(false);
+  const runs = sync?.status === 'syncing';
   async function pick() {
     if (!picker) return setProblem('Choose files in the Android app.');
     setBusy('pick');
@@ -90,31 +86,57 @@ export function PhoneFiles({ firstRun, repair, onDone }: { firstRun?: boolean; r
       const found = await picker.choose(setSelection);
       setSelection(found);
       setProblem(found.problem ?? '');
-      if (repair && !found.problem && PARTS.every(part => found.sizes[part] !== undefined)) {
+      if (repair && PARTS.every((part) => found.sizes[part] !== undefined)) {
         const done = await desk.syncNow();
-        if (!done.ok) setProblem(done.problem.message);
+        if (!done.ok && done.problem.code !== 'busy') setProblem(done.problem.message);
       }
     } catch (error) { setProblem((error as Error).message); }
     finally { setBusy(null); }
   }
+  // Also after each sync: Android can take a permission back at any time.
+  useEffect(() => { if (!runs) void picker?.selected().then(setSelection); }, [picker, runs]);
+  const goOn = useEffectEvent(() => { if (picker?.waiting()) void pick(); });
+  useEffect(() => {
+    const start = setTimeout(goOn);
+    addEventListener('documentschosen', goOn);
+    const quiet = picker?.progress(setTransfer);
+    return () => {
+      clearTimeout(start);
+      removeEventListener('documentschosen', goOn);
+      quiet?.();
+    };
+  }, [picker]);
   async function open() {
+    stopped.current = false;
     setBusy('open');
     setProblem('');
     try {
       const target = { kind: 'box' } as const;
       const result = firstRun ? await desk.openSyncedDesk(target, await shell.suggestedFolder()) : await desk.connectStorage(target);
-      if (!result.ok) {
-        setProblem(result.problem.code === 'otherDesk' ? 'These files are for another desk. Choose the files for this desk.' : result.problem.message);
-      }
-      else onDone?.();
+      if (result.ok) onDone?.();
+      else if (stopped.current) setProblem('Stopped. Tap Open desk to go on from there.');
+      else setProblem(result.problem.code === 'otherDesk' ? 'These files are for another desk. Choose the files for this desk.' : result.problem.message);
     } catch (error) { setProblem((error as Error).message); }
     finally { setBusy(null); }
   }
+  function cancel() {
+    stopped.current = true;
+    picker?.cancel();
+    if (busy === 'open') void desk.cancelDownload().then(report);
+  }
+
+  if (!selection) return null;
+  const { sizes } = selection;
+  const missing = PARTS.filter((part) => sizes[part] === undefined);
+  if (repair && !missing.length && !busy && !problem) return null;
+  const total = Object.values(sizes).reduce((sum, bytes) => sum + bytes, 0);
+  const progress = busy === 'open' ? sync?.progress : undefined;
   return (
     <div className="phone-files">
-      {!repair && <p className="setting-help">On your computer, go to Settings → Sync → Set up a phone. Then choose the three files here.</p>}
+      {repair ? missing.length > 0 && <ErrorLine>Notebook cannot open {and(missing.map((part) => names[part]))} any more. Choose {missing.length === 1 ? 'it' : 'them'} again.</ErrorLine>
+        : <p className="setting-help">On your computer: Settings → Sync → Set up a phone. Then choose the three files here.</p>}
       <ul aria-label="Files for sync" aria-live="polite">
-        {PARTS.map(part => (
+        {PARTS.map((part) => (
           <li key={part}>
             <span aria-hidden="true">{sizes[part] === undefined ? '○' : '✓'}</span>
             <span className="sr-only">{sizes[part] === undefined ? 'Missing' : 'Chosen'}</span>
@@ -122,13 +144,13 @@ export function PhoneFiles({ firstRun, repair, onDone }: { firstRun?: boolean; r
           </li>
         ))}
       </ul>
-      {missing.length === 1 && <p>Still needed: {names[missing[0]!]}</p>}
+      {!repair && !busy && missing.length > 0 && missing.length < PARTS.length && <p>Still needed: {and(missing.map((part) => names[part]))}</p>}
       {problem && <ErrorLine>{problem}</ErrorLine>}
       {busy ? (
         <>
           <p role="status">{transfer || progress?.text || (busy === 'pick' ? 'Reading the files…' : 'Opening your desk…')}</p>
           {progress && progress.total > 0 && <progress className="sync-progress" aria-label="Download progress" max={progress.total} value={progress.completed} />}
-          <Button onClick={() => { picker?.cancel(); if (busy === 'open') void desk.cancelDownload().then(report); }}>Cancel</Button>
+          {(busy === 'pick' || firstRun) && <Button onClick={cancel}>Cancel</Button>}
         </>
       ) : (
         <>
@@ -138,8 +160,8 @@ export function PhoneFiles({ firstRun, repair, onDone }: { firstRun?: boolean; r
               <Button variant="primary" onClick={() => void open()}>{firstRun ? 'Open desk' : 'Connect'}</Button>
             </>
           )}
-          <Button variant={missing.length ? 'primary' : undefined} disabled={sync?.status === 'syncing'} onClick={() => void pick()}>
-            {repair ? 'Choose the file again' : missing.length === 1 ? 'Choose the missing file' : 'Choose the files'}
+          <Button variant={missing.length ? 'primary' : undefined} disabled={runs} onClick={() => void pick()}>
+            {missing.length === 1 ? 'Choose the missing file' : missing.length === 2 ? 'Choose the missing files' : 'Choose the files'}
           </Button>
         </>
       )}

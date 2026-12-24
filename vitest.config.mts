@@ -1,11 +1,15 @@
 import { defineConfig, type Plugin } from 'vitest/config';
 import { phoneModules } from './vite.android.config.mts';
 
-/** Gives `src/node` the phone's files; the tests themselves keep Node's. */
+/**
+ * Gives `src/node` and `src/android` the phone's files; the tests themselves keep Node's. In the text: names
+ * of Node's own modules never come to `resolveId`. underService.ts checks that it works.
+ */
 const phone: Plugin = {
   name: 'phone-under-service',
   enforce: 'pre',
-  resolveId: (id, importer) => (/\/src\/node\/(?!.*\.test\.)/.test(importer ?? '') ? phoneModules[id] : undefined),
+  transform: (code, id) => (/\/src\/(node|android)\/(?!.*\.test\.)/.test(id)
+    ? code.replace(/(?<=(?:from |import |import\()')node:[^']+(?=')/g, (name) => phoneModules[name]?.replaceAll('\\', '/') ?? name) : undefined),
 };
 
 /** GitHub's computers are several times slower, Windows most of all. */
@@ -19,8 +23,9 @@ export default defineConfig({
         plugins: [phone],
         test: {
           name: 'phone',
-          testTimeout,
-          include: ['src/node/desk.test.ts', 'tests/unit/{files,sync,sync-crash,copies,phone-onedrive,box,box-random-1}.test.ts'],
+          // Its hashes are made in JavaScript.
+          testTimeout: testTimeout * 3,
+          include: ['src/node/desk.test.ts', 'tests/unit/{files,sync,sync-crash,copies,phone-onedrive,box,box-random-1,phone-files}.test.ts'],
           setupFiles: ['tests/android/underService.ts'],
         },
       },

@@ -16,6 +16,7 @@ import java.io.InterruptedIOException;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import org.json.JSONException;
 
 /**
  * What the page may ask of the phone: files in the app's own folder, opening a link, and the storage services (Net).
@@ -181,6 +182,7 @@ final class Bridge {
     } catch (ActivityNotFoundException | SecurityException error) { return false; }
   }
 
+  /** The title to the clipboard, and the Zotero app in front: it takes no links. False: it is not here. */
   @JavascriptInterface
   public boolean zotero(String title) {
     Intent launch = activity.getPackageManager().getLaunchIntentForPackage("org.zotero.android");
@@ -193,16 +195,26 @@ final class Bridge {
     } catch (ActivityNotFoundException | SecurityException error) { return false; }
   }
 
+  /** Android's file window (Documents.java). The answer: `window.documentsChosen()`, then `chosenDocuments`. */
   @JavascriptInterface
-  public void cancelRead(int id) { activity.documents.cancel(id); }
+  public void chooseDocuments() { activity.runOnUiThread(activity.documents::choose); }
 
+  /** A list of `{ uri, name }`, or `{ problem }` for one that cannot be used; nothing when none was chosen since the last time. */
   @JavascriptInterface
-  public void chooseDocuments(int id) { activity.runOnUiThread(() -> activity.documents.choose(id)); }
+  public String chosenDocuments() { return activity.documents.chosen(); }
 
+  /** A list of addresses. Android's permission for every other file is given back. */
+  @JavascriptInterface
+  public void keepDocuments(String uris) throws JSONException { activity.documents.keep(uris); }
+
+  /** `stamp`, `fetch` into a file of ours, or `store` from one. The answer: `window.documentDone(id, value, problem)`. */
   @JavascriptInterface
   public void document(int id, String op, String uri, String path) throws ErrnoException {
     activity.documents.work(id, op, Uri.parse(uri), new File(file(path)));
   }
+
+  @JavascriptInterface
+  public void cancelRead(int id) { activity.documents.cancel(id); }
 
   /** Colours beside the page: behind the status bar, and behind the navigation bar. */
   @JavascriptInterface

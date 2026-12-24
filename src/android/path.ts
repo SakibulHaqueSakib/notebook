@@ -1,7 +1,7 @@
 /** `node:path` on the phone: the functions src/node uses, for `/` paths. The app has no current folder, so `/` is it. */
 export const sep = '/';
 
-function normalize(path: string): string {
+export function normalize(path: string): string {
   const parts: string[] = [];
   for (const part of path.split('/')) {
     if (part === '..' && parts.length && parts.at(-1) !== '..') parts.pop();
@@ -30,5 +30,7 @@ export function extname(path: string): string {
   const name = basename(path);
   return name === '..' ? '' : (/.(\.[^.]*)$/.exec(name)?.[1] ?? '');
 }
-export const posix = { sep, join, resolve, basename, dirname, extname };
+const all = { sep, normalize, join, resolve, basename, dirname, extname };
+/** As in Node, also `path.posix`. */
+export const posix = { ...all, posix: all };
 export default posix;

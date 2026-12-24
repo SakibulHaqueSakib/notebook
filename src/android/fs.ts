@@ -16,8 +16,8 @@ const kinds = (kind: string | undefined) => ({
 });
 
 /**
- * What was read stays in memory until this file changes it: nothing else can write in the app's
- * folder, and the service reads the whole desk many times for one screen.
+ * What was read stays in memory until this file changes it: nothing else writes in the app's
+ * folder without telling (`forget`), and the service reads the whole desk many times for one screen.
  * ponytail: never emptied, so a desk's text stays in memory; pictures, PDFs and large files are left out.
  */
 export const known = new Map<string, unknown>();
@@ -30,15 +30,18 @@ function remember<T>(call: string, path: string, read: () => T, keep: (value: T)
   if (keep(value)) known.set(key, value);
   return value;
 }
-/** `path` is about to change, and with it the folder it is in and all that is under it. */
-function forget(path: string): void {
+/** `path` is about to change, and with it the folder it is in and all that is under it. Also for what Java writes here (documents.ts). */
+export function forget(path: string): void {
   for (const at of [path, dirname(path)]) for (const call of ['stat', 'list', 'read']) known.delete(`${call}:${at}`);
   for (const key of known.keys()) if (key.includes(`:${path}/`)) known.delete(key);
 }
 let rested = 0;
-/** The page does this work itself: in a long job it must get time to draw and to take a press. */
+/**
+ * The page does this work itself: in a long job it must get time to draw and to take a press. Out of sight it
+ * draws nothing, a timer there takes a second, and Android soon stops the app: what is left has to be quick.
+ */
 async function rest(): Promise<void> {
-  if (performance.now() - rested < 50) return;
+  if (performance.now() - rested < 50 || (globalThis as { document?: { hidden: boolean } }).document?.hidden) return;
   await new Promise((done) => { setTimeout(done); });
   rested = performance.now();
 }
@@ -91,9 +94,9 @@ export async function appendFile(path: string, data: Data): Promise<void> {
     change('open', path, (p) => p.write(path, content(bytes.subarray(at, at + PIECE)), 'a'));
   }
 }
-/** Reading, or `wx`: a new file, filled and flushed through the handle. */
-export async function open(path: string, flags: number | 'r' | 'wx') {
-  if (flags === 'wx') change('open', path, (p) => p.write(path, '', 'x'));
+/** Reading, or `wx` (a new file) or `w` (in its place, from nothing), filled and flushed through the handle. */
+export async function open(path: string, flags: number | 'r' | 'wx' | 'w') {
+  if (flags === 'wx' || flags === 'w') change('open', path, (p) => p.write(path, '', flags === 'w' ? 'w' : 'x'));
   else await lstat(path);
   return {
     stat: () => lstat(path),
@@ -130,7 +133,11 @@ export async function mkdir(path: string, options?: { recursive?: boolean }): Pr
   for (let i = 1; i <= parts.length; i++) {
     const folder = '/' + parts.slice(0, i).join('/');
     const there = await lstat(folder).catch(() => null);
-    if (!there) change('mkdir', folder, (p) => p.mkdir(folder));
+    if (!there) {
+      try { change('mkdir', folder, (p) => p.mkdir(folder)); }
+      // Someone else in the page made it since the question.
+      catch (error) { if ((error as { code?: string }).code !== 'EEXIST') throw error; }
+    }
     else if (!there.isDirectory()) result('!ENOTDIR', 'mkdir', folder);
   }
 }

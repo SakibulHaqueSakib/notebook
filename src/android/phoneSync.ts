@@ -1,142 +1,144 @@
-import { rename, rm, stat } from 'node:fs/promises';
-import { BOX_NAMES, PhoneBox, boxPart, type BoxPart } from '../node/box';
+/** The three files of phone sync: which ones the user chose, and the phone's side of the exchange over them. */
+import { rename, rm } from 'node:fs/promises';
+import { BOX_NAMES, PhoneBox, boxPart, type BoxFile, type BoxPart } from '../node/box';
 import { stateDir } from '../node/files';
 import { readSettings } from '../node/settings';
-import { choose, cancelRead, documentCall, documentFile } from './documents';
 import { PARTS, type PhoneSync, type Selection } from '../shared/phoneSync';
+import { phone } from './native';
+import { cancelReads, chooseDocuments, DocumentError, documentCall, documentFile, onEarlyChoice, type Choice, type ChosenFile } from './documents';
 
-interface Document {
-  uri: string;
-  stamp: string;
-}
-type Chosen = Partial<Record<BoxPart, Document>>;
-interface SelectionState {
+interface Chosen {
   deskId?: string;
-  files: Chosen;
+  /** `stamp`: of the content that was read to see what it is. */
+  files: Partial<Record<BoxPart, { uri: string; stamp: string }>>;
+  /** Chosen, and not looked at yet: goes on after Android stopped the app. */
+  pending: Choice[];
 }
-
 const KEY = 'notebook:sync-files';
-const cache = (part: BoxPart) => stateDir() + '/chosen-' + part + '.zip';
+/** What was read to see what a file is. The first sync takes it, and need not fetch it again. */
+const copyOf = (part: BoxPart) => `${stateDir()}/chosen-${part}.zip`;
+const megabytes = (name: string, bytes: number) => `Reading ${name}: ${Math.floor(bytes / 1048576)} MB`;
 
 export function phoneSync(storage: Storage, identify = boxPart) {
-  const state: SelectionState = JSON.parse(storage.getItem(KEY) ?? '{"files":{}}') as SelectionState;
+  const state: Chosen = { files: {}, pending: [], ...JSON.parse(storage.getItem(KEY) ?? '{}') as Partial<Chosen> };
   const { files } = state;
   const listeners = new Set<(text: string) => void>();
-  const progress = (text: string) => listeners.forEach(listener => listener(text));
-  const bytes = (name: string) => (size: number) => progress(name + ' · ' + Math.floor(size / 1048576) + ' MB');
+  const say = (text: string) => { for (const listener of listeners) listener(text); };
+  const save = () => { storage.setItem(KEY, JSON.stringify(state)); };
+  let running: Promise<Selection> | null = null;
   let cancelled = false;
-  let choosing = false;
 
-  function remember() {
-    storage.setItem(KEY, JSON.stringify(state));
-  }
-  async function release(uri: string) {
-    if (Object.values(files).some(file => file.uri === uri)) return;
-    await documentCall('release', uri).catch(() => undefined);
-  }
-  const file = (part: BoxPart) => {
-    const access = documentFile(part, () => files[part]?.uri, bytes(BOX_NAMES[part]));
+  const file = (part: BoxPart): BoxFile => {
+    const there = documentFile(part, () => files[part]?.uri, bytes => { say(megabytes(BOX_NAMES[part], bytes)); });
     return {
-      stamp: () => access.stamp(),
-      async fetch(to: string) {
-        // Reuse the full file just read by the picker. A partial transfer has a different name.
-        const kept = files[part];
-        if (kept && kept.stamp === await access.stamp()) {
-          try { return await rename(cache(part), to); }
-          catch { /* Already used or Android cleared it. */ }
+      ...there,
+      async fetch(to) {
+        if (files[part]?.stamp && files[part].stamp === await there.stamp()) {
+          try { return await rename(copyOf(part), to); }
+          catch { /* Taken already. */ }
         }
-        await access.fetch(to);
+        await there.fetch(to);
       },
-      store: (from: string) => access.store(from),
     };
   };
-  const access = { notes: file('notes'), pictures: file('pictures'), phone: file('phone') };
-  const box = new PhoneBox(access);
+  const box = new PhoneBox({ notes: file('notes'), pictures: file('pictures'), phone: file('phone') });
+
+  /** Android's permission only for what is chosen. */
+  function giveBack() {
+    const uris = [...Object.values(files), ...state.pending].flatMap(one => 'uri' in one ? [one.uri] : []);
+    phone().keepDocuments(JSON.stringify(uris));
+  }
+  async function drop(part: BoxPart) {
+    delete files[part];
+    await rm(copyOf(part), { force: true });
+  }
+  async function forget() {
+    for (const part of PARTS) await drop(part);
+    delete state.deskId;
+    state.pending = [];
+    save();
+    giveBack();
+  }
 
   async function selected(): Promise<Selection> {
     const sizes: Selection['sizes'] = {};
-    for (const part of PARTS) {
-      const doc = files[part];
-      if (!doc) continue;
-      const stamp = await documentCall('stamp', doc.uri).catch(() => null);
-      if (stamp) sizes[part] = Number(stamp.split(':')[0]);
-    }
+    await Promise.all(PARTS.map(async part => {
+      const uri = files[part]?.uri;
+      if (!uri) return;
+      try { sizes[part] = Number((await documentCall('stamp', { uri, name: '' })).split(':')[0]); }
+      // Its app does not answer now: it is still the one that was chosen.
+      catch (error) { if ((error as DocumentError).problem !== 'lost') sizes[part] = 0; }
+    }));
     return { sizes };
   }
 
-  async function recognize(uri: string, expected: string | null) {
-    if (uri.startsWith('!')) throw new Error(uri.slice(1));
-    const temp = stateDir() + '/choosing.zip';
+  /** What `chosen` is, by its content. `first`: nothing else was taken in since the file window. */
+  async function recognise(chosen: ChosenFile, expected: string | null, first: boolean): Promise<void> {
+    // Chosen before, and perhaps lost since: Android gives the same file the same address.
+    if (PARTS.some(part => files[part]?.uri === chosen.uri)) return;
+    const temp = `${stateDir()}/choosing.zip`;
     try {
-      const stamp = await documentCall('stamp', uri);
-      const already = PARTS.find(key => files[key]?.uri === uri && files[key]?.stamp === stamp);
-      if (already && (!expected || expected === state.deskId)) {
-        // On a restart the grant and the complete file can both still be here.
-        if (await stat(cache(already)).catch(() => null)) return;
-      }
-      await documentCall('fetch', uri, temp, bytes('Reading'));
-      if (cancelled) return;
+      const stamp = await documentCall('stamp', chosen);
+      await documentCall('fetch', chosen, temp, bytes => { say(megabytes(chosen.name, bytes)); });
       const found = await identify(temp);
-      if (!found) throw new Error('Choose the files made by Set up a phone.');
+      if (!found) throw new Error(`${chosen.name} is not one of the three files, or is not all there yet. Try again in a minute.`);
       const { deskId, part } = found;
-      if ((expected || state.deskId) && (expected || state.deskId) !== deskId) {
-        throw new Error('That file belongs to another desk. Choose the files for this desk.');
-      }
-      if (stamp !== await documentCall('stamp', uri)) throw new Error(BOX_NAMES[part] + ' changed. Choose it again.');
-      if (cancelled) return;
-      const previous = files[part];
-      await rename(temp, cache(part));
-      files[part] = { uri, stamp };
+      // Without a desk on this phone, other files may be chosen instead of those from before.
+      if (!expected && first && state.deskId !== deskId) for (const old of PARTS) await drop(old);
+      else if (deskId !== (expected ?? state.deskId)) throw new Error(`${chosen.name} belongs to another desk.`);
+      await rename(temp, copyOf(part));
+      files[part] = { uri: chosen.uri, stamp };
       state.deskId = deskId;
-      remember();
-      if (previous) await release(previous.uri);
-    } finally {
-      await rm(temp, { force: true });
-      await release(uri);
+    } finally { await rm(temp, { force: true }); }
+  }
+
+  async function look(update: (selection: Selection) => void): Promise<Selection> {
+    cancelled = false;
+    const { folder, deskId, storage: target } = await readSettings();
+    const expected = folder && deskId || null;
+    if (!state.pending.length) {
+      // Files of a desk that is no longer the one on this phone.
+      if (expected && state.deskId && expected !== state.deskId && target?.kind !== 'box') await forget();
+      state.pending = await chooseDocuments();
+      save();
     }
+    const problems: string[] = [];
+    let first = true;
+    while (state.pending.length && !cancelled) {
+      const chosen = state.pending[0]!;
+      try {
+        if ('problem' in chosen) throw new Error(chosen.problem);
+        await recognise(chosen, expected, first);
+        first = false;
+      } catch (error) { if (!cancelled) problems.push((error as Error).message); }
+      state.pending.shift();
+      save();
+      update(await selected());
+    }
+    state.pending = [];
+    save();
+    giveBack();
+    say('');
+    return { ...await selected(), problem: problems.join(' ') };
   }
 
   const picker: PhoneSync = {
     selected,
+    waiting: () => !!running || state.pending.length > 0,
+    choose: update => running ??= look(update).finally(() => { running = null; }),
+    cancel() {
+      cancelled = true;
+      cancelReads();
+    },
     progress(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    cancel() {
-      cancelled = true;
-      cancelRead();
-    },
-    async choose(update) {
-      if (choosing) throw new Error('Finish choosing the files first.');
-      choosing = true;
-      cancelled = false;
-      const errors: string[] = [];
-      try {
-        const current = await readSettings();
-        const expected = current.folder && current.deskId || null;
-        if (expected && state.deskId && expected !== state.deskId && current.storage?.kind !== 'box') await forget();
-        for (const uri of await choose()) {
-          if (cancelled) { await release(uri); continue; }
-          try { await recognize(uri, expected); }
-          catch (error) { if (!cancelled) errors.push((error as Error).message); }
-          update(await selected());
-        }
-        return { ...await selected(), problem: errors.join(' ') };
-      } finally {
-        progress('');
-        choosing = false;
-      }
-    },
   };
-  async function forget() {
-    for (const part of PARTS) {
-      const doc = files[part];
-      delete files[part];
-      if (doc) await release(doc.uri);
-      await rm(cache(part), { force: true });
-    }
-    delete state.deskId;
-    storage.removeItem(KEY);
-  }
+  onEarlyChoice(choices => {
+    state.pending = choices;
+    save();
+    dispatchEvent(new Event('documentschosen'));
+  });
   return { picker, box, forget };
 }

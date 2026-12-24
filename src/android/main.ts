@@ -15,7 +15,7 @@ import type { Desk, Problem, Result, Shell } from '../shared/types';
 import { readdir, readFile, rm } from './fs';
 import { phone } from './native';
 import { phoneSync } from './phoneSync';
-import { documentDone, documentProgress } from './documents';
+import { documentDone, documentProgress, documentsChosen } from './documents';
 import { PhoneOneDriveAuth } from './onedrive';
 import { fileStorage } from './storage';
 import { argb } from './theme';
@@ -56,8 +56,11 @@ const oneDrive = clientId
   : undefined;
 let lifecycle: { resume(): Promise<void>; leave(): Promise<void>; online(): Promise<void> } | undefined;
 
+// Android can stop the app while a file of phone sync is read (box.ts).
+for (const entry of phone().list('/state').slice(1).split('/')) if (/^fbox-.*\.zip$/.test(entry)) phone().remove('/state/' + entry.slice(1));
 const documents = phoneSync(window.localStorage);
-Object.assign(window, { documentDone, documentProgress, phoneSync: documents.picker });
+Object.assign(window, { documentDone, documentProgress, documentsChosen, phoneSync: documents.picker });
+documentsChosen();
 const service = createDesk({
   phoneBox: documents.box,
   who: 'user',

@@ -13,9 +13,11 @@ export interface Phone {
   version(): string;
   open(url: string): boolean;
   zotero(title: string): boolean;
+  chooseDocuments(): void;
+  chosenDocuments(): string;
+  keepDocuments(uris: string): void;
+  document(id: number, op: 'fetch' | 'store' | 'stamp', uri: string, path: string): void;
   cancelRead(id: number): void;
-  chooseDocuments(id: number): void;
-  document(id: number, op: 'fetch' | 'store' | 'stamp' | 'release', uri: string, path: string): void;
   pick(save: boolean): void;
   came(): string;
   send(whole: boolean): void;

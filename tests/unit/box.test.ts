@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -6,6 +6,7 @@ import { boxPart, ComputerBox, PhoneBox } from '../../src/node/box';
 import { bringCopy } from '../../src/node/copies';
 import { historyEntries } from '../../src/node/files';
 import { FolderRemote } from '../../src/node/remotes/folder';
+import { SyncService } from '../../src/node/sync';
 import { a, b, conflicts, contents, device, dir, drop, must, phone, phoneFiles, place, quiet, same, start, storage, text, trouble, type } from './boxDesks';
 
 const note = (id: string, words: string) => `---\nid: ${id}\ndate: 2030-01-01\n---\n${words}\n`;
@@ -29,7 +30,8 @@ test('changes, renames and removals go both ways, and nothing is read or written
   expect([...inA, ...inB].some(e => e.path === 'Thoughts/both.md' && e.why === 'removed')).toBe(true);
   trouble.log = [];
   await quiet();
-  expect(trouble.log).toEqual([]);
+  // The phone asks the small notes file itself: a cloud may show an old size and time.
+  expect(trouble.log).toEqual(['phone reads notes', 'phone reads notes', 'phone reads notes']);
 });
 
 test('both changed: each words once, the computer keeps the name, also when two computers settle it at once', async () => {
@@ -121,6 +123,23 @@ test('pictures travel in their own file, which is only written when one is new',
   await type(a, 'Thoughts/here.md', note('here', '![](../Media/x.png) more'));
   await quiet();
   expect(trouble.log.filter(line => line.endsWith('pictures'))).toEqual([]);
+  // A new picture that the phone cannot fetch now does not keep the notes back, in or out.
+  await fs.writeFile(path.join(a.ctx.root, 'Media', 'y.png'), randomBytes(300_000));
+  await type(a, 'Thoughts/here.md', note('here', '![](../Media/x.png) ![](../Media/y.png)'));
+  await a.sync();
+  await type(phone, 'Thoughts/there.md', note('there', 'on the way'));
+  let asked = 0;
+  trouble.step = name => { if (name === 'phone fetch' && ++asked === 2) throw Object.assign(new Error('offline'), { code: 'ENETDOWN' }); };
+  await expect(phone.sync()).rejects.toThrow('offline');
+  trouble.step = undefined;
+  expect(await text(phone, 'Thoughts/here.md')).toContain('y.png');
+  await a.sync();
+  expect(await text(a, 'Thoughts/there.md')).toBe(note('there', 'on the way'));
+  await quiet();
+  await same();
+  trouble.log = [];
+  await type(a, 'Thoughts/here.md', note('here', '![](../Media/x.png) more'));
+  await quiet();
   expect(trouble.log.filter(line => line.startsWith('a writes'))).toEqual(['a writes notes']);
 });
 
@@ -152,6 +171,32 @@ test('a file that is half written, emptied or missing is left for later, then ma
   expect(await text(a, 'Thoughts/there.md')).toBe(note('there', 'first'));
   await quiet();
   expect((await same())['Thoughts/there.md']).toBe(note('there', 'sent twice'));
+});
+
+test('back in the app, or a change, while the run from leaving it is still at work: another comes after it', async () => {
+  await start(three);
+  const files = new PhoneBox(phoneFiles(), 0);
+  phone.use();
+  const service = new SyncService({ ...phone.ctx, why: 'sync' }, { deviceName: 'phone', changeDelay: 20, backgroundTimer: false, target: { kind: 'box' }, phoneFiles: () => files.remote(phone.ctx, 'phone') });
+  service.start(true);
+  let back: Promise<unknown> | undefined;
+  trouble.step = async name => {
+    if (name !== 'phone fetch' || back) return;
+    // It has the old one in its hands, and the user comes back to a newer one.
+    back = service.trigger('resume');
+    await back;
+  };
+  const older = path.join(dir, 'older.zip');
+  await fs.copyFile(place('notes'), older);
+  await type(a, 'Thoughts/here.md', note('here', 'newer'));
+  await a.sync();
+  let asked = 0;
+  trouble.old = (part, who) => part === 'notes' && who === 'phone' && ++asked <= 3 ? older : undefined;
+  phone.use();
+  await service.trigger('leave');
+  expect(back).toBeDefined();
+  await vi.waitFor(async () => expect(await text(phone, 'Thoughts/here.md')).toBe(note('here', 'newer')), { timeout: 3000 });
+  service.stop();
 });
 
 test('a phone that was away for long, with a clock that is wrong', async () => {

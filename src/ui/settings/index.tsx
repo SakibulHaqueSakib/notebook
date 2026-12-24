@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { APP_NAME } from '../../shared/app';
 import type { AgentSetup, Desk, SyncState, Theme, WorkspaceSettings } from '../../shared/types';
-import { ago, Button, copyText, ErrorLine, Loading, notify, onPhone, plural, report, Screen, Segmented, setLook, THIS_DEVICE, useApp, useData, useLook, type Look } from '../parts';
+import { ago, moment, Button, copyText, ErrorLine, Loading, notify, onPhone, plural, report, Screen, Segmented, setLook, THIS_DEVICE, useApp, useData, useLook, type Look } from '../parts';
 import { MiB } from '../../shared/media';
 import { flushAll, pendingNoteText } from '../parts/drafts';
 import { mediaSaving } from '../parts/media';
@@ -38,6 +38,8 @@ const CLIENTS = [
   ['other', 'Other apps', 'For any AI app that takes MCP servers. Add this where it lists them.'],
 ] as const;
 
+const phoneStatus = (desk: Desk) => desk.phoneStatus();
+
 function syncWords({ status, lastSyncAt, progress }: SyncState): string {
   if (status === 'syncing') return progress?.text ?? 'Syncing now.';
   if (status === 'offline') return 'The storage cannot be reached.';
@@ -51,6 +53,7 @@ function Storage({ settings, sync }: { settings: WorkspaceSettings; sync: SyncSt
   const syncMode = settings.syncMode ?? 'automatic';
   const cloudAvailable = !!(settings.oneDriveAvailable || settings.googleDriveAvailable);
   const box = storage?.kind === 'box';
+  const fromComputers = useData(phoneStatus).data?.lastFromComputers;
   const storageLabel = box ? 'Three files' : storage?.kind === 'folder' ? 'Synced folder' : storage?.kind === 'googledrive' ? 'Google Drive' : 'OneDrive';
   return (
     <Section
@@ -64,8 +67,8 @@ function Storage({ settings, sync }: { settings: WorkspaceSettings; sync: SyncSt
           help={
             <>
               {!box && <><span className="mono">{storage.path}</span> · </>}
-              {(!box || sync.status === 'syncing') && syncWords(sync)}
-              {box && <div>Last from your computers: {sync.lastSyncAt ? ago(sync.lastSyncAt) : 'Waiting for the first sync.'}</div>}
+              {syncWords(sync)}
+              {box && fromComputers && <div>Last from your computers: {moment(fromComputers)}.</div>}
             </>
           }
         >
@@ -102,7 +105,7 @@ function Storage({ settings, sync }: { settings: WorkspaceSettings; sync: SyncSt
         </Row>
       )}
       {sync.problem && <ErrorLine>{sync.problem.message}</ErrorLine>}
-      {box && sync.problem && <PhoneFiles repair />}
+      {box && <PhoneFiles repair />}
       {sync.problem?.code === 'otherDesk' && storage && !box && <OtherDesk target={storage} onDone={() => notify('Desk opened.')} />}
       {removals && (
         <div className="conflict-box" role="alert">

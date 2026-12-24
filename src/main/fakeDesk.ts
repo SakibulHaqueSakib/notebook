@@ -920,7 +920,7 @@ export function createFakeDesk({ empty = false, noCloud = false, removals = fals
       phoneFolder = 'Notebook phone';
       return changed({ folder: phoneFolder });
     },
-    phoneStatus: async () => ({ on: phoneFolder !== null, folder: phoneFolder, lastFromPhone: phoneFolder && lastSyncAt }),
+    phoneStatus: async () => ({ on: phoneFolder !== null, folder: phoneFolder, lastFromPhone: phoneFolder && lastSyncAt, lastFromComputers: settings.storage?.kind === 'box' ? lastSyncAt : null }),
     removePhone: async () => { phoneFolder = null; return changed(null); },
     checkEveryFile: async () => desk.syncNow(),
     syncNow: async () => {

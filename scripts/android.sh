@@ -17,6 +17,17 @@ prepare_web() {
   cp LICENSE THIRD-PARTY-LICENSES.txt out/android/web/
 }
 
+# What the finished app may ask Android for: the network with a OneDrive client ID, otherwise nothing at all.
+check_permissions() {
+  local tools asks wanted=""
+  tools=$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)
+  [ -z "$(tr -d '[:space:]' <<<"${VITE_NOTEBOOK_ONEDRIVE_CLIENT_ID:-}")" ] || wanted="uses-permission: name='android.permission.INTERNET'"
+  asks=$("$tools/aapt2" dump permissions "$1" | grep permission: || true)
+  [ "$asks" = "$wanted" ] || { echo "$1 asks for: ${asks:-nothing}. It should ask for: ${wanted:-nothing}." >&2; exit 1; }
+  # Net.java and what belongs to it are not in there either.
+  [ -n "$wanted" ] || [ "$(unzip -p "$1" 'classes*.dex' | grep -ac 'HttpURLConnection')" = 0 ] || { echo "$1 has code for the network." >&2; exit 1; }
+}
+
 if [ "$1" = build ]; then
   # Online tests use the emulator's own provider. Public and ordinary debug builds stay offline.
   if [[ "${npm_lifecycle_event:-}" = android:test ]]; then
@@ -25,6 +36,7 @@ if [ "$1" = build ]; then
   prepare_web
   (cd android && ./gradlew --quiet assembleDebug)
   cp android/build/outputs/apk/debug/*.apk "$apk"
+  check_permissions "$apk"
   ls -l "$apk"
   exit
 fi
@@ -41,6 +53,7 @@ if [ "$1" = release ]; then
     out="release/notebook-${version}-unsigned.apk"
     cp android/build/outputs/apk/release/*-unsigned.apk "$out"
   fi
+  check_permissions "$out"
   # The tests' own server may be reached by the debug app only.
   if [ "$(unzip -p "$out" 'classes*.dex' | grep -ac '10\.0\.2\.2')" != 0 ]; then
     echo "The release app knows the test server." >&2

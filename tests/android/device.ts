@@ -28,11 +28,12 @@ export function kill(): void {
   adb(`run-as ${APP_ID} kill -9 $(pidof ${APP_ID}); while pidof ${APP_ID} || dumpsys activity activities 2>/dev/null | grep "topResumedActivity.*${APP_ID}" >/dev/null; do sleep 0.1; done`);
 }
 /** Press something in one of Android's own screens or another app, such as the file picker. */
-export async function press(words: string): Promise<void> {
+export async function press(words: string, hold = false): Promise<void> {
   await expect(async () => {
     const seen = adb('uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; cat /sdcard/ui.xml').split('<node ');
     const found = seen.find((node) => new RegExp(`(text|content-desc)="${words}"`).test(node) && node.includes('enabled="true"'));
     const [left, top, right, bottom] = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(found ?? '')!.slice(1).map(Number) as [number, number, number, number];
-    adb(`input tap ${(left + right) / 2} ${(top + bottom) / 2}`);
+    const place = `${(left + right) / 2} ${(top + bottom) / 2}`;
+    adb(hold ? `input swipe ${place} ${place} 1200` : `input tap ${place}`);
   }).toPass({ timeout: 20_000, intervals: [300] });
 }

@@ -1,7 +1,7 @@
 import { mediaInNote } from '../core/media';
 import { clearUploads } from './media';
 import { createHash, randomUUID } from 'node:crypto';
-import { homedir, platform } from 'node:os';
+import { homedir } from 'node:os';
 import { appendFile, mkdir, readFile, readdir, rm } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { appendPaperSection, appendSection, createNote, fileTitle, lines, newline, originalPath, ownId, paperSection, paperSectionText, parseNote, setBody, setProperty, unsetProperty } from '../core/notes';
@@ -153,7 +153,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
       const lastSyncAt = samePlace ? sync?.lastSyncAt : null;
       sync?.stop();
       syncKey = key;
-      box = ctx && platform() !== 'android' ? new ComputerBox(ctx) : null;
+      box = ctx && !phoneBox ? new ComputerBox(ctx) : null;
       const service = new SyncService(ctx && { ...ctx, why: 'sync' }, {
         box: box ?? undefined,
         phoneFiles: phoneBox && (() => phoneBox.remote(ctx, settings.deviceName)),
@@ -1241,7 +1241,9 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
       if (who === 'agent' && (await readSettings()).syncMode === 'manual') return fail('notAllowed', 'Only the user can press Sync in manual mode.');
       if (who === 'agent' && (await readSettings()).storage?.kind === 'googledrive') return fail('notAllowed', 'Sync Google Drive in the app.');
       if (who === 'agent' && (await readSettings()).storage?.kind === 'onedrive') return fail('notAllowed', 'Sync OneDrive in the app.');
-      return (await syncService()).syncNow();
+      const service = await syncService();
+      phoneBox?.lookAnew();
+      return service.syncNow();
     },
     async checkEveryFile() {
       return who === 'agent' ? fail('notAllowed', 'Check every file in the app.') : (await syncService()).syncNow(true);
@@ -1259,6 +1261,11 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
     },
     async phoneStatus() {
       await syncService();
+      if (phoneBox) {
+        const { storage, folder, deskId } = await readSettings();
+        const on = storage?.kind === 'box';
+        return { on, folder: null, lastFromPhone: null, lastFromComputers: on && folder && deskId ? await phoneBox.lastFromComputers(deskId) : null };
+      }
       return await box?.status() ?? { on: false, folder: null, lastFromPhone: null };
     },
     async removePhone() {

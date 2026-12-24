@@ -672,7 +672,7 @@ export class SyncService {
   /** A run, and on a computer the files for the phone after it (box.ts). */
   private async run(remote: Remote, force = true, scheduled = false): Promise<Result<SyncState>> {
     let result = await this.once(remote, force, scheduled);
-    if (result.ok && this.state.status === 'idle') await remote.finish?.();
+    while (result.ok && this.state.status === 'idle' && await remote.finish?.()) result = await this.once(remote, false);
     const box = this.options.box, beside = box && remote.beside?.();
     if (!box || !beside) return result;
     for (let round = 0; result.ok && this.settled; round++) {
@@ -1058,8 +1058,9 @@ export class SyncService {
   async trigger(when: 'resume' | 'leave' | 'online'): Promise<Result<SyncState> | null> {
     if (this.options.manual || !this.target) return null;
     if (when === 'online' && this.state.status !== 'offline' && !this.pending) return null;
+    // This run may have looked already: another comes after it.
+    if (this.running) { this.localChanged(); return null; }
     if (this.pending) { clearTimeout(this.pending); this.pending = null; }
-    if (this.running) return null;
     return this.syncNow(false, when === 'resume');
   }
   stop(): void {

@@ -159,6 +159,7 @@ public final class MainActivity extends Activity {
         frame.removeView(web);
         web.destroy();
         net.stopAll();
+        documents.stopAll();
         openPage();
         return true;
       }
@@ -226,6 +227,7 @@ public final class MainActivity extends Activity {
   @Override
   protected void onDestroy() {
     net.stopAll();
+    documents.stopAll();
     if (web != null) {
       frame.removeView(web);
       web.destroy();

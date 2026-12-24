@@ -32,8 +32,8 @@ export interface Remote {
   replaced?(version: Version): Promise<boolean>;
   /** This desk is connected here anew. Gives what both sides are known to have agreed on before. */
   join?(): Promise<Record<string, Version>>;
-  /** After a run: send what `replace` and `remove` have collected. */
-  finish?(): Promise<void>;
+  /** After a run: send what `replace` and `remove` have collected. true: there is more to bring in, run again. */
+  finish?(): Promise<boolean>;
   /** The folder of phone sync, beside the desk's (box.ts); null: there is no room beside it. */
   beside?(): Beside | null;
 }

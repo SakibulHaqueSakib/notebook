@@ -53,6 +53,8 @@ interface Index {
   tag: string;
   /** notes: the whole desk, also what is in the pictures file. The others: what is in this file. */
   files: Files;
+  /** notes: when it was written. */
+  at?: IsoDateTime;
   /** notes: the phone whose changes are in, up to this number of its file. */
   phone?: string;
   taken?: number;
@@ -191,7 +193,7 @@ interface Sent extends Change {
 interface PhoneState {
   me: string;
   /** The notes file that was brought in last; `tags`: all that were seen with this number. */
-  seen: { number: number; tags: string[]; taken: number } | null;
+  seen: { number: number; tags: string[]; taken: number; at?: IsoDateTime } | null;
   stamps: SeenStamps;
   /** What the computers have not taken in yet. */
   out: Record<string, Sent>;
@@ -220,9 +222,11 @@ class BoxRemote implements Remote {
   private view = new Map<string, Version>();
   /** Pictures the notes file names and we have not; found in the pictures file, or not. */
   private wanted = new Map<string, Version>();
+  /** The pictures file is large: what is in the notes file does not wait for it. */
+  private withPictures: boolean;
   /** The third file is not what we last wrote. */
   private lost = false;
-  constructor(private readonly files: Record<BoxPart, BoxFile>, private readonly ctx: FileContext | null, private readonly device: string, private readonly patience: number) {}
+  constructor(private readonly files: Record<BoxPart, BoxFile>, private readonly ctx: FileContext | null, private readonly device: string, private readonly patience: number) { this.withPictures = !ctx; }
 
   private get desk(): string { return this.notes.index.desk; }
   private at(name: string): string { return join(folderOf(this.desk), name); }
@@ -233,7 +237,9 @@ class BoxRemote implements Remote {
     const stamp = await this.files.notes.stamp();
     if (stamp === null) throw offline();
     let desk = this.ctx?.deskId, state = desk ? await readState(desk, PHONE, emptyPhone()) : null;
-    if (!state?.seen || !isSeen(state.stamps.notes, stamp, this.patience)) {
+    // A cloud's app may go on showing the old size and time: after a while the file itself is asked, it is small.
+    const known = state?.stamps.notes;
+    if (!state?.seen || known?.stamp !== stamp || Math.abs(Date.now() - known.since) >= this.patience) {
       const temp = join(stateDir(), 'box-' + randomUUID() + '.zip');
       try {
         await fs.mkdir(stateDir(), { recursive: true });
@@ -253,7 +259,7 @@ class BoxRemote implements Remote {
           if (!seen || index.number > seen.number || tie && !seen.tags.includes(index.tag) && index.taken! >= seen.taken) {
             await fs.mkdir(folderOf(desk), { recursive: true });
             await fs.rename(temp, join(folderOf(desk), 'notes.zip'));
-            state!.seen = { number: index.number, tags: [...tie ? seen.tags : [], index.tag], taken: Math.max(index.taken!, seen?.taken ?? 0) };
+            state!.seen = { number: index.number, tags: [...tie ? seen.tags : [], index.tag], taken: Math.max(index.taken!, seen?.taken ?? 0), at: index.at };
           }
           // Not when it was an old one: the new one is still to come.
           state!.stamps.notes = state!.seen!.tags.at(-1) === index.tag ? seenNow(state!.stamps.notes, stamp, await this.files.notes.stamp()) : undefined;
@@ -279,7 +285,7 @@ class BoxRemote implements Remote {
       if (notes.has(version) || held[rel] === version || this.ctx && await readVersion(this.ctx.root, rel).catch(() => null) === version) this.theirs.set(rel, version);
       else this.wanted.set(rel, version);
     }
-    if (this.wanted.size && !isSeen(this.state.stamps.pictures, await this.files.pictures.stamp(), this.patience)) await this.openPictures();
+    if (this.withPictures && await this.newPictures()) await this.openPictures();
     for (const [rel, version] of this.wanted) {
       // Not to be had yet: for now it is as it was.
       const now = this.pictures?.has(version) ? version : held[rel];
@@ -297,6 +303,11 @@ class BoxRemote implements Remote {
       const base = JSON.parse(await fs.readFile(join(deskStateDir(this.desk), 'base.json'), 'utf8')) as { remoteId: string; files: Files };
       return this.ctx && base.remoteId === this.id ? base.files : {};
     } catch { return {}; }
+  }
+  private async newPictures(): Promise<boolean> {
+    if (!this.wanted.size) return false;
+    const stamp = await this.files.pictures.stamp();
+    return stamp !== null && !isSeen(this.state.stamps.pictures, stamp, this.patience);
   }
   private async openPictures(): Promise<void> {
     const stamp = this.pictures ? null : await this.files.pictures.stamp();
@@ -339,6 +350,7 @@ class BoxRemote implements Remote {
   }
   /** Connected anew: this phone takes the third file over, and sends again what is not in yet. */
   async join(): Promise<Files> {
+    this.withPictures = true;
     await this.load();
     this.state.written = 0;
     this.state.stamps = {};
@@ -407,8 +419,17 @@ class BoxRemote implements Remote {
   replace(rel: string, bytes: Buffer, expected: RemoteFile | null): Promise<boolean> { return this.change(rel, hashBytes(bytes), expected?.version ?? null); }
   remove(rel: string, expected: RemoteFile): Promise<boolean> { return this.change(rel, null, expected.version); }
 
-  async finish(): Promise<void> {
+  async finish(): Promise<boolean> {
     await this.load();
+    await this.send();
+    if (this.withPictures || !await this.newPictures()) return false;
+    this.withPictures = true;
+    this.wanted.clear();
+    this.theirs.clear();
+    this.loading = undefined;
+    return true;
+  }
+  private async send(): Promise<void> {
     const { state } = this, out = Object.entries(state.out);
     if (this.wanted.size) {
       // Not to be read again before it changes, once all that was in there is on this phone.
@@ -448,9 +469,18 @@ class BoxRemote implements Remote {
 
 /** The phone's side. `first`: the desk into an empty folder. `run`: bring in what is new, then write what this phone changed. */
 export class PhoneBox {
+  private anew = false;
   constructor(private readonly files: Record<BoxPart, BoxFile>, private readonly patience = PATIENCE) {}
+  /** The user asks: the next run looks into the files, also just after the last one. */
+  lookAnew(): void { this.anew = true; }
   /** The files as the storage of a desk (null: of none yet), for one run. */
-  remote(ctx: FileContext | null, device = 'phone'): Remote { return new BoxRemote(this.files, ctx, device, this.patience); }
+  remote(ctx: FileContext | null, device = 'phone'): Remote {
+    const patience = this.anew ? 0 : this.patience;
+    this.anew = false;
+    return new BoxRemote(this.files, ctx, device, patience);
+  }
+  /** When a computer wrote the notes that were brought in last. */
+  async lastFromComputers(deskId: string): Promise<IsoDateTime | null> { return (await readState(deskId, PHONE, emptyPhone())).seen?.at ?? null; }
   async first(folder: string, options?: DownloadOptions): Promise<Result<string>> {
     const done = await downloadDesk(this.remote(null), folder, undefined, options);
     return done.ok ? { ok: true, value: done.value.root } : done;
@@ -775,7 +805,7 @@ export class ComputerBox {
         saying('Writing the notes for the phone…');
         const number = last.number + 1, tag = randomUUID();
         state.last = { number, tag };
-        const { stamp } = await store('notes', { v: 1, part: 'notes', desk: ctx.deskId, number, tag, files: { ...all }, phone: state.phone, taken: state.taken, takenAt: state.takenAt, sent: state.sent },
+        const { stamp } = await store('notes', { v: 1, part: 'notes', desk: ctx.deskId, number, tag, at: new Date().toISOString(), files: { ...all }, phone: state.phone, taken: state.taken, takenAt: state.takenAt, sent: state.sent },
           ['desk.json', ...Object.keys(files).filter(rel => !large.has(rel))]);
         state.read.notes = { stamp, since: Date.now(), sure: true };
         state.notes = { number, tag, key, taken: state.taken };

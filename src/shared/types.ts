@@ -911,8 +911,11 @@ export interface Desk extends DraftDesk {
   checkEveryFile(): Promise<Result<SyncState>>;
   /** On a computer: make the folder with the three files for a phone, beside the desk's storage. */
   setUpPhone(): Promise<Result<{ folder: string }>>;
-  /** `lastFromPhone`: when a computer last took in what the phone changed. */
-  phoneStatus(): Promise<{ on: boolean; folder: string | null; lastFromPhone: IsoDateTime | null }>;
+  /**
+   * `lastFromPhone`: when a computer last took in what the phone changed. `lastFromComputers`, on a phone: when
+   * a computer wrote what the phone brought in last.
+   */
+  phoneStatus(): Promise<{ on: boolean; folder: string | null; lastFromPhone: IsoDateTime | null; lastFromComputers?: IsoDateTime | null }>;
   /** Remove those files from the storage. The desks stay as they are. */
   removePhone(): Promise<Result>;
   /** Go ahead with the removals a run stopped on. */
