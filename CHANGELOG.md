@@ -2,6 +2,21 @@
 
 All notable changes to Notebook are listed here.
 
+## 0.3.0 — unreleased
+
+### Changed
+
+- **A note renamed on one computer and changed on another** no longer disappears from the lists. Both files are shown, marked **In two files**, and **Sync conflicts** lets you keep one or both. Versions before 0.3 still hide both until you have chosen.
+- The conflict screen shows a note as its words and its properties by name, not as the text of the file.
+- With **Only when I press Sync**, the side bar names conflicts before the changes that wait.
+
+### Fixed
+
+- A paper whose file was renamed keeps its highlights and summaries when another computer removes the paper, in sync and in copies by hand.
+- Renaming many notes at once no longer asks you to approve removals.
+- **Keep both** gives the second note a title of its own, also when its title is not its file name.
+- The time of the last sync stays when you change **When to sync**.
+
 ## 0.2.1 — 2026-12-24
 
 ### Changed

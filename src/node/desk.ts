@@ -663,7 +663,8 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange }: {
         return removeFile(ctx, n.path, n.version); }, deskIdForVersion(version) ?? undefined);
     },
     async listTasks(filter) {
-      const { notes } = await index();
+      const { notes: all } = await index();
+      const notes = all.filter(n => !filter.noteId || n.id === filter.noteId);
       // The same task in the second file of a note is not a second task.
       const first = new Map(notes.filter(n => n.twin && n.id === ownId(n.id)).map(n => [n.id, new Set(tasksIn(n).map(t => t.text))]));
       return notes.flatMap(n => n.id === ownId(n.id) ? tasksIn(n) : tasksIn(n).filter(t => !first.get(ownId(n.id))?.has(t.text))).filter(t => (filter.includeDone || !t.done) && (!filter.sources || filter.sources.includes(t.source.kind)));

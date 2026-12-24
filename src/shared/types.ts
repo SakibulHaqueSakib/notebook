@@ -141,6 +141,8 @@ export interface Task {
 export interface TaskFilter {
   /** Omit for all sources. */
   sources?: TaskSourceKind[];
+  /** Only the tasks of this note, and all of them. Without it, a task in two files of one note is given once. */
+  noteId?: NoteId;
   /** Omit or false: open tasks only. True: open and done. */
   includeDone?: boolean;
 }
@@ -630,7 +632,7 @@ export interface Overview {
   thoughts: Thought[];
 }
 
-export interface SearchHit {
+export interface SearchHit extends Twin {
   paperId?: NoteId;
   kind: NoteKind;
   id: NoteId;

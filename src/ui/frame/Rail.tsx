@@ -24,7 +24,9 @@ function syncLabel({ status, conflicts, lastSyncAt, waiting, progress }: SyncSta
   if (status === 'off') return ['offline', 'Not synced'];
   if (status === 'error') return ['error', 'Sync stopped'];
   if (status === 'needsApproval') return ['conflict', 'Sync needs you'];
-  if (waiting !== undefined && status === 'idle') return [conflicts ? 'conflict' : 'ok', plural(waiting, 'change') + ' waiting'];
+  // Said first: a conflict needs the user, changes only wait for Sync.
+  if (conflicts && waiting && status === 'idle') return ['conflict', `${plural(conflicts, 'conflict')} · ${waiting} waiting`];
+  if (waiting !== undefined && !conflicts && status === 'idle') return ['ok', plural(waiting, 'change') + ' waiting'];
   if (conflicts) return ['conflict', plural(conflicts, 'sync conflict')];
   if (status === 'offline') return ['offline', 'Offline'];
   if (status === 'syncing') return ['ok', progress?.text ?? 'Syncing…'];

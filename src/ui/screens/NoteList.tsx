@@ -1,9 +1,9 @@
 /** A list of notes beside the open one. */
 import { useState, type ReactNode } from 'react';
-import type { NoteId } from '../../shared/types';
-import { Button, Empty, ErrorLine, List, Loading, onPhone, Screen, Splitter, useApp, usePane, type ScreenName } from '../parts';
+import type { NoteId, Twin } from '../../shared/types';
+import { Button, Empty, ErrorLine, List, Loading, onPhone, Screen, Splitter, TwinMark, useApp, usePane, type ScreenName } from '../parts';
 
-export function NoteList<T extends { id: NoteId; title: string }>({
+export function NoteList<T extends Twin & { id: NoteId; title: string }>({
   screen,
   title,
   addLabel,
@@ -64,6 +64,7 @@ export function NoteList<T extends { id: NoteId; title: string }>({
                 >
                   <span className="note-list-title">{item.title}</span>
                   <span className="note-list-meta num">{meta(item)}</span>
+                  <TwinMark of={item} />
                 </button>
               </li>
             ))}

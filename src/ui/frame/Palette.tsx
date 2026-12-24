@@ -1,7 +1,7 @@
 /** Ctrl+K: search the desk, or run a command. */
 import { useCallback, useState, type KeyboardEvent } from 'react';
 import type { Desk, NoteKind } from '../../shared/types';
-import { Dialog, Icon, MOD, noteRoute, notify, onPhone, report, useApp, useData, type IconName } from '../parts';
+import { Dialog, Icon, MOD, noteRoute, notify, onPhone, report, twinWords, useApp, useData, type IconName } from '../parts';
 
 const KINDS: Record<NoteKind, [IconName, string]> = {
   thought: ['thoughts', 'Thought'],
@@ -69,7 +69,7 @@ export function Palette({
       group: 'Notes',
       icon: KINDS[hit.kind][0],
       label: hit.title,
-      meta: KINDS[hit.kind][1],
+      meta: [KINDS[hit.kind][1], twinWords(hit)].filter(Boolean).join(' · '),
       run: () => go(noteRoute(hit.kind, hit.id, hit.paperId)),
     })),
     ...commands,

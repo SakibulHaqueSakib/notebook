@@ -198,6 +198,7 @@ test('renamed here and changed there: both are in the lists, marked, and shown a
     expect(await desk.listConflicts()).toMatchObject([{ path: 'Thoughts/alpha.md', copyPath: 'Thoughts/beta.md', twin: { at: expect.any(String) as string } }]);
     // The same task in both files is one task.
     expect((await desk.listTasks({})).map(t => t.text)).toEqual(['Order cable']);
+    for (const t of list) expect(await desk.listTasks({ noteId: t.id })).toHaveLength(1);
   }
 });
 test('each of the two can be changed, but not renamed, before the choice', async () => {
