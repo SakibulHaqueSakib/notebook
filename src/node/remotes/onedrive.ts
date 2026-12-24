@@ -248,6 +248,7 @@ export class OneDriveRemote implements Remote {
     }
     return item;
   }
+  async replaced(version: string): Promise<boolean> { return !!await this.item('.notebook-trash/' + version); }
   /** Written with the calls that keep an item: a new version of it, whole or not at all. */
   beside(): Beside | null {
     if (!this.folder) return null;

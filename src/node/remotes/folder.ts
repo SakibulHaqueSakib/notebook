@@ -28,6 +28,8 @@ export interface Remote {
   remove(rel: string, expected: RemoteFile): Promise<boolean>;
   /** Known without reading the file, and the same until this object is done with. */
   version?(rel: string): Version | undefined;
+  /** Was this version here once, and has another taken its place? */
+  replaced?(version: Version): Promise<boolean>;
   /** This desk is connected here anew. Gives what both sides are known to have agreed on before. */
   join?(): Promise<Record<string, Version>>;
   /** After a run: send what `replace` and `remove` have collected. */
@@ -247,6 +249,7 @@ export class FolderRemote implements Remote {
     }
     return names;
   }
+  async replaced(version: Version): Promise<boolean> { return !!await fs.lstat(await safePath(this.root, '.notebook-trash/' + version)).catch(() => null); }
   beside(): Beside | null {
     const root = path.resolve(this.root);
     return path.dirname(root) === root ? null : new FolderBeside(besideName(root));

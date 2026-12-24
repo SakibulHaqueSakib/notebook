@@ -705,10 +705,13 @@ export class SyncService {
     const data = await this.scan(remote, base, force || (scheduled && Date.now() - (base.lastFull ?? 0) >= WEEK), !this.options.agreed || !!this.options.fromPhone, marker);
     if (this.options.agreed) Object.assign(base.files, await this.options.agreed(data.local, data.remote));
     if (base.moving) {
-      // Stopped between a change and the note of it: what arrived is agreed, also where more was typed since.
+      // Stopped between a change and the note of it: what arrived is agreed, also where either side went on since.
       const old = await history(ctx);
       for (const [rel, { version: moved, here }] of Object.entries(base.moving)) {
-        if (version(data.remote.get(rel) ?? null) === moved && (!here || old(rel, moved) && version(data.local.get(rel) ?? null) !== base.files[rel])) base.files[rel] = moved;
+        const mine = version(data.local.get(rel) ?? null), theirs = version(data.remote.get(rel) ?? null);
+        const arrived = here ? mine === moved || theirs === moved && old(rel, moved) && mine !== base.files[rel]
+          : theirs === moved || theirs !== base.files[rel] && !!await remote.replaced?.(moved);
+        if (arrived) base.files[rel] = moved;
       }
       delete base.moving;
       await withLock(ctx.deskId, () => this.saveBase(base));
