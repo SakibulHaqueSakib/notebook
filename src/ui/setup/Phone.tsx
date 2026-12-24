@@ -4,6 +4,7 @@ import { APP_NAME } from '../../shared/app';
 import type { Desk } from '../../shared/types';
 import { Button, ErrorLine, Icon, useApp, useData } from '../parts';
 import { CopyPicker } from '../settings/CopyPicker';
+import { PhoneFiles } from '../settings/PhoneSync';
 import { StoragePicker } from '../settings/StoragePicker';
 
 const loadSettings = (desk: Desk) => desk.getSettings();
@@ -48,7 +49,7 @@ export function PhoneSetup() {
     else setProblem(opened.problem.message);
   };
 
-  if (synced && cloudAvailable && settings) {
+  if (synced && settings) {
     return (
       <main className="phone-setup">
         <div className="phone-setup-head">
@@ -63,9 +64,9 @@ export function PhoneSetup() {
           </span>
         </div>
         <h1 className="settings-heading">Open your synced desk</h1>
-        <p className="settings-desc">Sign in to choose your desk folder. You see its size before anything downloads.</p>
         {problem && <ErrorLine>{problem}</ErrorLine>}
-        <StoragePicker settings={settings} mode="open" onDone={() => void done()} />
+        <PhoneFiles firstRun onDone={() => void done()} />
+        {cloudAvailable && <StoragePicker settings={settings} mode="open" onDone={() => void done()} />}
       </main>
     );
   }
@@ -82,19 +83,17 @@ export function PhoneSetup() {
       <p className="settings-desc">Your notes are plain text files. They stay on this phone.</p>
       {problem && <ErrorLine>{problem}</ErrorLine>}
       <ul className="rows">
-        {cloudAvailable && (
-          <li>
-            <h2 className="choice-title">Open your synced desk</h2>
-            <p className="choice-desc">Sign in to OneDrive to bring your desk to this phone and keep it in step.</p>
-            <Button variant="primary" disabled={busy} onClick={() => showSynced(true)}>
-              Open your synced desk
-            </Button>
-          </li>
-        )}
+        <li>
+          <h2 className="choice-title">Open your synced desk</h2>
+          <p className="choice-desc">Use the three files from your computer.</p>
+          <Button variant="primary" disabled={busy} onClick={() => showSynced(true)}>
+            Open your synced desk
+          </Button>
+        </li>
         <li>
           <h2 className="choice-title">Start a new desk</h2>
           <p className="choice-desc">An empty desk, kept on this phone. Two desks cannot be joined: if you have one on your computer, open your synced desk or bring in a copy of it.</p>
-          <Button variant={cloudAvailable ? undefined : 'primary'} disabled={busy} onClick={() => void begin()}>
+          <Button disabled={busy} onClick={() => void begin()}>
             Start a new desk
           </Button>
         </li>
@@ -103,12 +102,6 @@ export function PhoneSetup() {
           <p className="choice-desc">The desk from your computer. There: Settings, Save a copy. Then send the .zip file to this phone.</p>
           <CopyPicker firstRun onDone={() => void done()} />
         </li>
-        {!cloudAvailable && (
-          <li>
-            <h2 className="choice-title">Open your synced desk</h2>
-            <p className="choice-desc">From OneDrive or Google Drive. Not in this version yet. Use Bring in a copy above.</p>
-          </li>
-        )}
       </ul>
     </main>
   );

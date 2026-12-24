@@ -75,13 +75,16 @@ test.afterAll(async () => {
 });
 
 test('phone first run: OneDrive desk discovery, preview size, cancel & resume download, and no-client-id fallback', async () => {
-  // Without client id: shows not-in-this-version message and Bring in a copy.
+  // Without a client ID: the file picker works and there is no account sign-in.
   const noCloud = await openPhonePage('empty&noCloud', 'light');
   try {
     const { page } = noCloud;
     await expect(page.getByRole('heading', { name: 'Choose how to start' })).toBeVisible();
-    await expect(page.getByText('Not in this version yet. Use Bring in a copy above.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Open your synced desk' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Bring in a copy' })).toBeVisible();
+    await page.getByRole('button', { name: 'Open your synced desk' }).click();
+    await expect(page.getByRole('button', { name: 'Choose the files' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sign in to OneDrive' })).toHaveCount(0);
     await assertFitsPhone(page);
   } finally {
     await noCloud.close();
@@ -206,5 +209,58 @@ test('phone Settings Sync, removals to approve, and Conflicts are thumb-usable a
     await expect(page.getByText('No conflicts.')).toBeVisible();
   } finally {
     await session.close();
+  }
+});
+
+test('three files at 360 px: choose one later, cancel, resume and reach Sync', async () => {
+  const device = await openPhonePage('empty&noCloud&slowDownload');
+  const { page } = device;
+  try {
+    await page.evaluate(() => {
+      let count = 0;
+      const sizes = { notes: 1048576, phone: 512 };
+      Object.assign(window, { phoneSync: {
+        selected: async () => ({ sizes: {} }),
+        choose: async () => ++count === 1 ? { sizes } : { sizes: { ...sizes, pictures: 80 * 1048576 } },
+        progress: () => () => undefined,
+        cancel: () => undefined,
+      } });
+    });
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    await button('Open your synced desk').click();
+    await button('Choose the files').click();
+    await expect(page.getByText(/Still needed: .*2/)).toBeVisible();
+    await expect(button('Open desk')).toHaveCount(0);
+    await button('Choose the missing file').click();
+    await expect(page.getByText(/81.0 MB/)).toBeVisible();
+    for (const look of ['clear', 'calm', 'plain']) {
+      for (const theme of ['light', 'dark']) {
+        await page.evaluate(([l, t]) => {
+          document.documentElement.dataset['look'] = l;
+          document.documentElement.dataset['theme'] = t;
+        }, [look, theme] as const);
+        await assertFitsPhone(page);
+        await assertThumbButton(page, 'Open desk');
+        if (shotsDir) await page.waitForTimeout(220);
+        if (shotsDir) await page.screenshot({ path: join(shotsDir, 'three-' + look + '-' + theme + '.png') });
+      }
+    }
+    await button('Open desk').click();
+    await expect(page.getByRole('progressbar')).toBeVisible();
+    await button('Cancel').click();
+    await expect(button('Open desk')).toBeVisible();
+    await button('Open desk').click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
+    await page.locator('.rail').getByRole('button', { name: 'More' }).click();
+    await page.locator('.rail').getByRole('button', { name: 'Settings' }).click();
+    await expect(page.getByText(/Last from your computers/)).toBeVisible();
+    await button('Only when I press Sync').click();
+    await button('Sync now').click();
+    await button('Disconnect').click();
+    await expect(button('Choose the files')).toBeVisible();
+    await expect(button('Sign in to OneDrive')).toHaveCount(0);
+    await assertFitsPhone(page);
+  } finally {
+    await device.close();
   }
 });

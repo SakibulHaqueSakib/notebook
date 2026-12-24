@@ -12,6 +12,7 @@ import { History } from './History';
 import { OtherDesk, StoragePicker } from './StoragePicker';
 import { AnotherDeskScreen, YourDesk } from './Desk';
 import { Choices, Row, Section } from './parts';
+import { ComputerPhone, PhoneFiles } from './PhoneSync';
 import { CopyPicker } from './CopyPicker';
 import { Extras } from './Extras';
 import { VaultImport } from './VaultImport';
@@ -49,35 +50,38 @@ function Storage({ settings, sync }: { settings: WorkspaceSettings; sync: SyncSt
   const { removals } = sync;
   const syncMode = settings.syncMode ?? 'automatic';
   const cloudAvailable = !!(settings.oneDriveAvailable || settings.googleDriveAvailable);
-  const phoneSync = !onPhone || cloudAvailable || !!storage;
-  const storageLabel = storage?.kind === 'folder' ? 'Synced folder' : storage?.kind === 'googledrive' ? 'Google Drive' : 'OneDrive';
+  const box = storage?.kind === 'box';
+  const storageLabel = box ? 'Three files' : storage?.kind === 'folder' ? 'Synced folder' : storage?.kind === 'googledrive' ? 'Google Drive' : 'OneDrive';
   return (
     <Section
       icon="refresh"
-      title={phoneSync ? 'Sync' : 'Your desk on the computer'}
-      about={phoneSync ? 'Your desk works offline. Sync copies changes to and from your storage.' : 'This version cannot sync a phone yet. Carry changes over as one .zip file: save a copy here and bring it in there, or the other way round. A saved copy is also your backup.'}
+      title="Sync"
+      about="Your desk works offline. Sync copies changes to and from your storage."
     >
       {storage ? (
         <Row
           label={storageLabel}
           help={
             <>
-              <span className="mono">{storage.path}</span> · {syncWords(sync)}
+              {!box && <><span className="mono">{storage.path}</span> · </>}
+              {(!box || sync.status === 'syncing') && syncWords(sync)}
+              {box && <div>Last from your computers: {sync.lastSyncAt ? ago(sync.lastSyncAt) : 'Waiting for the first sync.'}</div>}
             </>
           }
         >
-          <Button onClick={() => void desk.disconnectStorage().then(report)}>Disconnect</Button>
+          <Button disabled={sync.status === 'syncing'} onClick={() => void desk.disconnectStorage().then(report)}>Disconnect</Button>
           <Button variant="primary" disabled={sync.status === 'syncing'} onClick={() => void desk.syncNow().then(report)}>
             Sync now
           </Button>
         </Row>
-      ) : phoneSync && (
+      ) : (
         <div className="setting-row setting-row--stack">
           <div>
             <div className="setting-label">Storage</div>
-            <div className="setting-help">Not connected. First you see what would be copied, then you confirm.</div>
+            {!onPhone && <div className="setting-help">Not connected. First you see what would be copied, then you confirm.</div>}
           </div>
-          <StoragePicker settings={settings} mode="connect" />
+          {onPhone && <PhoneFiles />}
+          {(!onPhone || cloudAvailable) && <StoragePicker settings={settings} mode="connect" />}
         </div>
       )}
       {storage?.kind === 'onedrive' && settings.oneDriveAvailable && (
@@ -91,13 +95,15 @@ function Storage({ settings, sync }: { settings: WorkspaceSettings; sync: SyncSt
           )}
         </Row>
       )}
-      {storage && (
+      {!onPhone && storage && <ComputerPhone busy={sync.status === 'syncing'} />}
+      {storage && !box && (
         <Row label="Check every file" help="Use this if a change in storage did not come through.">
           <Button disabled={sync.status === 'syncing'} onClick={() => void desk.checkEveryFile().then(report)}>Check every file</Button>
         </Row>
       )}
       {sync.problem && <ErrorLine>{sync.problem.message}</ErrorLine>}
-      {sync.problem?.code === 'otherDesk' && storage && <OtherDesk target={storage} onDone={() => notify('Desk opened.')} />}
+      {box && sync.problem && <PhoneFiles repair />}
+      {sync.problem?.code === 'otherDesk' && storage && !box && <OtherDesk target={storage} onDone={() => notify('Desk opened.')} />}
       {removals && (
         <div className="conflict-box" role="alert">
           <p>Sync stopped before removing {plural(removals.paths.length, 'file')}. Old versions are kept in local history.</p>
@@ -116,7 +122,7 @@ function Storage({ settings, sync }: { settings: WorkspaceSettings; sync: SyncSt
           <Button onClick={() => go({ screen: 'settings', section: 'conflicts' })}>Review</Button>
         </Row>
       )}
-      {phoneSync && <Row
+      <Row
         label="When to sync"
         help={syncMode === 'manual' ? 'Changes wait until you press Sync.' : onPhone ? 'Syncs when you open or leave the app, and shortly after changes.' : 'Syncs at start, after changes, and every 10 minutes.'}
       >
@@ -126,7 +132,7 @@ function Storage({ settings, sync }: { settings: WorkspaceSettings; sync: SyncSt
           value={syncMode}
           onChange={(mode) => void desk.updateSettings({ syncMode: mode }).then(report)}
         />
-      </Row>}
+      </Row>
       <Row label="Copies by hand" help="Save the whole desk as one .zip file, or bring one in. Nothing is removed.">
         <CopyPicker />
       </Row>
@@ -270,7 +276,7 @@ export default function Settings() {
               label={APP_NAME}
               help={`Version ${data.version}. No tracking. ${
                 onPhone && !settings.oneDriveAvailable && !settings.googleDriveAvailable
-                  ? 'It never uses the network.'
+                  ? 'Your storage app transfers the three files. Notebook has no internet permission.'
                   : onPhone
                     ? 'It uses the network only for storage you connect.'
                     : 'It uses the network only for storage you connect and extras you install.'
