@@ -153,6 +153,7 @@ li:last-child > .draft-row {
   min-height: 0;
   overflow: auto;
   padding-bottom: var(--space-4);
+  --find-top: calc(-1 * var(--sheet-y));
   border-width: 0;
   border-radius: 0;
 }
@@ -431,6 +432,8 @@ li:last-child > .draft-row {
 }
 .draft-lines {
   flex: 1;
+  /* 20,000 lines are not laid out again for a word in the bar above. */
+  contain: strict;
   min-height: 0;
   overflow: auto;
   margin: 0;
@@ -509,7 +512,7 @@ li:last-child > .draft-row {
   min-height: 140px;
   padding: 2px;
 }
-.draft-file-text:focus-within {
+.draft-file-text:has(.cm-editor.cm-focused) {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
@@ -742,6 +745,10 @@ li:last-child > .draft-row {
   margin: 0 auto var(--space-3);
   background: #fff;
   box-shadow: 0 0 0 1px var(--border-subtle);
+  --find-bg: var(--find-bg-paper);
+  --find-now-bg: var(--find-now-bg-paper);
+  --find-now-text: transparent;
+  --find-now-line: var(--find-now-line-paper);
 }
 .pdf-page-box canvas {
   display: block;

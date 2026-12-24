@@ -28,7 +28,7 @@ export async function isFolder(folder: string): Promise<boolean> {
 }
 
 /** Files by name, without links, hidden files and what LaTeX leaves behind. */
-export async function listProject(root: string): Promise<{ files: DraftFileEntry[]; more: boolean }> {
+export async function listProject(root: string, { stat = true } = {}): Promise<{ files: DraftFileEntry[]; more: boolean }> {
   const files: DraftFileEntry[] = [];
   const folders = [''];
   let seen = 0;
@@ -46,7 +46,7 @@ export async function listProject(root: string): Promise<{ files: DraftFileEntry
       if (entry.isDirectory()) folders.push(rel);
       else if (entry.isFile() && !LEFTOVER.test(rel)) {
         if (files.length === MAX_FILES) return { files, more: true };
-        const size = (await fs.lstat(path.join(root, rel)).catch(() => null))?.size;
+        const size = stat ? (await fs.lstat(path.join(root, rel)).catch(() => null))?.size : 0;
         if (size !== undefined) files.push({ file: rel, size, text: readable(rel) && size <= MAX_TEXT });
       }
     }

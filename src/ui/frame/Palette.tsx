@@ -1,7 +1,9 @@
-/** Ctrl+K: search the desk, or run a command. */
-import { useCallback, useState, type KeyboardEvent } from 'react';
-import type { Desk, NoteKind } from '../../shared/types';
-import { Dialog, Icon, KindIcon, MOD, noteRoute, notify, onPhone, report, twinWords, useApp, useData, type IconName } from '../parts';
+/** Ctrl+K, and Ctrl+F where there is no text to find in: search the desk, or run a command. */
+import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
+import { linkName } from '../../core/links';
+import { rankPalette } from '../../core/search';
+import type { Desk, NoteKind, SearchHit } from '../../shared/types';
+import { Dialog, Icon, KindIcon, MOD, noteRoute, notify, onPhone, report, SOURCE_ICON, SOURCE_LABEL, sourceRoute, twinWords, useApp, useData, type IconName } from '../parts';
 
 const KINDS: Record<NoteKind, [IconName, string]> = {
   thought: ['thoughts', 'Thought'],
@@ -14,8 +16,10 @@ const KINDS: Record<NoteKind, [IconName, string]> = {
   draft: ['drafts', 'Draft'],
 };
 
+const loadTasks = (desk: Desk) => desk.listTasks({ includeDone: true });
+const loadFiles = (desk: Desk) => desk.listDraftFiles();
+
 interface Item {
-  group: 'Notes' | 'Commands';
   icon: IconName;
   label: string;
   meta: string;
@@ -23,58 +27,134 @@ interface Item {
 }
 
 export function Palette({
+  words,
   onClose,
+  onOpenFile,
   sidebarFolded,
   onToggleSidebar,
 }: {
+  /** To start with. */
+  words: string;
   onClose: () => void;
+  onOpenFile: (link: { file: string; line: number | null }) => void;
   sidebarFolded?: boolean;
   onToggleSidebar?: () => void;
 }) {
-  const { desk, go, quickAdd } = useApp();
-  const [query, setQuery] = useState('');
+  const { desk, shell, go, quickAdd } = useApp();
+  const [query, setQuery] = useState(words);
   const [active, setActive] = useState(0);
-  const hits = useData(useCallback((d: Desk) => d.search(query), [query])).data;
+  const needle = query.trim().toLowerCase();
+  const [found, setFound] = useState<{ needle: string; hits: SearchHit[] }>({ needle: '', hits: [] });
+  const tasks = useData(loadTasks).data;
+  const files = useData(loadFiles).data;
 
-  const command = (icon: IconName, label: string, meta: string, run: () => void): Item => ({
-    group: 'Commands',
-    icon,
-    label,
-    // Its shortcut: a phone has no such keys.
-    meta: onPhone ? '' : meta,
-    run,
-  });
-  const commands = [
-    command('plus', 'Quick add', `${MOD}N`, () => quickAdd()),
-    ...(!onPhone && onToggleSidebar ? [command('sidebar', sidebarFolded ? 'Expand sidebar' : 'Collapse sidebar', `${MOD}B`, onToggleSidebar)] : []),
-    command('today', 'Go to Today', `${MOD}1`, () => go({ screen: 'today' })),
-    command('tasks', 'Go to Tasks', `${MOD}2`, () => go({ screen: 'tasks' })),
-    command('papers', 'Go to Papers', `${MOD}3`, () => go({ screen: 'papers' })),
-    command('work', 'Go to Work', `${MOD}4`, () => go({ screen: 'work' })),
-    command('drafts', 'Go to Drafts', `${MOD}5`, () => go({ screen: 'drafts' })),
-    command('meetings', 'Go to Meetings', `${MOD}6`, () => go({ screen: 'meetings' })),
-    command('thoughts', 'Go to Thoughts', `${MOD}7`, () => go({ screen: 'thoughts' })),
-    command('ailog', 'Go to AI log', `${MOD}8`, () => go({ screen: 'ailog' })),
-    command('settings', 'Open Settings', `${MOD},`, () => go({ screen: 'settings' })),
-    command('refresh', 'Check Zotero', 'Papers', () => {
-      void desk.checkZotero().then((r) => report(r) && notify('Zotero checked.'));
-    }),
-    command('refresh', 'Sync now', 'Storage', () => {
-      void desk.syncNow().then((r) => report(r) && notify('Synced.'));
-    }),
-  ].filter((c) => !(onPhone && c.label === 'Check Zotero') && c.label.toLowerCase().includes(query.trim().toLowerCase()));
+  useEffect(() => {
+    if (!needle) return;
+    let alive = true;
+    const run = () => void desk.search(needle).then((hits) => alive && setFound({ needle, hits }), () => {});
+    // Run at once when opened with words; wait briefly while typing to skip an IPC call per key.
+    const immediate = needle === words.trim().toLowerCase();
+    const timer = immediate ? undefined : setTimeout(run, 40);
+    if (immediate) run();
+    const stop = desk.subscribe(run);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+      stop();
+    };
+  }, [desk, needle, words]);
 
-  const items: Item[] = [
-    ...(query.trim() ? (hits ?? []) : []).slice(0, 20).map((hit): Item => ({
-      group: 'Notes',
-      icon: KINDS[hit.kind][0],
-      label: hit.title,
-      meta: [KINDS[hit.kind][1], twinWords(hit)].filter(Boolean).join(' · '),
-      run: () => go(noteRoute(hit.kind, hit.id, hit.paperId)),
-    })),
-    ...commands,
-  ];
-  const current = Math.min(active, items.length - 1);
+  const commands = useMemo<Item[]>(() => {
+    const command = (icon: IconName, label: string, meta: string, run: () => void): Item => ({
+      icon,
+      label,
+      // Its shortcut: a phone has no such keys.
+      meta: onPhone ? '' : meta,
+      run,
+    });
+    return [
+      command('plus', 'Quick add', `${MOD}N`, () => quickAdd()),
+      ...(!onPhone && onToggleSidebar ? [command('sidebar', sidebarFolded ? 'Expand sidebar' : 'Collapse sidebar', `${MOD}B`, onToggleSidebar)] : []),
+      command('today', 'Go to Today', `${MOD}1`, () => go({ screen: 'today' })),
+      command('tasks', 'Go to Tasks', `${MOD}2`, () => go({ screen: 'tasks' })),
+      command('papers', 'Go to Papers', `${MOD}3`, () => go({ screen: 'papers' })),
+      command('work', 'Go to Work', `${MOD}4`, () => go({ screen: 'work' })),
+      command('drafts', 'Go to Drafts', `${MOD}5`, () => go({ screen: 'drafts' })),
+      command('meetings', 'Go to Meetings', `${MOD}6`, () => go({ screen: 'meetings' })),
+      command('thoughts', 'Go to Thoughts', `${MOD}7`, () => go({ screen: 'thoughts' })),
+      command('ailog', 'Go to AI log', `${MOD}8`, () => go({ screen: 'ailog' })),
+      command('settings', 'Open Settings', `${MOD},`, () => go({ screen: 'settings' })),
+      command('refresh', 'Check Zotero', 'Papers', () => {
+        void desk.checkZotero().then((r) => report(r) && notify('Zotero checked.'));
+      }),
+      command('refresh', 'Sync now', 'Storage', () => {
+        void desk.syncNow().then((r) => report(r) && notify('Synced.'));
+      }),
+    ].filter((c) => !(onPhone && c.label === 'Check Zotero'));
+  }, [desk, go, quickAdd, sidebarFolded, onToggleSidebar]);
+
+  const items = useMemo<Item[]>(() => {
+    if (!needle) return commands;
+    const hits = found.needle === needle
+      ? found.hits
+      : found.needle && needle.startsWith(found.needle)
+        ? found.hits.filter((h) => h.title.toLowerCase().includes(needle) || h.snippet.toLowerCase().includes(needle))
+        : [];
+    return rankPalette(needle, {
+      hits,
+      tasks: tasks ?? [],
+      draftFiles: files ?? [],
+      commands: commands.map((c) => c.label),
+    }).map((match): Item => {
+      switch (match.kind) {
+        case 'note':
+          return {
+            icon: KINDS[match.hit.kind][0],
+            label: match.hit.title,
+            meta: [KINDS[match.hit.kind][1], twinWords(match.hit)].filter(Boolean).join(' · '),
+            run: () => go(noteRoute(match.hit.kind, match.hit.id, match.hit.paperId)),
+          };
+        case 'task':
+          return {
+            icon: SOURCE_ICON[match.task.source.kind],
+            label: match.task.text,
+            meta: [
+              match.task.done && 'Done',
+              match.task.source.kind === 'loose' ? 'Task' : `Task · ${SOURCE_LABEL[match.task.source.kind]}: ${match.task.source.title}`,
+            ]
+              .filter(Boolean)
+              .join(' · '),
+            run: () => go(sourceRoute(match.task.source) ?? { screen: 'tasks' }),
+          };
+        case 'draftFile':
+          return {
+            icon: 'drafts',
+            label: match.file,
+            meta: `${match.draftTitle} · Draft file`,
+            run: () => go({ screen: 'drafts', id: match.draftId, place: { file: match.file, line: null } }),
+          };
+        case 'linkedFile':
+          return {
+            icon: 'link',
+            label: linkName(match.file),
+            meta: match.file,
+            run: () => {
+              if (onPhone) return go(sourceRoute(match.source) ?? { screen: 'tasks' });
+              void shell.checkFile(match.file).then((state) => {
+                if (state.open === 'text') onOpenFile({ file: match.file, line: match.line });
+                else if (state.open) void shell.openFile(match.file, 'open').then(report);
+                else if (state.path) void shell.openFile(match.file, 'show').then(report);
+                else go(sourceRoute(match.source) ?? { screen: 'tasks' });
+              });
+            },
+          };
+        case 'command':
+          return commands[match.index]!;
+      }
+    });
+  }, [needle, found, tasks, files, commands, go, shell, onOpenFile]);
+
+  const current = items.length ? Math.min(active, items.length - 1) : -1;
 
   const run = (item: Item | undefined) => {
     if (!item) return;
@@ -94,6 +174,29 @@ export function Palette({
     }
   };
 
+  const renderItem = (item: Item, i: number) => (
+    // The keys are handled by the input, which keeps the focus.
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events
+    <div
+      key={i}
+      id={`cmdk-${i}`}
+      role="option"
+      tabIndex={-1}
+      aria-selected={i === current}
+      data-kind={item.icon}
+      className={i === current ? 'cmdk-item is-active' : 'cmdk-item'}
+      onClick={() => run(item)}
+    >
+      <span className="cmdk-item-left">
+        <KindIcon name={item.icon} />
+        {item.label}
+      </span>
+      <span className="cmdk-item-meta" title={item.meta || undefined}>
+        {item.meta}
+      </span>
+    </div>
+  );
+
   return (
     <Dialog label="Search and commands" onClose={onClose}>
       <div className="cmdk-head">
@@ -105,8 +208,9 @@ export function Palette({
           aria-expanded="true"
           aria-controls="cmdk-list"
           aria-activedescendant={current >= 0 ? `cmdk-${current}` : undefined}
-          aria-label="Search notes and papers, or run a command"
+          aria-label="Search notes, tasks and files, or run a command"
           placeholder="Search, or run a command…"
+          onFocus={(e) => e.target.select()}
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
@@ -114,41 +218,21 @@ export function Palette({
           }}
           onKeyDown={onKey}
         />
+        <span className="kbd">{MOD}K</span>
+        <span className="kbd">{MOD}F</span>
         <span className="kbd">Esc</span>
       </div>
       <div className="cmdk-body" role="listbox" id="cmdk-list" aria-label="Results">
-        {(['Notes', 'Commands'] as const).map((group) => {
-          if (!items.some((i) => i.group === group)) return null;
-          return (
-            <div key={group} role="group" aria-label={group}>
-              <div className="cmdk-group-label" aria-hidden="true">
-                {group}
-              </div>
-              {items.map((item, i) =>
-                item.group !== group ? null : (
-                  // The keys are handled by the input, which keeps the focus.
-                  // eslint-disable-next-line jsx-a11y/click-events-have-key-events
-                  <div
-                    key={i}
-                    id={`cmdk-${i}`}
-                    role="option"
-                    tabIndex={-1}
-                    aria-selected={i === current}
-                    data-kind={item.icon}
-                    className={i === current ? 'cmdk-item is-active' : 'cmdk-item'}
-                    onClick={() => run(item)}
-                  >
-                    <span className="cmdk-item-left">
-                      <KindIcon name={item.icon} />
-                      {item.label}
-                    </span>
-                    <span className="cmdk-item-meta">{item.meta}</span>
-                  </div>
-                ),
-              )}
+        {!needle ? (
+          <div role="group" aria-label="Commands">
+            <div className="cmdk-group-label" aria-hidden="true">
+              Commands
             </div>
-          );
-        })}
+            {items.map(renderItem)}
+          </div>
+        ) : (
+          items.map(renderItem)
+        )}
         {!items.length && <p className="empty-line">Nothing found.</p>}
       </div>
     </Dialog>

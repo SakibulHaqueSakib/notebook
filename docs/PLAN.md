@@ -107,7 +107,7 @@ Left bar: Today, Tasks, Papers, Work, Meetings, Thoughts, AI log; sync state and
   as a chip that opens it. Its task counts include tasks from elsewhere.
 - **Meetings, Thoughts**: list + editor. "Make task" on a selected line.
 - **AI log**: plain list, what was done, what to check, and undo for changes made by agents.
-- **Ctrl+K**: search and commands. **Ctrl+N**: quick add.
+- **Ctrl+K**: search and commands (notes, tasks, files of the drafts and files linked from tasks by name, best match first). **Ctrl+F**: find in the open text, else the same search (0.4, below: Find). **Ctrl+N**: quick add.
 - **First run**: start new, open a desk on this computer or a synced one, bring in a copy or an Obsidian vault -> connect storage or skip -> find Zotero or skip -> agents -> extras or skip (0.4) -> done.
 - **Where the desk is** (computers only): Settings starts with the desk folder: open it, **move** it, or **open another** desk (new, on this computer, synced); every other setting stays. A move refuses a place inside or around the desk or its storage, a folder that is not empty, and one without room. A git repository or a cloud-synced folder is allowed after a warning, also when a desk is made or opened there. A move on one disk is a rename; to another disk it is copy, compare every hash, switch, then remove the old one (to the bin). A journal in the state folder settles a move cut short, so one whole desk always opens. A desk folder that is gone says so (**Find it…**, **Try again**), never an empty desk or the first run. Storage with another desk is never merged: show what this desk has that the other lacks, then offer to open that desk here, in a folder of its own.
 - Light and dark, keyboard use everywhere, visible focus, WCAG AA contrast, reduced motion respected.
@@ -274,3 +274,9 @@ Decisions for the features asked for on 24 Dec 2026. Everything above still hold
 - **All work** (Work → Graph): what belongs to a work item, also through its tasks, and whatever connects two. What hangs on one only is faint. A paper or note linked to no work is not there.
 - Done tasks and finished work are off until asked for; around one thing, finished work is shown, faint. Without the tasks (a filter), what they join is joined directly.
 - It uses the canvas, layout and list of the papers' graph. Kinds differ by shape and are named in the key. Places are kept for each graph while the window lives.
+
+## Find
+- **Ctrl+F** opens one find bar, the same everywhere: a draft's text files (read or changed), PDFs (tab, full screen, own window), notes (Write and Read). It opens where the focus is, else in the text last used on the screen, else in the largest. Where there is no text to find in, and on a second Ctrl+F from the bar (with its words), it is the search of Ctrl+K.
+- `src/core/find.ts` finds in shown text and PDFs; editors use `@codemirror/search` behind the same bar. Shown text is marked with CSS highlights, so nothing is added to it.
+- PDFs: all pages are read when the bar opens. The end of a line counts as a space, a word cut there by a hyphen is whole, ligatures and curly quotes match what is typed. A match can run over a page break.
+- **Replace** only in the editors. In a draft's file nothing is saved by it. **All files** lists at most 200 lines of the draft's text files, as saved.

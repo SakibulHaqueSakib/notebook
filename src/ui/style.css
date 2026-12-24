@@ -638,6 +638,7 @@ a:hover {
   flex: 1;
   overflow-y: auto;
   padding: var(--space-5) var(--space-6) var(--space-8);
+  --find-top: calc(-1 * var(--space-5));
 }
 
 .content-wrap {
@@ -2215,6 +2216,7 @@ html:not(.phone) .paper-row-actions > .btn:first-of-type {
   flex: 1;
   overflow-y: auto;
   padding: var(--space-5) var(--space-6) var(--space-8);
+  --find-top: calc(-1 * var(--space-5));
 }
 
 .editor-inner {
@@ -2767,6 +2769,9 @@ dialog.modal-dialog::backdrop {
   font-size: var(--text-xs);
   color: var(--text-muted);
   white-space: nowrap;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .cmdk-item:hover .cmdk-item-meta,
@@ -2867,6 +2872,7 @@ dialog.modal-dialog::backdrop {
 
   .screen-scroll {
     padding: var(--space-4) var(--space-4) var(--space-6);
+    --find-top: calc(-1 * var(--space-4));
   }
 
   .today-grid {
@@ -2909,6 +2915,7 @@ dialog.modal-dialog::backdrop {
 
   .editor-pane {
     padding: var(--space-4);
+    --find-top: calc(-1 * var(--space-4));
   }
 
   .board-wrap {
@@ -3977,4 +3984,126 @@ html[data-resizing='row'] * {
 
 [data-look='plain'] .segmented--filters .seg-btn[aria-pressed='true'] {
   background: var(--bg-subtle);
+}
+
+/* Find (Ctrl+F): one bar for files, PDFs and notes. */
+.find-bar {
+  flex: none;
+  padding: var(--space-1) var(--space-3);
+  background: var(--bg-canvas);
+  border-bottom: 1px solid var(--border-default);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+}
+.find-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  padding-block: 2px;
+}
+.find-row .input {
+  flex: 1 1 110px;
+  min-width: 110px;
+  max-width: 280px;
+  height: 28px;
+}
+.find-count {
+  min-width: 9ch;
+  padding-inline: var(--space-1);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+.find-more {
+  display: flex;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+.find-bar .btn[aria-pressed='true'] {
+  background: var(--bg-selected);
+  border-color: var(--accent);
+  color: var(--accent-text);
+  font-weight: var(--weight-semibold);
+}
+.find-files {
+  max-height: 32vh;
+  margin: var(--space-1) calc(-1 * var(--space-3)) calc(-1 * var(--space-1));
+  padding: var(--space-1) var(--space-3);
+  overflow-y: auto;
+  border-top: 1px solid var(--border-subtle);
+}
+.find-files > p,
+.find-files ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.find-files li > button {
+  display: flex;
+  gap: var(--space-3);
+  width: 100%;
+  padding: 3px var(--space-1);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: inherit;
+  font-size: var(--text-xs);
+  text-align: left;
+  cursor: pointer;
+}
+.find-files li > button:hover {
+  background: var(--bg-hover);
+}
+.find-place {
+  flex: none;
+  max-width: 40%;
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+}
+.find-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.find-files mark {
+  background: var(--find-bg);
+  color: inherit;
+}
+
+/* In a note the page scrolls, so the bar stays in sight. */
+.editor-box > .find-bar {
+  position: sticky;
+  z-index: 5;
+  top: var(--find-top, 0);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+.editor-read:focus {
+  outline: none;
+}
+/* `--find-top`: over the empty edge of what scrolls. */
+.cm-editor .cm-panels-top {
+  top: var(--find-top, 0) !important;
+  border: 0;
+  background: none;
+}
+
+/* Every match, and the one that is shown now. */
+::highlight(find) {
+  background-color: var(--find-bg);
+}
+::highlight(find-now) {
+  background-color: var(--find-now-bg);
+  color: var(--find-now-text);
+  text-decoration: underline 3px var(--find-now-line, var(--find-now-text));
+}
+.cm-editor .cm-searchMatch {
+  background: var(--find-bg) !important;
+}
+.cm-editor .cm-searchMatch-selected {
+  background: var(--find-now-bg) !important;
+  outline: 2px solid var(--find-now-text);
+  text-decoration: underline 2px;
+  color: var(--find-now-text);
 }

@@ -6,7 +6,8 @@ import type { DraftCapture, DraftSource } from '../../shared/types';
 import { PdfComments, type PdfOrigin, type PdfPlace } from './PdfComments';
 import { markQuote, rangeForQuote, SelectionBar, selectWithKeys, textOffset, type SelectionActions } from './Selection';
 import { spotOn, type PdfSpot } from './latexPlace';
-import { Button, Empty, ErrorLine, MAC, onPhone, useApp, useMenu } from '../parts';
+import { usePdfFind, type PdfMatch } from './pdfFind';
+import { Button, Empty, ErrorLine, FindBar, FindButton, MAC, markFound, onPhone, rangesIn, reveal, textNodes, useApp, useFind, useMenu } from '../parts';
 
 let worker: PDFWorker | undefined;
 
@@ -241,6 +242,12 @@ export function PdfView({
     [doc, name],
   );
 
+  const find = useFind(root, { lines: true });
+  const { matches, byPage, now: match } = usePdfFind(find, doc?.pdf, page, (n) => {
+    // A page that is drawn scrolls to the words itself.
+    if (!scroller.current!.querySelector(`[data-page="${n}"] .textLayer`)) goTo(n);
+  }, () => scroller.current!.focus({ preventScroll: true }));
+
   useLayoutEffect(() => {
     // Updating the page field together with the scroll keeps both at the linked page.
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -406,6 +413,7 @@ export function PdfView({
             Fit page
           </Button>
         </span>
+        <FindButton find={find} />
         {!onPhone && (
           <span className="pdf-window-actions">
             <Button
@@ -429,6 +437,7 @@ export function PdfView({
           <Button small onClick={() => setComments(true)}>Take in comments from this PDF</Button>
         )}
       </div>
+      {find.open && <FindBar find={find} matches={matches} />}
       {failed && <ErrorLine>This PDF could not be shown.</ErrorLine>}
       {!doc && !failed && <Empty>Opening…</Empty>}
       {/* Reachable by keyboard, so it can be scrolled with the arrows. */}
@@ -447,7 +456,8 @@ export function PdfView({
         onKeyDown={event => selectWithKeys(event, scroller.current?.querySelector(`[data-page="${page}"] .textLayer`))}>
         {doc &&
           Array.from({ length: doc.pdf.numPages }, (_, i) => (
-            <Page key={i} pdf={doc.pdf} number={i + 1} zoom={zoom} area={boxSize} heldScale={drawn} width={doc.width} height={doc.height} show={show} />
+            <Page key={i} pdf={doc.pdf} number={i + 1} zoom={zoom} area={boxSize} heldScale={drawn} width={doc.width} height={doc.height} show={show}
+              found={byPage.get(i + 1)} now={match?.page === i + 1 ? match : match?.more?.find((part) => part.page === i + 1)} />
           ))}
       </div>
       {menu.menu}
@@ -475,10 +485,13 @@ function scaleFor(zoom: ZoomMode, box: { w: number; h: number }, sheet?: { width
 }
 
 /** One page: an empty box of the right size until it is near, and empty again when it is far. */
-function Page({ pdf, number, zoom, area, heldScale, width, height, show }: {
+function Page({ pdf, number, zoom, area, heldScale, width, height, show, found, now }: {
   pdf: PDFDocumentProxy; number: number; zoom: ZoomMode; area: { w: number; h: number }; heldScale: number | null;
   width: number; height: number;
   show?: { at: PdfPlace; quote?: string };
+  /** What the find bar found here, and the one to show now. */
+  found?: PdfMatch[];
+  now?: PdfMatch;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [rendered, setRendered] = useState<HTMLDivElement | null>(null);
@@ -554,6 +567,25 @@ function Page({ pdf, number, zoom, area, heldScale, width, height, show }: {
     });
     return () => { cancelAnimationFrame(frame); clear(); };
   }, [near, number, rendered, show]);
+
+  useLayoutEffect(() => {
+    if (near && rendered?.isConnected && found) return markFound('find', rangesIn(textNodes(rendered), found));
+  }, [near, rendered, found]);
+
+  const went = useRef<PdfMatch>(undefined);
+  useLayoutEffect(() => {
+    if (!near || !rendered?.isConnected || !now) return;
+    const [range] = rangesIn(textNodes(rendered), [now]);
+    if (!range) return;
+    const clear = markFound('find-now', [range]);
+    // Only the first page of a phrase should move the view.
+    if (went.current === now || found?.includes(now)) return clear;
+    const frame = requestAnimationFrame(() => {
+      reveal(range);
+      went.current = now;
+    });
+    return () => { cancelAnimationFrame(frame); clear(); };
+  }, [near, rendered, now, found]);
 
   return (
     <div

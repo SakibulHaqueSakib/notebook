@@ -1122,6 +1122,8 @@ export interface DraftDesk {
   /** The folder must have been picked with the system dialog. */
   linkDraftFolder(id: NoteId, folder: string): Promise<Result>;
   setDraftFiles(id: NoteId, files: { main?: string; pdf?: string | null; engine?: LatexEngine }): Promise<Result>;
+  /** Names of the files in every linked folder that is on this computer, for the search. User only. */
+  listDraftFiles(): Promise<{ id: NoteId; title: string; files: string[] }[]>;
   /** `kept`: name of a kept version, or null for the linked folder. */
   readDraftFile(id: NoteId, file: string, kept: string | null): Promise<Result<DraftFile>>;
   editDraftFile(id: NoteId, edit: DraftFileEdit): Promise<Result<{ version: Version }>>;

@@ -135,6 +135,16 @@ Use **Drafts** to track papers, reports, thesis chapters, or slides you write in
 - **AI agents:** with **Can read and change** access, agents can list drafts, read notes/edits/files, make exact text replacements, tick edits done, and run **Make PDF** (when walled off). Agents cannot change the linked folder, and every file edit can be undone in **AI log**.
 - **Delete draft…** (in **⋯**, or **More** on the draft) removes the draft note, its notes, and its edits from your desk. Your LaTeX folder and kept versions stay.
 
+## Find words
+
+Press `Ctrl+F` (`Cmd+F` on a Mac), or the magnifier button, in a draft’s file, a PDF or a note. Selected words are filled in. Every match is marked, the current one more strongly, and the bar says which one it is (“3 of 17”).
+
+- `Enter` or `F3` goes to the next match, with `Shift` to the previous one. `Esc` closes the bar and leaves you at the match. **Aa** makes capitals count.
+- **Replace** and **Replace all** are there while you change a file or write a note. `Ctrl+Z` brings back what **Replace all** changed, in one step. A draft’s file is still only saved with **Save**.
+- **All files** (in a draft’s **Files**) lists the lines of all its text files that have the words, up to 200. Click one to go there. It looks in the files as they are saved.
+- In a PDF you can find a phrase across lines and pages. A word split at a line end can match with or without the hyphen. A scan needs a text layer for Find to work.
+- On screens without such a text, `Ctrl+F` opens the search of the whole app, like `Ctrl+K`: notes, tasks, papers, drafts, draft files and files linked from tasks by name. From the find bar, press `Ctrl+F` once more to search the whole app for the same words.
+
 ## Meetings and thoughts
 
 **Meetings** and **Thoughts** open a list beside the Markdown editor. Meetings add **Date**, **With** (comma-separated names), and starter headings (**Notes**, **Decided**, **To do**).
@@ -163,7 +173,9 @@ Pictures can be up to 25 MB and other files up to 200 MB. Files of 50 MB or more
 
 | Keys (macOS: `Cmd`) | Action |
 | --- | --- |
-| `Ctrl+K` | Search notes and run commands (`Check Zotero`, `Sync now`) |
+| `Ctrl+K` | Search notes, tasks and draft files, and run commands (`Check Zotero`, `Sync now`) |
+| `Ctrl+F` | Find in the open file, PDF or note. Pressed again, or where there is nothing to find in: the same search as `Ctrl+K` |
+| `Enter` or `F3` / `Shift+Enter` or `Shift+F3` | Next / previous match, while the find bar is open |
 | `Ctrl+N` | Quick add (Task, Thought, Meeting, Work; `Enter` saves, `Ctrl+Enter` saves a Thought) |
 | `Ctrl+1` … `Ctrl+8` | Switch screens: 1 Today, 2 Tasks, 3 Papers, 4 Work, 5 Drafts, 6 Meetings, 7 Thoughts, 8 AI log |
 | `Ctrl+,` | Open Settings |
@@ -178,4 +190,4 @@ Pictures can be up to 25 MB and other files up to 200 MB. Files of 50 MB or more
 | `Ctrl+` / `Ctrl-` / `Ctrl+0` | Zoom in, zoom out, or fit width in a draft PDF |
 | `↑` / `↓` | Move between rows in lists, tasks, and the Zotero collection tree; resize a horizontal pane border |
 | `←` / `→` | Move a focused Work card between columns; open/close a Zotero collection; resize a vertical pane border |
-| `Esc` | Close a dialog, leave PDF full screen, or clear a filter box |
+| `Esc` | Close the find bar or a dialog, leave PDF full screen, or clear a filter box |

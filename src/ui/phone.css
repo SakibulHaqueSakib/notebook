@@ -67,6 +67,14 @@ html.phone {
   .task-row { position: relative; }
   .task-row .row-menu { position: absolute; top: 0; right: 0; height: var(--touch); }
   .task-text { padding-right: var(--touch); }
+  /* Keep the count on its own short line between the two touch rows. */
+  .find-bar { padding-inline: var(--space-1); }
+  .find-row { gap: var(--space-1); }
+  .find-row .input { flex: 1 1 0; min-width: 0; }
+  .find-row .btn { padding-inline: var(--space-1); }
+  .find-count { order: 1; width: 100%; text-align: center; }
+  .find-count:empty { display: none; }
+
   .input-date { height: var(--touch); font-size: var(--text-xs); }
   .date-text { width: 9ch; }
   .date-text:not(.input-date) { width: 14ch; }

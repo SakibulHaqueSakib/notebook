@@ -2,10 +2,11 @@
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { EditorState } from '@codemirror/state';
 import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from '@codemirror/view';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { findWord, keepLineEnds, splitLines } from '../../core/texFile';
 import type { Desk, DraftFile, NoteId, PdfWord } from '../../shared/types';
-import { Button, copyText, currentDraftKey, discardDraft, ErrorLine, MOD, resolveDraft, saveDraft, typeDraft, useApp, useDraft, type DraftSpec, type Saved } from '../parts';
+import { Button, copyText, currentDraftKey, discardDraft, ErrorLine, MOD, resolveDraft, saveDraft, typeDraft, useApp, useDraft, type DraftSpec, type Finder, type Saved } from '../parts';
+import { useFindEditor } from '../parts/findEditor';
 
 /** The key of a file's unsaved words. */
 export const fileKey = (id: NoteId, file: string) => currentDraftKey(`file:${id}:${file}`);
@@ -40,12 +41,15 @@ export interface FileSpot {
   word?: PdfWord;
 }
 
-export default function FileEditor({ id, title, data, at, onClose }: {
+export default function FileEditor({ id, title, data, at, find, all, onClose }: {
   id: NoteId;
   title: string;
   data: DraftFile;
   /** Where to put the cursor; a new object goes there again. */
   at: FileSpot;
+  find: Finder;
+  /** Search all files: its switch and what it found. */
+  all: { button: ReactNode; list: ReactNode };
   onClose: (line: number) => void;
 }) {
   const { desk } = useApp();
@@ -61,6 +65,7 @@ export default function FileEditor({ id, title, data, at, onClose }: {
   const saved = useRef(draft.base.text);
   useEffect(() => { saved.current = draft.base.text; });
   const save = () => void saveDraft(key);
+  const { extension: finding, bar } = useFindEditor(find, { more: all.button, children: all.list });
 
   const extensions = useMemo(() => [
     history(),
@@ -69,12 +74,13 @@ export default function FileEditor({ id, title, data, at, onClose }: {
     highlightActiveLine(),
     highlightActiveLineGutter(),
     keymap.of([{ key: 'Mod-s', run: () => (void saveDraft(key), true) }, ...defaultKeymap, ...historyKeymap]),
+    finding,
     EditorView.lineWrapping,
     EditorView.contentAttributes.of({ 'aria-label': `Edit ${data.file}`, spellcheck: 'true', tabindex: '0' }),
     EditorView.updateListener.of((update) => {
       if (update.docChanged) typeDraft(key, update.state.doc.toString());
     }),
-  ], [data.file, key]);
+  ], [data.file, key, finding]);
 
   useEffect(() => {
     const editor = new EditorView({
@@ -155,6 +161,7 @@ export default function FileEditor({ id, title, data, at, onClose }: {
       )}
       {draft.problem && <ErrorLine>{draft.problem.message} Your words are kept here.</ErrorLine>}
       <div className="draft-file-text" ref={holder} />
+      {bar}
     </div>
   );
 }
