@@ -21,14 +21,38 @@ function ringsOf(nodes: GraphNode[]): number[] {
   }
 }
 
-/** The names that cover no other, best rank first, then the most used. Rank 0 is always there. */
-export function fitting<T extends { left: number; right: number; y: number; rank: number; links: number }>(names: T[], height: number): T[] {
+/**
+ * The names that cover no other, best rank first, then the most used. Rank 0 is always there. One with other
+ * places or shorter words (`or`) takes the first that is free.
+ */
+export function fitting<T extends { left: number; right: number; y: number; rank: number; links: number; or?: Partial<T>[] }>(names: T[], height: number): T[] {
   const taken: T[] = [];
+  const free = (name: T) => !taken.some((t) => Math.abs(t.y - name.y) < height && t.left < name.right && name.left < t.right);
   for (const name of [...names].sort((a, b) => a.rank - b.rank || b.links - a.links)) {
-    if (name.rank && taken.some((t) => Math.abs(t.y - name.y) < height && t.left < name.right && name.left < t.right)) continue;
-    taken.push(name);
+    const places = [name, ...(name.or ?? []).map((other) => ({ ...name, ...other }))];
+    const place = places.find(free) ?? (name.rank ? null : name);
+    if (place) taken.push(place);
   }
   return taken;
+}
+
+/** Work items push each other apart until the name under each has room. */
+function nameRoom(works: Dot[], dots: number): (alpha: number) => void {
+  // A big graph is seen from further away, and its names stay the same size.
+  const far = Math.max(1, Math.sqrt(dots / 120));
+  const [wide, high] = [190 * far, 60 * far];
+  return (alpha) => {
+    works.forEach((a, i) => {
+      for (const b of works.slice(i + 1)) {
+        const [dx, dy] = [b.x! - a.x!, b.y! - a.y!];
+        const [across, down] = [wide - Math.abs(dx), high - Math.abs(dy)];
+        if (across <= 0 || down <= 0) continue;
+        const by = down * 0.5 * Math.max(alpha, 0.1) * (dy < 0 ? -1 : 1);
+        a.vy = (a.vy ?? 0) - by;
+        b.vy = (b.vy ?? 0) + by;
+      }
+    });
+  };
 }
 
 /**
@@ -60,6 +84,8 @@ export function layout(nodes: GraphNode[], links: GraphLink[], places: Map<strin
     .force('y', forceY(0).strength(upright ? 0.04 : 0.07))
     .force('collide', forceCollide<Dot>(({ node }) => ROOM[node.kind] ?? 14))
     .stop();
+  const works = dots.filter((d) => d.node.kind === 'work');
+  if (works.length > 1) simulation.force('names', nameRoom(works, dots.length));
   if (rings.length > 1) simulation.force('rings', forceRadial<Dot>(({ node }) => rings[node.step ?? 0]!, 0, 0).strength(0.8));
   // ponytail: blocks the window while it runs, about a second for 750 dots. A worker if that is felt.
   simulation.tick(300);

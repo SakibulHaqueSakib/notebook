@@ -36,3 +36,8 @@ test('names never lie over each other: the most used tag wins, the picked one al
   expect(shown.map((n) => n.text)).toEqual(['picked', 'apart']);
   expect(fitting([name('rare', 0, 0, 2, 1), name('used', 20, 5, 2, 9), name('paper', 60, 0, 3)], 14).map((n) => n.text)).toEqual(['used']);
 });
+
+test('a name with another place takes it when its own is covered', () => {
+  const name = (y: number, links: number) => ({ left: 0, right: 50, y, rank: 2, links, or: [{ y: y - 30 }] });
+  expect(fitting([name(0, 9), name(5, 1), name(2, 0)], 14).map((n) => n.y)).toEqual([0, -25]);
+});

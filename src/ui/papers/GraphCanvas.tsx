@@ -109,9 +109,14 @@ export function GraphCanvas(props: GraphCanvasProps) {
       if (!spots.length || !width) return;
       const xs = spots.map((p) => p.x);
       const ys = spots.map((p) => p.y);
-      const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+      let [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+      const middle = latest.current.centre && places.get(latest.current.centre);
+      if (middle) {
+        const [across, down] = [Math.max(right - middle.x, middle.x - left), Math.max(bottom - middle.y, middle.y - top)];
+        [left, right, top, bottom] = [middle.x - across, middle.x + across, middle.y - down, middle.y + down];
+      }
       // Room for names at the sides.
-      const k = Math.min(1.6, Math.max(MIN, Math.min((width - (onPhone ? 90 : 220)) / (right - left || 1), (height - 80) / (bottom - top || 1))));
+      const k = Math.min(1.6, Math.max(MIN, Math.min((width - (onPhone ? 90 : latest.current.name === 'papers' ? 220 : 150)) / (right - left || 1), (height - 80) / (bottom - top || 1))));
       memory.camera = { k, x: width / 2 - ((left + right) / 2) * k, y: height / 2 - ((top + bottom) / 2) * k };
     };
 
@@ -141,16 +146,17 @@ export function GraphCanvas(props: GraphCanvasProps) {
       const main = hover ?? (tapped === centre ? null : tapped) ?? (found ? null : focused);
       const lit = main ? around(main) : found;
 
+      const faintDots = new Set(lit ? [] : graph.nodes.filter((n) => n.faint).map((n) => n.id));
       for (const similar of [false, true]) {
         ctx.strokeStyle = colour(similar ? '--accent' : '--border-default');
         ctx.lineWidth = similar ? 2 : 1;
         for (const [faint, loose] of [[true, false], [true, true], [false, false], [false, true]] as const) {
-          ctx.globalAlpha = faint ? 0.2 : 1;
+          ctx.globalAlpha = faint ? (lit ? 0.2 : 0.45) : 1;
           ctx.setLineDash(loose ? [4, 3] : []);
           ctx.beginPath();
           for (const link of graph.links) {
             if (link.similar !== similar || !!link.loose !== loose || !shown.has(link.source) || !shown.has(link.target)) continue;
-            const on = !lit || (main ? link.source === main || link.target === main : lit.has(link.source) && lit.has(link.target));
+            const on = !lit ? !faintDots.has(link.source) && !faintDots.has(link.target) : (main ? link.source === main || link.target === main : lit.has(link.source) && lit.has(link.target));
             if (on === faint) continue;
             const a = toScreen(places.get(link.source)!);
             const b = toScreen(places.get(link.target)!);
@@ -166,7 +172,7 @@ export function GraphCanvas(props: GraphCanvasProps) {
       let others = 0;
       for (const n of graph.nodes) if (!isNamed(n) && shown.has(n.id)) others++;
       const names = memory.camera.k >= NAMES_AT || others <= FEW;
-      const labels: { text: string; x: number; y: number; strong: boolean; alpha: number; rank: number; links: number }[] = [];
+      const labels: { text: string; x: number; y: number; strong: boolean; alpha: number; rank: number; links: number; r: number; work: boolean }[] = [];
       for (const node of graph.nodes) {
         if (!shown.has(node.id)) continue;
         const { x, y } = toScreen(places.get(node.id)!);
@@ -229,7 +235,7 @@ export function GraphCanvas(props: GraphCanvasProps) {
         const strong = isNamed(node);
         if (strong || names || picked) {
           const rank = node.id === main || node.id === centre ? 0 : picked ? 1 : strong ? 2 : 3;
-          labels.push({ text: short(node.label, strong || node.paper ? 32 : 24), x, y: y + r + TEXT, strong, alpha, rank, links });
+          labels.push({ text: short(node.label, strong || node.paper ? 32 : 24), x, y: y + r + TEXT, strong, alpha, rank, links, r, work: node.kind === 'work' });
         }
       }
 
@@ -243,8 +249,19 @@ export function GraphCanvas(props: GraphCanvasProps) {
       const font = (strong: boolean) => `${strong ? 600 : 400} ${TEXT}px ${family}`;
       const boxes = labels.map((label) => {
         ctx.font = font(label.strong);
-        const half = ctx.measureText(label.text).width / 2;
-        return { ...label, left: label.x - half, right: label.x + half };
+        const at = (x: number, y: number, text: string) => {
+          const half = ctx.measureText(text).width / 2;
+          const mid = x + Math.sign(x - label.x) * half;
+          return { text, x: mid, y, left: mid - half, right: mid + half };
+        };
+        /** Under the dot, over it, or beside it. */
+        const around = (text: string) => {
+          const { x, y, r } = label;
+          const middle = y - r - TEXT / 1.6;
+          return [at(x, y, text), at(x, y - 2 * r - TEXT - 5, text), at(x + r + 4, middle, text), at(x - r - 4, middle, text)];
+        };
+        const all = label.work ? [...around(label.text), ...around(short(label.text, 16))] : [at(label.x, label.y, label.text)];
+        return { ...label, ...all[0]!, or: all.slice(1) };
       });
       for (const label of fitting(boxes, TEXT + 2)) {
         ctx.font = font(label.strong);
@@ -296,7 +313,9 @@ export function GraphCanvas(props: GraphCanvasProps) {
       const spot = latest.current.picked && places.get(latest.current.picked);
       const names = el.closest('.graph-main')?.querySelector('.graph-picked');
       if (spot && names && memory.camera) {
-        const over = toScreen(spot).y + 40 - (names.getBoundingClientRect().top - el.getBoundingClientRect().top);
+        const [panel, stage] = [names.getBoundingClientRect(), el.getBoundingClientRect()];
+        // Beside the graph it covers nothing.
+        const over = panel.left < stage.right ? toScreen(spot).y + 40 - (panel.top - stage.top) : 0;
         if (over > 0) memory.camera = { ...memory.camera, y: memory.camera.y - over };
       }
       redraw();

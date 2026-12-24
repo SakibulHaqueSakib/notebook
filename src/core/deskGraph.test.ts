@@ -68,6 +68,11 @@ test('around a work item: the other work items its papers and files lead to, and
   expect(ids(around(open, 'A'))).toEqual(['A', 'B', 'C', PLOT, 'p1', 'p2', 'task:A:Fix it', 'task:tasks:Plot'].sort());
   expect(around(open, 'A')!.nodes.find((n) => n.id === 'B')!.step).toBe(3);
   expect(ids(around(open, 'D'))).toEqual(['D']);
+  // Nor what belongs to B, though a task shared by both leads straight to it.
+  const shared = deskGraph(notes, [task('Shared link:desk/A link:desk/B')], '');
+  expect(ids(around(shared, 'A'))).toContain('B');
+  expect(ids(around(shared, 'A'))).not.toContain('d');
+  expect(ids(around(shared, 'p2'))).toContain('d');
   // From a file to both work items.
   expect(ids(around(open, PLOT))).toEqual(expect.arrayContaining(['A', 'B']));
   expect(around(open, 'nothing')).toBeNull();

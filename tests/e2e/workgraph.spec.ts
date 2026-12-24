@@ -86,12 +86,11 @@ const shot = async (name: string) => {
   await page.evaluate(() => delete document.documentElement.dataset['theme']);
 };
 
-test('pictures of a desk like a user’s, and of a big one', async () => {
-  test.skip(!SHOTS, 'Only for looking.');
-  for (const [name, size] of [['user', { works: 18, papers: 50, tasks: 20 }], ['big', { works: 60, papers: 500, tasks: 400 }]] as const) {
+for (const [name, size] of [['user', { works: 18, papers: 50, tasks: 20 }], ['big', { works: 60, papers: 500, tasks: 400 }]] as const) {
+  test(`pictures: ${name}`, async () => {
+    test.skip(!SHOTS, 'Only for looking.');
     seed(size);
-    if (name === 'user') await start();
-    else await page.waitForTimeout(1500);
+    await start();
     await page.getByRole('navigation', { name: 'Screens' }).getByRole('button', { name: /^Work/ }).click();
     const began = Date.now();
     await button('Graph').click();
@@ -107,5 +106,5 @@ test('pictures of a desk like a user’s, and of a big one', async () => {
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     console.log(name, 'one work item opened in', Date.now() - then, 'ms');
     await shot(`${name}-one`);
-  }
-});
+  });
+}

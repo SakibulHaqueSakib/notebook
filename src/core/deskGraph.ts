@@ -92,7 +92,8 @@ const between = (links: GraphLink[], ids: { has(id: string): boolean }) => links
 
 /**
  * One dot and what is two steps from it. A task is a stepping stone and no step of its own: otherwise the work item
- * at the other end of a shared file (work, task, file, task, work) would be out of sight. null = no such dot.
+ * at the other end of a shared file (work, task, file, task, work) would be out of sight. What belongs to another
+ * work item is shown only if that work item is linked straight to the one in the middle. null = no such dot.
  */
 export function around({ dots, lines }: DeskGraph, centre: string): Graph | null {
   const byId = new Map(dots.map((d) => [d.id, d]));
@@ -103,7 +104,7 @@ export function around({ dots, lines }: DeskGraph, centre: string): Graph | null
   const waiting = [centre];
   for (let id = waiting.shift(); id !== undefined; id = waiting.shift()) {
     const here = cost.get(id)!;
-    if (here >= 2) continue;
+    if (here >= 2 || (byId.get(id)!.kind === 'work' && id !== centre && !near.get(centre)?.has(id))) continue;
     for (const next of near.get(id) ?? []) {
       const there = here + (byId.get(next)!.kind === 'task' ? 0 : 1);
       if (there >= (cost.get(next) ?? Infinity)) continue;
