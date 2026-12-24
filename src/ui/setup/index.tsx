@@ -1,4 +1,4 @@
-/** First run: desk, storage, Zotero, agents. Every step after the first can be skipped. */
+/** First run: desk, storage, Zotero, agents, extras. Every step after the first can be skipped. */
 import { useState, type ReactNode } from 'react';
 import { APP_NAME } from '../../shared/app';
 import type { AgentAccess, Desk, WorkspaceSettings } from '../../shared/types';
@@ -6,6 +6,7 @@ import { Button, ErrorLine, Icon, MOD, onPhone, report, useApp, useData } from '
 import { PickDesk, Place, StoragePicker } from '../settings/StoragePicker';
 import { Choices } from '../settings/parts';
 import { CopyPicker } from '../settings/CopyPicker';
+import { ExtrasStep } from '../settings/Extras';
 import { VaultImport } from '../settings/VaultImport';
 import { AGENT_CHOICES } from '../settings/words';
 import { PhoneSetup } from './Phone';
@@ -16,7 +17,7 @@ const loadSettings = async (desk: Desk) => {
   return { settings, zotero };
 };
 
-const STEPS = ['Your desk', 'Storage', 'Zotero', 'Agents'];
+const STEPS = ['Your desk', 'Storage', 'Zotero', 'Agents', 'Extras'];
 type Start = 'new' | 'open' | 'synced' | 'vault' | 'copy';
 const STARTS: [Start, string, string][] = [
   ['new', 'Start a new desk', 'An empty desk for your notes, on this computer.'],
@@ -254,6 +255,7 @@ function Steps({ settings, zoteroFolder }: { settings: WorkspaceSettings; zotero
             <Choices label="Agent access" choices={AGENT_CHOICES} value={access} onChange={setAccess} />
           </Step>
         )}
+        {step === 4 && <ExtrasStep onNext={next} />}
         {step === STEPS.length && (
           <Step
             title="Your desk is ready"

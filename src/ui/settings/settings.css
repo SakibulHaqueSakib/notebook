@@ -40,6 +40,7 @@
 fieldset.choice-list { margin: 0 0 var(--space-5); padding: 0; }
 .choice-title, .choice-desc { display: block; }
 .choice-radio { flex: none; }
+.choice-item--still, .choice-item--still:hover { cursor: default; background: var(--bg-surface); }
 .firstrun-or-actions { margin-bottom: var(--space-5); overflow-wrap: anywhere; }
 
 /* Older versions */

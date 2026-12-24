@@ -25,6 +25,13 @@ const openSettings = async () => {
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
 };
 
+/** On Windows LaTeX is ticked if there is none; nothing is fetched in a test. */
+async function noExtras() {
+  await expect(page.getByRole('group', { name: 'Extras to install' })).toBeVisible();
+  if (await button('Skip').count()) await button('Skip').click();
+  else await button('Continue').click();
+}
+
 async function start(fakeDesk: boolean) {
   fake = process.env['NOTEBOOK_FAKE'];
   process.env['NOTEBOOK_FAKE'] = fakeDesk ? '1' : '0';
@@ -169,6 +176,8 @@ test('first run with the real desk: new desk, skip, agents off', async () => {
   await expect(page.getByRole('radio', { name: /^Off/ })).toBeChecked();
   await axe('agents step', found);
   await button('Continue').click();
+  await expect(heading('Extras')).toBeVisible();
+  await noExtras();
   await button('Open my desk').click();
   await expect(page.getByRole('navigation', { name: 'Screens' })).toBeVisible();
   expect(await settings()).toMatchObject({ setupDone: true, agentAccess: 'off', storage: null, folder: suggested });

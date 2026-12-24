@@ -20,7 +20,28 @@ export const realpath = (file: string): Promise<string> =>
     ? new Promise((done, fail) => realpathCb.native(file, (error, resolved) => error ? fail(error) : done(resolved)))
     : fs.realpath(file);
 
-export async function findProgram(name: string): Promise<string | null> {
+/** Only letters that every program on Windows can read. */
+export const plainPath = (folder: string) => /^[!-~]+$/.test(folder);
+const exe = (name: string) => platform() === 'win32' ? name + '.exe' : name;
+
+// The LaTeX that the app installed (extras.ts), in its state folder. `place` names the folder it is unpacked in and is
+// written first; `installed` names the LaTeX in it and is written last, so a half one is never taken for one.
+export const ownLatexDir = () => path.join(stateDir(), 'latex');
+export const ownLatexPlace = () => path.join(ownLatexDir(), 'place');
+export const ownLatexMarker = () => path.join(ownLatexDir(), 'installed');
+export async function latexBin(root: string): Promise<string> {
+  const [system] = await fs.readdir(path.join(root, 'bin'));
+  return path.join(root, 'bin', system ?? '');
+}
+export async function ownLatex(): Promise<{ root: string; bin: string } | null> {
+  const root = await fs.readFile(ownLatexMarker(), 'utf8').catch(() => null);
+  return root ? latexBin(root).then(bin => ({ root, bin }), () => null) : null;
+}
+/** Its caches and settings, which would otherwise go to the user's home folder. */
+export const ownLatexEnv = () => ({ TEXMFVAR: path.join(ownLatexDir(), 'var'), TEXMFCONFIG: path.join(ownLatexDir(), 'config') });
+
+/** The user's own programs first; `own`: then those of the LaTeX the app installed. */
+export async function findProgram(name: string, own = true): Promise<string | null> {
   const dirs = (process.env.PATH ?? '').split(path.delimiter).map(dir => dir.replace(/^"(.*)"$/, '$1')).filter(dir => path.isAbsolute(dir));
   // An app started from the dock or Start menu may not get the shell's PATH.
   if (platform() === 'darwin') dirs.push('/Library/TeX/texbin');
@@ -31,11 +52,26 @@ export async function findProgram(name: string): Promise<string | null> {
     if (process.env.LOCALAPPDATA) dirs.push(path.join(process.env.LOCALAPPDATA, 'Programs', 'MiKTeX', 'miktex', 'bin', 'x64'));
     if (process.env.ProgramFiles) dirs.push(path.join(process.env.ProgramFiles, 'MiKTeX', 'miktex', 'bin', 'x64'));
   }
+  const mine = own ? await ownLatex() : null;
+  if (mine) dirs.push(mine.bin);
   for (const dir of dirs) {
-    const file = path.join(dir, platform() === 'win32' ? name + '.exe' : name);
+    const file = path.join(dir, exe(name));
     if (await fs.access(file, constants.X_OK).then(() => true, () => false)) return file;
   }
   return null;
+}
+
+/** The LaTeX to use: the user's if it can make a PDF, else the one the app installed. `missing`: what the user's lacks. */
+export async function findLatex(engine: LatexEngine = 'pdflatex'): Promise<{ latexmk: string | null; own: boolean; missing: string[]; near: string | null }> {
+  const latexmk = await findProgram('latexmk', false);
+  const program = await findProgram(engine, false);
+  const missing = [...(latexmk ? [] : ['latexmk']), ...(program ? [] : [engine])];
+  // Only MiKTeX comes without the Perl that latexmk needs.
+  if (platform() === 'win32' && latexmk && /miktex/i.test(latexmk) && !await findProgram('perl', false)) missing.push('Perl');
+  if (!missing.length) return { latexmk, own: false, missing, near: latexmk };
+  const own = await ownLatex();
+  if (own) return { latexmk: path.join(own.bin, exe('latexmk')), own: true, missing: [], near: own.root };
+  return { latexmk: null, own: false, missing, near: latexmk ?? program };
 }
 
 const within = (parent: string, child: string) => child === parent || child.startsWith(parent.endsWith(path.sep) ? parent : parent + path.sep);
@@ -69,7 +105,9 @@ async function toolFolders(program: string, desk: string): Promise<string[]> {
   }
   const allowed = (folder: string) => allowedToolFolder(folder, home, protectedFolders);
   const checked = await Promise.all(folders.map(async folder => allowed(folder) && allowed(await real(folder))));
-  return folders.filter((_, i) => checked[i]);
+  // The one folder of the app's own files that a build may see.
+  const own = await ownLatex();
+  return [...folders.filter((_, i) => checked[i]), ...(own && within(own.root, program) ? [own.root] : [])];
 }
 
 const boxArgs = (folders: string[]) => ['--unshare-all', '--die-with-parent', '--new-session', '--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp',
@@ -131,10 +169,34 @@ export interface BuildRequest {
 
 export class CannotBuild extends Error {}
 
+/** Run a program to its end, or stop it with everything it started. */
+export async function runProgram(command: string, args: string[], { cwd, env, timeout, signal }: { cwd: string; env: NodeJS.ProcessEnv; timeout: number; signal: AbortSignal }) {
+  let output = '';
+  const ended = await new Promise<{ code: number | null; stopped: 'late' | 'cancelled' | null }>((done, fail) => {
+    let stopped: 'late' | 'cancelled' | null = null;
+    const child = spawn(command, args, { cwd, env, detached: platform() !== 'win32', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    running.add(child);
+    const collect = (data: Buffer) => { output = (output + data.toString('utf8')).slice(-100_000); };
+    child.stdout.on('data', collect);
+    child.stderr.on('data', collect);
+    const stop = (why: 'late' | 'cancelled') => { stopped ??= why; kill(child); };
+    const timer = setTimeout(() => stop('late'), timeout);
+    const cancel = () => stop('cancelled');
+    signal.addEventListener('abort', cancel);
+    if (signal.aborted) cancel();
+    const finish = () => { clearTimeout(timer); signal.removeEventListener('abort', cancel); running.delete(child); };
+    child.on('error', error => { finish(); fail(error); });
+    child.on('close', code => { finish(); done({ code, stopped }); });
+  });
+  return { ...ended, output };
+}
+
 export async function makePdf({ folder, desk, main, engine, subfolders, dir, pdf, signal, timeout = LIMIT }: BuildRequest): Promise<DraftBuild> {
-  const latexmk = await findProgram('latexmk');
-  if (!latexmk) throw new CannotBuild('latexmk is not installed. Install TeX Live (or MiKTeX) to make PDFs.');
-  if (!await findProgram(engine)) throw new CannotBuild(engine + ' is not installed.');
+  const { latexmk, own, missing, near: found } = await findLatex(engine);
+  if (!latexmk) {
+    throw new CannotBuild(found ? `Your LaTeX has no ${missing.join(' and no ')}. Add it, or press Install LaTeX in Settings, under Extras.`
+      : 'LaTeX is not installed. Press Install LaTeX in Settings, under Extras.');
+  }
   const name = path.posix.basename(main);
   // latexmk hands this name to a shell.
   if (!/^[\p{L}\p{N}_][\p{L}\p{M}\p{N} _.()+,=@-]*\.(tex|ltx)$/u.test(name)) throw new CannotBuild('Rename the main file: use letters, numbers, spaces, dots, - or _.');
@@ -146,8 +208,11 @@ export async function makePdf({ folder, desk, main, engine, subfolders, dir, pdf
   await fs.mkdir(home, { recursive: true });
   for (const sub of ['', ...subfolders]) await fs.mkdir(path.join(out, sub), { recursive: true });
   const cwd = path.join(folder, mainDir);
-  const env: Record<string, string> = { openin_any: 'p', openout_any: 'p', TEXMFOUTPUT: out, max_print_line: '10000' };
-  const args = ['-norc', '-no-shell-escape', '-interaction=nonstopmode', '-file-line-error', '-synctex=1', '-g', FLAG[engine], '-outdir=' + out, name];
+  // On Windows latexmk cannot read every letter of a user name. Seen from a paper of the same user it is not in the path.
+  const near = platform() === 'win32' && !plainPath(out) ? path.relative(await realpath(cwd), out).replaceAll('\\', '/') : out;
+  const outdir = plainPath(near) ? near : out;
+  const env: Record<string, string> = { openin_any: 'p', openout_any: 'p', TEXMFOUTPUT: outdir, max_print_line: '10000' };
+  const args = ['-norc', '-no-shell-escape', '-interaction=nonstopmode', '-file-line-error', '-synctex=1', '-g', FLAG[engine], '-outdir=' + outdir, name];
 
   const bwrap = await sandbox();
   let command = latexmk;
@@ -166,26 +231,11 @@ export async function makePdf({ folder, desk, main, engine, subfolders, dir, pdf
     const pathKey = Object.keys(spawnEnv).find(k => k.toLowerCase() === 'path') ?? 'PATH';
     const current = spawnEnv[pathKey] ?? '';
     if (!current.split(path.delimiter).includes(texBin)) spawnEnv[pathKey] = current ? texBin + path.delimiter + current : texBin;
+    if (own) Object.assign(spawnEnv, ownLatexEnv());
   }
 
   const started = Date.now();
-  let output = '';
-  const ended = await new Promise<{ code: number | null; stopped: string | null }>((done, fail) => {
-    let stopped: string | null = null;
-    const child = spawn(command, commandArgs, { cwd, env: spawnEnv, detached: platform() !== 'win32', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-    running.add(child);
-    const collect = (data: Buffer) => { output = (output + data.toString('utf8')).slice(-100_000); };
-    child.stdout.on('data', collect);
-    child.stderr.on('data', collect);
-    const stop = (why: string) => { stopped ??= why; kill(child); };
-    const timer = setTimeout(() => stop('Stopped: it took longer than 2 minutes.'), timeout);
-    const cancel = () => stop('Stopped.');
-    signal.addEventListener('abort', cancel);
-    if (signal.aborted) cancel();
-    const finish = () => { clearTimeout(timer); signal.removeEventListener('abort', cancel); running.delete(child); };
-    child.on('error', error => { finish(); fail(error); });
-    child.on('close', code => { finish(); done({ code, stopped }); });
-  });
+  const ended = await runProgram(command, commandArgs, { cwd, env: spawnEnv, timeout, signal });
 
   const jobName = name.replace(/\.(tex|ltx)$/i, '');
   const read = (file: string) => readBytes(out, file).then(data => data?.bytes ?? null, () => null);
@@ -214,11 +264,11 @@ export async function makePdf({ folder, desk, main, engine, subfolders, dir, pdf
     }
   }
   const at = new Date().toISOString();
-  if (ended.stopped) return { at, ok: false, problems: [{ file: null, line: null, message: ended.stopped }] };
+  if (ended.stopped) return { at, ok: false, problems: [{ file: null, line: null, message: ended.stopped === 'late' ? 'Stopped: it took longer than 2 minutes.' : 'Stopped.' }] };
   if (ended.code === 0) return { at, ok: true, problems: [] };
   const log = [(await read(jobName + '.log'))?.toString('utf8'), (await read(jobName + '.blg'))?.toString('utf8')].join('\n');
   const problems = parseLog(log, mainDir);
-  if (!problems.length) problems.push({ file: null, line: null, message: 'LaTeX stopped: ' + output.trim().split(/\r?\n/).slice(-3).join(' ').slice(-300) });
+  if (!problems.length) problems.push({ file: null, line: null, message: 'LaTeX stopped: ' + ended.output.trim().split(/\r?\n/).slice(-3).join(' ').slice(-300) });
   return { at, ok: false, problems };
 }
 
@@ -240,7 +290,7 @@ export interface SynctexRequest {
 /** What `synctex` answers, best first and unchecked: the data may come from anyone. */
 export async function askSynctex({ data, packed, desk, dir, page, x, y }: SynctexRequest): Promise<{ file: string; line: number }[]> {
   const synctex = await findProgram('synctex');
-  if (!synctex) throw new CannotBuild('synctex is not installed. It is a part of TeX Live and MiKTeX.');
+  if (!synctex) throw new CannotBuild('Your LaTeX has no synctex, which finds the place. Add it, or look in Settings, under Extras.');
   await fs.mkdir(dir, { recursive: true });
   // A copy: synctex may delete data that it takes for old. The PDF only has to be there; it is not read.
   const own = await fs.mkdtemp(path.join(await realpath(dir), 'ask-'));

@@ -7,6 +7,9 @@ All notable changes to Notebook are listed here.
 ### Added
 
 - **ARM builds** for Windows and Linux. The download guide helps you choose the right file for Intel, AMD, Snapdragon or Raspberry Pi.
+- **Extras**, a last step of the first run and a part of Settings: Notebook installs **LaTeX** (TinyTeX) and **Docling** for you if you want them, and leaves alone what is already there. It goes on while you work, needs no administrator rights, and does not change the LaTeX or the `PATH` you have. **Remove** takes away only what Notebook installed.
+- A draft on a computer without LaTeX has an **Install LaTeX** button. If a PDF fails because a LaTeX package is missing, **Install** beside the problem adds it to the LaTeX that Notebook installed.
+- **Install Docling** no longer needs `uv` to be installed first.
 - **What belongs to a work item**: put tasks, papers, drafts, meetings, thoughts, other work items and files into it, with **Add…** on its page or **Add to work…** in their menus. They show the work’s title as a label, and its task counts include them. AI agents can do the same with `link_to_work`.
 - **Papers** on computers has **All of Zotero** across libraries. Sort by **Recently opened in Zotero** or filter by **Open in Zotero** in any list, including **My papers**. Agents with read access can use `get_zotero_reading`.
 - **From the PDF to its LaTeX**: `Ctrl`+click (`Cmd` on a Mac) a word in a draft’s PDF, and **Files** opens at the line that made it, with the word marked. Also **Show LaTeX** on selected text and on a right click, and from the PDF’s own window and full screen. Make an older PDF once more first.
@@ -21,6 +24,7 @@ All notable changes to Notebook are listed here.
 
 - The text cursor and selected words are easy to see in dark mode, in notes and LaTeX files. The cursor is a little thicker in light mode too.
 - Taking the last entry out of a list written by hand at the margin of a note no longer makes that note unreadable.
+- Windows: **Make PDF** works when your user name has letters that Windows programs often cannot read, as long as the paper is on the same drive.
 - Windows: **Make PDF** finds TinyTeX wherever its installer put it, and says so plainly when another program has the PDF open.
 - Words can be selected where they are on PDF pages that lie on their side.
 - Dark mode: the grey words on the search result under the mouse are easier to read.

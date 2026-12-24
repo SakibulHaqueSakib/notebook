@@ -1,9 +1,10 @@
 /**
- * Stands in for zotero.ts, fulltext.ts, latex.ts, vaultImport.ts, place.ts and of agent/setup.ts: Zotero's database,
+ * Stands in for zotero.ts, fulltext.ts, latex.ts, extras.ts, vaultImport.ts, place.ts and of agent/setup.ts: Zotero's database,
  * docling, LaTeX, agents, the import of a vault and moving the desk stay on the computer, so none of their code is in the app
  * (vite.android.config.mts sends the imports here). The screens hide what would call them.
  */
 import type * as Setup from '../agent/setup';
+import type * as Extras from '../node/extras';
 import type * as Fulltext from '../node/fulltext';
 import type * as Latex from '../node/latex';
 import type * as Place from '../node/place';
@@ -27,6 +28,12 @@ export const cancelFullText: typeof Fulltext.cancelFullText = no;
 export const pdfSource: typeof Fulltext.pdfSource = no;
 export const removeDocling: typeof Fulltext.removeDocling = no;
 export const paperText: typeof Fulltext.paperText = no;
+
+export const latexStatus: typeof Extras.latexStatus = async () => ({ ready: false, folder: null, own: false, installed: false, missing: [], canInstall: false, download: 0, disk: 0, installing: false, progress: '', problem: null });
+export const installLatex: typeof Extras.installLatex = no;
+export const installLatexPart: typeof Extras.installLatexPart = no;
+export const cancelLatex: typeof Extras.cancelLatex = no;
+export const removeLatex: typeof Extras.removeLatex = no;
 
 export const sandbox: typeof Latex.sandbox = async () => null;
 export const realpath: typeof Latex.realpath = no;

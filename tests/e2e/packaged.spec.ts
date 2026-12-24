@@ -123,6 +123,10 @@ test('first run makes a desk, finds Zotero, and a task is still there after quit
   await button('Continue').click();
   await page.getByRole('radio', { name: /^Can read and change/ }).check();
   await button('Continue').click();
+  // On Windows LaTeX is ticked if there is none; nothing is fetched in a test.
+  await expect(page.getByRole('group', { name: 'Extras to install' })).toBeVisible();
+  if (await button('Skip').count()) await button('Skip').click();
+  else await button('Continue').click();
   await button('Open my desk').click();
   expect(await deskFolder()).toBe(suggested);
   if (mac) expect(existsSync(join(home, 'Library', 'Application Support', 'Notebook', 'settings.json'))).toBe(true);

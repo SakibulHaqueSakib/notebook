@@ -29,6 +29,7 @@ import { downloadDesk, SyncService } from './sync';
 import type { OneDriveAuth } from './onedriveAuth';
 import type { GoogleDriveAuth } from './googledriveAuth';
 import { FolderRemote } from './remotes/folder';
+import * as extras from './extras';
 import * as fulltext from './fulltext';
 import { bringCopy, countRestore, previewCopy, saveCopy } from './copies';
 import * as zotero from './zotero';
@@ -300,6 +301,10 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange, trash }: 
     }, body?.deskId ?? edit?.deskId ?? deskIdForVersion(body?.version ?? edit?.version ?? '') ?? undefined);
   }
   const summaryPath = (path: string, of: SummaryKind) => 'Summaries/' + path.split('/').at(-1)!.replace(/\.md$/, of === 'notes' ? ' (notes).md' : ' (full text).md');
+  const latexJob = async (act: () => unknown): Promise<Result> => {
+    if (who === 'agent') return fail('notAllowed', 'Only the user can install or remove LaTeX, in the app.');
+    try { await act(); return ok(null); } catch (error) { return fail('storage', reason(error)); }
+  };
   const summaryKinds = ['notes', 'fullText'] as const;
   const requestKey = (of: SummaryKind) => of === 'notes' ? 'aiNotes' : 'aiFullText';
   async function notesSource(ctx: FileContext, n: ParsedNote): Promise<PaperNotesSource> {
@@ -866,6 +871,11 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange, trash }: 
       try { await fulltext.removeDocling(); return ok(null); } catch (error) { return fail('storage', reason(error)); }
     },
     async cancelDocling() { if (who === 'agent') return fail('notAllowed', 'Only the user can cancel.'); await fulltext.cancelFullText(); return ok(null); },
+    latexStatus: () => extras.latexStatus(),
+    installLatex: () => latexJob(() => extras.installLatex()),
+    installLatexPart: part => latexJob(() => extras.installLatexPart(part)),
+    cancelLatex: () => latexJob(() => extras.cancelLatex()),
+    removeLatex: () => latexJob(() => extras.removeLatex()),
     async getPaperText(ref, attachment, offset) {
       const ctx = await context(); if (!ctx) return fail('noDesk', 'Open a desk first.');
       const n = paperNote(await indexWorkspace(ctx), ref); if (!n) return missing();

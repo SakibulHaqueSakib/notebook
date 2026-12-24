@@ -5,6 +5,7 @@ export * from './data';
 export * from './DateInput';
 export * from './Dialog';
 export * from './drafts';
+export * from './extras';
 export type { EditorLine } from './Editor';
 export * from './Field';
 export * from './format';
