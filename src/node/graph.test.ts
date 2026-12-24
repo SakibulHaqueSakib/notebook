@@ -93,3 +93,22 @@ test('an imported paper called legend does not get the meanings file as its high
   const [paper] = await desk.listPapers({});
   expect((await desk.readNote(paper!.id!))!.path).toMatch(/^Papers\/Legend .{8}\.md$/);
 });
+
+test('the graph of the work reads links, tasks and drafts from their files; agents may read it', async () => {
+  const desk = user();
+  const root = join(dir, 'desk');
+  expect((await desk.createDesk(root)).ok).toBe(true);
+  await writeFile(join(root, 'Work/Rig.md'), '---\nid: rig\nstatus: now\nlinks: [desk/p1, "~/code/plot.py:40"]\n---\n## To do\n- [ ] Fix it\n');
+  await writeFile(join(root, 'Work/Old.md'), '---\nid: old\nstatus: done\nlinks: [desk/p1]\n---\n');
+  await writeFile(join(root, 'Papers/p.md'), '---\nid: p1\ntitle: Paper\n---\n');
+  await writeFile(join(root, 'Drafts/d.md'), '---\nid: d1\nwork: rig\n---\n');
+  await writeFile(join(root, 'Tasks.md'), '- [ ] Plot link:~/code/plot.py link:desk/old\n');
+  const graph = await desk.getWorkGraph();
+  expect(graph.dots.map((d) => [d.id, !!d.done]).sort()).toEqual([['d1', false], ['file:~/code/plot.py', false], ['old', true], ['p1', false], ['rig', false], ['task:rig:Fix it', false], ['task:tasks:Plot', false]]);
+  expect(graph.lines).toHaveLength(7);
+
+  const agent = createDesk({ who: 'agent' });
+  await expect(agent.getWorkGraph()).rejects.toThrow();
+  await saveSettings({ agentAccess: 'read' });
+  expect((await agent.getWorkGraph()).lines).toHaveLength(7);
+});

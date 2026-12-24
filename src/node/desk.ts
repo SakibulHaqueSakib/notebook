@@ -11,6 +11,7 @@ import { cleanLink, linksIn, withLinks } from '../core/links';
 import { mergePapers, parseZoteroKey, zoteroKey, zoteroLink } from '../core/papers';
 import { searchNotes } from '../core/search';
 import { similarPairs } from '../core/graph';
+import { deskGraph } from '../core/deskGraph';
 import { annotationLink } from '../core/highlights';
 import { deskIdForVersion, LOOSE_TASKS_ID } from '../shared/app';
 import type { SummaryKind, PaperNotesSource, Activity, AiLogEntry, BodyEdit, Desk, ImportedNote, LineRef, TaskLink, Meeting, Note, NotesImport, OldVersion, PaperCard, PaperPage, PaperRef, ProblemCode, PropertyEdit, ReferenceToExplore, Result, Task, Thought, WorkItem, WorkspaceSettings } from '../shared/types';
@@ -57,6 +58,12 @@ const work = (n: ParsedNote): WorkItem => {
   const tasks = tasksIn(n);
   return { id: n.id, twin: n.twin, title: n.title, status: str(n, 'status') as WorkItem['status'], about: str(n, 'about'), area: str(n, 'area'), started: nullable(n, 'started'), finished: nullable(n, 'finished'), body: n.body, version: n.version, openTasks: tasks.filter(t => !t.done).length, doneTasks: tasks.filter(t => t.done).length, links: linksIn(arr(n, 'links').map(l => 'link:' + l).join(' ')).links };
 };
+/** Every task of these notes. The same task in the second file of a note is not a second task. */
+function tasksOf(notes: ParsedNote[]): Task[] {
+  const seconds = new Set(notes.filter(n => n.id !== ownId(n.id)).map(n => ownId(n.id)));
+  const first = new Map(notes.filter(n => seconds.has(n.id)).map(n => [n.id, new Set(tasksIn(n).map(t => t.text))]));
+  return notes.flatMap(n => n.id === ownId(n.id) ? tasksIn(n) : tasksIn(n).filter(t => !first.get(ownId(n.id))?.has(t.text)));
+}
 const thought = (n: ParsedNote): Thought => ({ id: n.id, twin: n.twin, title: n.title, date: str(n, 'date'), body: n.body, version: n.version });
 const meeting = (n: ParsedNote): Meeting => ({ ...thought(n), with: arr(n, 'with') });
 const ai = (n: ParsedNote): AiLogEntry => ({ id: n.id, twin: n.twin, when: str(n, 'when'), done: str(n, 'done'), check: str(n, 'check'), project: str(n, 'project') });
@@ -716,10 +723,7 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange, trash }: 
     async listTasks(filter) {
       const { notes: all } = await index();
       const notes = all.filter(n => !filter.noteId || n.id === filter.noteId);
-      // The same task in the second file of a note is not a second task.
-      const seconds = new Set(notes.filter(n => n.id !== ownId(n.id)).map(n => ownId(n.id)));
-      const first = new Map(notes.filter(n => seconds.has(n.id)).map(n => [n.id, new Set(tasksIn(n).map(t => t.text))]));
-      return notes.flatMap(n => n.id === ownId(n.id) ? tasksIn(n) : tasksIn(n).filter(t => !first.get(ownId(n.id))?.has(t.text))).filter(t => (filter.includeDone || !t.done) && (!filter.sources || filter.sources.includes(t.source.kind)));
+      return tasksOf(notes).filter(t => (filter.includeDone || !t.done) && (!filter.sources || filter.sources.includes(t.source.kind)));
     },
     async addTask(task) {
       if (/[\r\n]/.test(task.text) || !task.text.trim()) return fail('invalid', 'Enter one line.');
@@ -770,6 +774,10 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange, trash }: 
     async listWork() { return (await index()).notes.filter(n => n.kind === 'work').map(work); },
     async addWork(w) { return mutate(async ctx => { const r = await add(ctx, 'Work', w.title, { status: w.status ?? 'next', about: w.about ?? '', area: w.area ?? '', started: null, finished: null }, w.body ?? '## To do\n'); return r.ok ? ok(work(visible(ctx, r.value))) : r; }); },
     async updateWork(id, { title, body, version, expected, deskId, ...p }) { return update(id, 'work', p, work, body, title, { version, expected, deskId }); },
+    async getWorkGraph() {
+      const { notes } = await index();
+      return deskGraph(notes.map(n => ({ id: n.id, kind: n.kind, title: n.title, finished: str(n, 'status') === 'done' && n.kind === 'work', links: n.kind === 'work' ? work(n).links : [], similar: n.kind === 'paper' ? arr(n, 'similar') : [], work: str(n, 'work') })), tasksOf(notes), homedir());
+    },
     async listMeetings() { return byNewest((await index()).notes.filter(n => n.kind === 'meeting').map(meeting), m => m.date); },
     async addMeeting(m) { return mutate(async ctx => { const r = await add(ctx, 'Meetings', m.title, { date: m.date ?? day(), with: m.with ?? [] }, m.body ?? '## Notes\n\n## Decided\n\n## To do\n'); return r.ok ? ok(meeting(visible(ctx, r.value))) : r; }); },
     async updateMeeting(id, { title, body, version, expected, deskId, ...p }) { return update(id, 'meeting', p, meeting, body, title, { version, expected, deskId }); },
@@ -1140,7 +1148,7 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange, trash }: 
       await watchCurrent(); await syncService(); notify(); return ok(settings);
     } catch(error) { return fail('storage',reason(error)); }
   }
-  const reads = new Set<keyof Desk>(['listDrafts', 'getDraft', 'readDraftFile', 'overview', 'search', 'readNote', 'listTasks', 'listWork', 'listMeetings', 'listThoughts', 'listPapers', 'getPaper', 'getPaperGraph', 'listAiRequests', 'getPaperNotes', 'getPaperText', 'getHighlightPicture', 'getZoteroStatus', 'listZoteroCollections', 'listZoteroPapers', 'listAiLog', 'listBrokenFiles', 'listActivity', 'getSyncState', 'listConflicts']);
+  const reads = new Set<keyof Desk>(['listDrafts', 'getDraft', 'readDraftFile', 'overview', 'search', 'readNote', 'listTasks', 'listWork', 'listMeetings', 'listThoughts', 'listPapers', 'getPaper', 'getPaperGraph', 'getWorkGraph', 'listAiRequests', 'getPaperNotes', 'getPaperText', 'getHighlightPicture', 'getZoteroStatus', 'listZoteroCollections', 'listZoteroPapers', 'listAiLog', 'listBrokenFiles', 'listActivity', 'getSyncState', 'listConflicts']);
   const writes = new Set<keyof Desk>(['editDraftFile', 'makeDraftPdf', 'addTask', 'setTaskDone', 'setTaskDue', 'setTaskLinks', 'makeTask', 'addWork', 'updateWork', 'addMeeting', 'updateMeeting', 'addThought', 'updateThought', 'updatePaper', 'savePaperSummary', 'saveMyNotes', 'addPaperNote', 'addToExplore', 'removeToExplore', 'setSimilar', 'importPaperNotes', 'logDone', 'syncNow']);
   return new Proxy(desk, {
     get(target, property: keyof Desk) {

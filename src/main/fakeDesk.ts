@@ -5,6 +5,7 @@ import { mediaInNote } from '../core/media';
  * ponytail: stands in for the real desk, so no parsing or files; delete once `src/node/desk.ts` exists.
  */
 import { similarPairs } from '../core/graph';
+import { deskGraph } from '../core/deskGraph';
 import { withLinks, writeLink } from '../core/links';
 import { annotationLink, zoteroLink } from '../core/highlights';
 import { LOOSE_TASKS_ID } from '../shared/app';
@@ -83,7 +84,8 @@ function sample() {
     body: i === 5 ? '' : 'Some notes.\n\n## To do\n',
     version: '1',
     openTasks: 0,
-    links: [],
+    // Two share a paper and a file; "Ethics renewal" has nothing.
+    links: i < 3 ? [{ note: `paper-${i}` }, { note: 'paper-4' }, { file: i ? '~/code/drift.py' : `~/data/rig-${i}.csv`, line: null }] : [],
     doneTasks: 0,
   }));
 
@@ -671,6 +673,14 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
       const result = update(work, id, patch);
       return result.ok ? ok(withCounts(result.value)) : result;
     },
+
+    getWorkGraph: async () => copy(deskGraph([
+      ...work.map((w) => ({ id: w.id, kind: 'work' as const, title: w.title, finished: w.status === 'done', links: w.links })),
+      ...papers.map((p) => ({ id: p.id as string, kind: 'paper' as const, title: p.title, similar: similar.filter(([a]) => a === p.id).map(([, b]) => b) })),
+      ...drafts.drafts.map((d) => ({ id: d.id, kind: 'draft' as const, title: d.title, work: d.work })),
+      ...meetings.map((m) => ({ id: m.id, kind: 'meeting' as const, title: m.title })),
+      ...thoughts.map((t) => ({ id: t.id, kind: 'thought' as const, title: t.title })),
+    ], tasks.map(toTask), '')),
 
     listMeetings: async () => recent(meetings),
     addMeeting: async ({ title, date = day(0), with: people = [], body = '## Notes\n\n## Decided\n\n## To do\n' }) => {
