@@ -2639,6 +2639,7 @@ dialog.modal-dialog::backdrop {
   white-space: nowrap;
 }
 
+.cmdk-item:hover .cmdk-item-meta,
 .cmdk-item.is-active .cmdk-item-meta {
   color: var(--text-secondary);
 }

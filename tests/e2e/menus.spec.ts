@@ -58,6 +58,7 @@ test('the menu of a row: by ⋯, right click and keyboard; deleting opens the ne
   });
   await nav(/^Thoughts/);
   const rows = page.getByRole('navigation', { name: 'Thoughts' });
+  await expect(title()).toHaveValue(/./);
   const names = await rows.locator('.note-list-title').allTextContents();
   const [first, second, third] = names as [string, string, string];
   await expect(title()).toHaveValue(first);
@@ -140,9 +141,11 @@ test('the + and the right button add by place; tasks are deleted with undo', asy
   await expect.poll(async () => (await desk((d) => d.listDrafts()))[0]?.title).toBe('Invented report');
 
   // Papers come from Zotero: the + goes to the collections, and says so when there are none.
+  // The message goes by itself after some seconds: look for it from the start.
+  const said = expect(page.getByText('No Zotero collections yet.')).toBeVisible();
   await button('Add papers from Zotero').click();
   await expect(page.getByRole('heading', { level: 1, name: 'My papers' })).toBeVisible();
-  await expect(page.getByText('No Zotero collections yet.')).toBeVisible();
+  await said;
 
   // The right button on the bar, and on the empty part of a list.
   await bar.getByRole('button', { name: /^Thoughts/ }).click({ button: 'right' });

@@ -2,6 +2,12 @@
 
 All notable changes to Notebook are listed here.
 
+## 0.3.1 — unreleased
+
+### Fixed
+
+- Dark mode: the grey words on the search result under the mouse are easier to read.
+
 ## 0.3.0 — 2026-12-24
 
 ### Added
