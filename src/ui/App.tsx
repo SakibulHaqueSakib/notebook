@@ -8,6 +8,7 @@ import {
   AppContext,
   connectDrafts,
   dismiss,
+  FileViewer,
   flushAll,
   Loading,
   MAC,
@@ -89,6 +90,7 @@ function Frame() {
   const { data: settings, failed } = useData(loadSettings);
   /** The words it opens with, or `null`: closed. */
   const [palette, setPalette] = useState<string | null>(null);
+  const [linkedFile, setLinkedFile] = useState<{ file: string; line: number | null } | null>(null);
   const rail = usePane('rail', { mode: 'px', defaultSize: 210, min: 160, max: 360, otherMin: 480, fold: { width: 52, below: 110 } });
   const { toggleFold } = rail;
   const missing = !!settings?.deskMissing && !onPhone;
@@ -149,7 +151,8 @@ function Frame() {
           </Suspense>
         </Guard>
       </main>
-      {palette !== null && <Palette words={palette} onClose={() => setPalette(null)} sidebarFolded={rail.folded} onToggleSidebar={rail.toggleFold} />}
+      {palette !== null && <Palette words={palette} onClose={() => setPalette(null)} onOpenFile={setLinkedFile} sidebarFolded={rail.folded} onToggleSidebar={rail.toggleFold} />}
+      {linkedFile && <FileViewer link={linkedFile} onClose={() => setLinkedFile(null)} />}
       {onPhone && <SharedCopy firstRun={false} />}
     </div>
   );

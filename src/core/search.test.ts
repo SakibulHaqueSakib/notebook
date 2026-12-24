@@ -6,7 +6,7 @@ const note = (id: string, title: string, body: string, kind: Note['kind'] = 'pap
   id, kind, title, path: `Papers/${id}.md`, body, version: 'v1',
 });
 
-const task = (id: string, text: string, extra?: Partial<Task>): Task => ({
+const task = (text: string, extra?: Partial<Task>): Task => ({
   ref: { noteId: extra?.source?.noteId ?? 'tasks', line: 1, text: `- [ ] ${text}` },
   text,
   done: false,
@@ -39,7 +39,7 @@ describe('search ranking', () => {
 
   it('puts an exact draft file ahead of 500 papers and 400 tasks mentioning it', () => {
     const notes = Array.from({ length: 500 }, (_, i) => note(`p-${i}`, `Paper ${i}`, 'A reading of amber.tex'));
-    const tasks = Array.from({ length: 400 }, (_, i) => task(`t-${i}`, `Test amber.tex sample ${i}`));
+    const tasks = Array.from({ length: 400 }, (_, i) => task(`Test amber.tex sample ${i}`));
     const draftFiles = Array.from({ length: 5 }, (_, d) => ({
       id: `d-${d}`,
       title: `Project ${d}`,
@@ -56,11 +56,11 @@ describe('search ranking', () => {
 
   it('keeps a task and its source note separate, while deduplicating a file linked from two tasks', () => {
     const meeting = note('m1', 'Trial title', '## Notes\n- [ ] Check the spectrometer\n', 'meeting');
-    const t1 = task('t1', 'Check the spectrometer', {
+    const t1 = task('Check the spectrometer', {
       source: { kind: 'meeting', noteId: 'm1', title: 'Trial title' },
       links: [{ file: '~/code/sensor.py', line: 10 }],
     });
-    const t2 = task('t2', 'Recalibrate probe', {
+    const t2 = task('Recalibrate probe', {
       links: [{ file: '~/code/sensor.py', line: 40 }],
     });
     const paper = note('p1', 'Lab report', 'See sensor.py for details');
@@ -88,8 +88,8 @@ describe('search ranking', () => {
 
   it('keeps open tasks ahead of done tasks at the same rank and skips Tasks.md note', () => {
     const looseNote = note('tasks', 'Tasks', '- [ ] Calibrate rig', 'tasks');
-    const doneTask = task('t1', 'Calibrate rig', { done: true });
-    const openTask = task('t2', 'Calibrate rig', { done: false });
+    const doneTask = task('Calibrate rig', { done: true });
+    const openTask = task('Calibrate rig', { done: false });
     const results = rankPalette('Calibrate rig', {
       hits: searchNotes([looseNote], 'Calibrate rig'),
       tasks: [doneTask, openTask],

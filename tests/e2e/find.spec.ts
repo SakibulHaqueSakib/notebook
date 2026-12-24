@@ -473,9 +473,9 @@ test('where there is nothing to find in, it is the search of the app', async () 
   }
   await page.keyboard.press('ControlOrMeta+f');
   await search.fill('reference PLANTS');
-  await expect(page.getByRole('group', { name: 'Tasks' }).getByRole('option', { name: /Water the reference plants/ })).toBeVisible();
+  await expect(page.getByRole('option', { name: /Water the reference plants/ })).toBeVisible();
   await search.fill('intro');
-  await expect(page.getByRole('group', { name: 'Draft files' }).getByRole('option')).toHaveText(/chapters\/intro.tex\s*Probe paper/);
+  await expect(page.getByRole('option').first()).toHaveText(/chapters\/intro\.tex\s*Probe paper/);
   await shots('search');
   await page.keyboard.press('Enter');
   await expect(page.locator('.draft-lines')).toContainText('An introduction.');
@@ -530,7 +530,7 @@ test('the first marked word stays below the bar at phone width', async () => {
   await page.setViewportSize({ width: 360, height: 760 });
   await inSight('.editor-pane');
   await expect.poll(() => bar().evaluate((el) => el.clientHeight)).toBeLessThanOrEqual(172);
-  await style.evaluate((node) => node.remove());
+  await style.evaluate((node) => (node as Element).remove());
   await page.evaluate(() => document.documentElement.classList.remove('phone'));
   await page.setViewportSize({ width: 1200, height: 800 });
   await page.keyboard.press('Escape');
@@ -560,7 +560,16 @@ test('the closest result comes first on a large desk, once', async () => {
   for (let i = 0; i < 500; i++) {
     writeFileSync(join(desk, 'Papers', 'sample-' + i + '.md'), '---\nid: sample-' + i + '\ntitle: Paper ' + i + '\n---\nA reading of amber.tex\n');
   }
-  writeFileSync(join(desk, 'Tasks.md'), Array.from({ length: 400 }, (_, i) => '- [ ] Test amber.tex sample ' + i + '\n').join(''));
+  mkdirSync(join(folder, 'code'), { recursive: true });
+  const sensor = join(folder, 'code', 'sensor.py');
+  const sensorLink = sensor.replaceAll('\\', '/');
+  writeFileSync(sensor, 'print("sensor ok")\n');
+  writeFileSync(
+    join(desk, 'Tasks.md'),
+    Array.from({ length: 400 }, (_, i) => '- [ ] Test amber.tex sample ' + i + '\n').join('')
+      + `- [ ] Check the probe link:${sensorLink}:1\n`
+      + `- [ ] Check the readout link:${sensorLink}:2\n`,
+  );
   for (let d = 0; d < 5; d++) {
     const path = join(folder, 'Project' + d);
     mkdirSync(path);
@@ -580,17 +589,26 @@ test('the closest result comes first on a large desk, once', async () => {
   const start = Date.now();
   await page.keyboard.press('ControlOrMeta+k');
   const input = page.getByRole('combobox', { name: /Search notes/ });
-  await input.fill('amber.tex');
-  await expect(page.getByRole('group', { name: 'Draft files' })).toBeVisible();
+  await input.pressSequentially('amber.tex');
   const options = page.getByRole('option');
-  console.log('Large desk, first search (ms)', Date.now() - start);
   await expect(options.first()).toHaveText(/amber\.tex\s*Project 4/);
+  const typed = Date.now() - start;
+  console.log('Large desk, open and type (ms)', typed);
+  expect(typed).toBeLessThan(5000);
   await input.fill('amber-299.tex');
-  await expect(page.getByRole('group', { name: 'Draft files' }).getByRole('option')).toHaveCount(4);
+  await expect(options).toHaveCount(4);
   await input.fill('amber.tex sample 399');
   await expect(options).toHaveText([/sample 399/]);
+  // A task and the note it stands in are two things, task first.
   await input.fill('Check the spectrometer');
-  await expect(page.getByRole('option', { name: /Check the spectrometer/ })).toHaveCount(1);
+  await expect(options).toHaveCount(2);
+  await expect(options.nth(0)).toHaveText(/Check the spectrometer.*Trial title/);
+  await expect(options.nth(1)).toHaveText(/Trial title\s*Meeting/);
+  // The same file through two tasks appears once and opens.
+  await input.fill('sensor.py');
   await expect(options).toHaveCount(1);
+  await expect(options.first()).toHaveText(/sensor\.py.*code\/sensor\.py/);
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog', { name: 'sensor.py' })).toContainText('sensor ok');
   await page.keyboard.press('Escape');
 });

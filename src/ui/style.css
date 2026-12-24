@@ -2769,6 +2769,9 @@ dialog.modal-dialog::backdrop {
   font-size: var(--text-xs);
   color: var(--text-muted);
   white-space: nowrap;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .cmdk-item:hover .cmdk-item-meta,

@@ -257,7 +257,7 @@ export function LinkDialog({ onLink, onClose, adding }: { onLink: (link: TaskLin
   );
 }
 
-function FileViewer({ link, onClose }: { link: { file: string; line: number | null }; onClose: () => void }) {
+export function FileViewer({ link, onClose }: { link: { file: string; line: number | null }; onClose: () => void }) {
   const { shell } = useApp();
   const [read, setRead] = useState<{ text?: string; problem?: string }>({});
   const target = useRef<HTMLSpanElement>(null);
