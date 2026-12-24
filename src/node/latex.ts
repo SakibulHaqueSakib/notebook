@@ -30,7 +30,7 @@ export async function findProgram(name: string): Promise<string | null> {
   return null;
 }
 
-const within = (parent: string, child: string) => child === parent || child.startsWith(parent + path.sep);
+const within = (parent: string, child: string) => child === parent || child.startsWith(parent.endsWith(path.sep) ? parent : parent + path.sep);
 const overlaps = (a: string, b: string) => within(a, b) || within(b, a);
 
 /** TeX Live uses bin/<system>; some installations have bin directly under their root. */

@@ -317,7 +317,7 @@ test('TeX tool roots cannot expose a desk, state or configuration folder', () =>
   const tool = path.join(local, 'texlive');
   expect(texRoot(path.join(tool, 'bin/latexmk'), home)).toBe(tool);
   expect(texRoot(path.join(tool, 'bin/linux/latexmk'), home)).toBe(tool);
-  for (const folder of [home, local, state, path.join(state, 'history'), desk, path.join(desk, 'notes'), path.join(home, '.config/tools')]) {
+  for (const folder of [path.parse(home).root, home, local, state, path.join(state, 'history'), desk, path.join(desk, 'notes'), path.join(home, '.config/tools')]) {
     expect(allowedToolFolder(folder, home, [state, desk])).toBe(false);
   }
   expect(allowedToolFolder(tool, home, [state, desk])).toBe(true);
