@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { appendFile, mkdir, readFile, readdir } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, readdir, rm } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { appendPaperSection, appendSection, createNote, fileTitle, lines, newline, originalPath, paperSection, paperSectionText, parseNote, setBody, setProperty, unsetProperty } from '../core/notes';
 import type { ParsedNote, Properties } from '../core/notes';
@@ -15,6 +15,7 @@ import type { FileContext, HistoryEntry } from './files';
 import { mcpSetup } from '../agent/setup';
 import { addEditLine, writePlace } from '../core/drafts';
 import { draftService, replaceLinked } from './drafts';
+import * as place from './place';
 import { indexWorkspace, newWorkspace, openWorkspace, watchWorkspace } from './workspace';
 import type { WorkspaceIndex } from './workspace';
 import { readSettings, saveSettings } from './settings';
@@ -70,11 +71,13 @@ const asShown = (value: unknown) => Array.isArray(value) ? value.join(', ') : ty
 /** `linked`: `path` is inside a draft's folder outside the desk, not inside the desk. */
 interface ActivityRecord extends Activity { before: string | null; after: string | null; renamedFrom?: string; linked?: { draft: string; root: string } }
 
-export function createDesk({ who, oneDrive, googleDrive, onSyncChange }: {
+export function createDesk({ who, oneDrive, googleDrive, onSyncChange, trash }: {
   who: 'user' | 'agent';
   oneDrive?: OneDriveAuth;
   googleDrive?: GoogleDriveAuth;
   onSyncChange?: (active: boolean) => void;
+  /** Put a folder in the system's bin. */
+  trash?: (folder: string) => Promise<void>;
 }): Desk {
   const listeners = new Set<() => void>();
   // Keep the versions actually read by a screen so external edits can be compared property by property.
@@ -612,9 +615,11 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange }: {
     async getSettings() {
       const settings = await readSettings();
       const ctx = settings.folder ? await openWorkspace(settings.folder).catch(() => null) : null;
+      // Remembered, so that the same desk is known again when it is found elsewhere.
+      if (ctx && settings.deskId !== ctx.deskId) await saveSettings({ deskId: ctx.deskId }, { ...settings, deskId: null }).catch(() => null);
       // An unreadable desk file must not stop the app from opening.
       const legend = ctx ? await readLegend(ctx, settings.legend).catch(() => settings.legend) : settings.legend;
-      return { ...settings, legend, deskId: ctx?.deskId ?? null, googleDriveAvailable: !!googleDrive, googleDriveAccount: await googleDrive?.accountName() ?? null, oneDriveAvailable: !!oneDrive, oneDriveAccount: await oneDrive?.accountName() ?? null };
+      return { ...settings, legend, deskId: ctx?.deskId ?? null, deskMissing: !!settings.folder && !ctx, googleDriveAvailable: !!googleDrive, googleDriveAccount: await googleDrive?.accountName() ?? null, oneDriveAvailable: !!oneDrive, oneDriveAccount: await oneDrive?.accountName() ?? null };
     },
     async updateSettings({ legend, ...p }) {
       if (who === 'agent') return fail('notAllowed', 'Agents cannot change settings.');
@@ -633,6 +638,38 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange }: {
       try { const ctx = await newWorkspace(folder); return await open(ctx.root); } catch (error) { return fail('storage', reason(error)); }
     },
     openDesk: open,
+    async checkPlace(folder, move) {
+      try {
+        if (move) {
+          const ctx = await context(); if (!ctx) return fail('noDesk', 'Open a desk first.');
+          const problem = await place.refuseMove(ctx.root, folder, { storage: (await readSettings()).storage });
+          if (problem) return fail('invalid', problem);
+        }
+        return ok(await place.placeWarnings(folder));
+      } catch (error) { return fail('storage', reason(error)); }
+    },
+    async moveDesk(folder) {
+      try {
+        const ctx = await context(); if (!ctx) return fail('noDesk', 'Open a desk first.');
+        const { storage } = await readSettings();
+        // Nothing may watch or sync the folder while it goes. The move waits for a run that has begun.
+        sync?.stop(); sync = undefined;
+        stopWatch?.(); stopWatch = undefined;
+        try { return ok(await place.moveDesk(ctx, folder, { storage, trash })); }
+        finally {
+          await watchCurrent().then(() => syncService()).catch(() => undefined);
+          notify();
+        }
+      } catch (error) { return fail('storage', reason(error)); }
+    },
+    async previewDesk(target) {
+      return new SyncService(null, {
+        deviceName: (await readSettings()).deviceName, target,
+        oneDrive: oneDrive ? t => oneDrive.remote(t.path) : undefined,
+        googleDrive: googleDrive ? t => googleDrive.remote(t.path) : undefined,
+      }).previewStorage(target);
+    },
+    async compareDesk(target) { return (await syncService()).notThere(target); },
     async listBrokenFiles() { return (await index()).broken; },
     async readNote(id) { const n = find(await index(), id); return n ? noteView(n) : null; },
     async search(query) {
@@ -1017,7 +1054,7 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange }: {
       const [tasks, works, papers, aiDid, meetings, thoughts, idx] = await Promise.all([desk.listTasks({}),desk.listWork(),desk.listPapers({}),desk.listAiLog(),desk.listMeetings(),desk.listThoughts(),index()]);
       return { doNow:tasks.filter(t=>t.due && t.due<=day(7)).sort((a,b)=>a.due!.localeCompare(b.due!)),workingOn:works.filter(w=>w.status==='now'),comingUp:works.filter(w=>w.status==='next').concat(works.filter(w=>w.status==='later')),reading:papers.filter(p=>p.status==='reading'),planned:papers.filter(p=>p.status==='planned'),toExplore:idx.notes.filter(n=>n.kind==='paper').flatMap(explore),aiDid:aiDid.slice(0,5),meetings:meetings.slice(0,5),thoughts:thoughts.slice(0,5) };
     },
-    subscribe(listener) { listeners.add(listener); void watchCurrent().then(() => syncService()).catch(() => undefined); return () => { listeners.delete(listener); if (!listeners.size) { stopWatch?.(); stopWatch=undefined; watchedRoot=null; } }; },
+    subscribe(listener) { listeners.add(listener); void place.finishMove({ trash }).then(watchCurrent).then(() => syncService()).catch(() => undefined); return () => { listeners.delete(listener); if (!listeners.size) { stopWatch?.(); stopWatch=undefined; watchedRoot=null; } }; },
   };
   async function download(target: StorageTarget, folder: string): Promise<Result<WorkspaceSettings>> {
     if (who==='agent') return fail('notAllowed','Agents cannot open desks.');
@@ -1029,7 +1066,7 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange }: {
       const expected = await desk.getSettings();
       const downloaded = await downloadDesk(remote, root);
       if (!downloaded.ok) return downloaded;
-      const settings = await saveSettings({ folder: downloaded.value.root, storage: target }, expected);
+      const settings = await saveSettings({ folder: downloaded.value.root, deskId: downloaded.value.deskId, storage: target }, expected);
       if (!settings) return changed();
       await watchCurrent();
       await syncService();
@@ -1039,7 +1076,22 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange }: {
   }
   async function open(folder: string): Promise<Result<WorkspaceSettings>> {
     if (who === 'agent') return fail('notAllowed','Agents cannot open desks.');
-    try { const ctx = await openWorkspace(folder); const settings = (await saveSettings({folder:ctx.root,storage:null}))!; await watchCurrent(); await syncService(); notify(); return ok(settings); } catch(error) { return fail('storage',reason(error)); }
+    try {
+      const ctx = await openWorkspace(folder);
+      const before = await readSettings();
+      // The same desk, at its place or found elsewhere, keeps its storage. A second copy of it does not:
+      // two copies taking turns would remove each other's notes there.
+      const same = before.deskId === ctx.deskId && !!before.folder;
+      const found = same && before.folder !== ctx.root && !await openWorkspace(before.folder!).then(old => old.deskId === ctx.deskId, () => false);
+      const keep = same && (before.folder === ctx.root || found);
+      if (found) {
+        await withLock(ctx.deskId, () => place.followLinks(ctx.deskId, before.folder!, ctx.root));
+        // It may be an older copy: sync starts as a first connection, which never removes anything.
+        await rm(join(deskStateDir(ctx.deskId), 'base.json'), { force: true });
+      }
+      const settings = (await saveSettings({ folder: ctx.root, deskId: ctx.deskId, storage: keep ? before.storage : null }))!;
+      await watchCurrent(); await syncService(); notify(); return ok(settings);
+    } catch(error) { return fail('storage',reason(error)); }
   }
   const reads = new Set<keyof Desk>(['listDrafts', 'getDraft', 'readDraftFile', 'overview', 'search', 'readNote', 'listTasks', 'listWork', 'listMeetings', 'listThoughts', 'listPapers', 'getPaper', 'getPaperGraph', 'listAiRequests', 'getPaperNotes', 'getPaperText', 'getHighlightPicture', 'getZoteroStatus', 'listZoteroCollections', 'listZoteroPapers', 'listAiLog', 'listBrokenFiles', 'listActivity', 'getSyncState', 'listConflicts']);
   const writes = new Set<keyof Desk>(['editDraftFile', 'makeDraftPdf', 'addTask', 'setTaskDone', 'setTaskDue', 'makeTask', 'addWork', 'updateWork', 'addMeeting', 'updateMeeting', 'addThought', 'updateThought', 'updatePaper', 'savePaperSummary', 'saveMyNotes', 'addPaperNote', 'addToExplore', 'removeToExplore', 'setSimilar', 'importPaperNotes', 'logDone', 'syncNow']);
@@ -1052,6 +1104,7 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange }: {
         return method;
       }
       return async (...args: unknown[]) => {
+        await place.finishMove({ trash });
         const settings = await readSettings();
         invalidateZotero(settings.zoteroFolder);
         if (who === 'agent') {

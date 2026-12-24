@@ -90,6 +90,8 @@ const shell: Shell = {
     }
   },
   appVersion: async () => phone().version(),
+  openDeskFolder: async () => ({ ok: false, problem: { code: 'notAllowed', message: 'The desk is inside the app.' } }),
+  pickDeskPlace: async () => null,
 };
 Object.assign(window as { desk?: Desk; shell?: Shell }, { desk, shell });
 

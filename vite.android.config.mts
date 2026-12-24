@@ -17,7 +17,7 @@ export const phoneModules: Record<string, string> = {
   ),
 };
 /** Parts of the desk service that are not in the app: Zotero, docling, LaTeX, the vault import, the setup text for agents. */
-const computerOnly = /^(\.\/(zotero|fulltext|latex|vaultImport)|\.\.\/agent\/setup)$/;
+const computerOnly = /^(\.\/(zotero|fulltext|latex|vaultImport|place)|\.\.\/agent\/setup)$/;
 
 const phone: Plugin = {
   name: 'phone',

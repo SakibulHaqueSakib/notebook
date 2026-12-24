@@ -2,6 +2,19 @@
 
 All notable changes to Notebook are listed here.
 
+## 0.3.0 — unreleased
+
+### Added
+
+- **Settings → Your desk**: where the desk folder is, **Open folder**, **Move desk…** and **Open another desk…** (new, on this computer, or synced). Your other settings stay.
+- Moving or making a desk inside a git repository or a cloud-synced folder is said first.
+
+### Changed
+
+- A desk folder that was moved by hand, or is on a disk that is not connected, is said at start, with **Find it…** and **Try again**.
+- “Storage holds a different desk” now says what it means, shows which notes the other desk lacks, and offers **Open that desk here**.
+- The folder suggested for a new desk is always a free one (**Notebook**, **Notebook 2**, …).
+
 ## 0.2.1 — 2026-12-24
 
 ### Changed

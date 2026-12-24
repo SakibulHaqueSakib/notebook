@@ -55,6 +55,12 @@ export async function emptyFolder(root: string): Promise<boolean> {
   await fs.rm(path.join(root, '.DS_Store'), { force: true });
   return true;
 }
+const normPath = (p: string) => process.platform === 'win32' ? p.toLowerCase() : p;
+/** `child` is `parent` or below it. */
+export function inside(child: string, parent: string): boolean {
+  const a = normPath(child), b = normPath(parent);
+  return a === b || a.startsWith(b.endsWith(path.sep) ? b : b + path.sep);
+}
 export function validateRelative(rel: string): void {
   if (rel.split('/').some(part => !part || part === '.' || part === '..' ||
       /[<>:"\\|?*]/.test(part) || [...part].some(char => char.charCodeAt(0) < 32) || /[. ]$/.test(part) ||

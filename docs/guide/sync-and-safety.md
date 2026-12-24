@@ -18,9 +18,21 @@ Open **Settings → Sync** to choose how and when your desk syncs:
 
 Sync compares sizes and dates and reads only the files that changed. **Check every file** in the same place reads them all; use it if a change does not come through. If you close the app during a sync, it asks first: a sync stopped part way is finished by the next one.
 
-Making the same desk on two computers: set it up on the first and connect storage, then choose **Open a synced desk** on the second. Two desks made separately, even from the same vault, cannot share a storage folder.
+Making the same desk on two computers: set it up on the first and connect storage, then choose **Open a synced desk** on the second. Two desks made separately, even from the same vault, cannot share a storage folder: see [Where your desk is](#where-your-desk-is).
 
 During a first connection or upload, you see counts first and can keep working while files sync.
+
+## Where your desk is
+
+**Settings → Your desk** shows the folder.
+
+- **Move desk…**: pick a place. An empty folder is used as it is; in any other, a new **Notebook** folder is made. It cannot go inside the desk or the storage folder, and not where there is no room. On another disk, every file is copied and compared before the old folder goes to the bin. If the computer stops part way, the next start settles it.
+- **Open another desk…**: a new one, one on this computer, or a synced one. The folder you had open is not touched.
+- Notebook warns before a desk goes into a git repository (your notes could be committed with code) or into a folder a cloud program syncs (OneDrive, Dropbox, Google Drive): then two programs would change the same files. To have the desk in the cloud, keep it outside and connect that folder as storage.
+
+If you moved the folder by hand, or its disk is not connected, Notebook says so when it starts: **Find it…** or **Try again**. A desk found in a new place keeps its storage, and its next sync removes nothing.
+
+**Two desks, one storage folder.** A desk set up separately on two computers is two desks, even from the same notes, and they cannot share storage. When you connect the second one, Notebook says so, lists the notes this desk has that the other lacks, and offers **Open that desk here**. Nothing is merged by itself: copy over what you want to keep from the old folder.
 
 ## Copies by hand
 

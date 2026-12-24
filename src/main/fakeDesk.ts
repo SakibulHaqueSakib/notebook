@@ -532,6 +532,10 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
     },
     createDesk: async (folder) => setSettings({ folder }),
     openDesk: async (folder) => setSettings({ folder }),
+    checkPlace: async () => ok([]),
+    moveDesk: async (folder) => { setSettings({ folder }); return ok({ folder, kept: null }); },
+    previewDesk: async () => ok({ upload: 0, download: 42, differ: 0, remoteIsNew: false }),
+    compareDesk: async () => ok([]),
     listBrokenFiles: async () => (empty ? [] : [{ path: 'Work/Old idea.md', message: 'The properties at the top cannot be read. Fix the file to edit it here.' }]),
 
     overview: async () => {

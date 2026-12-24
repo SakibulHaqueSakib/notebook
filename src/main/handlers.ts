@@ -1,3 +1,4 @@
+import { readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } from 'electron';
 import { APP_NAME } from '../shared/app';
@@ -13,6 +14,10 @@ const folderArgs: { [M in DeskMethod]?: (...args: Parameters<Desk[M]>) => (strin
   createDesk: (folder) => [folder],
   bringCopy: (_file, folder) => [folder],
   openDesk: (folder) => [folder],
+  checkPlace: (folder) => [folder],
+  moveDesk: (folder) => [folder],
+  previewDesk: (target) => [inFolder(target)],
+  compareDesk: (target) => [inFolder(target)],
   openSyncedDesk: (target, folder) => [inFolder(target), folder],
   previewStorage: (target) => [inFolder(target)],
   connectStorage: (target) => [inFolder(target)],
@@ -21,6 +26,11 @@ const folderArgs: { [M in DeskMethod]?: (...args: Parameters<Desk[M]>) => (strin
   linkDraftFolder: (_id, folder) => [folder],
   updateSettings: (patch) => [patch.zoteroFolder, patch.linkedPdfFolder],
 };
+
+/** Empty, or not there yet. */
+const isFree = (folder: string) => readdir(folder).then(
+  names => names.every(name => name === '.DS_Store'),
+  (error: NodeJS.ErrnoException) => error.code === 'ENOENT');
 
 export interface PdfWindowTarget {
   draftId: string;
@@ -73,8 +83,23 @@ export function serve(desk: Desk, windows?: { openPdfWindow?: (target: PdfWindow
       if (file) programs.add(file);
       return file ?? null;
     },
-    suggestedFolder: async () => approve(join(app.getPath('home'), APP_NAME)),
+    // The first that holds nothing: a new desk never goes onto another.
+    suggestedFolder: async () => {
+      for (let n = 1; ; n++) {
+        const folder = join(app.getPath('home'), n === 1 ? APP_NAME : `${APP_NAME} ${n}`);
+        if (await isFree(folder)) return approve(folder);
+      }
+    },
     appVersion: async () => app.getVersion(),
+    openDeskFolder: async () => {
+      const { folder } = await desk.getSettings();
+      const problem = folder ? await shell.openPath(folder) : 'Open a desk first.';
+      return problem ? { ok: false, problem: { code: 'storage', message: problem } } : { ok: true, value: null };
+    },
+    pickDeskPlace: async () => {
+      const folder = await appShell.pickFolder();
+      return folder && (await isFree(folder) ? folder : approve(join(folder, APP_NAME)));
+    },
     // The page names only the draft; the folder is the one remembered for it.
     openDraftFolder: async (id) => {
       const draft = await desk.getDraft(id);

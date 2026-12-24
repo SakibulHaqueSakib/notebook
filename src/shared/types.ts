@@ -22,6 +22,7 @@ export type ProblemCode =
   | 'notAllowed'
   | 'brokenFile' // properties cannot be read; the file is never rewritten
   | 'noDesk' // no desk folder is open
+  | 'otherDesk' // the storage holds another desk
   | 'zoteroMissing'
   | 'zoteroUnreadable'
   | 'offline'
@@ -525,6 +526,8 @@ export type StorageTarget = { kind: 'folder'; path: string } | { kind: 'onedrive
 export interface WorkspaceSettings {
   /** Identity of the open desk, supplied by the service. */
   deskId?: string | null;
+  /** A desk folder is named but cannot be opened: moved by hand, or its disk is not there. */
+  deskMissing?: boolean;
   /** Desk folder; null before first run. */
   folder: string | null;
   setupDone: boolean;
@@ -646,6 +649,17 @@ export interface Desk extends DraftDesk {
   createDesk(folder: string): Promise<Result<WorkspaceSettings>>;
   /** Open a local folder that already holds a desk. From cloud storage: `openSyncedDesk`. */
   openDesk(folder: string): Promise<Result<WorkspaceSettings>>;
+  /**
+   * What the user should know before the desk goes to this folder. With `move`, also refuses a
+   * folder the open desk cannot be moved to.
+   */
+  checkPlace(folder: string, move: boolean): Promise<Result<string[]>>;
+  /** Move the open desk to an empty or new folder. `kept`: the old folder, if it could not be removed. */
+  moveDesk(folder: string): Promise<Result<{ folder: string; kept: string | null }>>;
+  /** Like `previewStorage`, for a desk to be opened from there: the open desk plays no part. */
+  previewDesk(target: StorageTarget): Promise<Result<StoragePreview>>;
+  /** Notes of the open desk that the desk in storage lacks or holds with other words. */
+  compareDesk(target: StorageTarget): Promise<Result<string[]>>;
   listBrokenFiles(): Promise<BrokenFile[]>;
 
   // Today, search, notes
@@ -788,6 +802,10 @@ export interface Shell {
   /** Where a new desk can go without being picked: a folder with the app's name in the home folder. */
   suggestedFolder(): Promise<string>;
   appVersion(): Promise<string>;
+  /** Show the desk's folder in the system's file manager. */
+  openDeskFolder(): Promise<Result>;
+  /** Pick where the desk should go: the folder picked if it is empty, else a new one inside it. */
+  pickDeskPlace(): Promise<string | null>;
   /** Show the linked folder of a draft in the system's file manager. */
   openDraftFolder(draftId: NoteId): Promise<Result>;
   /** Open a draft's PDF (or a kept version's PDF) in its own window. */

@@ -1,11 +1,12 @@
 /**
- * Stands in for zotero.ts, fulltext.ts, latex.ts and vaultImport.ts and of agent/setup.ts: Zotero's database,
- * docling, LaTeX, agents and the import of a vault stay on the computer, so none of their code is in the app
+ * Stands in for zotero.ts, fulltext.ts, latex.ts, vaultImport.ts, place.ts and of agent/setup.ts: Zotero's database,
+ * docling, LaTeX, agents, the import of a vault and moving the desk stay on the computer, so none of their code is in the app
  * (vite.android.config.mts sends the imports here). The screens hide what would call them.
  */
 import type * as Setup from '../agent/setup';
 import type * as Fulltext from '../node/fulltext';
 import type * as Latex from '../node/latex';
+import type * as Place from '../node/place';
 import type * as VaultImport from '../node/vaultImport';
 import type * as Zotero from '../node/zotero';
 
@@ -32,6 +33,12 @@ export class CannotBuild extends Error {}
 
 export const previewVaultImport: typeof VaultImport.previewVaultImport = no;
 export const runVaultImport: typeof VaultImport.runVaultImport = no;
+
+export const placeWarnings: typeof Place.placeWarnings = async () => [];
+export const refuseMove: typeof Place.refuseMove = async () => MESSAGE;
+export const moveDesk: typeof Place.moveDesk = no;
+export const followLinks: typeof Place.followLinks = async () => undefined;
+export const finishMove: typeof Place.finishMove = async () => undefined;
 
 /** Settings reads it, but does not show it on a phone. */
 export const mcpSetup: typeof Setup.mcpSetup = () => ({ command: '', args: [], claudeCode: '', antigravity: '', claudeDesktop: '', codex: '' });

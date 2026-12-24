@@ -36,6 +36,8 @@ it('takes only folders the user picked, or the ones already in the settings', as
   const refused = { ok: false, problem: { code: 'notAllowed' } };
   for (const [channel, ...args] of [
     ['desk:createDesk', '/invented/other'], ['desk:openDesk', '/invented/other'],
+    ['desk:checkPlace', '/invented/other', false], ['desk:moveDesk', '/invented/other'],
+    ['desk:previewDesk', { kind: 'folder', path: '/invented/other' }], ['desk:compareDesk', { kind: 'folder', path: '/invented/other' }],
     ['desk:openSyncedDesk', { kind: 'folder', path: '/invented/other' }, '/invented/picked'],
     ['desk:previewStorage', { kind: 'folder', path: '/invented/other' }], ['desk:connectStorage', { kind: 'folder', path: '/invented/other' }],
     ['desk:previewVaultImport', '/invented/other'], ['desk:runVaultImport', '/invented/other'],

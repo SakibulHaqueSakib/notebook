@@ -7,7 +7,7 @@ import { draftNotes, setDraftNotes } from '../core/drafts';
 import { setBody, type ParsedNote, type Properties } from '../core/notes';
 import { tasksIn } from '../core/tasks';
 import { buildDir, draftsStateDir, editable, findMain, hiddenPath, isFolder, KEPT, listProject, MAX_FILES, readLinks, readProjectText, Unreadable, writeLinks, type Link } from './draftFiles';
-import { atomicWrite, historyRoom, readBytes, removeFile, replaceFile, safePath, stateDir, validateRelative, withLock, type FileContext } from './files';
+import { atomicWrite, historyRoom, inside, readBytes, removeFile, replaceFile, safePath, stateDir, validateRelative, withLock, type FileContext } from './files';
 import { CannotBuild, makePdf, sandbox } from './latex';
 import { checkNames, listFolder } from './remotes/folder';
 import { readSettings } from './settings';
@@ -21,11 +21,6 @@ const ok = <T>(value: T): Result<T> => ({ ok: true, value });
 const fail = (code: ProblemCode, message: string): Result<never> => ({ ok: false, problem: { code, message } });
 const gone = () => fail('notFound', 'That draft is no longer there.');
 const noFolder = () => fail('notFound', 'The folder of this draft is not on this computer.');
-const normPath = (p: string) => process.platform === 'win32' ? p.toLowerCase() : p;
-const inside = (child: string, parent: string) => {
-  const a = normPath(child), b = normPath(parent);
-  return a === b || a.startsWith(b.endsWith(path.sep) ? b : b + path.sep);
-};
 const versionsPath = (id: NoteId) => {
   if (!/^[a-zA-Z0-9_-]+$/.test(id)) throw new Error('The id of this draft cannot be used as a folder name.');
   return 'Drafts/versions/' + id;
