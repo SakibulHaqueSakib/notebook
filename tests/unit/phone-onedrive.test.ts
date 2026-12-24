@@ -785,8 +785,10 @@ test('phone automatic sync has no background timer, syncs on open/return/change/
   // 3. Go underground (offline) on leave -> quiet offline state, no crash.
   online = false;
   await writeFile(join(localDir, 'Thoughts', 'Note.md'), '---\nid: l1\ndate: 2026-12-24\n---\nUnderground edit\n');
-  const offlineRes = await sync.trigger('leave');
-  expect(offlineRes?.ok).toBe(false);
+  // The sync before may still be ending: then there is nothing to start yet.
+  let offlineRes: Awaited<ReturnType<typeof sync.trigger>> = null;
+  await vi.waitFor(async () => { offlineRes = await sync.trigger('leave'); expect(offlineRes).not.toBeNull(); }, 5000);
+  expect(offlineRes).toMatchObject({ ok: false });
   expect((await sync.getSyncState()).status).toBe('offline');
 
   // 4. Network returns -> retries automatically and sends the underground edit.
