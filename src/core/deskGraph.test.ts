@@ -100,3 +100,23 @@ test('the links in words, from both ends', () => {
   expect(words('m')).toEqual([['Tasks in it', 'Ask']]);
   expect(words('D')).toEqual([]);
 });
+
+test('two work items inside each other show both directions in words, and one line on the graph', () => {
+  const mutual = deskGraph([
+    { id: 'A', kind: 'work', title: 'Alpha', links: [{ note: 'B' }] },
+    { id: 'B', kind: 'work', title: 'Beta', links: [{ note: 'A' }] },
+  ], [], '');
+  const words = (id: string) => linkWords(mutual)(id).map(([label, dots]) => [label, ...dots.map((d) => d.label)]);
+  expect(words('A')).toEqual([['Belongs to', 'Beta'], ['Work items', 'Beta']]);
+  expect(words('B')).toEqual([['Belongs to', 'Alpha'], ['Work items', 'Alpha']]);
+  expect(allWork(mutual).links).toHaveLength(1);
+  expect(around(mutual, 'A')!.links).toHaveLength(1);
+});
+
+test('around and hideDone find a note by its second-file id (?file=) and can keep a picked done task', () => {
+  expect(around(desk, 'A?file=Work/Rig-copy.md')?.nodes.some((n) => n.id === 'A')).toBe(true);
+  expect(hideDone(desk, { tasks: false, work: false }, 'C?file=Work/Old-copy.md').dots.map((d) => d.id)).toContain('C');
+  expect(hideDone(desk, { tasks: false, work: false }, ['C', 'task:A:Was done']).dots.map((d) => d.id)).toEqual(
+    expect.arrayContaining(['C', 'task:A:Was done']),
+  );
+});

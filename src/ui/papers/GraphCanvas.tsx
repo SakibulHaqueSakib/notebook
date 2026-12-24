@@ -145,7 +145,8 @@ export function GraphCanvas(props: GraphCanvasProps) {
 
       // What the pointer, the search or "Show in graph" picks out; the rest steps back.
       const around = (id: string) => new Set([id, ...(near.get(id) ?? [])]);
-      const main = hover ?? (tapped === centre ? null : tapped) ?? (found ? null : focused);
+      const visible = (id: string | null) => (id && shown.has(id) ? id : null);
+      const main = visible(hover) ?? (tapped === centre ? null : tapped) ?? (found ? null : visible(focused));
       const lit = main ? around(main) : found;
 
       const faintDots = new Set(lit ? [] : graph.nodes.filter((n) => n.faint).map((n) => n.id));
@@ -226,7 +227,7 @@ export function GraphCanvas(props: GraphCanvasProps) {
             ctx.fill();
           }
         }
-        if (node.id === (tapped ?? focused)) {
+        if (node.id === (tapped ?? visible(focused))) {
           ctx.strokeStyle = colour('--focus-ring');
           ctx.lineWidth = 2;
           ctx.beginPath();
@@ -300,6 +301,7 @@ export function GraphCanvas(props: GraphCanvasProps) {
         layout(now.nodes, now.links, places, onPhone && size().height > size().width);
       }
       focused = focus;
+      if (hover && !latest.current.shown.has(hover)) hover = null;
       const { width, height } = size();
       if (!width) return;
       // The window changed size: what was in the middle stays there.

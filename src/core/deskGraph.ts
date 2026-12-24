@@ -36,9 +36,10 @@ export function deskGraph(notes: NoteLinks[], tasks: Task[], home: string): Desk
   }
 
   // The first line between two dots stays: the ones that say more are drawn first.
+  // Two work items may each belong to the other: keep both directions for the words.
   const draw = (from: string, to: string, kind: DeskLine['kind']) => {
     if (from === to || !dots.has(from) || !dots.has(to)) return;
-    const key = (from < to ? [from, to] : [to, from]).join('\n');
+    const key = kind === 'belongs' && works.has(from) && works.has(to) ? `${from}\n${to}` : (from < to ? [from, to] : [to, from]).join('\n');
     if (!lines.has(key)) lines.set(key, { from, to, kind });
   };
   /** The dot a link points at. A file gets one when it is first linked. */
@@ -78,15 +79,26 @@ export function deskGraph(notes: NoteLinks[], tasks: Task[], home: string): Desk
   return { dots: [...dots.values()], lines: [...lines.values()] };
 }
 
+const dotId = (ids: { has(id: string): boolean }, id: string) => (ids.has(id) ? id : ownId(id));
+
 /** Without the done tasks and the finished work, where they are not wanted. `keep` stays whatever it is. */
-export function hideDone({ dots, lines }: DeskGraph, show: { tasks: boolean; work: boolean }, keep?: string): DeskGraph {
-  const left = dots.filter((d) => !d.done || d.id === keep || (d.kind === 'task' ? show.tasks : show.work));
+export function hideDone({ dots, lines }: DeskGraph, show: { tasks: boolean; work: boolean }, keep?: string | readonly (string | null | undefined)[]): DeskGraph {
+  const allIds = new Set(dots.map((d) => d.id));
+  const kept = new Set((typeof keep === 'string' ? [keep] : (keep ?? [])).flatMap((id) => (id ? [dotId(allIds, id)] : [])));
+  const left = dots.filter((d) => !d.done || kept.has(d.id) || (d.kind === 'task' ? show.tasks : show.work));
   const ids = new Set(left.map((d) => d.id));
   return { dots: left, lines: lines.filter((l) => ids.has(l.from) && ids.has(l.to)) };
 }
 
-const toLinks = (lines: DeskLine[]): GraphLink[] =>
-  lines.map(({ from, to, kind }) => ({ source: from, target: to, similar: kind === 'similar', loose: kind === 'links' || kind === 'writtenIn' }));
+const toLinks = (lines: DeskLine[]): GraphLink[] => {
+  const seen = new Set<string>();
+  return lines.flatMap(({ from, to, kind }) => {
+    const key = from < to ? `${from}\n${to}` : `${to}\n${from}`;
+    if (seen.has(key)) return [];
+    seen.add(key);
+    return [{ source: from, target: to, similar: kind === 'similar', loose: kind === 'links' || kind === 'writtenIn' }];
+  });
+};
 const toNode = ({ id, kind, label, done }: DeskDot): GraphNode => ({ id, kind, label, ...(done && { faint: true }) });
 const between = (links: GraphLink[], ids: { has(id: string): boolean }) => links.filter((l) => ids.has(l.source) && ids.has(l.target));
 
@@ -97,14 +109,15 @@ const between = (links: GraphLink[], ids: { has(id: string): boolean }) => links
  */
 export function around({ dots, lines }: DeskGraph, centre: string): Graph | null {
   const byId = new Map(dots.map((d) => [d.id, d]));
-  if (!byId.has(centre)) return null;
+  const start = dotId(byId, centre);
+  if (!byId.has(start)) return null;
   const all = toLinks(lines);
   const near = neighbours(all);
-  const cost = new Map([[centre, 0]]);
-  const waiting = [centre];
+  const cost = new Map([[start, 0]]);
+  const waiting = [start];
   for (let id = waiting.shift(); id !== undefined; id = waiting.shift()) {
     const here = cost.get(id)!;
-    if (here >= 2 || (byId.get(id)!.kind === 'work' && id !== centre && !near.get(centre)?.has(id))) continue;
+    if (here >= 2 || (byId.get(id)!.kind === 'work' && id !== start && !near.get(start)?.has(id))) continue;
     for (const next of near.get(id) ?? []) {
       const there = here + (byId.get(next)!.kind === 'task' ? 0 : 1);
       if (there >= (cost.get(next) ?? Infinity)) continue;
@@ -115,7 +128,7 @@ export function around({ dots, lines }: DeskGraph, centre: string): Graph | null
   const links = between(all, cost);
   // How far out each is drawn: lines from the middle, tasks counted.
   const seen = neighbours(links);
-  const step = new Map([[centre, 0]]);
+  const step = new Map([[start, 0]]);
   for (const [id, at] of step) for (const next of seen.get(id) ?? []) if (!step.has(next)) step.set(next, at + 1);
   return { nodes: dots.filter((d) => cost.has(d.id)).map((d) => ({ ...toNode(d), step: step.get(d.id)! })), links };
 }
