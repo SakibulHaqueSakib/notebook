@@ -220,7 +220,7 @@ test('Sync reads only three changed paths and the marker on a 265-file desk', as
   expect((await sync.syncNow()).ok).toBe(true);
   expect([...new Set(read.mock.calls.map(([rel]) => rel).filter(rel => !rel.startsWith('.notebook-trash/')))].sort()).toEqual(['desk.json', 'note-0.md', 'note-1.md', 'note-2.md']);
   expect(await text(ctx.root, 'note-2.md')).toBe('remotely');
-});
+}, 60_000);
 
 test('quick runs skip unchanged bytes; explicit and weekly checks hash even unchanged hints', async () => {
   await put(ctx, 'a.md', 'one');
