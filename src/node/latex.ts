@@ -8,7 +8,7 @@ import { constants } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import { homedir, platform } from 'node:os';
 import path from 'node:path';
-import { atomicWrite, readBytes } from './files';
+import { atomicWrite, readBytes, stateDir } from './files';
 import type { BuildProblem, DraftBuild, LatexEngine } from '../shared/types';
 
 const LIMIT = 120_000;
@@ -30,18 +30,38 @@ export async function findProgram(name: string): Promise<string | null> {
   return null;
 }
 
+const within = (parent: string, child: string) => child === parent || child.startsWith(parent + path.sep);
+const overlaps = (a: string, b: string) => within(a, b) || within(b, a);
+
+/** TeX Live uses bin/<system>; some installations have bin directly under their root. */
+export function texRoot(file: string, home: string): string {
+  const bin = path.dirname(file);
+  if (path.basename(bin) === 'bin') return path.dirname(bin);
+  const local = path.join(home, '.local');
+  if (within(local, file)) {
+    const [name] = path.relative(local, file).split(path.sep);
+    if (name && name !== 'bin') return path.join(local, name);
+  }
+  return path.resolve(file, '../../..');
+}
+
+export function allowedToolFolder(folder: string, home: string, protectedFolders: string[]): boolean {
+  return !within(folder, home) && ![...protectedFolders, path.join(home, '.config')].some(other => overlaps(folder, other));
+}
+
 /** Folders a build may see, read only. */
-async function toolFolders(latexmk: string): Promise<string[]> {
+async function toolFolders(latexmk: string, desk: string): Promise<string[]> {
   const home = homedir();
+  const real = (file: string) => fs.realpath(file).catch(() => path.resolve(file));
+  const protectedFolders = await Promise.all([stateDir(), desk, path.join(home, '.config')].flatMap(dir => [Promise.resolve(path.resolve(dir)), real(dir)]));
   const folders = ['/usr', '/bin', '/sbin', '/lib', '/lib32', '/lib64', '/opt', '/etc/alternatives', '/etc/fonts', '/etc/texmf',
     '/etc/papersize', '/etc/ld.so.cache', '/etc/perl', '/var/lib/texmf', path.join(home, 'texmf'), path.join(home, '.fonts'), path.join(home, '.local/share/fonts')];
-  // A TeX Live of one's own: `<root>/bin/<system>/latexmk`.
   for (const file of [latexmk, await fs.realpath(latexmk)]) {
-    const root = path.resolve(file, '../../..');
-    const own = root !== path.parse(root).root && !(home + path.sep).startsWith(root + path.sep);
-    if (own && !file.startsWith('/usr/')) folders.push(root);
+    if (!file.startsWith('/usr/')) folders.push(texRoot(file, home));
   }
-  return folders;
+  const allowed = (folder: string) => allowedToolFolder(folder, home, protectedFolders);
+  const checked = await Promise.all(folders.map(async folder => allowed(folder) && allowed(await real(folder))));
+  return folders.filter((_, i) => checked[i]);
 }
 
 const boxArgs = (folders: string[]) => ['--unshare-all', '--die-with-parent', '--new-session', '--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp',
@@ -87,6 +107,7 @@ export function parseLog(log: string, mainDir: string): BuildProblem[] {
 export interface BuildRequest {
   /** The linked folder. */
   folder: string;
+  desk: string;
   /** Relative to it. */
   main: string;
   engine: LatexEngine;
@@ -102,7 +123,7 @@ export interface BuildRequest {
 
 export class CannotBuild extends Error {}
 
-export async function makePdf({ folder, main, engine, subfolders, dir, pdf, signal, timeout = LIMIT }: BuildRequest): Promise<DraftBuild> {
+export async function makePdf({ folder, desk, main, engine, subfolders, dir, pdf, signal, timeout = LIMIT }: BuildRequest): Promise<DraftBuild> {
   const latexmk = await findProgram('latexmk');
   if (!latexmk) throw new CannotBuild('latexmk is not installed. Install TeX Live (or MiKTeX) to make PDFs.');
   if (!await findProgram(engine)) throw new CannotBuild(engine + ' is not installed.');
@@ -126,10 +147,11 @@ export async function makePdf({ folder, main, engine, subfolders, dir, pdf, sign
   const texBin = path.dirname(latexmk);
   const spawnEnv: NodeJS.ProcessEnv = bwrap ? {} : { ...process.env, ...env };
   if (bwrap) {
+    if (!allowedToolFolder(await fs.realpath(folder), homedir(), [await fs.realpath(desk), path.resolve(stateDir()), await fs.realpath(stateDir())])) throw new CannotBuild("Choose a folder outside the desk and the app’s own files.");
     command = bwrap;
     Object.assign(env, { openin_any: 'a', PATH: texBin + ':/usr/bin:/bin', HOME: home, TEXMFHOME: path.join(homedir(), 'texmf'), TEXMFVAR: path.join(home, 'var'), LANG: 'C.UTF-8' });
     spawnEnv.PATH = env.PATH;
-    commandArgs = [...boxArgs(await toolFolders(latexmk)), '--ro-bind', folder, folder, '--bind', out, out, '--bind', home, home,
+    commandArgs = [...boxArgs(await toolFolders(latexmk, desk)), '--ro-bind', folder, folder, '--bind', out, out, '--bind', home, home,
       '--chdir', cwd, '--clearenv', ...Object.entries(env).flatMap(([key, value]) => ['--setenv', key, value]), latexmk, ...args];
   } else {
     // Ensure latexmk finds pdflatex/bibtex when found in a fallback folder outside PATH.
