@@ -43,4 +43,9 @@ test('a name with another place takes it when its own is covered', () => {
   expect(fitting([name(0, 9), name(5, 1), { ...name(2, 0), must: true }], 14)).toHaveLength(3);
   // Not over what is to stay visible.
   expect(fitting([name(0, 9)], 14, [{ left: 10, right: 20, y: 5 }]).map((n) => n.y)).toEqual([-30]);
+  // A dot box keeps other names off it, but never blocks its own name; a must-show name still avoids other names.
+  const dot = { id: 'file1', left: 10, right: 24, top: -8, bottom: 8 };
+  expect(fitting([{ id: 'work1', ...name(0, 9) }], 14, [dot]).map((n) => n.y)).toEqual([-30]);
+  expect(fitting([{ id: 'file1', ...name(0, 9) }], 14, [dot]).map((n) => n.y)).toEqual([0]);
+  expect(fitting([{ id: 'a', left: 0, right: 50, y: 0, rank: 2, links: 9 }, { id: 'b', left: 0, right: 50, y: 0, rank: 2, links: 1, must: true, or: [{ y: -30 }, { y: 2 }] }], 14, [{ id: 'd', left: 10, right: 20, top: -38, bottom: -28 }]).map((n) => n.y)).toEqual([0, -30]);
 });

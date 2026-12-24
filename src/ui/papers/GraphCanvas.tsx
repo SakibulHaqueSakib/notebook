@@ -175,7 +175,9 @@ export function GraphCanvas(props: GraphCanvasProps) {
       let others = 0;
       for (const n of graph.nodes) if (!isNamed(n) && shown.has(n.id)) others++;
       const names = memory.camera.k >= NAMES_AT || others <= FEW;
-      const labels: { text: string; x: number; y: number; strong: boolean; alpha: number; rank: number; links: number; r: number; work: boolean }[] = [];
+      const isWorkGraph = latest.current.name !== 'papers';
+      const labels: { id: string; text: string; x: number; y: number; strong: boolean; alpha: number; rank: number; links: number; r: number; work: boolean }[] = [];
+      const obstacles: { id: string; left: number; right: number; top: number; bottom: number }[] = [];
       for (const node of graph.nodes) {
         if (!shown.has(node.id)) continue;
         const { x, y } = toScreen(places.get(node.id)!);
@@ -183,6 +185,7 @@ export function GraphCanvas(props: GraphCanvasProps) {
         const on = !lit || lit.has(node.id);
         const links = near.get(node.id)?.size ?? 0;
         const r = radius(node, links, memory.camera.k);
+        if (isWorkGraph && (node.kind === 'work' || others <= FEW)) obstacles.push({ id: node.id, left: x - r - 3, right: x + r + 3, top: y - r - 3, bottom: y + r + 3 });
         const alpha = !on ? 0.2 : node.faint && !lit ? 0.55 : 1;
         ctx.globalAlpha = alpha;
         ctx.lineWidth = 1.5;
@@ -238,7 +241,7 @@ export function GraphCanvas(props: GraphCanvasProps) {
         const strong = isNamed(node);
         if (strong || names || picked) {
           const rank = node.id === main || node.id === centre ? 0 : picked ? 1 : strong ? 2 : 3;
-          labels.push({ text: short(node.label, strong || node.paper ? 32 : 24), x, y: y + r + TEXT + (node.kind === 'work' && node.id === (tapped ?? focused) ? 4 : 0), strong, alpha, rank, links, r, work: node.kind === 'work' });
+          labels.push({ id: node.id, text: short(node.label, strong || node.paper ? 32 : 24), x, y: y + r + TEXT + (node.kind === 'work' && node.id === (tapped ?? visible(focused)) ? 4 : 0), strong, alpha, rank, links, r, work: node.kind === 'work' });
         }
       }
 
@@ -263,14 +266,17 @@ export function GraphCanvas(props: GraphCanvasProps) {
           const middle = y - r - TEXT / 1.6;
           return [at(x, y, text), at(x, y - 2 * r - TEXT - 5, text), at(x + r + 4, middle, text), at(x - r - 4, middle, text)];
         };
-        const all = label.work ? [...around(label.text), ...around(short(label.text, 16)), ...around(short(label.text, 10))] : [at(label.x, label.y, label.text)];
+        const all = label.work
+          ? [...around(label.text), ...around(short(label.text, 16)), ...around(short(label.text, 10))]
+          : isWorkGraph
+            ? around(label.text)
+            : [at(label.x, label.y, label.text)];
         // Not where the edge of the window cuts it, if there is another place.
         const whole = all.filter(({ left, right }) => left > 2 && right < width - 2);
         const [first, ...others] = whole.length ? whole : all;
         return { ...label, ...first!, or: others, must: label.work };
       });
-      const squares = labels.flatMap(({ work, x, y, r }) => (work ? [{ left: x - r, right: x + r, y: y - r - TEXT + 5 }] : []));
-      for (const label of fitting(boxes, TEXT + 2, squares)) {
+      for (const label of fitting(boxes, TEXT + 2, obstacles)) {
         ctx.font = font(label.strong);
         ctx.globalAlpha = label.alpha;
         ctx.fillStyle = colour(label.strong ? '--text-primary' : '--text-secondary');

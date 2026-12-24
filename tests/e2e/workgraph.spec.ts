@@ -100,12 +100,25 @@ for (const [name, size] of [['user', { works: 18, papers: 50, tasks: 20 }], ['bi
     await shot(`${name}-all`);
     await button('Board').click();
     await page.locator('[data-work="work-0"]').click();
+    if (name === 'user') await shot('user-work-page');
     const then = Date.now();
     await button('Graph').click();
     await expect(canvas()).toBeVisible();
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     console.log(name, 'one work item opened in', Date.now() - then, 'ms');
     await shot(`${name}-one`);
+    if (name === 'user') {
+      for (const look of ['calm', 'plain']) {
+        await page.evaluate((l) => (document.documentElement.dataset['look'] = l), look);
+        await shot(`user-one-${look}`);
+      }
+      await page.evaluate(() => delete document.documentElement.dataset['look']);
+      for (const width of [1000, 1600]) {
+        await page.setViewportSize({ width, height: 860 });
+        await page.waitForTimeout(200);
+        await shot(`user-one-${width}`);
+      }
+    }
   });
 }
 

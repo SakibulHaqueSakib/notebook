@@ -21,17 +21,34 @@ function ringsOf(nodes: GraphNode[]): number[] {
   }
 }
 
+export interface KeepBox {
+  id?: string;
+  left: number;
+  right: number;
+  y?: number;
+  top?: number;
+  bottom?: number;
+}
+
 /**
  * The names that cover no other, best rank first, then the most used. Rank 0 is always there. One with other
  * places or shorter words (`or`) takes the first that is free, and the last if none is
  * and it `must` be there. `kept`: what no name should cover.
  */
-export function fitting<T extends { left: number; right: number; y: number; rank: number; links: number; or?: Partial<T>[]; must?: boolean }>(names: T[], height: number, kept: { left: number; right: number; y: number }[] = []): T[] {
+export function fitting<T extends { id?: string; left: number; right: number; y: number; rank: number; links: number; or?: Partial<T>[]; must?: boolean }>(names: T[], height: number, kept: KeepBox[] = []): T[] {
   const taken: T[] = [];
-  const free = (name: T) => ![...kept, ...taken].some((t) => Math.abs(t.y - name.y) < height && t.left < name.right && name.left < t.right);
+  const hits = (a: T, b: KeepBox) => {
+    if (b.id && a.id === b.id) return false;
+    if (b.left >= a.right || a.left >= b.right) return false;
+    return b.top !== undefined && b.bottom !== undefined
+      ? b.top < a.y + 2 && a.y - height < b.bottom
+      : Math.abs((b.y ?? 0) - a.y) < height;
+  };
+  const clearOfNames = (name: T) => !taken.some((t) => hits(name, t));
+  const clear = (name: T) => clearOfNames(name) && !kept.some((k) => hits(name, k));
   for (const name of [...names].sort((a, b) => a.rank - b.rank || b.links - a.links)) {
     const places = [name, ...(name.or ?? []).map((other) => ({ ...name, ...other }))];
-    const place = places.find(free) ?? (!name.rank ? name : name.must ? places.at(-1) : null);
+    const place = places.find(clear) ?? (name.must || !name.rank ? places.find(clearOfNames) : undefined) ?? (!name.rank ? name : name.must ? places.at(-1) : null);
     if (place) taken.push(place);
   }
   return taken;
@@ -40,8 +57,8 @@ export function fitting<T extends { left: number; right: number; y: number; rank
 /** Work items push each other apart until the name under each has room. */
 function nameRoom(works: Dot[], dots: number): (alpha: number) => void {
   // A big graph is seen from further away, and its names stay the same size.
-  const far = Math.max(1, Math.sqrt(dots / 120));
-  const [wide, high] = [150 * far, 80 * far];
+  const far = Math.max(1, Math.sqrt(dots / 110));
+  const [wide, high] = [165 * far, 85 * far];
   return (alpha) => {
     works.forEach((a, i) => {
       for (const b of works.slice(i + 1)) {
@@ -50,7 +67,7 @@ function nameRoom(works: Dot[], dots: number): (alpha: number) => void {
         if (across <= 0 || down <= 0) continue;
         // The way that is shorter, as names are wide and low.
         const [axis, gap, way] = across / wide < down / high ? (['vx', across, dx] as const) : (['vy', down, dy] as const);
-        const by = gap * 0.5 * Math.max(alpha, 0.1) * (way < 0 ? -1 : 1);
+        const by = gap * 0.55 * Math.max(alpha, 0.12) * (way < 0 ? -1 : 1);
         a[axis] = (a[axis] ?? 0) - by;
         b[axis] = (b[axis] ?? 0) + by;
       }
