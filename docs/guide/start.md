@@ -127,10 +127,10 @@ Any note an agent reads can be sent to its AI provider. You can change this anyt
 
 ![Extras](img/first-run-extras.png)
 
-Two features need other programs. What is already on your computer is found and left alone. Tick what you want and click **Install and continue**; it goes on while you start to work, and **Settings → Extras** shows how far it is.
+Two features need other programs. What is already on your computer is found and left alone. Tick what you want and click **Install and continue**; it goes on while you start to work, and **Settings → Extras** shows how far it is. Click **Back** to change an earlier step, or **Skip** to install nothing now.
 
-- **LaTeX** makes the PDFs of your drafts. Ticked on Windows if you have none. Skip it if you do not write in LaTeX.
-- **Docling** reads full papers for AI agents. It is large (about 8 GB), so it is never ticked for you.
+- **LaTeX** makes the PDFs of your drafts (about a minute). Ticked on Windows if you have none. Skip it if you do not write in LaTeX.
+- **Docling** reads full papers for AI agents. It is large (about 8 GB, several minutes), so it is never ticked for you.
 
 ### Open your desk
 
