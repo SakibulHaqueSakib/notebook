@@ -53,6 +53,7 @@ export const bridge: Phone = {
   version: () => '0',
   open: () => false,
   zotero: () => false,
+  cancelRead: () => undefined,
   chooseDocuments: () => undefined,
   document: () => undefined,
   pick: () => undefined,

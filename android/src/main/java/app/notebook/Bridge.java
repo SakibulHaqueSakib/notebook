@@ -194,6 +194,9 @@ final class Bridge {
   }
 
   @JavascriptInterface
+  public void cancelRead(int id) { activity.documents.cancel(id); }
+
+  @JavascriptInterface
   public void chooseDocuments(int id) { activity.runOnUiThread(() -> activity.documents.choose(id)); }
 
   @JavascriptInterface

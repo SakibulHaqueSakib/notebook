@@ -26,6 +26,9 @@ final class Documents {
   private final MainActivity activity;
   private final ContentResolver resolver;
   private int picker;
+  private final Set<Integer> reads = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+  void cancel(int id) { reads.remove(id); }
 
   Documents(MainActivity activity) {
     this.activity = activity;
@@ -79,6 +82,7 @@ final class Documents {
   }
 
   void work(int id, String op, Uri uri, File local) {
+    if ("fetch".equals(op)) reads.add(id);
     new Thread(() -> {
       try {
         if ("release".equals(op)) {
@@ -98,11 +102,11 @@ final class Documents {
           if ("fetch".equals(op)) {
             try (InputStream in = resolver.openInputStream(uri)) {
               if (in == null) throw new IOException();
-              try (OutputStream out = new FileOutputStream(local)) { copy(id, in, out); }
+              try (OutputStream out = new FileOutputStream(local)) { copy(id, in, out, true); }
             }
           } else if ("store".equals(op)) {
             try (InputStream in = new FileInputStream(local); OutputStream out = truncate(uri)) {
-              copy(id, in, out);
+              copy(id, in, out, false);
             }
           } else break;
           reply(id, "", "");
@@ -110,7 +114,7 @@ final class Documents {
         }
       } catch (IOException | RuntimeException error) {
         if ("fetch".equals(op)) local.delete();
-      }
+      } finally { reads.remove(id); }
       reply(id, "", name(uri) + ": check the file and choose it again.");
     }).start();
   }
@@ -124,10 +128,11 @@ final class Documents {
     return out;
   }
 
-  private void copy(int id, InputStream in, OutputStream out) throws IOException {
+  private void copy(int id, InputStream in, OutputStream out, boolean reading) throws IOException {
     byte[] bytes = new byte[128 * 1024];
     long done = 0, next = 1024 * 1024;
     for (int n; (n = in.read(bytes)) != -1;) {
+      if (reading && !reads.contains(id)) throw new IOException();
       out.write(bytes, 0, n);
       done += n;
       if (done >= next) {

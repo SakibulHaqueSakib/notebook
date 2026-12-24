@@ -2,6 +2,7 @@ import type { Desk, Shell } from '../shared/types';
 
 declare global {
   interface Window {
+    phoneSync?: import('../shared/phoneSync').PhoneSync;
     desk?: Desk;
     shell?: Shell;
     /** Where a dropped file is on this computer (desktop app only). */

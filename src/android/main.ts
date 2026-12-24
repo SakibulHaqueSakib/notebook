@@ -14,6 +14,8 @@ import { isAllowedLink } from '../shared/links';
 import type { Desk, Problem, Result, Shell } from '../shared/types';
 import { readdir, readFile, rm } from './fs';
 import { phone } from './native';
+import { phoneSync } from './phoneSync';
+import { documentDone, documentProgress } from './documents';
 import { PhoneOneDriveAuth } from './onedrive';
 import { fileStorage } from './storage';
 import { argb } from './theme';
@@ -54,7 +56,10 @@ const oneDrive = clientId
   : undefined;
 let lifecycle: { resume(): Promise<void>; leave(): Promise<void>; online(): Promise<void> } | undefined;
 
+const documents = phoneSync(window.localStorage);
+Object.assign(window, { documentDone, documentProgress, phoneSync: documents.picker });
 const service = createDesk({
+  phoneBox: documents.box,
   who: 'user',
   oneDrive,
   onLifecycle: (triggers) => { lifecycle = triggers; },
@@ -69,6 +74,12 @@ window.addEventListener('pagehide', () => { void lifecycle?.leave(); });
 window.addEventListener('online', () => { void lifecycle?.online(); });
 const desk: Desk = {
   ...service,
+  async disconnectStorage() {
+    const wasBox = (await service.getSettings()).storage?.kind === 'box';
+    const result = await service.disconnectStorage();
+    if (result.ok && wasBox) await documents.forget();
+    return result;
+  },
   /** Made in the app's own folder, then handed to the place the user chose. */
   async saveCopy(file) {
     const made = await service.saveCopy(file);

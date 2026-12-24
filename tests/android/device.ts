@@ -14,7 +14,7 @@ export const disconnect = async () => { await device?.close().catch(() => undefi
 /** The app's page as it is, without bringing the app to the front. */
 export async function attach(): Promise<Page> {
   await disconnect();
-  device = (await _android.devices()).find((d) => d.serial() === serial)!;
+  device = (await _android.devices({ port: Number(process.env['ANDROID_ADB_SERVER_PORT'] ?? 5037) })).find((d) => d.serial() === serial)!;
   const page = await (await device.webView({ pkg: APP_ID })).page();
   page.setDefaultTimeout(10_000);
   return page;
