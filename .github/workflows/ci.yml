@@ -182,3 +182,82 @@ jobs:
           name: report-mac
           path: release-report/
           retention-days: 7
+
+  android:
+    if: inputs.release
+    runs-on: ubuntu-latest
+    # A failure here must not hold back Windows and Linux.
+    continue-on-error: ${{ inputs.release == true }}
+    timeout-minutes: 20
+    steps:
+      - name: Check signing secrets
+        id: sign
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Android signing secrets are not set; skipping Android release build."
+          fi
+      - uses: actions/checkout@v7
+        if: steps.sign.outputs.ready == 'true'
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        if: steps.sign.outputs.ready == 'true'
+        with:
+          node-version: 22.24.0
+          cache: npm
+      - name: Install
+        if: steps.sign.outputs.ready == 'true'
+        shell: bash
+        run: mkdir -p ci-results && npm ci 2>&1 | tee -a ci-results/run.log
+      - name: Android SDK
+        if: steps.sign.outputs.ready == 'true'
+        shell: bash
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" "platforms;android-36" "build-tools;36.0.0" >/dev/null 2>&1 || "$sdkmanager" "platforms;android-36" "build-tools;36.0.0" 2>&1 | tee -a ci-results/run.log
+      - name: Build signed APK
+        if: steps.sign.outputs.ready == 'true'
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          bash scripts/android.sh release 2>&1 | tee -a ci-results/run.log
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose release/*.apk 2>&1 | tee -a ci-results/run.log
+      - uses: actions/upload-artifact@v7
+        if: steps.sign.outputs.ready == 'true'
+        with:
+          name: installers-Android
+          path: release/*.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Save release report
+        if: always() && inputs.release
+        shell: bash
+        run: |
+          mkdir -p release-report
+          if [ "${{ steps.sign.outputs.ready }}" != "true" ]; then
+            printf 'skipped\n' > release-report/status.txt
+          else
+            printf '%s\n' "${{ job.status }}" > release-report/status.txt
+            if [ "${{ job.status }}" != success ] && [ -f ci-results/run.log ]; then
+              cp ci-results/run.log release-report/run.log
+            fi
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always() && inputs.release
+        with:
+          name: report-android
+          path: release-report/
+          retention-days: 7

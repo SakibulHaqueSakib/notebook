@@ -4,8 +4,16 @@ plugins { id 'com.android.application' version '9.5.3' }
 // Name, id and version come from the same places as on the desktop.
 def appTs = file('../src/shared/app.ts').text
 def constant = { key -> (appTs =~ /${key} = '([^'\n]+)'/)[0][1] }
-def release = new groovy.json.JsonSlurper().parse(file('../package.json')).version
-def (major, minor, patch) = release.tokenize('.-').take(3)*.toInteger()
+def appVersion = new groovy.json.JsonSlurper().parse(file('../package.json')).version
+def (major, minor, patch) = appVersion.tokenize('.-').take(3)*.toInteger()
+
+def signEnv = { name -> providers.environmentVariable(name).orNull?.trim() ?: '' }
+def keystoreB64 = signEnv('ANDROID_KEYSTORE_BASE64')
+def keystorePassword = signEnv('ANDROID_KEYSTORE_PASSWORD')
+def keyAliasName = signEnv('ANDROID_KEY_ALIAS')
+def keyPasswordValue = signEnv('ANDROID_KEY_PASSWORD')
+def hasSigning = [keystoreB64, keystorePassword, keyAliasName, keyPasswordValue].every { !it.isEmpty() }
+def keystoreFile = layout.buildDirectory.file('tmp/release-signing.jks')
 
 android {
   namespace = 'app.notebook'
@@ -15,8 +23,23 @@ android {
     minSdk = 30
     targetSdk = 36
     versionCode = major * 10000 + minor * 100 + patch
-    versionName = release
+    versionName = appVersion
     resValue 'string', 'app_name', constant('APP_NAME')
+  }
+  if (hasSigning) {
+    signingConfigs {
+      create('release') {
+        storeFile = keystoreFile.get().asFile
+        storePassword = keystorePassword
+        keyAlias = keyAliasName
+        keyPassword = keyPasswordValue
+      }
+    }
+    buildTypes {
+      release {
+        signingConfig = signingConfigs.getByName('release')
+      }
+    }
   }
   buildFeatures { resValues = true }
   compileOptions {
@@ -25,4 +48,20 @@ android {
   }
   sourceSets { main { assets.srcDirs = ['../out/android'] } }
   lint { abortOnError = true }
+}
+
+if (hasSigning) {
+  def writeKeystore = tasks.register('writeReleaseKeystore') {
+    def out = keystoreFile
+    def raw = keystoreB64
+    outputs.file(out)
+    doLast {
+      def f = out.get().asFile
+      f.parentFile.mkdirs()
+      f.bytes = Base64.mimeDecoder.decode(raw)
+    }
+  }
+  tasks.matching { it.name in ['validateSigningRelease', 'packageRelease'] }.configureEach {
+    dependsOn(writeKeystore)
+  }
 }

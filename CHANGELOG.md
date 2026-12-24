@@ -19,6 +19,7 @@ All notable changes to Notebook are listed here.
 - **Settings → Your desk**: where the desk folder is, **Open folder**, **Move desk…** and **Open another desk…** (new, on this computer, or synced). Your other settings stay.
 - Moving or making a desk inside a git repository or a cloud-synced folder is said first.
 - Turn selected text in a draft PDF or source file into an edit or a note with a link back to the words. Bring in highlights and comments from a marked-up PDF, or cite a paper and its highlights from your desk.
+- Android release signing: builds a signed `.apk` when the four `ANDROID_KEYSTORE_*` secrets are set, attaches it in GitHub releases (skipping quietly without them), and lists it in release notes. See [Android release signing](docs/android-signing.md).
 
 ### Changed
 
@@ -38,6 +39,7 @@ All notable changes to Notebook are listed here.
 - A note you type in while a sync runs is sent with its newest words. If a sync has to leave something for the next run, removals wait for that run too, so a renamed note or the highlights of a paper cannot go missing in between.
 - **Keep both** gives the second note a title of its own, also when its title is not its file name.
 - The time of the last sync stays when you change **When to sync**.
+- Android dark mode: **Same as system**, **Light**, and **Dark** in Settings work reliably with matching status and navigation bar colours (including Light mode when the phone is in dark mode).
 
 ## 0.2.1 — 2026-12-24
 
