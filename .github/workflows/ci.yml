@@ -6,6 +6,11 @@ on:
     branches: [main, mac, windows]
   pull_request:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      release:
+        type: boolean
+        default: false
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -19,23 +24,32 @@ env:
 
 jobs:
   linux:
-    if: github.event_name != 'push' || github.ref_name == 'main'
+    if: inputs.release || github.event_name != 'push' || github.ref_name == 'main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 22.24.0
           cache: npm
-      - run: npm ci
-      - run: ./check.sh
+      - name: Install
+        shell: bash
+        run: mkdir -p ci-results && npm ci 2>&1 | tee -a ci-results/run.log
+      - name: Check
+        shell: bash
+        run: ./check.sh 2>&1 | tee -a ci-results/run.log
       - name: End-to-end
         # Ubuntu blocks the user namespaces the Chromium sandbox needs.
+        shell: bash
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          npm run e2e
-      - run: npm run dist
+          npm run e2e 2>&1 | tee -a ci-results/run.log
+      - name: Package
+        shell: bash
+        run: npm run dist 2>&1 | tee -a ci-results/run.log
       - uses: actions/upload-artifact@v7
         with:
           name: installers-Linux
@@ -44,30 +58,67 @@ jobs:
             release/*.deb
           if-no-files-found: error
           retention-days: 7
+      - name: Save release report
+        if: always() && inputs.release
+        shell: bash
+        run: |
+          mkdir -p release-report
+          printf '%s\n' "${{ job.status }}" > release-report/status.txt
+          if [ "${{ job.status }}" != success ] && [ -f ci-results/run.log ]; then
+            cp ci-results/run.log release-report/run.log
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always() && inputs.release
+        with:
+          name: report-linux
+          path: release-report/
+          retention-days: 7
 
   windows:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref_name == 'windows')
+    if: inputs.release || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref_name == 'windows')
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 22.24.0
           cache: npm
-      - run: npm ci
-      - run: ./check.sh
+      - name: Install
         shell: bash
-      - run: npm run dist
+        run: mkdir -p ci-results && npm ci 2>&1 | tee -a ci-results/run.log
+      - name: Check
+        shell: bash
+        run: ./check.sh 2>&1 | tee -a ci-results/run.log
+      - name: Package
+        shell: bash
+        run: npm run dist 2>&1 | tee -a ci-results/run.log
       - uses: actions/upload-artifact@v7
         with:
           name: installers-Windows
           path: release/*.exe
           if-no-files-found: error
           retention-days: 7
+      - name: Save release report
+        if: always() && inputs.release
+        shell: bash
+        run: |
+          mkdir -p release-report
+          printf '%s\n' "${{ job.status }}" > release-report/status.txt
+          if [ "${{ job.status }}" != success ] && [ -f ci-results/run.log ]; then
+            cp ci-results/run.log release-report/run.log
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always() && inputs.release
+        with:
+          name: report-windows
+          path: release-report/
+          retention-days: 7
 
   mac:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref_name == 'mac')
+    if: inputs.release || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref_name == 'mac')
     runs-on: macos-latest
     timeout-minutes: 20
     # Only to write the branch ci-results-mac.
@@ -111,3 +162,18 @@ jobs:
           git add -A
           git -c user.name=ci -c user.email=ci@example.invalid commit -qm "macOS run $GITHUB_RUN_NUMBER of $GITHUB_SHA"
           git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" ci-results-mac
+      - name: Save release report
+        if: always() && inputs.release
+        shell: bash
+        run: |
+          mkdir -p release-report
+          printf '%s\n' "${{ job.status }}" > release-report/status.txt
+          if [ "${{ job.status }}" != success ] && [ -f ci-results/run.log ]; then
+            cp ci-results/run.log release-report/run.log
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always() && inputs.release
+        with:
+          name: report-mac
+          path: release-report/
+          retention-days: 7

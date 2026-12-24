@@ -1,0 +1,109 @@
+# Pushing a tag vX.Y.Z builds and tests Linux, Windows and macOS, then publishes one GitHub
+# release if all three pass. A short summary (and any failed job log) goes to ci-results-release.
+name: release
+on:
+  push:
+    tags: ['v*']
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check tag matches package.json and CHANGELOG.md
+        shell: bash
+        run: |
+          mkdir -p ci-results
+          bash scripts/release.sh check "$GITHUB_REF_NAME" 2>&1 | tee ci-results/run.log
+      - name: Save release report
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p release-report
+          printf '%s\n' "${{ job.status }}" > release-report/status.txt
+          if [ "${{ job.status }}" != success ] && [ -f ci-results/run.log ]; then
+            cp ci-results/run.log release-report/run.log
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: report-check
+          path: release-report/
+          retention-days: 7
+
+  build:
+    needs: check
+    uses: ./.github/workflows/ci.yml
+    with:
+      release: true
+    permissions:
+      # Ceiling for ci.yml's mac job (writes ci-results-mac); linux and windows stay contents: read.
+      contents: write
+
+  release:
+    needs: [check, build]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Download installers
+        id: download
+        if: success() && needs.check.result == 'success' && needs.build.result == 'success'
+        uses: actions/download-artifact@v8
+        with:
+          pattern: installers-*
+          path: release-files
+          merge-multiple: true
+      - name: Create or update release
+        id: publish
+        if: success() && needs.check.result == 'success' && needs.build.result == 'success'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          {
+            bash scripts/release.sh notes "$GITHUB_REF_NAME" release-files release-notes.md &&
+            bash scripts/release.sh publish "$GITHUB_REF_NAME" release-files release-notes.md
+          } 2>&1 | tee release.log
+      - name: Download job reports
+        if: always()
+        uses: actions/download-artifact@v8
+        with:
+          pattern: report-*
+          path: release-reports
+      - name: Leave result on ci-results-release
+        if: always()
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+          CHECK_RESULT: ${{ needs.check.result }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          DOWNLOAD_OUTCOME: ${{ steps.download.outcome }}
+          PUBLISH_OUTCOME: ${{ steps.publish.outcome }}
+        run: |
+          mkdir -p release-reports
+          if [ -f release.log ]; then cp release.log release-reports/release.log; fi
+          release_status="$PUBLISH_OUTCOME"
+          if [ "$DOWNLOAD_OUTCOME" = failure ]; then release_status=failure; fi
+          bash scripts/release.sh report "$GITHUB_REF_NAME" release-reports release-files ci-results-release "$release_status"
+          cd ci-results-release
+          git init -q -b ci-results-release
+          git add -A
+          git -c user.name=ci -c user.email=ci@example.invalid commit -qm "release $GITHUB_REF_NAME run $GITHUB_RUN_NUMBER of $GITHUB_SHA"
+          git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" ci-results-release
