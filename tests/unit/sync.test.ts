@@ -137,9 +137,9 @@ test('a changed remote version moved during replacement is retained', async () =
   expect(await fs.readFile(path.join(remoteRoot, '.notebook-trash', hashBytes(bytes('racing'))), 'utf8')).toBe('racing');
 });
 
-test('slow listing reads run six at a time and report scan progress', async () => {
+test('slow storage reads leave a file thread available and report scan progress', async () => {
   await fs.writeFile(path.join(remoteRoot, 'desk.json'), marker);
-  for (let i = 0; i < 12; i++) await fs.writeFile(path.join(remoteRoot, 'file' + i + '.md'), 'invented ' + i);
+  for (let i = 0; i < 4; i++) await fs.writeFile(path.join(remoteRoot, 'file' + i + '.md'), 'invented ' + i);
   const folder = new FolderRemote(remoteRoot);
   let active = 0;
   let peak = 0;
@@ -150,7 +150,7 @@ test('slow listing reads run six at a time and report scan progress', async () =
       active++;
       peak = Math.max(peak, active);
       try {
-        await new Promise(resolve => setTimeout(resolve, 2));
+        if (rel !== 'desk.json') await new Promise(resolve => setTimeout(resolve, 2000));
         return await folder.read(rel);
       } finally { active--; }
     },
@@ -162,9 +162,9 @@ test('slow listing reads run six at a time and report scan progress', async () =
     if (phase === 'scan') progress.push(done);
   } });
   expect((await sync.previewStorage(target())).ok).toBe(true);
-  expect(peak).toBe(6);
-  expect(progress).toEqual([6, 12, 13]);
-});
+  expect(peak).toBe(3);
+  expect(progress).toEqual([3, 5]);
+}, 15_000);
 
 test('a save does not wait while remote publication hangs', async () => {
   await put(ctx, 'a.md', 'base');

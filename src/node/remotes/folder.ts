@@ -17,7 +17,7 @@ export interface Remote {
   list(): Promise<string[]>;
   recover?(): Promise<void>;
   identity?(): Promise<string>;
-  hints?(names: string[]): Promise<Record<string, string>>;
+  hints?(names: string[], fromListing?: boolean): Promise<Record<string, string>>;
   read(rel: string): Promise<RemoteFile | null>;
   confirmMissing?(rel: string): Promise<boolean>;
   /** Preserve any replaced bytes before publishing. Return false if the expected version changed. */
@@ -68,14 +68,35 @@ export function checkFileNames(names: string[]): void {
   checkNames(names);
   checkFileFolder(names);
 }
-export async function listFolder(root: string, allowClashes = false): Promise<string[]> {
+// Leave a thread free in Node's default four-thread pool for local work.
+export const FOLDER_BATCH_SIZE = 3;
+const fileHint = (stat: { size: number; mtimeMs: number }) => stat.size + ':' + stat.mtimeMs;
+export async function listFolder(root: string, allowClashes = false, hints?: Map<string, string>): Promise<string[]> {
   const rootStat = await fs.lstat(root);
   if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) throw new Error('Invalid storage folder');
   const files: string[] = [];
   const dirs = [''];
   const names: string[] = [];
-  while (dirs.length) {
-    const batch = dirs.splice(0, 6);
+  if (hints) {
+    // readdir with Dirents can enqueue unbounded stats on mounts without entry types.
+    for (const dir of dirs) {
+      const folder = dir ? await safePath(root, dir) : root;
+      const children = (await fs.readdir(folder)).map(entry => dir ? dir + '/' + entry : entry)
+        .filter(rel => !ignoredPath(rel));
+      for (let i = 0; i < children.length; i += FOLDER_BATCH_SIZE) {
+        await Promise.all(children.slice(i, i + FOLDER_BATCH_SIZE).map(async rel => {
+          validateRelative(rel);
+          const stat = await fs.lstat(path.join(root, rel));
+          names.push(rel);
+          if (stat.isSymbolicLink()) throw new Error('Symbolic link: ' + rel);
+          if (stat.isDirectory()) dirs.push(rel);
+          else if (stat.isFile()) { files.push(rel); hints.set(rel, fileHint(stat)); }
+          else throw new Error('Special file: ' + rel);
+        }));
+      }
+    }
+  } else while (dirs.length) {
+    const batch = dirs.splice(0, FOLDER_BATCH_SIZE);
     await Promise.all(batch.map(async dir => {
       const folder = dir ? await safePath(root, dir) : root;
       for (const entry of await fs.readdir(folder, { withFileTypes: true })) {
@@ -101,18 +122,31 @@ export class FolderRemote implements Remote {
   constructor(readonly root: string, private readonly afterStep?: (step: string) => void | Promise<void>) {
     this.id = 'folder:' + path.resolve(root);
   }
-  async list(): Promise<string[]> { return listFolder(this.root, true); }
+  private listing = new Map<string, string>();
+  async list(): Promise<string[]> {
+    const hints = new Map<string, string>();
+    const names = await listFolder(this.root, true, hints);
+    this.listing = hints;
+    return names;
+  }
   async identity(): Promise<string> {
     const stat = await fs.lstat(this.root);
     if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error('Invalid storage folder');
     return this.id + ':' + stat.dev + ':' + stat.ino;
   }
-  async hints(names: string[]): Promise<Record<string, string>> {
-    return Object.fromEntries(await Promise.all(names.map(async rel => {
-      const stat = await fs.lstat(await safePath(this.root, rel));
-      if (!stat.isFile() || stat.isSymbolicLink()) throw new Error('Not a file: ' + rel);
-      return [rel, stat.size + ':' + stat.mtimeMs] as const;
-    })));
+  async hints(names: string[], fromListing = false): Promise<Record<string, string>> {
+    if (fromListing && names.every(rel => this.listing.has(rel))) {
+      return Object.fromEntries(names.map(rel => [rel, this.listing.get(rel)!]));
+    }
+    const hints: [string, string][] = [];
+    for (let i = 0; i < names.length; i += FOLDER_BATCH_SIZE) {
+      hints.push(...await Promise.all(names.slice(i, i + FOLDER_BATCH_SIZE).map(async rel => {
+        const stat = await fs.lstat(await safePath(this.root, rel));
+        if (!stat.isFile() || stat.isSymbolicLink()) throw new Error('Not a file: ' + rel);
+        return [rel, fileHint(stat)] as [string, string];
+      })));
+    }
+    return Object.fromEntries(hints);
   }
   async read(rel: string): Promise<RemoteFile | null> { return readBytes(this.root, rel); }
 

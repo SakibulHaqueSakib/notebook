@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { platform } from 'node:os';
 import { atomicWrite, deskStateDir, emptyFolder, hashBytes, isMissing, readBytes, replaceFile, removeFile, withLock } from './files';
 import type { FileContext } from './files';
-import { checkFileFolder, checkFileNames, checkNames, conflictPath, FolderRemote, listFolder, nameClashes } from './remotes/folder';
+import { checkFileFolder, checkFileNames, checkNames, conflictPath, FOLDER_BATCH_SIZE, FolderRemote, listFolder, nameClashes } from './remotes/folder';
 import type { Remote, RemoteFile } from './remotes/folder';
 import { closeFence, kindOf, parseNote, setProperty } from '../core/notes';
 import { removalLimit, syncPlan } from '../core/syncPlan';
@@ -36,7 +36,7 @@ function unwrap<T>(result: Result<T>): T {
 function message(cause: unknown): string { return cause instanceof Error ? cause.message : 'Sync failed'; }
 
 /** Slow mounts gain from several files at once. A phone does not, and has no room for them. */
-const AT_ONCE = platform() === 'android' ? 1 : 6;
+const AT_ONCE = platform() === 'android' ? 1 : FOLDER_BATCH_SIZE;
 async function parallel<T, U>(items: T[], fn: (item: T) => Promise<U>, progress?: (completed: number, total: number) => void): Promise<U[]> {
   const result: U[] = [];
   for (let i = 0; i < items.length; i += AT_ONCE) {
@@ -170,7 +170,7 @@ export async function downloadDesk(remote: Remote, folder: string, copied?: Reco
       });
       if (files.get('desk.json')?.version !== marker.version) return error('Storage desk changed.', 'changed');
       const checkedNames = await remote.list();
-      const hints = copied ? undefined : await remote.hints?.(checkedNames);
+      const hints = copied ? undefined : await remote.hints?.(checkedNames, true);
       const checked = await snapshot(checkedNames, rel => readRemote(remote, rel));
       if (checked.size !== files.size || [...files].some(([rel, file]) => checked.get(rel)?.version !== file.version) ||
           (await remote.identity?.() ?? remote.id) !== identity ||
@@ -303,7 +303,7 @@ export class SyncService {
     }
     const readableRemote = names.filter(rel => !clashing.has(rel));
     const readableLocal = localNames.filter(rel => !clashing.has(rel));
-    const hints = await remote.hints?.(readableRemote);
+    const hints = await remote.hints?.(readableRemote, true);
     const full = force;
     const local = ctx ? await snapshot(readableLocal, rel => readBytes(ctx.root, rel)) : new Map<string, RemoteFile>();
     const entries = await parallel(readableRemote, async rel => {
