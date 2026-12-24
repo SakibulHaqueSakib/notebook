@@ -498,6 +498,10 @@ export interface ZoteroReading {
   /** Newest first, one entry per merged paper. */
   opened: { ref: ZoteroRef; at: IsoDateTime }[];
   open: ZoteroRef[];
+  /** Merged copy groups (more than one ref) for papers in `opened` or `open`. */
+  copies?: ZoteroRef[][];
+  /** Open papers not in the last Check Zotero snapshot (added since). */
+  unseenOpen?: number;
 }
 
 export interface ZoteroStatus {

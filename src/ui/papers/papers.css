@@ -17,17 +17,64 @@ button.tree-twist { cursor: pointer; }
 .tree-twist svg { transform: rotate(-90deg); }
 .tree-twist[aria-label^='Close'] svg { transform: none; }
 
-.papers-sort {
+.papers-toolbar {
+  justify-content: flex-start;
+  gap: var(--space-2) var(--space-3);
+}
+.papers-toolbar-filters {
   display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.papers-toolbar-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--border-subtle);
+  flex: none;
+}
+.papers-toolbar-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  flex: 1 1 320px;
+  justify-content: flex-end;
+  min-width: 0;
+}
+.papers-toolbar-tools .papers-search {
+  flex: 1 1 180px;
+  min-width: 150px;
+  max-width: 340px;
+  width: auto;
+}
+html.phone .papers-toolbar-tools {
+  flex-basis: 100%;
+  justify-content: stretch;
+}
+html.phone .papers-toolbar-tools .papers-search {
+  max-width: none;
+  width: 100%;
+}
+.papers-sort {
+  display: inline-flex;
   align-items: center;
   gap: var(--space-2);
   color: var(--text-secondary);
   font-size: var(--text-sm);
+  white-space: nowrap;
+  flex: none;
 }
-.papers-sort .select { width: auto; }
+.papers-sort .select {
+  width: auto;
+  height: 28px;
+  padding: 0 8px;
+}
+html:not(.phone) .papers-toolbar .btn-sm { height: 28px; }
 
 /* Long lists: rows out of sight are not laid out. */
 .paper-row { content-visibility: auto; contain-intrinsic-size: auto 72px; }
+.papers-more { display: flex; justify-content: center; padding: var(--space-3) 0 var(--space-5); }
 .paper-row-title, .side-row-title { overflow-wrap: anywhere; }
 
 /* The status glyphs, without the pill around them. */

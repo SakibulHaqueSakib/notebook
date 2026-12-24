@@ -34,7 +34,7 @@ import { bringCopy, countRestore, previewCopy, saveCopy } from './copies';
 import * as zotero from './zotero';
 import * as vaultImport from './vaultImport';
 import type { ZoteroSnapshot } from './zotero';
-import type { StorageTarget, ZoteroStatus } from '../shared/types';
+import type { StorageTarget, ZoteroReading, ZoteroStatus } from '../shared/types';
 
 const ok = <T>(value: T): Result<T> => ({ ok: true, value });
 const fail = (code: ProblemCode, message: string): Result<never> => ({ ok: false, problem: { code, message } });
@@ -111,6 +111,7 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange, trash }: 
   let zoteroFolder: string | null = null;
   let zoteroProblem: ZoteroStatus['problem'] = null;
   let reading: { folder: string; result: Promise<Result<ZoteroStatus>> } | null = null;
+  let lightRead: { folder: string; generation: number; result: Promise<Result<ZoteroReading>> } | null = null;
   // Imports go one at a time, each with its own fresh read of Zotero.
   let imports: Promise<unknown> = Promise.resolve();
   function inTurn<T>(fn: () => Promise<T>): Promise<T> {
@@ -990,10 +991,28 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange, trash }: 
       return result;
     },
     async getZoteroReading() {
-      const folder = (await readSettings()).zoteroFolder;
+      let folder = (await readSettings()).zoteroFolder;
       if (!folder) return fail('zoteroMissing', 'Choose a Zotero folder.');
-      const result = await zotero.getZoteroReading(folder);
-      return (await readSettings()).zoteroFolder === folder ? result : changed();
+      while (lightRead) {
+        if (lightRead.folder === folder && lightRead.generation === zoteroGeneration) return lightRead.result;
+        await lightRead.result.catch(() => null);
+        folder = (await readSettings()).zoteroFolder;
+        if (!folder) return fail('zoteroMissing', 'Choose a Zotero folder.');
+      }
+      const generation = zoteroGeneration;
+      const run = (async (): Promise<Result<ZoteroReading>> => {
+        const result = await zotero.getZoteroReading(folder);
+        if ((await readSettings()).zoteroFolder !== folder) return changed();
+        if (!result.ok || !snapshot || snapshot.folder !== folder) return result;
+        const copyMap = new Map(result.value.copies?.map(group => [zoteroKey(group[0]!), group]) ?? []);
+        const unseenOpen = result.value.open.filter(ref => {
+          const group = copyMap.get(zoteroKey(ref)) ?? [ref];
+          return !group.some(copy => snapshot!.copiesByKey.has(zoteroKey(copy)));
+        }).length;
+        return unseenOpen ? ok({ ...result.value, unseenOpen }) : result;
+      })().finally(() => { if (lightRead?.result === run) lightRead = null; });
+      lightRead = { folder, generation, result: run };
+      return run;
     },
     async listZoteroCollections() { return snapshot ? zotero.listZoteroCollections(snapshot) : []; },
     async listZoteroPapers(collection) {

@@ -45,7 +45,7 @@ test.afterEach(async () => {
 
 test('Zotero reading order and saved tabs work across lists and visits', async () => {
   const sort = page.getByRole('combobox', { name: 'Sort' });
-  const tabs = page.getByRole('checkbox', { name: 'Open in Zotero' });
+  const tabs = page.locator('.papers-toolbar').getByRole('button', { name: 'Open in Zotero', exact: true });
   const titles = page.locator('.paper-row-title');
   await sort.selectOption({ label: 'Recently opened in Zotero' });
   await expect(row(FIRST).getByText('Opened yesterday')).toBeVisible();
@@ -54,7 +54,9 @@ test('Zotero reading order and saved tabs work across lists and visits', async (
   await expect(titles.nth(1)).toHaveText(FIRST);
   await expect(titles).toHaveCount(21);
   await expect(row(UNREAD).getByText(/^Opened today /)).toBeVisible();
-  await tabs.press('Space');
+  await tabs.focus();
+  await page.keyboard.press('Space');
+  await expect(tabs).toHaveAttribute('aria-pressed', 'true');
   await expect(titles).toHaveCount(2);
   await expect(page.getByText('Zotero is closed. These were open when it closed.')).toBeVisible();
   await page.getByRole('searchbox', { name: 'Filter papers' }).fill('field sensors');
@@ -63,7 +65,7 @@ test('Zotero reading order and saved tabs work across lists and visits', async (
   await expect(titles.first()).toHaveText(UNREAD);
   await nav(/^Tasks/);
   await nav(/^Papers/);
-  await expect(tabs).toBeChecked();
+  await expect(tabs).toHaveAttribute('aria-pressed', 'true');
   await expect(sort).toHaveValue('recent');
   await tree().getByRole('button', { name: /^My papers/ }).click();
   await expect(titles).toHaveText([FIRST]);
@@ -89,6 +91,154 @@ test('focus and Check Zotero refresh reading without a timer or a full check on 
   await expect(row(FIRST).getByText('Open in Zotero', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Check Zotero' }).click();
   await expect(row(FIRST).getByText('Open in Zotero', { exact: true })).toHaveCount(0);
+});
+
+test('Open in Zotero handles loading, rapid focus, unseen papers, group copies and no-Zotero desks', async () => {
+  // 1. Filter on while nothing has been read yet must not flash "No paper matches."
+  await app.evaluate(({ ipcMain }) => {
+    let calls = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    Object.assign(globalThis, { readingCalls: () => calls, releaseReading: release });
+    ipcMain.removeHandler('desk:getZoteroReading');
+    ipcMain.handle('desk:getZoteroReading', async () => {
+      calls++;
+      await gate;
+      return {
+        ok: true,
+        value: {
+          running: true,
+          recorded: true,
+          opened: [{ ref: { groupId: 42, key: 'GROUP999' }, at: new Date().toISOString() }],
+          open: [{ groupId: 42, key: 'GROUP999' }, { groupId: null, key: 'ADDED999' }],
+          copies: [[{ groupId: 42, key: 'GROUP999' }, { groupId: null, key: 'ITEM1000' }]],
+          unseenOpen: 1,
+        },
+      };
+    });
+  });
+  await page.evaluate(() => {
+    localStorage.setItem('notebook:papers:open', 'true');
+    localStorage.setItem('notebook:papers:recent', 'true');
+  });
+  await nav(/^Tasks/);
+  await nav(/^Papers/);
+  await expect(page.getByText('Loading…')).toBeVisible();
+  await expect(page.getByText('No paper matches.')).toHaveCount(0);
+
+  // 2. Rapid focus events while a read is running do not start extra reads.
+  await page.evaluate(() => {
+    for (let i = 0; i < 5; i++) window.dispatchEvent(new Event('focus'));
+  });
+  await page.waitForTimeout(100);
+  expect(await app.evaluate(() => (globalThis as unknown as { readingCalls: () => number }).readingCalls())).toBe(1);
+
+  // 3. Release reading: group copy alias matches FIRST (ITEM1000) and unseen open paper tells user to press Check Zotero.
+  await app.evaluate(() => (globalThis as unknown as { releaseReading: () => void }).releaseReading());
+  await expect(row(FIRST)).toBeVisible();
+  await expect(page.getByText('1 open paper was added in Zotero since the last check. Press Check Zotero to include it.')).toBeVisible();
+
+  // 4. Desk without Zotero ignores saved open/recent/All of Zotero choices and still shows desk papers.
+  await app.evaluate(({ ipcMain }) => {
+    ipcMain.removeHandler('desk:getZoteroStatus');
+    ipcMain.handle('desk:getZoteroStatus', () => ({ folder: null, checkedAt: null, papersWithNewNotes: 0, problem: null }));
+    ipcMain.removeHandler('desk:listZoteroCollections');
+    ipcMain.handle('desk:listZoteroCollections', () => []);
+  });
+  await page.evaluate(() => localStorage.setItem('notebook:papers:view', 'zotero'));
+  await nav(/^Tasks/);
+  await nav(/^Papers/);
+  await expect(page.getByRole('heading', { level: 1, name: 'My papers' })).toBeVisible();
+  await expect(row(FIRST)).toBeVisible();
+  await expect(page.getByText('No paper matches.')).toHaveCount(0);
+});
+
+test('1,500 papers in All of Zotero stay quick to open, sort and search', async () => {
+  const many = Array.from({ length: 1500 }, (_, i) => ({
+    ref: { groupId: null, key: `BIG${String(i).padStart(5, '0')}` },
+    title: `Invented study ${i} on calibration drift and field probes`,
+    authors: [`Author ${i % 40}`, `Coauthor ${i % 17}`],
+    year: 2010 + (i % 17),
+    venue: `Journal of Measurements ${i % 12}`,
+    doi: `10.1234/big.${i}`,
+    citekey: `author${i}`,
+    paperId: null,
+    status: i % 5 === 0 ? 'reading' : null,
+    hasNotes: false,
+    newNotes: false,
+    annotationCount: 0,
+    link: `zotero://select/library/items/BIG${String(i).padStart(5, '0')}`,
+  }));
+  const reading = {
+    ok: true,
+    value: {
+      running: true,
+      recorded: true,
+      opened: many.slice(0, 600).map((p, i) => ({
+        ref: p.ref,
+        at: new Date(Date.now() - (600 - i) * 60_000).toISOString(),
+      })),
+      open: [many[599]!.ref, many[598]!.ref],
+    },
+  };
+  await app.evaluate(({ ipcMain }, payload) => {
+    ipcMain.removeHandler('desk:listZoteroPapers');
+    ipcMain.handle('desk:listZoteroPapers', () => payload.many);
+    ipcMain.removeHandler('desk:getZoteroReading');
+    ipcMain.handle('desk:getZoteroReading', () => payload.reading);
+  }, { many, reading });
+
+  const measure = async (name: string, act: () => Promise<unknown>) => {
+    const start = Date.now();
+    await act();
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const ms = Date.now() - start;
+    console.log(`1500 papers, ${name}: ${ms} ms`);
+    return ms;
+  };
+
+  const openMs = await measure('open All of Zotero', async () => {
+    await tree().getByRole('button', { name: 'All of Zotero' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'All of Zotero' })).toBeVisible();
+    await expect(page.locator('.paper-row').first()).toBeVisible();
+  });
+  const sortMs = await measure('sort recently opened', async () => {
+    await page.getByRole('combobox', { name: 'Sort' }).selectOption('recent');
+    await expect(page.locator('.paper-row-title').first()).toContainText('Invented study 599');
+  });
+  const broadSearchMs = await measure('type broad search (all 1500 match)', async () => {
+    const box = page.getByRole('searchbox', { name: 'Filter papers' });
+    await box.click();
+    await page.keyboard.type('study');
+    await expect(box).toHaveValue('study');
+  });
+  const narrowSearchMs = await measure('narrow search to 1', async () => {
+    const box = page.getByRole('searchbox', { name: 'Filter papers' });
+    await box.fill('study 1499');
+    await expect(page.locator('.paper-row')).toHaveCount(1);
+  });
+  const clearSearchMs = await measure('clear search back to 1500', async () => {
+    const box = page.getByRole('searchbox', { name: 'Filter papers' });
+    await box.fill('');
+    await expect(page.locator('.paper-row-title').first()).toContainText('Invented study 599');
+  });
+  const limit = process.env['CI'] ? 1000 : 300;
+  expect(openMs, 'open').toBeLessThan(limit);
+  expect(sortMs, 'sort').toBeLessThan(limit);
+  expect(broadSearchMs, 'broad search').toBeLessThan(limit);
+  expect(narrowSearchMs, 'narrow search').toBeLessThan(limit);
+  expect(clearSearchMs, 'clear search').toBeLessThan(limit);
+  await page.getByRole('button', { name: /^Show more/ }).click();
+  await expect(page.locator('.paper-row')).toHaveCount(200);
+  // A change on the desk reads the list again. What was scrolled to stays.
+  // Its title is new too, which shows that the screen has the new list.
+  await app.evaluate(({ ipcMain }, papers) => {
+    ipcMain.removeHandler('desk:listZoteroPapers');
+    ipcMain.handle('desk:listZoteroPapers', () => papers);
+  }, many.map((p) => ({ ...p, title: p.title.replace('Invented', 'Renamed') })));
+  await page.evaluate(`window.desk.addThought({ body: 'Any change' })`);
+  await expect(page.locator('.paper-row-title').first()).toContainText('Renamed study 599');
+  await expect(page.locator('.paper-row')).toHaveCount(200);
 });
 
 test('tree: opens with the keyboard, remembers, opens in Zotero', async () => {

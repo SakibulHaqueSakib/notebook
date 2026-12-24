@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import { copyFile, mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
+import { copyFile, mkdtemp, open, readdir, readFile, realpath, rm, stat } from 'node:fs/promises';
 import { homedir, platform, tmpdir } from 'node:os';
-import { isAbsolute, join, resolve, sep } from 'node:path';
+import { isAbsolute, join, posix, resolve, sep, win32 } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { annotationChanges, annotationIdentity, annotationLink, carryImportedPictures, highlightColor, zoteroKey, zoteroLink } from '../core/highlights.ts';
 import { readBytes, replaceFile, type FileContext } from './files.ts';
@@ -45,17 +45,38 @@ function profileRoot() {
       : join(homedir(), '.zotero', 'zotero');
 }
 
+function isAbsoluteFolder(folder: string, os: NodeJS.Platform = platform()): boolean {
+  return os === 'win32' ? /^[a-zA-Z]:[\\/]|^\\\\[^\\]+[\\/][^\\]+/.test(folder) : folder.startsWith('/');
+}
+
+/** Whether two Zotero data folder paths name the same place on `os`. */
+export function sameFolder(a: string, b: string, os: NodeJS.Platform = platform()): boolean {
+  const clean = (p: string) => {
+    if (os === 'win32') {
+      const norm = win32.normalize(p.replace(/\//g, '\\'));
+      return (/^[a-zA-Z]:\\$/.test(norm) ? norm : norm.replace(/\\+$/, '')).toLowerCase();
+    }
+    const norm = posix.normalize(p);
+    const trimmed = norm === '/' ? '/' : norm.replace(/\/+$/, '');
+    return os === 'darwin' ? trimmed.normalize('NFC').toLowerCase() : trimmed;
+  };
+  return clean(a) === clean(b);
+}
+
 // Prefer the most recently used profile when several point to the same library.
-async function zoteroSettingsFolders(profiles = profileRoot()) {
+async function zoteroSettingsFolders(profiles = profileRoot(), os: NodeJS.Platform = platform(), home = homedir()) {
   const found: { folder: string; profile: string; at: number }[] = [];
   for (const name of await readdir(profiles).catch(() => [])) {
     try {
       const file = join(profiles, name, 'prefs.js');
       const prefs = await readFile(file, 'utf8');
-      const value = /^user_pref\("extensions\.zotero\.dataDir", ("(?:[^"\\]|\\.)*")\);/m.exec(prefs)?.[1];
-      const custom = !/^user_pref\("extensions\.zotero\.useDataDir", false\);/m.test(prefs);
-      const folder: unknown = custom && value ? JSON.parse(value) : join(homedir(), 'Zotero');
-      if (typeof folder === 'string' && isAbsolute(folder)) {
+      const values = [...prefs.matchAll(/^user_pref\(\s*"extensions\.zotero\.dataDir"\s*,\s*("(?:[^"\\]|\\.)*")\s*\);/gm)];
+      const value = values.at(-1)?.[1];
+      const uses = [...prefs.matchAll(/^user_pref\(\s*"extensions\.zotero\.useDataDir"\s*,\s*(true|false)\s*\);/gm)];
+      const custom = uses.at(-1)?.[1] !== 'false';
+      const parsed: unknown = custom && value ? JSON.parse(value) : '';
+      const folder = parsed === '' ? join(home, 'Zotero') : parsed;
+      if (typeof folder === 'string' && isAbsoluteFolder(folder, os)) {
         found.push({ folder, profile: join(profiles, name), at: (await stat(file)).mtimeMs });
       }
     } catch { /* Skip unreadable profiles. */ }
@@ -303,22 +324,28 @@ async function readCopy<T>(folder: string, read: (db: DatabaseSync) => T): Promi
     if (await fingerprint(file) === null) return { ok: false, problem: { code: 'zoteroMissing', message: 'Zotero database was not found.' } };
     temp = await mkdtemp(join(tmpdir(), 'notebook-zotero-'));
     const copy = join(temp, 'zotero.sqlite');
+    const pause = (attempt: number) => new Promise(r => setTimeout(r, 25 * (attempt + 1)));
     for (let attempt = 0; attempt < 3; attempt++) {
       const before = await Promise.all([fingerprint(file), fingerprint(wal)]);
-      if (before[0] === null) continue;
+      if (before[0] === null) { await pause(attempt); continue; }
       try {
         await copyFile(file, copy);
         if (before[1] !== null) await copyFile(wal, copy + '-wal');
         else await rm(copy + '-wal', { force: true });
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code === 'ENOENT' || code === 'EBUSY') { await pause(attempt); continue; }
         throw error;
       }
       const after = await Promise.all([fingerprint(file), fingerprint(wal)]);
-      if (before.some((stamp, i) => stamp !== after[i])) continue;
+      if (before.some((stamp, i) => stamp !== after[i])) { await pause(attempt); continue; }
       const db = new DatabaseSync(copy, { readOnly: true });
       try {
         return { ok: true, value: read(db) };
+      } catch (error) {
+        const now = await Promise.all([fingerprint(file), fingerprint(wal)]);
+        if (before.some((stamp, i) => stamp !== now[i])) { await pause(attempt); continue; }
+        throw error;
       } finally {
         db.close();
       }
@@ -347,7 +374,7 @@ export function sessionAttachments(session: unknown): Set<number> {
   if (object(session) && Array.isArray(session.windows)) {
     for (const win of session.windows) {
       if (!object(win)) continue;
-      if (win.type === 'reader') add(win);
+      if (win.type === 'reader') { add(win); add(win.data); }
       if (win.type === 'pane' && Array.isArray(win.tabs)) {
         for (const tab of win.tabs) if (object(tab)) add(tab.data);
       }
@@ -356,17 +383,45 @@ export function sessionAttachments(session: unknown): Set<number> {
   return ids;
 }
 
-async function openAttachments(folder: string, profiles: string) {
-  for (const entry of await zoteroSettingsFolders(profiles)) {
-    if (resolve(entry.folder) !== resolve(folder)) continue;
-    try {
-      const file = join(entry.profile, 'session.json');
-      const info = await stat(file);
-      if (!info.isFile() || info.size > 8 * 1024 * 1024) break;
-      return sessionAttachments(JSON.parse(await readFile(file, 'utf8')));
-    } catch { /* A missing or unfinished session has no known tabs. */ }
-    break;
+async function readBoundedText(file: string, limit: number): Promise<string | null> {
+  const fh = await open(file, 'r');
+  try {
+    const info = await fh.stat();
+    if (!info.isFile() || info.size > limit) return null;
+    const chunks: Buffer[] = [];
+    let total = 0;
+    const chunk = Buffer.allocUnsafe(Math.min(Math.max(info.size, 4096), 65536));
+    for (;;) {
+      const { bytesRead } = await fh.read(chunk, 0, chunk.length, null);
+      if (bytesRead === 0) break;
+      total += bytesRead;
+      if (total > limit) return null;
+      chunks.push(Buffer.from(chunk.subarray(0, bytesRead)));
+    }
+    return Buffer.concat(chunks, total).toString('utf8').replace(/^\uFEFF/, '');
+  } finally {
+    await fh.close();
   }
+}
+
+async function openAttachments(folder: string, profiles: string, os: NodeJS.Platform = platform()) {
+  const realTarget = await realpath(folder).catch(() => null);
+  const candidates: { file: string; sessionAt: number; prefsAt: number }[] = [];
+  for (const entry of await zoteroSettingsFolders(profiles, os)) {
+    const match = sameFolder(entry.folder, folder, os) || (realTarget !== null && await realpath(entry.folder).catch(() => null) === realTarget);
+    if (!match) continue;
+    const file = join(entry.profile, 'session.json');
+    const info = await stat(file).catch(() => null);
+    if (!info) continue;
+    candidates.push({ file, sessionAt: info.mtimeMs, prefsAt: entry.at });
+  }
+  candidates.sort((a, b) => b.sessionAt - a.sessionAt || b.prefsAt - a.prefsAt);
+  const best = candidates[0];
+  if (!best) return new Set<number>();
+  try {
+    const raw = await readBoundedText(best.file, 8 * 1024 * 1024);
+    return raw === null ? new Set<number>() : sessionAttachments(JSON.parse(raw));
+  } catch { /* A missing or unfinished session has no known tabs. */ }
   return new Set<number>();
 }
 
@@ -384,14 +439,18 @@ export async function getZoteroReading(folder: string, profiles = profileRoot())
   const [tabs, running] = await Promise.all([openAttachments(folder, profiles), pingZotero()]);
   return readCopy(folder, db => {
     const columns = new Set(db.prepare("SELECT name FROM pragma_table_info('itemAttachments')").all().map(r => r.name));
+    if (!columns.has('itemID') || !columns.has('parentItemID')) throw new Error('Unsupported Zotero database.');
     const recorded = columns.has('lastRead');
     if (!columns.has('contentType')) return { running, recorded, opened: [], open: [] };
     const { records } = readPapers(db, true);
     const parents = new Map<ZoteroRecord, ZoteroRef>();
+    const groupsByLead = new Map<ZoteroRef, ZoteroRef[]>();
     for (const group of mergeZoteroPapers([...records.values()])) {
-      for (const paper of group) parents.set(paper, group[0]!.ref);
+      const lead = group[0]!.ref;
+      if (group.length > 1) groupsByLead.set(lead, group.map(p => p.ref));
+      for (const paper of group) parents.set(paper, lead);
     }
-    const open = new Set<ZoteroRef>();
+    const openSet = new Set<ZoteroRef>();
     const newest = new Map<ZoteroRef, number>();
     const pdfs = db.prepare(`SELECT a.itemID, a.parentItemID, ${recorded ? 'a.lastRead' : 'NULL'} AS at
       FROM itemAttachments a WHERE a.contentType='application/pdf'
@@ -400,14 +459,18 @@ export async function getZoteroReading(folder: string, profiles = profileRoot())
       const paper = records.get(Number(row.parentItemID));
       if (!paper) continue;
       const ref = parents.get(paper)!;
-      if (tabs.has(Number(row.itemID))) open.add(ref);
-      const at = Number(row.at);
-      if (Number.isSafeInteger(at) && at > (newest.get(ref) ?? 0) && at <= 253402300799) newest.set(ref, at);
+      if (tabs.has(Number(row.itemID))) openSet.add(ref);
+      const at = row.at;
+      if (typeof at === 'number' && Number.isSafeInteger(at) && at > (newest.get(ref) ?? 0) && at <= 253402300799) newest.set(ref, at);
     }
     const opened = [...newest].sort((a, b) => b[1] - a[1]).map(([ref, seconds]) => ({
       ref, at: new Date(seconds * 1000).toISOString(),
     }));
-    return { running, recorded, opened, open: [...open] };
+    const openList = [...openSet];
+    const copies = [...groupsByLead.entries()]
+      .filter(([lead]) => newest.has(lead) || openSet.has(lead))
+      .map(([, refs]) => refs);
+    return { running, recorded, opened, open: openList, ...(copies.length ? { copies } : {}) };
   });
 }
 

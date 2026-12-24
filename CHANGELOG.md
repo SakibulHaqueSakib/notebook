@@ -7,7 +7,7 @@ All notable changes to Notebook are listed here.
 ### Added
 
 - **What belongs to a work item**: put tasks, papers, drafts, meetings, thoughts, other work items and files into it, with **Add…** on its page or **Add to work…** in their menus. They show the work’s title as a label, and its task counts include them. AI agents can do the same with `link_to_work`.
-- **Papers** on computers has **All of Zotero** across libraries. Sort by **Recently opened in Zotero** or tick **Open in Zotero** in any list, including **My papers**. Agents with read access can use `get_zotero_reading`.
+- **Papers** on computers has **All of Zotero** across libraries. Sort by **Recently opened in Zotero** or filter by **Open in Zotero** in any list, including **My papers**. Agents with read access can use `get_zotero_reading`.
 - **From the PDF to its LaTeX**: `Ctrl`+click (`Cmd` on a Mac) a word in a draft’s PDF, and **Files** opens at the line that made it, with the word marked. Also **Show LaTeX** on selected text and on a right click, and from the PDF’s own window and full screen. Make an older PDF once more first.
 - **Change LaTeX files in the app**: **Edit** in **Files**, or double-click a line, then **Save** (`Ctrl+S`). A change made meanwhile in another program is never overwritten, and words you have not saved are kept.
 - **Open in my editor** hands a LaTeX file to your usual program.

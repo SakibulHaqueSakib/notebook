@@ -114,6 +114,7 @@ test('Ctrl+click a word of the PDF: its file, line and word', async () => {
     await click(page, 'Opening');
     await expect(shown(page)).toContainText('Opening words.');
     await tab(page, 'PDF').click();
+    await expect(page.locator('.pdf-page-box canvas').first()).toBeVisible();
     await page.getByRole('textbox', { name: 'Page number' }).fill('3');
     await page.keyboard.press('Enter');
     await click(page, 'stand');
@@ -122,6 +123,7 @@ test('Ctrl+click a word of the PDF: its file, line and word', async () => {
 
     // By the menu, and from the keyboard with selected words.
     await tab(page, 'PDF').click();
+    await expect(page.locator('.pdf-page-box canvas').first()).toBeVisible();
     await page.getByRole('textbox', { name: 'Page number' }).fill('1');
     await page.keyboard.press('Enter');
     await click(page, 'marker5x', { button: 'right' });
