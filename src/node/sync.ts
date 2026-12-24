@@ -74,15 +74,14 @@ async function snapshot(names: string[], read: (rel: string) => Promise<RemoteFi
 }
 const isMedia = (rel: string) => rel.startsWith('Media/');
 const mediaLast = (a: string, b: string) => Number(isMedia(a)) - Number(isMedia(b));
+/** Only what each file is, not its content: on a phone this is done after every few words. */
 async function scanLocal(root: string, names: string[]): Promise<Snapshot> {
   checkNames(names);
-  const ordinary = await snapshot(names.filter(rel => !isMedia(rel)), rel => readBytes(root, rel));
-  for (const rel of names.filter(isMedia)) {
+  return new Map(await parallel(names, async rel => {
     const version = await readVersion(root, rel);
     if (!version) throw new Error('File disappeared during listing: ' + rel);
-    ordinary.set(rel, { bytes: NOTHING, version });
-  }
-  return ordinary;
+    return [rel, { bytes: NOTHING, version }] as const;
+  }));
 }
 function deskId(file: RemoteFile | null): string | null {
   if (!file) return null;
@@ -234,13 +233,14 @@ export async function downloadDesk(
         await fs.rm(ctx.root, { recursive: true, force: true });
         await fs.mkdir(ctx.root, { recursive: true });
       } else {
-        const wanted = new Set(names);
-        for (const existing of await listFolder(ctx.root, true).catch(() => [] as string[])) {
+        const wanted = new Set(names), halfWritten: string[] = [];
+        for (const existing of await listFolder(ctx.root, true, new Map(), halfWritten).catch(() => [] as string[])) {
           if (!wanted.has(existing)) {
             await fs.rm(path.join(ctx.root, existing), { force: true }).catch(() => undefined);
             delete manifest.files[existing];
           }
         }
+        for (const rel of halfWritten) await fs.rm(path.join(ctx.root, rel), { force: true });
       }
       const saveManifest = async () => {
         if (manifestFile) await atomicWrite(manifestFile, Buffer.from(JSON.stringify(manifest)));

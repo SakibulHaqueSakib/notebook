@@ -109,12 +109,13 @@ export async function readVersion(root: string, rel: string): Promise<Version | 
   try {
     const handle = await fs.open(file, constants.O_RDONLY | (platform() === 'win32' ? 0 : constants.O_NOFOLLOW | constants.O_NONBLOCK));
     try {
-      if (!(await handle.stat()).isFile()) throw new Error('Not a file: ' + rel);
+      const stat = await handle.stat();
+      if (!stat.isFile()) throw new Error('Not a file: ' + rel);
       // A phone's own (src/android/fs.ts).
       const { sha256 } = handle as { sha256?: () => Promise<Version> };
       if (sha256) return await sha256();
       const hash = createHash('sha256');
-      const chunk = Buffer.allocUnsafe(1024 * 1024);
+      const chunk = Buffer.allocUnsafe(Math.min(Math.max(stat.size, 1), 1024 * 1024));
       for (let at = 0; ;) {
         const { bytesRead } = await handle.read(chunk, 0, chunk.length, at);
         if (!bytesRead) return hash.digest('hex');

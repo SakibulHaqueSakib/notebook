@@ -77,7 +77,7 @@ async function both(): Promise<void> {
 async function same(): Promise<string[]> {
   const root = join(dir, 'desk');
   const here = (await listFolder(root)).map((rel) => `${sha256(readFileSync(join(root, rel)))}  ./${rel}`).sort();
-  const phone = inApp('cd files/notebook/desk && find . -type f -exec sha256sum {} +').trim().split('\n').sort();
+  const phone = inApp('cd files/notebook/desk && find . -type f ! -name ".notebook-tmp-*" -exec sha256sum {} +').trim().split('\n').sort();
   expect(phone).toEqual(here);
   return here;
 }
@@ -175,6 +175,7 @@ test('first run: chosen while Android stops the app, stopped while reading 80 MB
   expect(most[1]! - before[1]!).toBeLessThan(300);
   await settled();
   await same();
+  expect(inApp('cd files/notebook && find desk .notebook-* -name ".notebook-*" 2>/dev/null || true')).toBe('');
 });
 
 test('a change each way, both one note, a removal each way, a new picture: by itself', async () => {

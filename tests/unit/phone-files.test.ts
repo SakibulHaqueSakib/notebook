@@ -150,7 +150,7 @@ test('what a file is, is known by its content; permissions for others are given 
   android.picked = [odd, other, none, third];
   const chosen = await picker.choose(() => undefined);
   expect(chosen.problem).toMatch(/^other belongs to another desk\. none is not one of the three files/);
-  expect(Object.keys(chosen.sizes)).toEqual(['notes', 'phone']);
+  expect(Object.keys(chosen.sizes).sort()).toEqual(['notes', 'phone']);
   expect([...android.grants]).toEqual([odd, third]);
   // Nothing is on the phone yet, so the other desk's files may be chosen instead.
   android.picked = [other];

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -667,7 +667,9 @@ test('downloadDesk reports progress, can be cancelled, and resumes without re-do
     expect(downloadedBeforeCancel.length).toBeGreaterThan(0);
     expect(downloadedBeforeCancel.length).toBeLessThan(6);
 
-    // Resume: must NOT re-download the notes already saved before cancel.
+    // Resume: must NOT re-download the notes already saved before cancel, nor keep what a kill left half written.
+    const staging = (await readdir(temp)).find(name => name.startsWith('.notebook-download-'))!;
+    await writeFile(join(temp, staging, 'Thoughts', '.notebook-tmp-cut'), 'ha');
     graph.downloads.length = 0;
     const second = await downloadDesk(remote, localDir);
     expect(second.ok).toBe(true);
@@ -677,6 +679,7 @@ test('downloadDesk reports progress, can be cancelled, and resumes without re-do
     for (let i = 1; i <= 6; i++) {
       expect(await readFile(join(localDir, 'Thoughts', `Note ${i}.md`), 'utf8')).toContain(`Body ${i}`);
     }
+    expect((await readdir(join(localDir, 'Thoughts'))).sort()).toEqual([1, 2, 3, 4, 5, 6].map(i => `Note ${i}.md`));
   } finally {
     await Promise.all([authServer.close(), graph.close()]);
   }
