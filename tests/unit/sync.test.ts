@@ -562,7 +562,9 @@ test('first upload reports completed files and lets a local save finish while th
 test('manual state reports an invalid local file', async () => {
   await setup();
   const sync = service({ target: target(), manual: true });
-  await fs.symlink('desk.json', path.join(ctx.root, 'odd.md'));
+  // Windows normal users cannot create file symlinks; a directory junction is also rejected as a symlink.
+  if (process.platform === 'win32') await fs.symlink(dir, path.join(ctx.root, 'odd'), 'junction');
+  else await fs.symlink('desk.json', path.join(ctx.root, 'odd.md'));
   expect(await sync.getSyncState()).toMatchObject({ status: 'error', problem: { code: 'storage' } });
 });
 
@@ -600,12 +602,29 @@ test('a desk that already has a case or Unicode clash still syncs every other fi
   expect(await text(ctx.root, 'Thoughts/Rig.md')).toBe('renamed local');
   expect(await text(remoteRoot, 'Thoughts/rig.md')).toBe('old local');
 
-  // Both clashing files on the same side (local) still lets other edits sync.
-  await put(ctx, 'Thoughts/rig.md', 'both here');
-  await put(ctx, 'Thoughts/other.md', 'edited again');
-  const second = await sync.syncNow();
-  expect(second).toMatchObject({ ok: false, problem: { message: expect.stringContaining('Thoughts/Rig.md') as string } });
-  expect(await text(remoteRoot, 'Thoughts/other.md')).toBe('edited again');
+  // Both clashing files on the same side (a remote that can hold both names) still lets other edits sync.
+  const folder = new FolderRemote(remoteRoot);
+  const extra = bytes('remote clash');
+  const clashingRemote: Remote = {
+    id: folder.id,
+    list: async () => [...await folder.list(), 'Thoughts/Rig.md'].sort(),
+    read: async rel => rel === 'Thoughts/Rig.md' ? { bytes: extra, version: hashBytes(extra) } : folder.read(rel),
+    replace: (rel, contents, expected) => folder.replace(rel, contents, expected),
+    remove: (rel, expected) => folder.remove(rel, expected),
+  };
+  await put(ctx, 'Thoughts/other.md', 'edited with remote clash');
+  const remoteSecond = await service({ target: target(), remote: () => clashingRemote }).syncNow();
+  expect(remoteSecond).toMatchObject({ ok: false, problem: { message: expect.stringContaining('Thoughts/Rig.md') as string } });
+  expect(await text(remoteRoot, 'Thoughts/other.md')).toBe('edited with remote clash');
+
+  // Both clashing files on the same side (local) — skipped on Windows where NTFS cannot hold both rig.md and Rig.md.
+  if (process.platform !== 'win32') {
+    await put(ctx, 'Thoughts/rig.md', 'both here');
+    await put(ctx, 'Thoughts/other.md', 'edited again');
+    const second = await sync.syncNow();
+    expect(second).toMatchObject({ ok: false, problem: { message: expect.stringContaining('Thoughts/Rig.md') as string } });
+    expect(await text(remoteRoot, 'Thoughts/other.md')).toBe('edited again');
+  }
 
   // Once the clash is fixed, sync returns to idle and finishes cleanly.
   await del(ctx, 'Thoughts/Rig.md');

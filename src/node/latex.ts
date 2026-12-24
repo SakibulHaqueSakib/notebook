@@ -15,9 +15,14 @@ const LIMIT = 120_000;
 const FLAG: Record<LatexEngine, string> = { pdflatex: '-pdf', xelatex: '-pdfxe', lualatex: '-pdflua' };
 
 export async function findProgram(name: string): Promise<string | null> {
-  const dirs = (process.env.PATH ?? '').split(path.delimiter).filter(dir => path.isAbsolute(dir));
-  // An app started from the dock does not get the shell's PATH.
+  const dirs = (process.env.PATH ?? '').split(path.delimiter).map(dir => dir.replace(/^"(.*)"$/, '$1')).filter(dir => path.isAbsolute(dir));
+  // An app started from the dock or Start menu may not get the shell's PATH.
   if (platform() === 'darwin') dirs.push('/Library/TeX/texbin');
+  if (platform() === 'win32') {
+    if (process.env.APPDATA) dirs.push(path.join(process.env.APPDATA, 'TinyTeX', 'bin', 'windows'));
+    if (process.env.LOCALAPPDATA) dirs.push(path.join(process.env.LOCALAPPDATA, 'Programs', 'MiKTeX', 'miktex', 'bin', 'x64'));
+    if (process.env.ProgramFiles) dirs.push(path.join(process.env.ProgramFiles, 'MiKTeX', 'miktex', 'bin', 'x64'));
+  }
   for (const dir of dirs) {
     const file = path.join(dir, platform() === 'win32' ? name + '.exe' : name);
     if (await fs.access(file, constants.X_OK).then(() => true, () => false)) return file;
@@ -59,9 +64,10 @@ export function parseLog(log: string, mainDir: string): BuildProblem[] {
   const seen = new Set<string>();
   const add = (file: string | null, line: number | null, message: string) => {
     if (file) {
-      const relative = path.posix.normalize(path.posix.join(mainDir, file));
+      const norm = file.replace(/\\/g, '/');
+      const relative = path.posix.normalize(path.posix.join(mainDir, norm));
       // Something of TeX's own, or outside the folder: named, not linked.
-      if (path.posix.isAbsolute(file) || relative.startsWith('..')) [message, file, line] = [path.posix.basename(file) + ': ' + message, null, null];
+      if (path.posix.isAbsolute(norm) || /^[A-Za-z]:\//.test(norm) || relative.startsWith('..')) [message, file, line] = [path.posix.basename(norm) + ': ' + message, null, null];
       else file = relative;
     }
     const key = file + ':' + line + ':' + message;
@@ -69,7 +75,7 @@ export function parseLog(log: string, mainDir: string): BuildProblem[] {
     seen.add(key);
   };
   for (const text of log.split(/\r?\n/)) {
-    let match = /^((?:\.{0,2}\/)?[^:\n]+\.[A-Za-z]+):(\d+): (.+)$/.exec(text);
+    let match = /^((?:[A-Za-z]:)?[^:\n]+\.[A-Za-z]+):(\d+): (.+)$/.exec(text);
     if (match && !match[3]!.startsWith(' ==>')) add(match[1]!, Number(match[2]), match[3]!);
     // bibtex: "I was expecting a `,'---line 3 of file refs.bib"
     else if ((match = /^(.+?)---line (\d+) of file (.+)$/.exec(text))) add(match[3]!, Number(match[2]), match[1]!);
@@ -117,18 +123,26 @@ export async function makePdf({ folder, main, engine, subfolders, dir, pdf, sign
   const bwrap = await sandbox();
   let command = latexmk;
   let commandArgs = args;
+  const texBin = path.dirname(latexmk);
+  const spawnEnv: NodeJS.ProcessEnv = bwrap ? {} : { ...process.env, ...env };
   if (bwrap) {
     command = bwrap;
-    Object.assign(env, { openin_any: 'a', PATH: path.dirname(latexmk) + ':/usr/bin:/bin', HOME: home, TEXMFHOME: path.join(homedir(), 'texmf'), TEXMFVAR: path.join(home, 'var'), LANG: 'C.UTF-8' });
+    Object.assign(env, { openin_any: 'a', PATH: texBin + ':/usr/bin:/bin', HOME: home, TEXMFHOME: path.join(homedir(), 'texmf'), TEXMFVAR: path.join(home, 'var'), LANG: 'C.UTF-8' });
+    spawnEnv.PATH = env.PATH;
     commandArgs = [...boxArgs(await toolFolders(latexmk)), '--ro-bind', folder, folder, '--bind', out, out, '--bind', home, home,
       '--chdir', cwd, '--clearenv', ...Object.entries(env).flatMap(([key, value]) => ['--setenv', key, value]), latexmk, ...args];
+  } else {
+    // Ensure latexmk finds pdflatex/bibtex when found in a fallback folder outside PATH.
+    const pathKey = Object.keys(spawnEnv).find(k => k.toLowerCase() === 'path') ?? 'PATH';
+    const current = spawnEnv[pathKey] ?? '';
+    if (!current.split(path.delimiter).includes(texBin)) spawnEnv[pathKey] = current ? texBin + path.delimiter + current : texBin;
   }
 
   const started = Date.now();
   let output = '';
   const ended = await new Promise<{ code: number | null; stopped: string | null }>((done, fail) => {
     let stopped: string | null = null;
-    const child = spawn(command, commandArgs, { cwd, env: bwrap ? { PATH: env.PATH } : { ...process.env, ...env }, detached: platform() !== 'win32', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(command, commandArgs, { cwd, env: spawnEnv, detached: platform() !== 'win32', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     running.add(child);
     const collect = (data: Buffer) => { output = (output + data.toString('utf8')).slice(-100_000); };
     child.stdout.on('data', collect);
@@ -165,7 +179,7 @@ export async function makePdf({ folder, main, engine, subfolders, dir, pdf, sign
 const running = new Set<ChildProcess>();
 function kill(child: ChildProcess): void {
   if (!child.pid || child.exitCode !== null) return;
-  if (platform() === 'win32') execFile('taskkill', ['/pid', String(child.pid), '/t', '/f'], () => undefined);
+  if (platform() === 'win32') execFile('taskkill', ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true }, () => undefined);
   else {
     // The whole group: latexmk starts the engine, bibtex and so on.
     try { process.kill(-child.pid, 'SIGKILL'); } catch { /* It has just ended. */ }

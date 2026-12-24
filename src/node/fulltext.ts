@@ -1,10 +1,10 @@
 import { execFile, spawn } from 'node:child_process';
-import { access, mkdir, stat, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, stat, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, delimiter, dirname, join, resolve } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { promisify } from 'node:util';
-import { deskStateDir, hashBytes, stateDir, withLock } from './files';
+import { deskStateDir, hashBytes, rename, stateDir, withLock } from './files';
 
 const cancelPath = () => join(stateDir(), 'docling-cancel');
 const statusPath = () => join(stateDir(), 'docling-status.json');
@@ -22,15 +22,24 @@ let child: ReturnType<typeof spawn> | undefined;
 let installing = false;
 let progress = '';
 let conversion: { key: string; done: Promise<unknown> } | undefined;
-process.once('exit', () => child?.kill());
+function stop(proc: ReturnType<typeof spawn> | undefined) {
+  if (!proc?.pid || proc.exitCode !== null) return;
+  if (process.platform === 'win32') execFile('taskkill', ['/pid', String(proc.pid), '/t', '/f'], { windowsHide: true }, () => proc.kill());
+  else proc.kill();
+}
+process.once('exit', () => stop(child));
 
 async function run(command: string, args: string[], timeout: number, offline = false) {
   await new Promise<void>((resolve, reject) => {
-    const proc = spawn(command, args, { windowsHide: true, env: { ...process.env, HF_HUB_DISABLE_TELEMETRY: '1', ...(offline ? { HF_HUB_OFFLINE: '1', TRANSFORMERS_OFFLINE: '1', USE_HUB_KERNELS: 'NO' } : {}) }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const proc = spawn(command, args, {
+      windowsHide: true,
+      env: { ...process.env, PYTHONUTF8: '1', HF_HUB_DISABLE_TELEMETRY: '1', HF_HUB_DISABLE_SYMLINKS_WARNING: '1', ...(offline ? { HF_HUB_OFFLINE: '1', TRANSFORMERS_OFFLINE: '1', USE_HUB_KERNELS: 'NO' } : {}) },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
     child = proc;
-    const timer = setTimeout(() => proc.kill(), timeout);
+    const timer = setTimeout(() => stop(proc), timeout);
     const poll = setInterval(() => {
-      void access(cancelPath()).then(() => proc.kill(), () => undefined);
+      void access(cancelPath()).then(() => stop(proc), () => undefined);
       void writeFile(statusPath(), JSON.stringify({ installing, working: true, progress })).catch(() => undefined);
     }, 1000);
     const output = (bytes: Buffer) => { progress = (progress + bytes.toString()).slice(-2000); };
@@ -52,7 +61,7 @@ const versions = new Map<string, Promise<string | null>>();
 function ownVersion(program: string) {
   let version = versions.get(program);
   if (!version) {
-    version = promisify(execFile)(program, ['--version'], { timeout: 60_000 })
+    version = promisify(execFile)(program, ['--version'], { timeout: 60_000, windowsHide: true })
       .then(r => /Docling version: (\S+)/.exec(String(r.stdout))?.[1] ?? null, () => null);
     versions.set(program, version);
   }
@@ -77,13 +86,16 @@ export async function fullTextStatus(custom?: string | null) {
 export async function cancelFullText() {
   await mkdir(stateDir(), { recursive: true });
   await writeFile(cancelPath(), '');
-  child?.kill();
+  stop(child);
 }
 /** uv is often not on the PATH of an app started from the Dock or a menu. */
 async function findUv() {
   const name = process.platform === 'win32' ? 'uv.exe' : 'uv';
   const home = homedir();
-  for (const folder of [...(process.env.PATH ?? '').split(process.platform === 'win32' ? ';' : ':'), join(home, '.local', 'bin'), '/opt/homebrew/bin', '/usr/local/bin', join(home, '.cargo', 'bin')]) {
+  const extra = process.platform === 'win32'
+    ? [join(home, '.local', 'bin'), join(home, '.cargo', 'bin'), ...(process.env.LOCALAPPDATA ? [join(process.env.LOCALAPPDATA, 'Microsoft', 'WinGet', 'Links')] : []), join(home, 'scoop', 'shims')]
+    : [join(home, '.local', 'bin'), '/opt/homebrew/bin', '/usr/local/bin', join(home, '.cargo', 'bin')];
+  for (const folder of [...(process.env.PATH ?? '').split(delimiter).map(d => d.replace(/^"(.*)"$/, '$1')), ...extra]) {
     if (folder && await exists(join(folder, name))) return join(folder, name);
   }
   throw new Error('Install uv from https://docs.astral.sh/uv/getting-started/installation/ and try again.');
@@ -120,7 +132,7 @@ async function textlessPage(program: string, pdf: string): Promise<boolean | nul
   const python = beside(program);
   if (!await exists(python)) return null;
   const code = 'import sys, pypdfium2; print(int(any(len(p.get_textpage().get_text_range().strip()) < 20 for p in pypdfium2.PdfDocument(sys.argv[1]))))';
-  return promisify(execFile)(python, ['-I', '-c', code, pdf], { timeout: 120_000 })
+  return promisify(execFile)(python, ['-I', '-c', code, pdf], { timeout: 120_000, windowsHide: true })
     .then(r => ({ '0': false, '1': true })[String(r.stdout).trim()] ?? null, () => null);
 }
 /** A scan comes out as picture marks and nothing else. Letters, not words: some scripts have no spaces. */
@@ -248,7 +260,7 @@ const RESIZE = 'import sys; from PIL import Image; i = Image.open(sys.argv[1]); 
 export async function pictureImage(path: string, custom?: string | null) {
   const python = beside(custom || executable('docling'));
   const smaller = await exists(python)
-    ? await promisify(execFile)(python, ['-I', '-c', RESIZE, path], { encoding: 'buffer', maxBuffer: 32_000_000, timeout: 60_000 }).then(r => r.stdout, () => null)
+    ? await promisify(execFile)(python, ['-I', '-c', RESIZE, path], { encoding: 'buffer', maxBuffer: 32_000_000, timeout: 60_000, windowsHide: true }).then(r => r.stdout, () => null)
     : null;
   if (smaller?.length) return { data: smaller.toString('base64'), mimeType: 'image/png' };
   const bytes = await readFile(path);

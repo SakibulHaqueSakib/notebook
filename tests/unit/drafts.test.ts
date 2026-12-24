@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { createDesk } from '../../src/node/desk';
 import { buildDir } from '../../src/node/draftFiles';
 import { historyEntries } from '../../src/node/files';
-import { findProgram, makePdf, sandbox } from '../../src/node/latex';
+import { findProgram, makePdf, parseLog, sandbox } from '../../src/node/latex';
 import { SyncService } from '../../src/node/sync';
 import type { Desk, Result } from '../../src/shared/types';
 
@@ -41,7 +41,11 @@ beforeAll(async () => {
   await write('.secret.tex', 'hidden');
   await write('node_modules/x.tex', 'not mine');
   await fs.writeFile(path.join(dir, 'outside.tex'), 'SECRET-OUTSIDE-TEXT\n');
-  await fs.symlink(path.join(dir, 'outside.tex'), path.join(paper, 'link.tex'));
+  await fs.mkdir(path.join(dir, 'outside'), { recursive: true });
+  await fs.writeFile(path.join(dir, 'outside', 'outside.tex'), 'SECRET-OUTSIDE-TEXT\n');
+  await fs.symlink(path.join(dir, 'outside'), path.join(paper, 'linkdir'), 'junction');
+  // Windows normal users lack privilege for file symlinks; the directory junction above tests traversal there.
+  if (process.platform !== 'win32') await fs.symlink(path.join(dir, 'outside.tex'), path.join(paper, 'link.tex'));
   user = createDesk({ who: 'user' });
   agent = createDesk({ who: 'agent' });
   value(await user.createDesk(deskRoot));
@@ -68,7 +72,8 @@ test('only the user links a folder, and only one that holds nothing of the app',
 });
 
 test('reading and changing stay inside the folder', async () => {
-  for (const bad of ['../outside.tex', 'link.tex', '.secret.tex', 'node_modules/x.tex', '/etc/hostname', 'chapters/../../outside.tex']) {
+  const badPaths = ['../outside.tex', 'linkdir/outside.tex', ...(process.platform === 'win32' ? [] : ['link.tex']), '.secret.tex', 'node_modules/x.tex', '/etc/hostname', 'chapters/../../outside.tex'];
+  for (const bad of badPaths) {
     expect(await agent.readDraftFile(id, bad, null), bad).toMatchObject({ ok: false });
     expect(await agent.editDraftFile(id, { file: bad, oldText: 'SECRET', newText: 'x', version: 'v' }), bad).toMatchObject({ ok: false });
   }
@@ -76,12 +81,13 @@ test('reading and changing stay inside the folder', async () => {
   const rc = await agent.editDraftFile(id, { file: 'latexmkrc', oldText: 'x', newText: 'y', version: 'v' });
   expect(rc).toMatchObject({ ok: false, problem: { code: 'notAllowed' } });
   expect(await fs.readFile(path.join(dir, 'outside.tex'), 'utf8')).toBe('SECRET-OUTSIDE-TEXT\n');
+  expect(await fs.readFile(path.join(dir, 'outside', 'outside.tex'), 'utf8')).toBe('SECRET-OUTSIDE-TEXT\n');
 });
 
 test('an agent replaces text that occurs once, and the user can undo it', async () => {
   const file = 'chapters/intro.tex';
   const original = await read(file);
-  await fs.chmod(path.join(paper, file), 0o600);
+  if (process.platform !== 'win32') await fs.chmod(path.join(paper, file), 0o600);
   const { version } = value(await agent.readDraftFile(id, file, null));
   const edit = (oldText: string, newText: string, v = version) => agent.editDraftFile(id, { file, oldText, newText, version: v });
   expect(await edit('Twice the same.', 'Once.')).toMatchObject({ ok: false, problem: { code: 'invalid' } });
@@ -90,7 +96,8 @@ test('an agent replaces text that occurs once, and the user can undo it', async 
   // Plain line ends match the Windows ones of the file, which stay; `$&` is only text.
   value(await edit('\\cite{a}.\nTwice', '\\cite{a} $& .\nTwice'));
   expect(await read(file)).toBe(original.replace('\\cite{a}.', () => '\\cite{a} $& .'));
-  expect((await fs.stat(path.join(paper, file))).mode & 0o777).toBe(0o600);
+  // Windows has no POSIX mode bits (writable files always report 0o666).
+  if (process.platform !== 'win32') expect((await fs.stat(path.join(paper, file))).mode & 0o777).toBe(0o600);
 
   const [change] = await user.listActivity();
   expect(change).toMatchObject({ summary: 'Changed chapters/intro.tex in Invented paper', noteId: id, canUndo: true });
@@ -193,6 +200,13 @@ test('the many files of kept versions do not let more go without asking', async 
   expect(value(await sync.syncNow()).status).toBe('needsApproval');
 });
 
+test('parseLog handles Windows relative and drive paths', () => {
+  expect(parseLog('.\\chapters\\intro.tex:12: Undefined control sequence.\r\nC:\\TeX\\article.cls:5: Missing $.\r\n', '')).toEqual([
+    { file: 'chapters/intro.tex', line: 12, message: 'Undefined control sequence.' },
+    { file: null, line: null, message: 'article.cls: Missing $.' },
+  ]);
+});
+
 const latex = await findProgram('latexmk') && await findProgram('pdflatex');
 /** Everything in a PDF, its compressed parts opened. */
 function contents(pdf: Uint8Array): string {
@@ -221,8 +235,8 @@ describe.skipIf(!latex)('with a real latexmk', () => {
   }, 120_000);
 
   test('a hostile file and latexmkrc cannot run a program or read outside the folder', async () => {
-    const outside = path.join(dir, 'outside.tex');
-    const ran = (name: string) => path.join(dir, 'ran-' + name);
+    const outside = path.join(dir, 'outside.tex').replace(/\\/g, '/');
+    const ran = (name: string) => path.join(dir, 'ran-' + name).replace(/\\/g, '/');
     const rc = `system('touch ${ran('rc')}');\n$pdflatex = 'touch ${ran('rc2')}';\n`;
     await write('latexmkrc', rc);
     await write('.latexmkrc', rc);

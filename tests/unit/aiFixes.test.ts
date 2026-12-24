@@ -1,8 +1,9 @@
-/** Faults of AI summaries and full paper reading. Docling and uv are stand-in shell scripts. */
-import { access, chmod, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
+/** Faults of AI summaries and full paper reading. Docling and uv are stand-in Node programs. */
+import { execFileSync } from 'node:child_process';
+import { access, chmod, copyFile, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeZoteroDatabase } from '../fixtures/zotero';
 import { createDesk } from '../../src/node/desk';
 import { deskStateDir, hashBytes, stateDir } from '../../src/node/files';
@@ -11,20 +12,58 @@ import { tools } from '../../src/agent/tools';
 const pdf = '%PDF-1.7\ninvented';
 const ref = { zotero: { groupId: null, key: 'TEST0001' } };
 const words = 'An invented study of imaginary moss that grows three millimetres per week in the shade, measured on twelve invented samples over one long season.';
+const win = process.platform === 'win32';
+let shimDir = '', shimExe = '';
 let temp: string, library: string, root: string;
+
+beforeAll(async () => {
+  if (!win) return;
+  // Build one tiny .exe launcher with Windows's built-in C# compiler; each stand-in copies it beside a .cjs script.
+  shimDir = await mkdtemp(join(tmpdir(), 'desk-ai-shim-'));
+  const source = join(shimDir, 'shim.cs');
+  shimExe = join(shimDir, 'shim.exe');
+  await writeFile(source, `using System;
+using System.Diagnostics;
+using System.IO;
+using System.Reflection;
+static class Shim {
+  static int Main() {
+    var script = Path.ChangeExtension(Assembly.GetExecutingAssembly().Location, ".cjs");
+    var line = Environment.CommandLine;
+    var end = line.StartsWith("\\"") ? line.IndexOf('"', 1) + 1 : line.IndexOfAny(new[] { ' ', '\\t' });
+    var rest = end > 0 ? line.Substring(end) : "";
+    var start = new ProcessStartInfo(${JSON.stringify(process.execPath)}, "\\"" + script + "\\" " + rest);
+    start.UseShellExecute = false;
+    using (var p = Process.Start(start)) { p.WaitForExit(); return p.ExitCode; }
+  }
+}
+`);
+  execFileSync(join(process.env['WINDIR'] ?? 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'),
+    ['/nologo', '/optimize', '/target:exe', `/out:${shimExe}`, source], { stdio: 'pipe' });
+});
+afterAll(async () => { if (shimDir) await rm(shimDir, { recursive: true, force: true }); });
+
 beforeEach(async () => {
   temp = await mkdtemp(join(tmpdir(), 'desk-ai-'));
   library = join(temp, 'library');
   root = join(temp, 'desk');
   vi.stubEnv('NOTEBOOK_STATE', join(temp, 'state'));
   vi.stubEnv('HOME', temp);
+  vi.stubEnv('USERPROFILE', temp);
 });
 afterEach(async () => { vi.unstubAllEnvs(); await rm(temp, { recursive: true, force: true }); });
 
-async function script(path: string, body: string) {
-  await mkdir(join(path, '..'), { recursive: true });
-  await writeFile(path, '#!/bin/sh\n' + body);
-  await chmod(path, 0o755);
+async function script(basePath: string, jsBody: string): Promise<string> {
+  await mkdir(join(basePath, '..'), { recursive: true });
+  if (win) {
+    const exe = basePath + '.exe';
+    await copyFile(shimExe, exe);
+    await writeFile(basePath + '.cjs', jsBody);
+    return exe;
+  }
+  await writeFile(basePath, `#!${process.execPath}\n${jsBody}`);
+  await chmod(basePath, 0o755);
+  return basePath;
 }
 /** A desk with the invented library, its first paper on the desk and both boxes ticked. */
 async function setup() {
@@ -45,20 +84,22 @@ async function setup() {
   return { user, agent: createDesk({ who: 'agent' }), paper: { id: ticked.value.id! } };
 }
 /** A stand-in docling: writes `markdown` (and one picture) to the --output folder. */
-async function docling(markdown: string, extra = '') {
-  const path = join(temp, 'bin', 'docling');
-  await script(path, `[ "$1" = --version ] && { echo "Docling version: 9.9.9"; exit 0; }
-echo "$@" kernels=$USE_HUB_KERNELS >> '${join(temp, 'args')}'
-while [ $# -gt 1 ]; do [ "$1" = --output ] && out="$2"; [ "$1" = --ocr ] && ocr=1; shift; done
-mkdir -p "$out/paper_artifacts"
-printf 'PNG' > "$out/paper_artifacts/image_000000_abc.png"
-${extra}
-cat > "$out/paper.md" <<END
-${markdown}
-![Image]($out/paper_artifacts/image_000000_abc.png)
-END
+async function docling(markdown: string, ocrMarkdown?: string) {
+  return script(join(temp, 'bin', 'docling'), `
+const fs = require('node:fs');
+const path = require('node:path');
+const args = process.argv.slice(2);
+if (args[0] === '--version') { console.log('Docling version: 9.9.9'); process.exit(0); }
+fs.appendFileSync(${JSON.stringify(join(temp, 'args'))}, args.join(' ') + ' kernels=' + (process.env.USE_HUB_KERNELS || '') + '\\n');
+const out = args[args.indexOf('--output') + 1];
+const ocr = args.includes('--ocr');
+const artifacts = path.join(out, 'paper_artifacts');
+fs.mkdirSync(artifacts, { recursive: true });
+const img = path.join(artifacts, 'image_000000_abc.png');
+fs.writeFileSync(img, 'PNG');
+const body = ocr && ${JSON.stringify(ocrMarkdown ?? null)} !== null ? ${JSON.stringify(ocrMarkdown ?? '')} : ${JSON.stringify(markdown)};
+fs.writeFileSync(path.join(out, 'paper.md'), body + '\\n![Image](' + img + ')\\n');
 `);
-  return path;
 }
 const read = async (agent: ReturnType<typeof createDesk>, paper: { id: string }) => agent.getPaperText(paper, null, 0);
 
@@ -110,12 +151,12 @@ describe('full paper reading', () => {
   it('uses OCR only when a page has no text layer', async () => {
     const { user, agent, paper } = await setup();
     await user.updateSettings({ doclingPath: await docling(words) });
-    await script(join(temp, 'bin', 'python'), 'echo 0');
+    await script(join(temp, 'bin', 'python'), 'console.log(0);');
     await read(agent, paper);
     expect(await readFile(join(temp, 'args'), 'utf8')).toContain('--no-ocr');
     await rm(join(temp, 'args'));
     await rm(join(temp, 'state', 'desks'), { recursive: true });
-    await script(join(temp, 'bin', 'python'), 'echo 1');
+    await script(join(temp, 'bin', 'python'), 'console.log(1);');
     expect(await read(agent, paper)).toMatchObject({ ok: true, value: { state: 'ready' } });
     expect((await readFile(join(temp, 'args'), 'utf8')).split(' ')).toContain('--ocr');
     // On a graphics card the formula model would otherwise fetch code from the net, and fail offline.
@@ -124,7 +165,7 @@ describe('full paper reading', () => {
 
   it('tries OCR when it cannot look at the pages and no words came out', async () => {
     const { user, agent, paper } = await setup();
-    await user.updateSettings({ doclingPath: await docling('$text', `text='<!-- image -->'; [ -n "$ocr" ] && text='${words}'`) });
+    await user.updateSettings({ doclingPath: await docling('<!-- image -->', words) });
     expect(await read(agent, paper)).toMatchObject({ ok: true, value: { text: expect.stringContaining('imaginary moss') as string } });
   });
 
@@ -165,20 +206,34 @@ describe('full paper reading', () => {
 describe('installing Docling', () => {
   /** Like uv 0.12: `venv` refuses a folder that is there, unless told to clear it. */
   async function fakeUv(folder: string) {
-    await script(join(folder, 'uv'), `echo "$@" >> '${join(temp, 'uv-args')}'
-if [ "$1" = venv ]; then
-  for last; do :; done
-  [ -d "$last" ] && ! echo "$@" | grep -q -- --clear && { echo 'already exists'; exit 2; }
-  /bin/rm -rf "$last"; /bin/mkdir -p "$last/bin"
-  printf '#!/bin/sh\\nexit 0\\n' > "$last/bin/docling-tools"
-  printf '#!/bin/sh\\nexit 0\\n' > "$last/bin/docling"
-  /bin/chmod +x "$last/bin/docling-tools" "$last/bin/docling"
-fi`);
+    await script(join(folder, 'uv'), `
+const fs = require('node:fs');
+const path = require('node:path');
+const args = process.argv.slice(2);
+fs.appendFileSync(${JSON.stringify(join(temp, 'uv-args'))}, args.join(' ') + '\\n');
+if (args[0] === 'venv') {
+  const last = args[args.length - 1];
+  if (fs.existsSync(last) && !args.includes('--clear')) { console.error('already exists'); process.exit(2); }
+  fs.rmSync(last, { recursive: true, force: true });
+  const bin = path.join(last, ${JSON.stringify(win ? 'Scripts' : 'bin')});
+  fs.mkdirSync(bin, { recursive: true });
+  for (const name of ['docling-tools', 'docling']) {
+    if (${JSON.stringify(win)}) {
+      fs.copyFileSync(${JSON.stringify(shimExe)}, path.join(bin, name + '.exe'));
+      fs.writeFileSync(path.join(bin, name + '.cjs'), 'process.exit(0);\\n');
+    } else {
+      const target = path.join(bin, name);
+      fs.writeFileSync(target, ${JSON.stringify(`#!${process.execPath}\nprocess.exit(0);\n`)});
+      fs.chmodSync(target, 0o755);
+    }
+  }
+}
+`);
   }
 
   it('works again after it was done before, finds uv outside PATH, shows the version and removes', async () => {
     await fakeUv(join(temp, '.local', 'bin'));
-    vi.stubEnv('PATH', join(temp, 'nothing') + ':/bin:/usr/bin');
+    vi.stubEnv('PATH', join(temp, 'nothing') + (win ? '' : ':/bin:/usr/bin'));
     const user = createDesk({ who: 'user' });
     expect(await user.installDocling()).toMatchObject({ ok: true });
     expect(await user.installDocling()).toMatchObject({ ok: true });
