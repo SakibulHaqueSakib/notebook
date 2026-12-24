@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import { linkName } from '../../core/links';
 import { rankPalette } from '../../core/search';
 import type { Desk, NoteKind, SearchHit } from '../../shared/types';
-import { Dialog, Icon, KindIcon, MOD, noteRoute, notify, onPhone, report, SOURCE_ICON, SOURCE_LABEL, sourceRoute, twinWords, useApp, useData, type IconName } from '../parts';
+import { Dialog, Icon, KindIcon, MOD, noteRoute, notify, onPhone, redo, report, SOURCE_ICON, SOURCE_LABEL, sourceRoute, twinWords, undo, useApp, useData, type IconName } from '../parts';
 
 const KINDS: Record<NoteKind, [IconName, string]> = {
   thought: ['thoughts', 'Thought'],
@@ -75,6 +75,8 @@ export function Palette({
     return [
       command('plus', 'Quick add', `${MOD}N`, () => quickAdd()),
       ...(!onPhone && onToggleSidebar ? [command('sidebar', sidebarFolded ? 'Expand sidebar' : 'Collapse sidebar', `${MOD}B`, onToggleSidebar)] : []),
+      command('undo', 'Undo', `${MOD}Z`, () => void undo(desk)),
+      command('redo', 'Redo', `${MOD}Shift+Z`, () => void redo(desk)),
       command('today', 'Go to Today', `${MOD}1`, () => go({ screen: 'today' })),
       command('tasks', 'Go to Tasks', `${MOD}2`, () => go({ screen: 'tasks' })),
       command('papers', 'Go to Papers', `${MOD}3`, () => go({ screen: 'papers' })),

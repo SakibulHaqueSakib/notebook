@@ -17,7 +17,9 @@ import {
   notify,
   onPhone,
   onShowInMain,
+  redo,
   Splitter,
+  undo,
   useApp,
   useData,
   useFindKeys,
@@ -88,7 +90,7 @@ class Guard extends Component<{ children: ReactNode }, { broken: boolean }> {
 const loadSettings = (desk: Desk) => desk.getSettings();
 
 function Frame() {
-  const { route, go, quickAdd } = useApp();
+  const { desk, route, go, quickAdd } = useApp();
   const { data: settings, failed } = useData(loadSettings);
   /** The words it opens with, or `null`: closed. */
   const [palette, setPalette] = useState<string | null>(null);
@@ -125,6 +127,22 @@ function Frame() {
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, [ready, go, quickAdd, toggleFold]);
+
+  useEffect(() => {
+    if (!ready) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (!(MAC ? event.metaKey : event.ctrlKey) || event.altKey) return;
+      const key = event.key.toLowerCase();
+      const again = event.shiftKey ? key === 'z' : key === 'y';
+      if (!again && (event.shiftKey || key !== 'z')) return;
+      // Text fields, editors and dialogs keep their own.
+      if ((event.target as Element).closest?.('input:not([type=checkbox], [type=radio]), textarea, [contenteditable=true]') || document.querySelector('dialog[open]')) return;
+      event.preventDefault();
+      void (again ? redo(desk) : undo(desk));
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [ready, desk]);
 
   if (!settings) return failed ? <p role="alert">The desk could not be opened.</p> : <Loading />;
   if (missing) return <DeskMissing settings={settings} />;
@@ -167,23 +185,11 @@ function Toast() {
     dismiss();
     action?.run();
   }, [action]);
-  // Ctrl+Z does the same, where it is not already undoing typed words.
-  useEffect(() => {
-    if (!action) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (!(MAC ? event.metaKey : event.ctrlKey) || event.shiftKey || event.key.toLowerCase() !== 'z') return;
-      if ((event.target as Element).closest?.('input:not([type=checkbox]), textarea, [contenteditable=true], dialog')) return;
-      event.preventDefault();
-      run();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [action, run]);
   return (
     <div className={notice ? 'toast is-shown' : 'toast'} role="status">
       {notice}
       {action && (
-        <button type="button" className="btn btn-sm" title={`${action.label} (${MOD}Z)`} onClick={run}>
+        <button type="button" className="btn btn-sm" title={`${action.label} (${MOD}${action.label === 'Redo' ? 'Shift+' : ''}Z)`} onClick={run}>
           {action.label}
         </button>
       )}

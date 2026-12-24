@@ -8,6 +8,7 @@ All notable changes to Notebook are listed here.
 
 - **Summaries** in the left bar lists what AI agents summed up, for all papers, with the paper one click away. Search opens a summary there too. `Ctrl+9` goes to it.
 - **Open paper text** and **Show in folder** on a paper open the Markdown file, and the folder with its pictures, that Docling made of the PDF.
+- **Undo** and **Redo** for what you do with a click: tags, status, dates, ticks, links, references, and deleted tasks and notes. Press `Ctrl+Z`, and `Ctrl+Shift+Z` or `Ctrl+Y`, or use the commands in `Ctrl+K`. After you remove something, the message at the bottom has an **Undo** button. Words you typed since then stay.
 
 ### Changed
 

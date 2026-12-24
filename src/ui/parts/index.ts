@@ -21,4 +21,5 @@ export * from './phone';
 export * from './Splitter';
 export * from './TaskLinks';
 export * from './TaskRow';
+export * from './undo';
 export * from './WorkTags';

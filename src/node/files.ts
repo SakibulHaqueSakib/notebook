@@ -19,6 +19,8 @@ export interface FileContext {
    * listed in history, whose paths are all inside the desk.
    */
   unlisted?: boolean;
+  /** Told of each file written or removed, with its bytes before and after; `null`: not there. */
+  wrote?: (path: string, before: Buffer | null, after: Buffer | null) => void;
 }
 /** One line of `history.jsonl`, beside the content in `history/<version>`. */
 export interface HistoryEntry {
@@ -416,6 +418,7 @@ export async function replaceFile(ctx: FileContext, rel: string, bytes: Buffer, 
       // An outside editor can still change the file in the instant before rename.
       return identity.dev === current.dev && identity.ino === current.ino && identity.ctimeMs === current.ctimeMs && identity.mtimeMs === current.mtimeMs;
     }, !old);
+    if (!ctx.unlisted) ctx.wrote?.(rel, old?.bytes ?? null, bytes);
     return { ok: true, value: hashBytes(bytes) };
   } catch (error) {
     if (error instanceof Overtaken) {
@@ -447,6 +450,7 @@ export async function removeFile(ctx: FileContext, rel: string, expected: Versio
       return changed();
     }
     await fs.rm(staged);
+    if (!ctx.unlisted) ctx.wrote?.(rel, old.bytes, null);
     return { ok: true, value: null };
   } catch (error) { return error instanceof FileChanged ? changed() : failed(error); }
 }

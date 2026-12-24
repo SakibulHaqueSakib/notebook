@@ -15,6 +15,7 @@ import {
   report,
   today,
   shortDate,
+  undoable,
   useApp,
   useMenu,
   useStuckDrafts,
@@ -144,9 +145,8 @@ export function useNoteActions(
     // Where the keyboard goes when the row it was on leaves.
     const row = from?.closest('li')?.querySelector<HTMLElement>('[data-row]');
     const near = row ? neighbour([...row.closest('[data-list]')?.querySelectorAll<HTMLElement>('[data-row]') ?? []], row) : undefined;
-    if (!report(await desk.removeNote(note.id, version))) return;
+    if (!(await undoable(desk, 'Deleted.', () => desk.removeNote(note.id, version)))) return;
     drafts.forEach(discardDraft);
-    notify('Deleted.');
     if (!open) return near?.focus();
     go({ screen: SCREEN[kind] });
     if (next) go(noteRoute(kind, next));

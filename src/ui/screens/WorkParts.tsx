@@ -3,7 +3,7 @@ import { useCallback, useState, type ReactNode } from 'react';
 import { linksTo, writeLink } from '../../core/links';
 import { ownId } from '../../core/notes';
 import type { Desk, NoteId, TaskLink, WorkItem, WorkPart } from '../../shared/types';
-import { Button, Empty, FileChip, GroupHead, LinkDialog, List, NoteChip, report, SectionHead, setWorkLink, TaskRow, useApp, useData } from '../parts';
+import { Button, Empty, FileChip, GroupHead, LinkDialog, List, NoteChip, report, SectionHead, setWorkLink, TaskRow, undoable, useApp, useData } from '../parts';
 
 const REMOVE = 'Remove from this work';
 
@@ -24,7 +24,8 @@ export function BelongsToWork({ item }: { item: WorkItem }) {
     [id],
   );
   const data = useData(load).data;
-  const change = (part: WorkPart, on: boolean) => void setWorkLink(desk, id, part, on).then(report);
+  const change = (part: WorkPart, on: boolean) =>
+    void (on ? setWorkLink(desk, id, part, on).then(report) : undoable(desk, 'Removed from this work.', () => setWorkLink(desk, id, part, on)));
 
   const chip = (link: TaskLink): ReactNode => {
     const remove = () => change(link, false);

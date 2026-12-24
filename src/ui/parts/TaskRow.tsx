@@ -3,7 +3,7 @@ import type { NoteId, Task, TaskLink, TaskSourceKind } from '../../shared/types'
 import { sourceLabel } from '../../core/drafts';
 import { Button, KindIcon, type IconName } from './bits';
 import { noteRoute, sourceRouteForDraft, useApp, type Route } from './context';
-import { notify, report } from './data';
+import { report } from './data';
 import { DateInput } from './DateInput';
 import { Dialog } from './Dialog';
 import { flushAll } from './drafts';
@@ -12,6 +12,7 @@ import { focusRow } from './keys';
 import { MenuButton, useMenu, type MenuItem } from './Menu';
 import { onPhone } from './phone';
 import { LinkDialog, TaskLinks } from './TaskLinks';
+import { undoable } from './undo';
 import { AddToWork } from './WorkTags';
 
 export const SOURCE_LABEL: Record<TaskSourceKind, string> = {
@@ -90,6 +91,10 @@ export function TaskRow({
     await flushAll();
     report(await desk.setTaskLinks(task.ref, links));
   };
+  const unlink = async (links: TaskLink[]) => {
+    await flushAll();
+    await undoable(desk, 'Link removed.', () => desk.setTaskLinks(task.ref, links));
+  };
   const takesFiles = (e: DragEvent) => !!window.pathOf && e.dataTransfer.types.includes('Files');
   const drop = (e: DragEvent) => {
     if (!takesFiles(e)) return;
@@ -103,9 +108,7 @@ export function TaskRow({
     await flushAll();
     const box = row?.querySelector<HTMLElement>('[data-row]');
     if (box) void (focusRow(box, 1) || focusRow(box, -1));
-    const result = await desk.removeTask(task.ref);
-    if (!report(result)) return;
-    notify('Task deleted.', { label: 'Undo', run: () => void flushAll().then(() => desk.restoreTask(result.value).then(report)) });
+    await undoable(desk, 'Task deleted.', () => desk.removeTask(task.ref));
   };
 
   const [row, setRow] = useState<HTMLDivElement | null>(null);
@@ -173,7 +176,7 @@ export function TaskRow({
         )}
         <MenuButton name={task.text} menu={menu} />
       </span>
-      {task.links && <TaskLinks links={task.links} hideWork={hideWork} onChange={(links) => void setLinks(links)} />}
+      {task.links && <TaskLinks links={task.links} hideWork={hideWork} onChange={(links) => void unlink(links)} />}
       {linking && <LinkDialog onClose={() => setLinking(false)} onLink={(link) => void setLinks([...(task.links ?? []), link])} />}
       {menu.menu}
       {filing && <AddToWork item={{ task }} onClose={() => setFiling(false)} />}

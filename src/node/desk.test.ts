@@ -680,10 +680,10 @@ it('an edit keeps its quote and place while its links, date and tick change', as
   const before=(await desk.readNote(draft.value.id))!.body;
   const removed=await desk.removeTask(ref); if(!removed.ok) throw new Error(removed.problem.message);
   expect((await desk.readNote(draft.value.id))!.body).not.toContain('draft-source');
-  expect((await desk.restoreTask(removed.value)).ok).toBe(true);
+  expect((await desk.undo(null)).ok).toBe(true);
   expect((await desk.readNote(draft.value.id))!.body).toBe(before);
 });
-it('deletes one task line with an undo that refuses once the note has changed; agents cannot', async () => {
+it('deletes one task line, which comes back between what was written since; agents cannot', async () => {
   const desk = createDesk({who:'user'}), root = join(temp,'desk');
   expect((await desk.createDesk(root)).ok).toBe(true);
   await desk.addTask({text:'Keep'});
@@ -698,14 +698,15 @@ it('deletes one task line with an undo that refuses once the note has changed; a
   if (!removed.ok) throw new Error(removed.problem.message);
   expect(await file()).toBe(before.replace('- [ ] Drop\n',''));
   expect(await desk.removeTask(drop.ref)).toMatchObject({ok:false,problem:{code:'changed'}});
-  expect((await desk.restoreTask(removed.value)).ok).toBe(true);
+  expect(await desk.undo(null)).toEqual({ok:true,value:{name:'Tasks'}});
   expect(await file()).toBe(before);
 
   const again = await desk.removeTask(drop.ref);
   if (!again.ok) throw new Error(again.problem.message);
-  await desk.addTask({text:'Written since'});
-  expect(await desk.restoreTask(again.value)).toMatchObject({ok:false,problem:{code:'changed'}});
-  expect(await file()).not.toContain('Drop');
+  const step = (await desk.undoState()).undo!.id;
+  await writeFile(join(root,'Tasks.md'),'- [ ] Written since\n' + await file());
+  expect((await desk.undo(step)).ok).toBe(true);
+  expect(await file()).toBe('- [ ] Written since\n' + before);
 });
 
 it('reads what belongs to a work item, and keeps words that are not a safe link out', async () => {

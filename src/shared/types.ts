@@ -148,12 +148,11 @@ export interface Task {
 
 /** A file on this computer (home written `~`, `/` between folders), or a note of the desk. */
 export type TaskLink = { file: string; line: number | null } | { note: NoteId };
-/** What brings a deleted task line back, while the note is as the deletion left it. */
-export interface RemovedTask {
-  noteId: NoteId;
-  at: number;
-  cut: string;
-  version: Version;
+
+/** `name`: the title of the note it changed, or "Tasks". */
+export interface UndoStep {
+  id: string;
+  name: string;
 }
 
 export interface TaskFilter {
@@ -809,8 +808,15 @@ export interface Desk extends DraftDesk {
   /** "Make task" on a line of a meeting or thought: the line becomes `- [ ] text`. */
   makeTask(ref: LineRef): Promise<Result<Task>>;
   /** Take out this one line. Not for agents. */
-  removeTask(ref: LineRef): Promise<Result<RemovedTask>>;
-  restoreTask(removed: RemovedTask): Promise<Result>;
+  removeTask(ref: LineRef): Promise<Result>;
+
+  // Undo of what was done with a click: user only, never an agent tool
+  /** The newest step each way, or null. Kept until the app closes or another desk is opened. */
+  undoState(): Promise<{ undo: UndoStep | null; redo: UndoStep | null }>;
+  /** Take back this step, or the newest (`null`). Later words stay; `changed` if they are in its place. */
+  undo(id: string | null): Promise<Result<{ name: string }>>;
+  /** Do again what was undone last. */
+  redo(): Promise<Result<{ name: string }>>;
 
   // Work
   listWork(): Promise<WorkItem[]>;
