@@ -206,4 +206,27 @@ describe('manual save while a save is running', () => {
     await vi.waitFor(() => expect(values.has(scoped('a'))).toBe(false));
     expect(calls.map(c => c.text)).toEqual(['A', 'AB']);
   });
+
+  it('saves words typed into a note while its first save turned out to be there already', async () => {
+    let loaded!: (saved: Saved) => void;
+    const values = storage([[scoped('a'), kept('a', 'A')]]);
+    const store = await import('../ui/parts/drafts');
+    const { desk } = await switchedDesk('a');
+    const version = 'desk:a:hash:Meetings%2FExample.md';
+    const texts: string[] = [];
+    const save = async (edit: BodyEdit): Promise<Result<Saved>> => {
+      texts.push(edit.text);
+      return texts.length === 1 ? { ok: false, problem: { code: 'changed', message: 'Changed' } } : { ok: true, value: { text: edit.text, version } };
+    };
+    const load = vi.fn(() => new Promise<Saved>(resolve => { loaded = resolve; }));
+    store.connectDrafts(Object.assign((key: string) => key === rawKey ? { save, load } : null, { desk }));
+    await vi.waitFor(() => expect(load).toHaveBeenCalled());
+    store.typeDraft(rawKey, 'AB');
+    // As the pause after typing does, while the first save still runs.
+    const paused = store.flushDraft(rawKey);
+    loaded({ text: 'A', version });
+    await paused;
+    expect(texts).toEqual(['A', 'AB']);
+    expect(values.has(scoped('a'))).toBe(false);
+  });
 });

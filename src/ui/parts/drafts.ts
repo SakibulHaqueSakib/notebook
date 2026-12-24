@@ -162,7 +162,9 @@ const canWrite = (key: string) => {
 async function run(key: string, calls: Calls): Promise<void> {
   for (;;) {
     const step = await write(key, calls);
-    if (step === 'more' || (step === 'ok' && wanted.delete(key) && canWrite(key))) {
+    // A note saves by itself whatever was typed meanwhile; a file only when asked again, and never after a refusal.
+    const go = io.get(key)?.manual ? step === 'ok' && wanted.delete(key) : true;
+    if (step === 'more' || (go && canWrite(key))) {
       calls = io.get(key)!;
       continue;
     }
