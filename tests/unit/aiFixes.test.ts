@@ -252,4 +252,13 @@ if (args[0] === 'venv') {
     await utimes(status, old, old);
     expect(await createDesk({ who: 'user' }).doclingStatus()).toMatchObject({ installing: false, working: false });
   });
+
+  it('refuses link_to_work with a Zotero paper when an agent has read access only', async () => {
+    const user = createDesk({ who: 'user' });
+    expect((await user.createDesk(root)).ok).toBe(true);
+    const work = await user.addWork({ title: 'Probe' });
+    if (!work.ok) throw new Error(work.problem.message);
+    await user.updateSettings({ agentAccess: 'read' });
+    expect(await tools.link_to_work.call({ work: work.value.id, item: { paper: ref } })).toMatchObject({ ok: false, problem: { code: 'notAllowed' } });
+  });
 });

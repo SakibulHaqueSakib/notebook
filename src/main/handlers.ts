@@ -54,10 +54,12 @@ export function serve(desk: Desk, windows?: { openPdfWindow?: (target: PdfWindow
     const s = await desk.getSettings();
     return [s.folder, s.zoteroFolder, s.linkedPdfFolder, s.storage && inFolder(s.storage)].some((f) => !!f && resolve(f) === resolve(folder));
   }
-  /** The page may act only on a file that a task links to. */
-  const linked = async (file: string) => (await desk.listTasks({ includeDone: true })).some(t => t.links?.some(l => 'file' in l && l.file === file));
+  /** The page may act only on a file that a task or work item links to. */
+  const linked = async (file: string) =>
+    (await desk.listTasks({ includeDone: true })).some(t => t.links?.some(l => 'file' in l && l.file === file))
+    || (await desk.listWork()).some(w => w.links.some(l => 'file' in l && l.file === file));
   const problem = (code: 'notAllowed' | 'notFound' | 'storage', message: string) => ({ ok: false as const, problem: { code, message } });
-  const notLinked = () => problem('notAllowed', 'No task links to that file.');
+  const notLinked = () => problem('notAllowed', 'Nothing links to that file.');
   const askFile = async () => {
     const window = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
     if (!window) return null;

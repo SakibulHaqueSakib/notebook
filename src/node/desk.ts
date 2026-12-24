@@ -7,7 +7,7 @@ import { join, resolve, sep } from 'node:path';
 import { appendPaperSection, appendSection, createNote, fileTitle, lines, newline, originalPath, ownId, paperSection, paperSectionText, parseNote, setBody, setProperty, unsetProperty } from '../core/notes';
 import type { ParsedNote, Properties } from '../core/notes';
 import { changeLine, changeTask, tasksIn, removeLine } from '../core/tasks';
-import { cleanLink, linksIn, linksTo, withLinks, writeLink } from '../core/links';
+import { cleanLink, linksIn, linksTo, parseLink, withLinks, writeLink } from '../core/links';
 import { mergePapers, parseZoteroKey, zoteroKey, zoteroLink } from '../core/papers';
 import { searchNotes } from '../core/search';
 import { similarPairs } from '../core/graph';
@@ -62,7 +62,8 @@ function tasksAcross(notes: ParsedNote[]): Task[] {
 /** `all`: the desk's tasks, so that those elsewhere that belong to this work are counted too. */
 const work = (n: ParsedNote, all: Task[] = []): WorkItem => {
   const tasks = tasksIn(n).concat(all.filter(t => ownId(t.ref.noteId) !== ownId(n.id) && linksTo(t.links, n.id)));
-  return { id: n.id, twin: n.twin, title: n.title, status: str(n, 'status') as WorkItem['status'], about: str(n, 'about'), area: str(n, 'area'), started: nullable(n, 'started'), finished: nullable(n, 'finished'), body: n.body, version: n.version, openTasks: tasks.filter(t => !t.done).length, doneTasks: tasks.filter(t => t.done).length, links: linksIn(arr(n, 'links').map(l => 'link:' + l).join(' ')).links };
+  const links = [...new Map(arr(n, 'links').map(parseLink).filter((l): l is TaskLink => l !== null).map(l => [writeLink(l), l])).values()];
+  return { id: n.id, twin: n.twin, title: n.title, status: str(n, 'status') as WorkItem['status'], about: str(n, 'about'), area: str(n, 'area'), started: nullable(n, 'started'), finished: nullable(n, 'finished'), body: n.body, version: n.version, openTasks: tasks.filter(t => !t.done).length, doneTasks: tasks.filter(t => t.done).length, links };
 };
 const thought = (n: ParsedNote): Thought => ({ id: n.id, twin: n.twin, title: n.title, date: str(n, 'date'), body: n.body, version: n.version });
 const meeting = (n: ParsedNote): Meeting => ({ ...thought(n), with: arr(n, 'with') });
@@ -275,7 +276,7 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange, trash }: 
     return ok(parseNote(path,raw,version.value)!);
   }
   const find = (idx: WorkspaceIndex, id: string, kind?: Note['kind']) => idx.notes.find(n => n.id === id && (!kind || n.kind === kind));
-  async function update<T>(id: string, kind: Note['kind'], props: Properties, convert: (n: ParsedNote) => T, body?: BodyEdit, title?: string, edit?: PropertyEdit): Promise<Result<T>> {
+  async function update<T>(id: string, kind: Note['kind'], props: Properties, convert: (n: ParsedNote, idx: WorkspaceIndex) => T, body?: BodyEdit, title?: string, edit?: PropertyEdit): Promise<Result<T>> {
     return mutate(async (ctx, idx) => {
       const n = find(idx, id, kind);
       if (!n) return missing();
@@ -293,7 +294,7 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange, trash }: 
         if (before ? before.id !== id || keys.some(key => JSON.stringify(value(before, key)) !== JSON.stringify(value(n, key))) : edit.expected === undefined) return changed();
       }
       const result = await patch(ctx, n, props, body, title);
-      return result.ok ? ok(convert(visible(ctx, result.value))) : result;
+      return result.ok ? ok(convert(visible(ctx, result.value), idx)) : result;
     }, body?.deskId ?? edit?.deskId ?? deskIdForVersion(body?.version ?? edit?.version ?? '') ?? undefined);
   }
   const summaryPath = (path: string, of: SummaryKind) => 'Summaries/' + path.split('/').at(-1)!.replace(/\.md$/, of === 'notes' ? ' (notes).md' : ' (full text).md');
@@ -776,7 +777,7 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange, trash }: 
       return notes.filter(n => n.kind === 'work').map(n => work(n, tasks));
     },
     async addWork(w) { return mutate(async ctx => { const r = await add(ctx, 'Work', w.title, { status: w.status ?? 'next', about: w.about ?? '', area: w.area ?? '', started: null, finished: null }, w.body ?? '## To do\n'); return r.ok ? ok(work(visible(ctx, r.value))) : r; }); },
-    async updateWork(id, { title, body, version, expected, deskId, ...p }) { return update(id, 'work', p, n => work(n), body, title, { version, expected, deskId }); },
+    async updateWork(id, { title, body, version, expected, deskId, ...p }) { return update(id, 'work', p, (n, idx) => work(n, tasksAcross(idx.notes)), body, title, { version, expected, deskId }); },
     async setWorkLink(workId, item, on) {
       return mutate(async (ctx, idx) => {
         const to = find(idx, workId, 'work');
@@ -786,12 +787,17 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange, trash }: 
         if ('task' in item) {
           const n = find(idx, item.task.noteId);
           if (!n) return missing();
-          if (!tasksIn(n).some(t => t.ref.line === item.task.line && t.ref.text === item.task.text)) return changed();
+          const current = tasksIn(n).find(t => t.ref.line === item.task.line);
+          if (!current) return changed();
           // In the work item's own note it belongs as it is.
-          if (ownId(n.id) === id) return ok(null);
+          if (ownId(n.id) === id) return current.ref.text === item.task.text ? ok(null) : changed();
           const { links } = linksIn(item.task.text);
-          if (linksTo(links, id) === on) return ok(null);
-          const raw = changeLine(n, item.task, withLinks(item.task.text, on ? [...links, { note: id }] : links.filter(l => !linksTo([l], id))));
+          const next = linksTo(links, id) === on
+            ? item.task.text
+            : withLinks(item.task.text, on ? [...links, { note: id }] : links.filter(l => !linksTo([l], id)));
+          if (current.ref.text === next) return ok(null);
+          if (current.ref.text !== item.task.text) return changed();
+          const raw = changeLine(n, item.task, next);
           if (raw === null) return changed();
           const r = await write(ctx, n.path, raw, n);
           return r.ok ? ok(null) : r;
@@ -804,7 +810,7 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange, trash }: 
           if (!paper.ok) return paper;
           link = { note: paper.value.id };
         } else if ('note' in item) {
-          if (ownId(item.note) === id) return fail('invalid', 'A work item cannot belong to itself.');
+          if (on && ownId(item.note) === id) return fail('invalid', 'A work item cannot belong to itself.');
           if (on && !['paper', 'draft', 'meeting', 'thought', 'work'].includes(find(idx, item.note)?.kind ?? '')) return missing();
           link = item;
         } else {
@@ -814,18 +820,18 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange, trash }: 
         }
         const wanted = writeLink(link);
         const same = (entry: string) => {
-          const found = linksIn('link:' + entry).links[0];
+          const found = parseLink(entry);
           return !!found && writeLink(cleanLink(found, homedir()) ?? found) === wanted;
         };
         const entries = arr(to, 'links');
         // A draft may also name one work item itself, in `work`.
-        const draft = 'note' in link ? find(idx, link.note, 'draft') : undefined;
-        const named = !!draft && ownId(str(draft, 'work')) === id;
-        if (on ? !named && !entries.some(same) : entries.some(same)) {
+        const drafts = 'note' in link ? idx.notes.filter(n => n.kind === 'draft' && ownId(n.id) === ownId(link.note)) : [];
+        const namedDrafts = drafts.filter(d => ownId(str(d, 'work')) === id);
+        if (on ? !namedDrafts.length && !entries.some(same) : entries.some(same)) {
           const r = await patch(ctx, to, { links: on ? [...entries, wanted.slice('link:'.length)] : entries.filter(e => !same(e)) });
           if (!r.ok) return r;
         }
-        if (!on && draft && named) {
+        if (!on) for (const draft of namedDrafts) {
           const r = await patch(ctx, draft, { work: '' });
           if (!r.ok) return r;
         }

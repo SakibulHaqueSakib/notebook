@@ -109,6 +109,27 @@ export function setProperty(note: ParsedNote, key: string, value: unknown): stri
         const insertion = seq.flow ? (items.length ? ', ' : '') + extra.join(', ') : extra.map(v => indent + '- ' + v + eol).join('');
         raw = raw.slice(0, note.yamlStart + offset) + insertion + raw.slice(note.yamlStart + offset);
       } else if (value.length < items.length) {
+        const kept: number[] = [];
+        for (let i = 0, j = 0; i < items.length && j < value.length; i++) {
+          const item = items[i];
+          if (isScalar(item) && item.value === value[j]) { kept.push(i); j++; }
+        }
+        const blockCuttable = seq.flow || items.every((item, i) => kept.includes(i) || yaml.slice(yaml.lastIndexOf('\n', item.range[0] - 1) + 1, item.range[0]).includes('-'));
+        if (kept.length === value.length && blockCuttable) {
+          const keep = new Set(kept);
+          for (let i = items.length - 1; i >= 0; i--) {
+            if (keep.has(i)) continue;
+            const start = seq.flow
+              ? (kept.some(k => k > i) ? items[i]!.range[0] : items[i - 1]!.range[1])
+              : yaml.lastIndexOf('\n', items[i]!.range[0] - 1) + 1;
+            const end = seq.flow
+              ? (kept.some(k => k > i) ? items[i + 1]!.range[0] : items[i]!.range[1])
+              : (yaml.indexOf('\n', items[i]!.range[1]) + 1 || range[1]);
+            if (commentInRange(start, end, pair.srcToken)) throw new Error('Cannot change this list without losing its comments.');
+            raw = raw.slice(0, note.yamlStart + start) + raw.slice(note.yamlStart + end);
+          }
+          return raw;
+        }
         const start = seq.flow ? items[value.length - 1]!.range[1] : yaml.lastIndexOf('\n', items[value.length]!.range[0] - 1) + 1;
         const end = seq.flow ? items.at(-1)!.range[1] : range[1];
         if (commentInRange(start, end, pair.srcToken)) throw new Error('Cannot change this list without losing its comments.');

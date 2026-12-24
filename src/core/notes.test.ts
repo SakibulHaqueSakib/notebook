@@ -104,3 +104,25 @@ it('clears a summary request while keeping the other paper properties and commen
   const flow = '---\n{id: p1, aiNotes: wanted, title: "Invented"}\n---\n';
   expect(unsetProperty(parseNote('Papers/p.md', flow, 'v')!, 'aiNotes')).toBe(flow.replace(', aiNotes: wanted', ''));
 });
+
+it('removes an earlier list item without moving or dropping comments on other items', () => {
+  const keepLater = '\uFEFF---\r\nid: w1\r\nstatus: now\r\nlinks:\r\n  - "desk/a"\r\n  - desk/b # keep\r\n---\r\n';
+  const removed = setProperty(parseNote('Work/W.md', keepLater, 'v')!, 'links', ['desk/b']);
+  expect(removed).toBe('\uFEFF---\r\nid: w1\r\nstatus: now\r\nlinks:\r\n  - desk/b # keep\r\n---\r\n');
+
+  const keepMiddle = '---\r\nid: w1\r\nstatus: now\r\nlinks:\r\n  - desk/a # first\r\n  - desk/b\r\n  - desk/c # third\r\n---\r\n';
+  expect(setProperty(parseNote('Work/W.md', keepMiddle, 'v')!, 'links', ['desk/a', 'desk/c'])).toBe(
+    '---\r\nid: w1\r\nstatus: now\r\nlinks:\r\n  - desk/a # first\r\n  - desk/c # third\r\n---\r\n',
+  );
+
+  // Removing an item that carries its own comment refuses rather than moving the comment onto its neighbour.
+  const firstCommented = '---\r\nid: w1\r\nstatus: now\r\nlinks:\r\n  - desk/a # first\r\n  - desk/b\r\n---\r\n';
+  expect(() => setProperty(parseNote('Work/W.md', firstCommented, 'v')!, 'links', ['desk/b'])).toThrow('comments');
+
+  const flowKeep = '---\r\nid: w1\r\nstatus: now\r\nlinks: [desk/a, desk/b # keep\r\n]\r\n---\r\n';
+  expect(setProperty(parseNote('Work/W.md', flowKeep, 'v')!, 'links', ['desk/b'])).toBe(
+    '---\r\nid: w1\r\nstatus: now\r\nlinks: [desk/b # keep\r\n]\r\n---\r\n',
+  );
+  const flowFirstCommented = '---\r\nid: w1\r\nstatus: now\r\nlinks: [desk/a, # first\r\n  desk/b]\r\n---\r\n';
+  expect(() => setProperty(parseNote('Work/W.md', flowFirstCommented, 'v')!, 'links', ['desk/b'])).toThrow('comments');
+});
