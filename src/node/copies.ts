@@ -55,7 +55,7 @@ const saveRecords = (deskId: string, { me, files, pending }: Records) =>
   atomicWrite(recordsFile(deskId), Buffer.from(JSON.stringify({ me, files: Object.fromEntries(files), pending })));
 
 /** Finish a write whose bytes reached the desk before its clock did. */
-async function recover(ctx: FileContext, records: Records): Promise<void> {
+async function recover(ctx: FileContext, records: Records, preview = false): Promise<void> {
   const pending = records.pending;
   if (!pending) return;
   const { rel, known, from } = pending;
@@ -63,6 +63,7 @@ async function recover(ctx: FileContext, records: Records): Promise<void> {
     if (from) {
       const old = await readBytes(ctx.root, from);
       if (old?.version === known.hash) {
+        if (preview) return;
         const removed = await removeFile({ ...ctx, why: 'changed' }, from, old.version);
         if (!removed.ok) throw new Error(removed.problem.message);
       }
@@ -71,7 +72,7 @@ async function recover(ctx: FileContext, records: Records): Promise<void> {
     records.files.set(rel, known);
   }
   delete records.pending;
-  await saveRecords(ctx.deskId, records);
+  if (!preview) await saveRecords(ctx.deskId, records);
 }
 
 function readClock(comment: string): Clock | undefined {
@@ -378,7 +379,7 @@ async function renamed(ctx: FileContext, copy: Copy, records: Records): Promise<
  * `kept`: where this desk's state is the later one, so the copy's is left out.
  * `chosen`: where the counts could not tell, and this desk's version stays: that counts as a change.
  */
-function joining(ctx: FileContext | null, copy: Copy, records: Records, renames: Rename[]) {
+function joining(ctx: FileContext | null, copy: Copy, records: Records, renames: Rename[], persist = false) {
   const kept = new Set<string>(), chosen = new Set<string>();
   const service = new SyncService(ctx, {
     deviceName: 'copy',
@@ -395,6 +396,7 @@ function joining(ctx: FileContext | null, copy: Copy, records: Records, renames:
       if (!ctx) return;
       const known = records.files.get(rel);
       if (known) records.files.set(rel, { ...known, clock: counted(merged(known.clock, copy.entries.get(rel)?.clock), records.me), hash: file.version });
+      chosen.delete(rel);
       await saveRecords(ctx.deskId, records);
     },
     async afterCopyWrite() {
@@ -423,6 +425,10 @@ function joining(ctx: FileContext | null, copy: Copy, records: Records, renames:
         // Removed here after that version, or a conflict that was settled: it does not come back.
         } else if (!mine && !renames.some(r => r.to === rel) && (old(rel, theirs.version) || known && clock && !ahead(clock, known))) kept.add(rel);
         if (kept.has(rel)) base[rel] = theirs.version;
+        if (persist && mine?.version === theirs.version) {
+          const entry = records.files.get(rel)!;
+          records.files.set(rel, { ...entry, clock: merged(entry.clock, clock) });
+        }
       }
       // A paper removed here but changed there comes back, and what belongs to it with it.
       for (const rel of remote.keys()) {
@@ -432,6 +438,7 @@ function joining(ctx: FileContext | null, copy: Copy, records: Records, renames:
           if (!local.has(part) && kept.delete(part)) delete base[part];
         }
       }
+      if (persist) await withLock(ctx.deskId, () => saveRecords(ctx.deskId, records));
       return base;
     },
   });
@@ -443,6 +450,7 @@ export async function previewCopy(ctx: FileContext | null, file: string): Promis
   return withCopy(file, async copy => {
     if (ctx && ctx.deskId !== copy.deskId) return otherDesk;
     const records = await readRecords(copy.deskId);
+    if (ctx) await recover(ctx, records, true);
     return joining(ctx, copy, records, ctx ? await renamed(ctx, copy, records) : []).service.previewStorage(target);
   });
 }
@@ -489,7 +497,7 @@ export async function bringCopy(ctx: FileContext | null, file: string, folder: s
       });
       if (!done.ok) return done;
     }
-    const { service, kept, chosen } = joining(ctx, copy, records, renames);
+    const { service, kept, chosen } = joining(ctx, copy, records, renames, true);
     const result = await service.connectStorage(target);
     if (!result.ok) return result;
     // Remember what the copy's device had, so that its next copy is compared with that.

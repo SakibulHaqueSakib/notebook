@@ -265,3 +265,31 @@ test('unsafe note titles retain the typed name and use portable file names', asy
   expect(await desk.updateThought(first.id, { title: 'Lpt1' })).toMatchObject({ ok: true, value: { title: 'Lpt1' } });
   expect(await listFolder(ctx.root)).toEqual(expect.arrayContaining(['Thoughts/Lpt1_.md', 'Thoughts/Aux_.md', 'Thoughts/Nul_.txt.md', 'Thoughts/word word.md']));
 });
+
+test.each([false, true])('retry after a crash during a copied rename or write (rename: %s)', async renamed => {
+  const computer = on('computer');
+  const from = 'Thoughts/old.md', to = renamed ? 'Thoughts/new.md' : from;
+  await put(computer, from, note('a', 'first'));
+  await saveCopy(computer, zip());
+  const phone = on('phone');
+  await bringCopy(null, zip(), phone.root);
+  await put(phone, to, note('a', 'second'));
+  if (renamed) await del(phone, from);
+  await saveCopy(phone, zip());
+  // Stop at the journaled write, after bytes reach the desk but before the record is finalized.
+  const theirRecords = JSON.parse(await readFile(join(deskStateDir(phone.deskId), 'copies.json'), 'utf8'));
+  on('computer');
+  const recordsPath = join(deskStateDir(computer.deskId), 'copies.json');
+  const records = JSON.parse(await readFile(recordsPath, 'utf8'));
+  records.pending = renamed ? { rel: to, known: records.files[from], from } : { rel: to, known: theirRecords.files[to] };
+  await writeFile(recordsPath, JSON.stringify(records));
+  await put(computer, to, note('a', renamed ? 'first' : 'second'));
+  // A newer copy can arrive in place of the interrupted one.
+  on('phone');
+  await put(phone, to, note('a', 'third'));
+  await saveCopy(phone, zip());
+  on('computer');
+  expect(await bringCopy(computer, zip(), null)).toMatchObject({ ok: true });
+  expect((await readBytes(computer.root, to))?.bytes.toString()).toBe(note('a', 'third'));
+  expect(await listFolder(computer.root)).toEqual(['desk.json', to].sort());
+});
