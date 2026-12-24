@@ -691,3 +691,66 @@ it('reads what belongs to a work item, and keeps words that are not a safe link 
   await writeFile(join(root,'Work','Probe.md'),'---\nid: w1\nstatus: now\nlinks:\n  - desk/p1\n  - ~/code/plot.py:40\n  - //server/share\n---\n## To do\n');
   expect((await desk.listWork())[0]!.links).toEqual([{note:'p1'},{file:'~/code/plot.py',line:40}]);
 });
+
+it('puts tasks, papers, notes and files into a work item and takes them out, changing only what names it', async () => {
+  const desk = createDesk({who:'user'}), root = join(temp,'desk');
+  expect((await desk.createDesk(root)).ok).toBe(true);
+  const note = join(root,'Work','Probe.md');
+  const start = '---\nid: w1\nstatus: now # keep me\nlinks:\n  - //server/share\n---\n## To do\n- [ ] Own\n';
+  await writeFile(note, start);
+  await writeFile(join(root,'Drafts','Report.md'),'---\nid: d1\nwork: w1\n---\n## Notes\n');
+  await writeFile(join(root,'Thoughts','Idea.md'),'---\nid: t1\ndate: 2030-01-01\n---\nIdea\n');
+  await writeFile(join(root,'Papers','doe2030.md'),'---\nid: p1\ntitle: A paper\n---\n');
+  const read = () => readFile(note,'utf8');
+  const task = async () => (await desk.listTasks({includeDone:true})).find(t=>t.text==='Loose')!;
+  expect((await desk.addTask({text:'Loose',due:'2030-02-02'})).ok).toBe(true);
+
+  expect((await desk.setWorkLink('w1',{task:(await task()).ref},true)).ok).toBe(true);
+  expect(await readFile(join(root,'Tasks.md'),'utf8')).toBe('- [ ] Loose link:desk/w1 due:2030-02-02\n');
+  expect((await desk.setWorkLink('w1',{task:(await task()).ref},true)).ok).toBe(true);
+  expect((await desk.listWork())[0]).toMatchObject({openTasks:2,doneTasks:0});
+  await desk.setTaskDone((await task()).ref,true);
+  expect((await desk.listWork())[0]).toMatchObject({openTasks:1,doneTasks:1});
+  // A task of the work note itself is not counted twice, also when it names the work.
+  const own = (await desk.listTasks({})).find(t=>t.text==='Own')!;
+  expect((await desk.setWorkLink('w1',{task:own.ref},true)).ok).toBe(true);
+  expect(await read()).toBe(start);
+
+  for (const item of [{note:'t1'},{paper:{id:'p1'}},{file:join(homedir(),'code','plot.py'),line:4}]) {
+    expect((await desk.setWorkLink('w1',item,true)).ok).toBe(true);
+    expect((await desk.setWorkLink('w1',item,true)).ok).toBe(true);
+  }
+  expect((await desk.listWork())[0]!.links).toEqual([{note:'t1'},{note:'p1'},{file:'~/code/plot.py',line:4}]);
+  expect(await read()).toContain('status: now # keep me\nlinks:\n  - //server/share\n');
+  // A draft that names the work already belongs.
+  const before = await read();
+  expect((await desk.setWorkLink('w1',{note:'d1'},true)).ok).toBe(true);
+  expect(await read()).toBe(before);
+  expect((await desk.setWorkLink('w1',{note:'d1'},false)).ok).toBe(true);
+  expect((await desk.listDrafts())[0]!.work).toBe('');
+  expect(await desk.setWorkLink('w1',{note:'w1'},true)).toMatchObject({ok:false,problem:{code:'invalid'}});
+  expect(await desk.setWorkLink('w1',{note:'nothing'},true)).toMatchObject({ok:false,problem:{code:'notFound'}});
+  expect(await desk.setWorkLink('w1',{file:'//server/share',line:null},true)).toMatchObject({ok:false,problem:{code:'invalid'}});
+
+  // A removed note can still be taken out; all of it out again leaves a readable note.
+  await rm(join(root,'Thoughts','Idea.md'));
+  for (const item of [{note:'t1'},{note:'p1'},{file:'~/code/plot.py',line:4}]) expect((await desk.setWorkLink('w1',item,false)).ok).toBe(true);
+  expect((await desk.listWork())[0]!.links).toEqual([]);
+  expect(await read()).toContain('//server/share');
+  expect((await desk.setWorkLink('w1',{task:(await task()).ref},false)).ok).toBe(true);
+  expect(await readFile(join(root,'Tasks.md'),'utf8')).not.toContain('link:');
+});
+
+it('lets an agent link to a work item only with write access, with an undo', async () => {
+  const desk = createDesk({who:'user'}), agent = createDesk({who:'agent'}), root = join(temp,'desk');
+  expect((await desk.createDesk(root)).ok).toBe(true);
+  const a = await desk.addWork({title:'One'}), b = await desk.addWork({title:'Two'});
+  if (!a.ok || !b.ok) throw new Error('No work');
+  await desk.updateSettings({agentAccess:'read'});
+  expect(await agent.setWorkLink(a.value.id,{note:b.value.id},true)).toMatchObject({ok:false,problem:{code:'notAllowed'}});
+  await desk.updateSettings({agentAccess:'write'});
+  expect((await agent.setWorkLink(a.value.id,{note:b.value.id},true)).ok).toBe(true);
+  const [done] = await desk.listActivity();
+  expect((await desk.undoActivity(done!.id)).ok).toBe(true);
+  expect((await desk.listWork()).find(w=>w.id===a.value.id)!.links).toEqual([]);
+});

@@ -64,5 +64,8 @@ export function withLinks(line: string, links: TaskLink[]): string {
   return task[1]! + parts.filter(Boolean).join(' ');
 }
 
+/** Does one of these point at that note? */
+export const linksTo = (links: TaskLink[] | undefined, id: string) => !!links?.some(link => 'note' in link && ownId(link.note) === ownId(id));
+
 /** The file without its folders. */
 export const linkName = (file: string) => file.replace(/\/+$/, '').split('/').at(-1) || file;

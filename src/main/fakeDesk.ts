@@ -5,7 +5,7 @@ import { mediaInNote } from '../core/media';
  * ponytail: stands in for the real desk, so no parsing or files; delete once `src/node/desk.ts` exists.
  */
 import { similarPairs } from '../core/graph';
-import { withLinks, writeLink } from '../core/links';
+import { linksTo, withLinks, writeLink } from '../core/links';
 import { annotationLink, zoteroLink } from '../core/highlights';
 import { LOOSE_TASKS_ID } from '../shared/app';
 import { fakeDrafts } from './fakeDrafts';
@@ -670,6 +670,23 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
     updateWork: async (id, patch) => {
       const result = update(work, id, patch);
       return result.ok ? ok(withCounts(result.value)) : result;
+    },
+    setWorkLink: async (workId, item, on) => {
+      const to = work.find((w) => w.id === workId);
+      if (!to) return gone();
+      if ('task' in item) {
+        const task = findTask(item.task);
+        if (!task) return stale();
+        const links = (task.links ?? []).filter((l) => !linksTo([l], workId));
+        if (on) links.push({ note: workId });
+        Object.assign(task, { links: links.length ? links : undefined, ref: { ...task.ref, text: withLinks(task.ref.text, links) } });
+        return changed(null);
+      }
+      const id = 'paper' in item ? ensure(item.paper)?.id : null;
+      const link = 'file' in item ? item : { note: 'note' in item ? item.note : id! };
+      to.links = to.links.filter((l) => writeLink(l) !== writeLink(link));
+      if (on) to.links.push(link);
+      return changed(null);
     },
 
     listMeetings: async () => recent(meetings),

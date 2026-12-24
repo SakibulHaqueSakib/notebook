@@ -112,9 +112,13 @@ export const tools = {
       const result = await desk.addPaperNote(args.paper, args.text);
       return result.ok ? ok(result.value.paper) : result;
     }),
-  list_work: tool('List work items and their status.', paging, async args => ok(page((await desk.listWork()).map(summary), args))),
+  list_work: tool('List work items, their status and what belongs to each (links).', paging, async args => ok(page((await desk.listWork()).map(summary), args))),
   add_work: tool('Create a work item.', z.strictObject({ ...workFields, title: id, body: str.optional() }), args => desk.addWork(args)),
   update_work: tool('Update selected work fields. A body edit needs its version.', z.strictObject({ id, patch }), args => desk.updateWork(args.id, args.patch)),
+  link_to_work: tool('Put a task (by its exact ref), note, paper or file into a work item, or take it out with on false. Nothing is deleted. Only the path of a file is kept.', z.strictObject({ work: id, on: z.boolean().optional(), item: z.union([z.strictObject({ task: line }), z.strictObject({ note: id }), z.strictObject({ paper }), z.strictObject({ file: id, line: z.int().positive().nullable() })]) }), async args => {
+    if ('paper' in args.item && 'zotero' in args.item.paper) { const result = await desk.checkZotero(); if (!result.ok) return result; }
+    return desk.setWorkLink(args.work, args.item, args.on ?? true);
+  }),
   add_thought: tool('Save a thought.', z.strictObject({ body: str, title: id.optional() }), args => desk.addThought(args)),
   add_meeting: tool('Save a meeting.', z.strictObject({ title: id, date: date.optional(), with: z.array(str).optional(), body: str.optional() }), args => desk.addMeeting(args)),
   log_done: tool('Record what you did and an optional check for the user.', z.strictObject({ done: id, check: str.optional(), project: str.optional() }), args => desk.logDone(args)),

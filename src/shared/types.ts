@@ -200,6 +200,9 @@ export interface WorkItem extends Twin {
   links: TaskLink[];
 }
 
+/** What can be put into a work item, or taken out: a task by its line, a note, a paper, a file. */
+export type WorkPart = TaskLink | { task: LineRef } | { paper: PaperRef };
+
 export interface NewWork {
   title: string;
   status?: WorkStatus;
@@ -736,6 +739,8 @@ export interface Desk extends DraftDesk {
   listWork(): Promise<WorkItem[]>;
   addWork(work: NewWork): Promise<Result<WorkItem>>;
   updateWork(id: NoteId, patch: WorkPatch): Promise<Result<WorkItem>>;
+  /** Put something into a work item (`on`) or take it out; it is never deleted. Doing it twice changes nothing. */
+  setWorkLink(workId: NoteId, item: WorkPart, on: boolean): Promise<Result>;
 
   // Meetings and thoughts, newest first
   listMeetings(): Promise<Meeting[]>;
