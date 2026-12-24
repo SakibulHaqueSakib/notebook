@@ -219,3 +219,69 @@ test('another desk\'s files, a copy by hand, and removing it all', async () => {
   await b.sync();
   expect((await b.box.status()).on).toBe(false);
 });
+
+test('the phone writes on before it knows that a computer took the first words: no conflict', async () => {
+  await start(three);
+  const before = await fs.readFile(place('notes'));
+  await type(phone, 'Thoughts/here.md', note('here', 'one'));
+  await phone.sync();
+  await a.sync();
+  // It is still given the notes file from before.
+  await fs.writeFile(path.join(dir, 'before.zip'), before);
+  trouble.old = (part, who) => part === 'notes' && who === 'phone' ? path.join(dir, 'before.zip') : undefined;
+  await type(phone, 'Thoughts/here.md', note('here', 'one two'));
+  await phone.sync();
+  await a.sync();
+  expect(await text(a, 'Thoughts/here.md')).toBe(note('here', 'one two'));
+  await quiet();
+  expect((await same())['Thoughts/here.md']).toBe(note('here', 'one two'));
+  expect(await conflicts(a)).toEqual([]);
+});
+
+test('an old notes file that is served after a newer one changes nothing', async () => {
+  await start(three);
+  await fs.copyFile(place('notes'), path.join(dir, 'before.zip'));
+  await type(a, 'Thoughts/here.md', note('here', 'newer'));
+  await a.sync();
+  await b.sync();
+  await phone.sync();
+  trouble.old = part => part === 'notes' ? path.join(dir, 'before.zip') : undefined;
+  await phone.sync();
+  expect(await text(phone, 'Thoughts/here.md')).toBe(note('here', 'newer'));
+  // Nor does a computer take it for the last one at once.
+  trouble.log = [];
+  await device('b', 60_000).sync();
+  expect(trouble.log).not.toContain('b writes notes');
+  await quiet();
+  await same();
+});
+
+test('a computer that looked at the storage before another wrote looks again, and never writes something older', async () => {
+  await start(three);
+  let between = false;
+  trouble.step = async name => {
+    // b has read the storage, and is about to look at the notes file.
+    if (name !== 'base' || between) return;
+    between = true;
+    await type(a, 'Thoughts/here.md', note('here', 'from a'));
+    await a.sync();
+    b.use();
+  };
+  trouble.log = [];
+  await b.sync();
+  expect(between).toBe(true);
+  expect(trouble.log).not.toContain('b writes notes');
+  await phone.sync();
+  expect(await text(phone, 'Thoughts/here.md')).toBe(note('here', 'from a'));
+});
+
+test('one conflict copy of the same words is enough, and none of the words that kept the name', async () => {
+  await start(three);
+  const copy = (who: string, hash: string) => `Thoughts/both (conflict ${who} 2030-01-01 1000 ${hash}).md`;
+  await type(a, copy('a', 'aaaaaa'), note('both', 'other words'));
+  await type(a, copy('b', 'aaaaaa'), note('both', 'other words'));
+  await type(a, copy('phone', 'bbbbbb'), note('both', 'first'));
+  await quiet();
+  await same();
+  expect((await conflicts(phone)).map(([rel]) => rel)).toEqual([copy('a', 'aaaaaa')]);
+});
