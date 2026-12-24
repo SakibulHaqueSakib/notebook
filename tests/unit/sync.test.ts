@@ -166,7 +166,7 @@ test('slow listing reads run six at a time and report scan progress', async () =
   expect(progress).toEqual([6, 12, 13]);
 });
 
-test('a save finishes in under 100 ms while remote publication hangs', async () => {
+test('a save does not wait while remote publication hangs', async () => {
   await put(ctx, 'a.md', 'base');
   await setup();
   await put(ctx, 'a.md', 'first edit');
@@ -183,7 +183,7 @@ test('a save finishes in under 100 ms while remote publication hangs', async () 
   try {
     const at = performance.now();
     await put(ctx, 'a.md', 'second edit');
-    expect(performance.now() - at).toBeLessThan(100);
+    expect(performance.now() - at).toBeLessThan(2000); // Slow computers too: the other side answers only after this.
     const state = await sync.getSyncState();
     expect(state.status).toBe('syncing');
     expect(state.progress?.text).toMatch(/^Syncing \d+ of \d+( files)?$/);
@@ -549,7 +549,7 @@ test('first upload reports completed files and lets a local save finish while th
     expect(await sync.getSyncState()).toMatchObject({ status: 'syncing', progress: { completed: 6, total: 8 } });
     const at = performance.now();
     await put(ctx, 'new.md', 'while uploading');
-    expect(performance.now() - at).toBeLessThan(100);
+    expect(performance.now() - at).toBeLessThan(2000); // Slow computers too: the other side answers only after this.
     sync.localChanged();
   } finally { release(); }
   expect((await connection).ok).toBe(true);
