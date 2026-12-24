@@ -24,6 +24,7 @@ import {
   TaskRow,
   WorkTags,
   AddToWork,
+  undoable,
   useApp,
   useData,
   usePane,
@@ -53,7 +54,7 @@ function Tags({ page, paperRef }: { page: Page; paperRef: PaperRef }) {
             type="button"
             className="tag-remove"
             aria-label={`Remove tag ${tag}`}
-            onClick={() => void desk.updatePaper(paperRef, { tags: tags.filter((t) => t !== tag), expected: tags.join(', ') }).then(report)}
+            onClick={() => void undoable(desk, `Tag “${tag}” removed.`, () => desk.updatePaper(paperRef, { tags: tags.filter((t) => t !== tag), expected: tags.join(', ') }))}
           >
             ×
           </button>
@@ -155,7 +156,7 @@ function Similar({ page, paperRef }: { page: Page; paperRef: PaperRef }) {
               small
               variant="ghost"
               aria-label={`Unlink ${p.title}`}
-              onClick={() => void desk.setSimilar(paperRef, { id: p.id! }, false).then(report)}
+              onClick={() => void undoable(desk, 'Unlinked.', () => desk.setSimilar(paperRef, { id: p.id! }, false))}
             >
               Unlink
             </Button>
@@ -390,7 +391,7 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
                       small
                       variant="ghost"
                       aria-label={`Remove ${item.text}`}
-                      onClick={() => void desk.removeToExplore(item.ref).then(report)}
+                      onClick={() => void undoable(desk, 'Reference removed.', () => desk.removeToExplore(item.ref))}
                     >
                       Remove
                     </Button>

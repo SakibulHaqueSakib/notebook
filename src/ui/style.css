@@ -3018,7 +3018,12 @@ button.link:hover {
 }
 
 .toast {
+  max-width: min(560px, calc(100vw - 2 * var(--space-5)));
   pointer-events: auto;
+}
+
+.toast .btn {
+  margin-left: var(--space-3);
 }
 
 .toast:empty {

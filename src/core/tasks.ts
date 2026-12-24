@@ -28,10 +28,9 @@ export function changeLine(note: ParsedNote, ref: LineRef, replacement: string):
   return note.raw.slice(0, note.bodyStart + line.start) + replacement + note.raw.slice(note.bodyStart + line.end);
 }
 /**
- * The note without this one line (and its line ending). `cut` put back at `at` gives the note as it
- * was, byte for byte.
+ * The note without this one line (and its line ending).
  */
-export function removeLine(note: ParsedNote, ref: LineRef): { raw: string; at: number; cut: string } | null {
+export function removeLine(note: ParsedNote, ref: LineRef): string | null {
   const line = lines(note.body)[ref.line - 1];
   if (note.id !== ref.noteId || !line || line.fenced || line.text !== ref.text) return null;
   let at = note.bodyStart + line.start;
@@ -42,7 +41,7 @@ export function removeLine(note: ParsedNote, ref: LineRef): { raw: string; at: n
   if (after) end += after[0].length;
   // The last line has no ending of its own: take the one before it.
   else at -= /\r?\n$/.exec(note.raw.slice(note.bodyStart, at))?.[0].length ?? 0;
-  return { raw: note.raw.slice(0, at) + note.raw.slice(end), at, cut: note.raw.slice(at, end) };
+  return note.raw.slice(0, at) + note.raw.slice(end);
 }
 export function changeTask(ref: LineRef, property: 'due' | 'done', value: string | null): string {
   const pattern = new RegExp('(?:^|[ \\t])' + property + ':\\d{4}-\\d{2}-\\d{2}(?=\\s|$)', 'g');

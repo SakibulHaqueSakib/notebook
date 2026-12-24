@@ -35,6 +35,7 @@ import { ComputerBox, type PhoneBox } from './box';
 import { bringCopy, countRestore, previewCopy, saveCopy } from './copies';
 import * as zotero from './zotero';
 import * as vaultImport from './vaultImport';
+import { UndoList, type Way, type Written } from './undo';
 import type { ZoteroSnapshot } from './zotero';
 import type { StorageTarget, SyncState, ZoteroReading, ZoteroStatus } from '../shared/types';
 
@@ -195,7 +196,9 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
     const idx = await indexWorkspace(ctx);
     return { ...idx, notes: idx.notes.map(n => visible(ctx, n)) };
   }
-  async function mutate<T>(fn: (ctx: FileContext, idx: WorkspaceIndex) => Promise<Result<T>>, deskId?: string): Promise<Result<T>> {
+  const steps = new UndoList();
+  /** `undoable`: done with a click, so the user can take it back. Typed words are not: their editor does that. */
+  async function mutate<T>(fn: (ctx: FileContext, idx: WorkspaceIndex) => Promise<Result<T>>, deskId?: string, undoable = false): Promise<Result<T>> {
     try {
       const ctx = await context();
       if (!ctx) return fail('noDesk', 'Open a desk first.');
@@ -204,13 +207,16 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
         const active = await context();
         if (active?.deskId !== ctx.deskId || active.root !== ctx.root) return changed();
         owners = null;
-        const result = await fn(who === 'agent' ? { ...ctx, why: 'agent' } : ctx, await indexWorkspace(ctx));
+        const wrote: Written[] = [];
+        const kept: FileContext = undoable ? { ...ctx, wrote: (path, before, after) => { wrote.push({ path, before, after }); } } : ctx;
+        const result = await fn(who === 'agent' ? { ...ctx, why: 'agent' } : kept, await indexWorkspace(ctx));
         owners = null;
-        if (result.ok) { notify(); sync?.localChanged(); }
+        if (result.ok) { steps.add(ctx.deskId, wrote); notify(); sync?.localChanged(); }
         return result;
       });
     } catch (error) { return fail('storage', error instanceof Error ? error.message : 'Could not save.'); }
   }
+  const turn = (way: Way, id: string | null) => mutate((ctx, idx) => steps.turn(ctx, idx, way, id, async path => !await existsCaseInsensitive(ctx, path)));
   const activityFile = (ctx: FileContext) => join(deskStateDir(ctx.deskId), 'activity.jsonl');
   async function activity(ctx: FileContext, path: string, id: string | null, before: string | null, after: string | null, renamedFrom?: string, extra?: Pick<ActivityRecord, 'summary' | 'linked'>) {
     if (who !== 'agent') return;
@@ -309,7 +315,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
       }
       const result = await patch(ctx, n, props, body, title);
       return result.ok ? ok(convert(visible(ctx, result.value), idx)) : result;
-    }, body?.deskId ?? edit?.deskId ?? deskIdForVersion(body?.version ?? edit?.version ?? '') ?? undefined);
+    }, body?.deskId ?? edit?.deskId ?? deskIdForVersion(body?.version ?? edit?.version ?? '') ?? undefined, !body && title === undefined);
   }
   const summaryPath = (path: string, of: SummaryKind) => 'Summaries/' + path.split('/').at(-1)!.replace(/\.md$/, of === 'notes' ? ' (notes).md' : ' (full text).md');
   const latexJob = async (act: () => unknown): Promise<Result> => {
@@ -440,7 +446,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
     }
     return { summaries, paper: await card(ctx, n), myNotes: target ? n.body.slice(target.start, target.end) : '', myNotesVersion: versionOf(ctx, n), imported: await imported(ctx, n), tasks: tasksIn(n), similar: await Promise.all(similar.map(p => card(ctx,p))), toExplore: explore(n), exploreCode: exploreCode(n) };
   }
-  async function editPaper(ref: PaperRef, edit: (n: ParsedNote, ctx: FileContext) => string | null, deskId?: string, existingVersion?: string): Promise<Result<PaperPage>> {
+  async function editPaper(ref: PaperRef, edit: (n: ParsedNote, ctx: FileContext) => string | null, deskId?: string, existingVersion?: string, undoable?: boolean): Promise<Result<PaperPage>> {
     return mutate(async (ctx, idx) => {
       if (existingVersion && existingVersion !== versionOf(ctx) && !paperNote(idx, ref)) return changed();
       const ensured = await ensurePaper(ctx, idx, ref);
@@ -450,7 +456,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
       if (raw === null) return changed();
       const result = await write(ctx, n.path, raw, n);
       return result.ok ? ok(await page(ctx, idx, result.value)) : result;
-    }, deskId);
+    }, deskId, undoable);
   }
   /** As they are written, or null if one may not be linked. */
   const cleanLinks = (links: TaskLink[]) => {
@@ -468,7 +474,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
       if (!tasksIn(parsed).some(t => t.ref.line === ref.line)) return fail('invalid', 'Choose a task.');
       const result = await write(ctx, n.path, raw, n);
       return result.ok ? ok(tasksIn(result.value).find(t => t.ref.line === ref.line)!) : result;
-    });
+    }, undefined, true);
   }
   // Which note a kept copy is, and its words. Its bytes never change, so each is read once.
   // ponytail: the words of every kept note stay in memory; read them per search if a desk's history grows huge.
@@ -746,7 +752,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
           if (!result.ok) await replaceFile(ctx, path, data.bytes, null);
           return result;
         }
-        return removeFile(ctx, n.path, n.version); }, deskIdForVersion(version) ?? undefined);
+        return removeFile(ctx, n.path, n.version); }, deskIdForVersion(version) ?? undefined, true);
     },
     async listTasks(filter) {
       const { notes: all } = await index();
@@ -774,7 +780,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
         const raw = setBody(n, n.kind === 'draft' ? addEditLine(n.body, text) : n.kind === 'paper' ? appendPaperSection(n.body, 'To do', text) : appendSection(n.body, n.kind === 'tasks' ? null : 'To do', text, n.kind === 'meeting' ? ['Notes', 'Decided', 'To do'] : ['To do']));
         const result = await write(ctx, n.path, raw, n);
         return result.ok ? ok(tasksIn(result.value).filter(t => t.ref.text === text.split('\n', 1)[0]).at(-1)!) : result;
-      });
+      }, undefined, true);
     },
     async setTaskDone(ref, done) { return taskEdit(ref, changeTask(ref, 'done', done ? day() : null)); },
     async setTaskDue(ref, due) { return taskEdit(ref, changeTask(ref, 'due', due)); },
@@ -788,17 +794,18 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
       const n = find(idx, ref.noteId);
       if (!n) return missing();
       const gone = tasksIn(n).some(t => t.ref.line === ref.line && t.ref.text === ref.text) ? removeLine(n, ref) : null;
-      if (!gone) return changed();
-      const r = await write(ctx, n.path, gone.raw, n);
-      return r.ok ? ok({ noteId: n.id, at: gone.at, cut: gone.cut, version: versionOf(ctx, r.value) }) : r;
-    }); },
-    async restoreTask({ noteId, at, cut, version }) { return mutate(async (ctx, idx) => {
-      const n = find(idx, noteId);
-      if (!n) return missing();
-      if (!matches(ctx, n, version)) return changed();
-      const r = await write(ctx, n.path, n.raw.slice(0, at) + cut + n.raw.slice(at), n);
+      if (gone === null) return changed();
+      const r = await write(ctx, n.path, gone, n);
       return r.ok ? ok(null) : r;
-    }, deskIdForVersion(version) ?? undefined); },
+    }, undefined, true); },
+    // Nor these.
+    async undoState() {
+      const ctx = await context(), all = ctx && steps.of(ctx.deskId);
+      const newest = (way: Way) => { const step = all?.[way].at(-1); return step ? { id: step.id, name: step.name } : null; };
+      return { undo: newest('undo'), redo: newest('redo') };
+    },
+    undo: id => turn('undo', id),
+    redo: () => turn('redo', null),
     async listWork() {
       const { notes } = await index(), tasks = tasksAcross(notes);
       return notes.filter(n => n.kind === 'work').map(n => work(n, tasks));
@@ -863,7 +870,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
           if (!r.ok) return r;
         }
         return ok(null);
-      });
+      }, undefined, true);
     },
     async getWorkGraph() {
       const { notes } = await index();
@@ -993,7 +1000,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
       // The screen names the one value it showed: a newer one is not overwritten.
       const [key] = Object.keys(p);
       if (expected !== undefined && key && asShown(paperNote(idx, ref)?.properties[key]) !== expected) return changed();
-      const ensured = await ensurePaper(ctx, idx, ref); if (!ensured.ok) return ensured; const r = await patch(ctx, ensured.value, { ...p }); return r.ok ? ok(await card(ctx, r.value)) : r; }); },
+      const ensured = await ensurePaper(ctx, idx, ref); if (!ensured.ok) return ensured; const r = await patch(ctx, ensured.value, { ...p }); return r.ok ? ok(await card(ctx, r.value)) : r; }, undefined, true); },
     async saveMyNotes(ref, edit) { return editPaper(ref, (n, ctx) => {
       if (deskIdForVersion(edit.version) && deskIdForVersion(edit.version) !== ctx.deskId) return null;
       if (!matches(ctx, n, edit.version) && !((edit.version === '' || edit.version === versionOf(ctx)) && paperSection(n.body,'My notes') && !n.body.slice(paperSection(n.body,'My notes')!.start,paperSection(n.body,'My notes')!.end).trim())) return null;
@@ -1003,20 +1010,20 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
       return setBody(n, target ? head + (head.endsWith('\n') ? '' : newline(n.body)) + text + (target.end < n.body.length && !text.endsWith('\n') ? newline(n.body) : '') + n.body.slice(target.end) : appendPaperSection(n.body, 'My notes', text));
     }, edit.deskId ?? deskIdForVersion(edit.version) ?? undefined, edit.version); },
     async addPaperNote(ref, text) { return editPaper(ref, n => setBody(n, appendPaperSection(n.body, 'My notes', text))); },
-    async addToExplore(ref, text) { return editPaper(ref, n => setBody(n, appendPaperSection(n.body, 'To explore', '- ' + text))); },
+    async addToExplore(ref, text) { return editPaper(ref, n => setBody(n, appendPaperSection(n.body, 'To explore', '- ' + text)), undefined, undefined, true); },
     async removeToExplore(ref) { return mutate(async (ctx, idx) => {
       const n = find(idx, ref.noteId, 'paper'); if (!n) return missing();
       if (!explore(n).some(x => x.ref.line === ref.line && x.ref.text === ref.text)) return changed();
       const raw = changeLine(n, ref, ''); if (raw === null) return changed();
       const r = await write(ctx, n.path, raw, n); return r.ok ? ok(null) : r;
-    }); },
+    }, undefined, true); },
     async setSimilar(a,b,similar) { return mutate(async (ctx, idx) => {
       const l = await ensurePaper(ctx,idx,a); if (!l.ok) return l; const rr = await ensurePaper(ctx,await indexWorkspace(ctx),b); if (!rr.ok) return rr; const left = l.value, right = rr.value, [leftId, rightId] = [ownId(left.id), ownId(right.id)]; if (leftId === rightId) return missing();
       const r = await patch(ctx,left,{ similar: similar ? [...new Set([...arr(left,'similar'),rightId])] : arr(left,'similar').filter(id => id !== rightId) });
       if (!r.ok) return r;
       if (!similar && arr(right,'similar').includes(leftId)) { const r2 = await patch(ctx,right,{ similar: arr(right,'similar').filter(id => id !== leftId) }); if (!r2.ok) return r2; }
       return ok(null);
-    }); },
+    }, undefined, true); },
     async getHighlightPicture(file) { const ctx = await context(); if (!ctx || !/^[^/\\]+\.(png|jpe?g|webp)$/i.test(file)) return null; try { const data = await readBytes(ctx.root,'Highlights/pictures/'+file); return data ? 'data:image/'+(file.match(/\.jpe?g$/i) ? 'jpeg' : file.split('.').at(-1))+';base64,'+data.bytes.toString('base64') : null; } catch { return null; } },
     async getZoteroStatus() {
       const folder = (await readSettings()).zoteroFolder;
@@ -1342,6 +1349,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
       if (!downloaded.ok) return downloaded;
       const settings = await saveSettings({ folder: downloaded.value.root, deskId: downloaded.value.deskId, storage: target }, expected);
       if (!settings) return changed();
+      steps.of(downloaded.value.deskId);
       await watchCurrent();
       await syncService();
       notify();
@@ -1375,6 +1383,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
         await rm(join(deskStateDir(ctx.deskId), 'base.json'), { force: true });
       }
       const settings = (await saveSettings({ folder: ctx.root, deskId: ctx.deskId, storage: keep ? before.storage : null }))!;
+      steps.of(ctx.deskId);
       await watchCurrent(); await syncService(); notify(); return ok(settings);
     } catch(error) { return fail('storage',reason(error)); }
   }

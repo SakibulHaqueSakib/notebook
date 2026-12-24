@@ -539,6 +539,45 @@ export function createFakeDesk({ empty = false, noCloud = false, removals = fals
     changed,
     nextId,
   });
+
+  // ----- undo -----
+  // ponytail: each step holds all of the invented data, so an undo also takes back later typed words.
+  type Step = { id: string; name: string; before: typeof data; after: typeof data };
+  const steps: Record<'undo' | 'redo', Step[]> = { undo: [], redo: [] };
+  const turn = (way: 'undo' | 'redo', id: string | null): Result<{ name: string }> => {
+    const step = id ? steps[way].find((s) => s.id === id) : steps[way].at(-1);
+    if (!step) return fail('notFound', `Nothing to ${way}.`);
+    const to = structuredClone(way === 'undo' ? step.before : step.after);
+    for (const key of Object.keys(data) as (keyof typeof data)[]) {
+      const [now, then] = [data[key], to[key]] as unknown[];
+      if (Array.isArray(now)) now.splice(0, now.length, ...(then as unknown[]));
+      else if (now instanceof Map) {
+        now.clear();
+        (then as Map<unknown, unknown>).forEach((value, name) => now.set(name, value));
+      }
+    }
+    steps[way].splice(steps[way].indexOf(step), 1);
+    steps[way === 'undo' ? 'redo' : 'undo'].push(step);
+    return changed({ name: step.name });
+  };
+  const undoable = (method: keyof Desk) => {
+    const run = desk[method].bind(desk) as (...args: unknown[]) => Promise<Result<unknown>>;
+    Object.assign(desk, {
+      [method]: async (...args: unknown[]) => {
+        const about = args[0] as string | { noteId?: string; id?: string };
+        const patch = args[1];
+        const typed = typeof patch === 'object' && patch !== null && ('body' in patch || 'title' in patch);
+        const name = findNote(typeof about === 'string' ? about : about.noteId ?? about.id ?? '')?.title ?? 'Tasks';
+        const before = structuredClone(data);
+        const result = await run(...args);
+        if (result.ok && !typed) {
+          steps.undo.push({ id: nextId('step'), name, before, after: structuredClone(data) });
+          steps.redo = [];
+        }
+        return result;
+      },
+    });
+  };
   const desk: Desk = {
     ...drafts.desk,
     getSettings: async () => copy({ ...settings, deskId: settings.folder ? 'demo' : null }),
@@ -656,12 +695,11 @@ export function createFakeDesk({ empty = false, noCloud = false, removals = fals
       const task = findTask(ref);
       if (!task) return stale();
       tasks.splice(tasks.indexOf(task), 1);
-      return changed({ noteId: ref.noteId, at: 0, cut: JSON.stringify(task), version: '' });
-    },
-    restoreTask: async ({ cut }) => {
-      tasks.push(JSON.parse(cut) as (typeof tasks)[number]);
       return changed(null);
     },
+    undoState: async () => ({ undo: steps.undo.at(-1) ?? null, redo: steps.redo.at(-1) ?? null }),
+    undo: async (id) => turn('undo', id),
+    redo: async () => turn('redo', null),
     makeTask: async (ref) => {
       const note = [...work, ...meetings, ...thoughts].find((n) => n.id === ref.noteId);
       const lines = note?.body.split('\n');
@@ -950,5 +988,6 @@ export function createFakeDesk({ empty = false, noCloud = false, removals = fals
       return () => void listeners.delete(listener);
     },
   };
+  for (const method of ['addTask', 'setTaskDone', 'setTaskDue', 'setTaskLinks', 'makeTask', 'removeTask', 'updatePaper', 'addToExplore', 'removeToExplore', 'setSimilar', 'setWorkLink', 'removeNote', 'updateWork', 'updateMeeting', 'updateThought'] as const) undoable(method);
   return desk;
 }

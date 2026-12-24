@@ -10,7 +10,7 @@ Each kind of thing has its own icon and quiet colour, the same everywhere: tasks
 
 - Every thought, meeting, draft, work item, paper and task has a **⋯** button (it shows when you point at the row), and the same menu on a right click. From the keyboard, use `Tab` to reach **⋯**, or press the menu key or `Shift+F10` on the row. It has what you can do with that row: rename, status, **Older versions**, a new one, and **Delete** at the end.
 - In the left bar, point at **Tasks**, **Papers**, **Work**, **Drafts**, **Meetings** or **Thoughts** and press **+** to add one there; the cursor is already in its title. A right click on the name, or on the empty part of a list, offers the same. Papers come from Zotero, so their **+** takes you to your collections.
-- **Delete** asks first, and the note can be brought back for 90 days under **Older versions**. Deleting the open note opens the one next to it.
+- **Delete** asks first, and the note can be brought back for 90 days under **Older versions**, or at once with **Undo**. Deleting the open note opens the one next to it.
 
 ## Today
 
@@ -36,7 +36,7 @@ Any `- [ ]` line in any note (outside fenced code) appears in **Tasks**, grouped
   - A link is a small chip. Press it for **Open**, **Show in folder**, **Copy path** or **Remove link**. Code and text open inside Notebook, read only. Documents such as PDF, Word and pictures open in their usual program. Scripts, programs and other kinds are only shown in their folder, because notes can come from another computer or an AI agent.
   - In the note it is written in the task’s line, for example `- [ ] Fix the axis link:~/code/plot.py:40`. `~` is your home folder; spaces are written `%20`. Files on a server address (`\\server\…`) cannot be linked.
   - On another computer a file may be elsewhere. The chip then says **Not on this computer**: press **Find it…**. The answer stays on that computer, and is offered for other files from the same folder.
-- **⋯ → Delete task** takes only that line out of its note. Press **Undo** in the message at the bottom (or `Ctrl+Z`) while it shows; it is refused if the note has changed since, and the old text is then in **Older versions**.
+- **⋯ → Delete task** takes only that line out of its note. Press **Undo** in the message at the bottom, or `Ctrl+Z`, to bring it back.
 - Every date box accepts typing or the calendar button. Type `24 Dec`, `24/12`, `2026-12-24`, `today`, or `tomorrow`, then press `Enter`. Numeric dates are day-first; without a year, Notebook picks the nearest one.
 
 ## Papers
@@ -169,6 +169,14 @@ Pictures can be up to 25 MB and other files up to 200 MB. Files of 50 MB or more
 
 **AI log** lists what AI agents wrote and changed, with **To check** boxes and an **Undo** button for each agent change while the file is still as the agent left it.
 
+## Undo and redo
+
+`Ctrl+Z` takes back what you did with a click, one step at a time: a tag, a status, a date, a tick, a link, a new or deleted task, a reference, or a deleted note. `Ctrl+Shift+Z` or `Ctrl+Y` does it again. **Undo** and **Redo** are also commands in `Ctrl+K`, and after you remove something, the message at the bottom has an **Undo** button.
+
+- Words you typed since then stay. If the same place has changed since, Notebook says so and changes nothing; the old text is in **Older versions**.
+- In a text field or an editor, `Ctrl+Z` takes back typing, as everywhere.
+- Notebook remembers the last 100 steps until you close it or open another desk. New notes, imports, syncs, settings and changes by AI agents are not among them. Agents’ changes have their own **Undo** in **AI log**.
+
 ## Keyboard shortcuts
 
 | Keys (macOS: `Cmd`) | Action |
@@ -182,7 +190,8 @@ Pictures can be up to 25 MB and other files up to 200 MB. Files of 50 MB or more
 | `Ctrl+B` | Fold or expand the left sidebar (desktop) |
 | `Ctrl+Shift+T` | Turn the current editor line into a task |
 | `Shift+F10` or the menu key | Open the menu of the focused row |
-| `Ctrl+Z` | Bring back the task just deleted, while the message shows |
+| `Ctrl+Z` | Undo the last thing done with a click. While you type: undo typing |
+| `Ctrl+Shift+Z` or `Ctrl+Y` | Redo |
 | `Ctrl`+click | In a draft PDF: open the LaTeX of that word |
 | `Ctrl+S` | Save the LaTeX file you are changing |
 | `F` / `Esc` | Toggle full screen on a draft PDF / leave full screen |

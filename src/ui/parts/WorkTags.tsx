@@ -9,6 +9,7 @@ import { noteRoute, useApp } from './context';
 import { report, useData } from './data';
 import { Dialog } from './Dialog';
 import { flushAll } from './drafts';
+import { undoable } from './undo';
 
 const load = (desk: Desk) => desk.listWork();
 const WorkContext = createContext<WorkItem[]>([]);
@@ -105,7 +106,7 @@ export function AddToWork({ item, onClose }: { item: Belonging; onClose: () => v
                   type="checkbox"
                   className="task-check"
                   checked={has(w)}
-                  onChange={(e) => void toggle(w.id, e.target.checked).then(report)}
+                  onChange={(e) => void (e.target.checked ? toggle(w.id, true).then(report) : undoable(desk, 'Removed from the work.', () => toggle(w.id, false)))}
                 />
                 <span className="work-choice-title">{w.title}</span>
                 <span className="section-meta">{STAGES[order(w)]![1]}</span>
