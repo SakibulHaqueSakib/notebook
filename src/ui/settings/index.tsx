@@ -1,7 +1,7 @@
 /** Settings. The conflict screen lives under it (`route.section === 'conflicts'`). */
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { APP_NAME } from '../../shared/app';
-import type { AgentSetup, Desk, DoclingStatus, SyncState, Theme, WorkspaceSettings } from '../../shared/types';
+import type { AgentSetup, Desk, SyncState, Theme, WorkspaceSettings } from '../../shared/types';
 import { ago, Button, copyText, ErrorLine, Loading, notify, onPhone, plural, report, Screen, Segmented, setLook, THIS_DEVICE, useApp, useData, useLook, type Look } from '../parts';
 import { MiB } from '../../shared/media';
 import { flushAll, pendingNoteText } from '../parts/drafts';
@@ -13,6 +13,7 @@ import { OtherDesk, StoragePicker } from './StoragePicker';
 import { AnotherDeskScreen, YourDesk } from './Desk';
 import { Choices, Row, Section } from './parts';
 import { CopyPicker } from './CopyPicker';
+import { Extras } from './Extras';
 import { VaultImport } from './VaultImport';
 import { AGENT_CHOICES, friendlyName } from './words';
 import './settings.css';
@@ -175,43 +176,6 @@ function Agents({ settings, setup }: { settings: WorkspaceSettings; setup: Agent
   );
 }
 
-function FullPaperReading({ settings }: { settings: WorkspaceSettings }) {
-  const { desk, shell } = useApp();
-  const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState<DoclingStatus | null>(null);
-  useEffect(() => {
-    const refresh = () => void desk.doclingStatus().then(setStatus);
-    refresh();
-    const timer = setInterval(refresh, 1000);
-    return () => clearInterval(timer);
-  }, [desk]);
-  async function install() {
-    setBusy(true);
-    try { report(await desk.installDocling()); }
-    finally { setBusy(false); }
-  }
-  const running = busy || !!status?.installing;
-  const reading = !!status?.working;
-  const own = settings.doclingPath;
-  const state = !status ? '' : running ? 'Installing…' : reading ? 'Reading a paper…'
-    : status.installed ? `Installed${status.version ? ', version ' + status.version : ''}.` : own ? 'Not found.' : 'Not installed. Install it once to read full papers.';
-  return <Section title="Full paper reading" icon="papers" about="Docling reads PDFs locally. Downloads about 4 GB and uses about 8 GB.">
-    <Row label="Docling" help={state}>
-      {status && !own && !status.installed && <Button disabled={running || reading} onClick={() => void install()}>Install Docling</Button>}
-      {(running || reading) && <Button onClick={() => void desk.cancelDocling().then(report)}>Cancel</Button>}
-      {status?.own && !running && !reading && <Button onClick={() => void desk.removeDocling().then(report)}>Remove Docling</Button>}
-    </Row>
-    {(running || reading) && <pre className="section-meta" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{status?.progress}</pre>}
-    <Row label="Your own Docling" help={own ? <span className="mono">{own}</span> : 'Optional. Use a Docling you installed yourself.'}>
-      <Button onClick={() => void shell.pickProgram().then(async file => { if (file) report(await desk.updateSettings({ doclingPath: file })); })}>Choose program</Button>
-      {own && <Button onClick={() => void desk.updateSettings({ doclingPath: null }).then(report)}>Stop using it</Button>}
-    </Row>
-    <Row label="Linked PDF folder" help={settings.linkedPdfFolder || 'Optional Zotero linked attachment base folder.'}>
-      <Button onClick={() => void shell.pickFolder().then(async folder => { if (folder) report(await desk.updateSettings({ linkedPdfFolder: folder })); })}>Choose folder</Button>
-    </Row>
-  </Section>;
-}
-
 const THEMES: readonly (readonly [Theme, string])[] = [
   ['system', 'Same as system'],
   ['light', 'Light'],
@@ -250,7 +214,7 @@ export default function Settings() {
           {!onPhone && settings.folder && <YourDesk folder={settings.folder} />}
           <Storage settings={settings} sync={data.sync} />
           {!onPhone && <Agents settings={settings} setup={data.setup} />}
-          {!onPhone && <FullPaperReading settings={settings} />}
+          {!onPhone && <Extras settings={settings} />}
           <Section icon="papers" title={onPhone ? 'Highlight colours' : 'Zotero and highlight colours'} about={onPhone ? undefined : 'Zotero is only read, never changed.'}>
             {data.zotero.problem && <ErrorLine>{data.zotero.problem.message}</ErrorLine>}
             {!onPhone && <Row
@@ -289,7 +253,7 @@ export default function Settings() {
             <VaultImport />
           </Section>}
           <Section title="About" icon="desk">
-            <Row label={APP_NAME} help={`Version ${data.version}. No tracking. ${onPhone ? 'It never uses the network.' : 'Storage sync and Docling downloads use the network when enabled.'}`} />
+            <Row label={APP_NAME} help={`Version ${data.version}. No tracking. ${onPhone ? 'It never uses the network.' : 'It uses the network only for storage you connect and extras you install.'}`} />
           </Section>
         </div>
       )}

@@ -1,5 +1,6 @@
 /** One draft: title, details, edits and notes on one side; PDF, files or kept versions on the other. */
 import { useCallback, useRef, useState, type FormEvent } from 'react';
+import { missingPart } from '../../shared/latex';
 import type { Desk, DraftPage, DraftSource, EditPlace, NoteId, PdfWord, Result, WorkItem } from '../../shared/types';
 import {
   Button,
@@ -10,6 +11,8 @@ import {
   ErrorLine,
   Loading,
   Field,
+  latexSize,
+  latexWords,
   List,
   moment,
   noteDraft,
@@ -26,6 +29,7 @@ import {
   WorkTags,
   useApp,
   useData,
+  useLatex,
   usePane,
   useUnsaved,
 } from '../parts';
@@ -364,6 +368,7 @@ function Right({ page, view, setView, onEdit, onNotes }: { page: DraftPage; view
   const set = (files: Parameters<Desk['setDraftFiles']>[1]) => void desk.setDraftFiles(id, files).then(report);
   const done = (result: Promise<Result>) => void result.then(report);
   const problems = page.build?.problems ?? [];
+  const latex = useLatex();
 
   return (
     <section className="draft-right" aria-label="PDF and files">
@@ -469,6 +474,21 @@ function Right({ page, view, setView, onEdit, onNotes }: { page: DraftPage; view
           </span>
         </div>
       )}
+      {page.found && latex.status && !latex.status.ready && (
+        <div className="draft-callout">
+          <div className="draft-missing">
+            <strong>{latex.working ? 'Installing LaTeX' : 'No LaTeX on this computer'}</strong>
+            <span className="draft-callout-desc">
+              {latex.working ? latex.status.progress : `It makes the PDF. ${latexWords(latex.status)} ${latex.status.canInstall ? latexSize(latex.status) : ''} ${latex.status.problem ?? ''}`}
+            </span>
+          </div>
+          {latex.working ? (
+            <Button small aria-label="Cancel installing LaTeX" onClick={latex.cancel}>Cancel</Button>
+          ) : (
+            latex.status.canInstall && <Button small variant="primary" onClick={() => void latex.install()}>Install LaTeX</Button>
+          )}
+        </div>
+      )}
       {page.found && !page.boxed && <p className="draft-notice">LaTeX is not walled off on this computer. Only make PDFs of files you trust.</p>}
       <div role="status">
         {making && <p className="draft-notice">Making the PDF…</p>}
@@ -486,6 +506,14 @@ function Right({ page, view, setView, onEdit, onNotes }: { page: DraftPage; view
                     </button>
                   ) : null}{' '}
                   {p.message}
+                  {latex.status?.own && missingPart(p.message) && (
+                    <>
+                      {' '}
+                      <Button small disabled={latex.working} onClick={() => void latex.add(missingPart(p.message)!)}>
+                        {latex.working ? latex.status.progress : `Install ${missingPart(p.message)}`}
+                      </Button>
+                    </>
+                  )}
                 </li>
               ))}
             </ul>
