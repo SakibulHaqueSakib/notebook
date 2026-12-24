@@ -11,7 +11,11 @@ import { launch, pick } from './launch';
 
 test('link files and a note to a task, open them, and find a moved one', async () => {
   const home = mkdtempSync(join(tmpdir(), 'notebook-links-'));
+  const fake = process.env['NOTEBOOK_FAKE'];
+  process.env['NOTEBOOK_FAKE'] = '0';
   const { app, close } = await launch(home);
+  if (fake === undefined) delete process.env['NOTEBOOK_FAKE'];
+  else process.env['NOTEBOOK_FAKE'] = fake;
   try {
     const page = await app.firstWindow();
     const at = (name: string) => join(home, name);
