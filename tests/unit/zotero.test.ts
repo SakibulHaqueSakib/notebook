@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import * as bibtex from '../../src/core/bibtex';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -233,6 +234,47 @@ describe('Zotero', () => {
     const counts = Object.fromEntries(result.value.collections.map((c) => [c.name, c.count]));
     expect(counts).toMatchObject({ Top: 2, Middle: 2, Leaf: 2 });
     expect(listZoteroPapers(result.value, { groupId: null, key: 'COLL0005' })).toHaveLength(2);
+  });
+
+  it('merges tags and both directions of Related, and sends the first keyed copy to BibTeX', async () => {
+    const db = makeZoteroDatabase(folder);
+    db.exec(`
+      UPDATE itemData SET itemID=2 WHERE itemID=1 AND fieldID=5;
+      INSERT INTO creators VALUES (2,'','Fictional Press');
+      INSERT INTO itemCreators VALUES (2,2,1,2),(2,1,0,1);
+      INSERT INTO itemTags VALUES (2,1),(4,2);
+      INSERT INTO itemRelations VALUES
+        (3,1,'http://zotero.org/groups/42/items/TEST0002'),
+        (3,1,'https://zotero.org/users/local/abc/items/TEST0004'),
+        (1,1,'http://zotero.org/users/123/items/TEST0003'),
+        (1,1,'http://zotero.org/groups/42/items/TEST0002'),
+        (1,1,'http://zotero.org/users/123/items/TEST0005'),
+        (1,1,'http://zotero.org/users/123/items/FILE0001'),
+        (1,1,'http://zotero.org/users/123/items/NOTE0001'),
+        (1,1,'http://zotero.org/users/123/items/ANNO0001'),
+        (1,1,'http://zotero.org/users/123/items/TEST9999'),
+        (1,1,'http://zotero.org/groups/77/items/TEST0003'),
+        (1,1,'http://elsewhere.test/users/1/items/TEST0003');
+    `);
+    db.close();
+    const checked = await checkZotero(folder);
+    if (!checked.ok) throw new Error(checked.problem.message);
+    const first = { groupId: null, key: 'TEST0001' };
+    const other = { groupId: null, key: 'TEST0003' };
+    const format = vi.spyOn(bibtex, 'toBibtex').mockReturnValue('Invented entry');
+    try {
+      const notes = await preparePaperNotes(checked.value, [{ groupId: 42, key: 'TEST0002' }], 'one', null);
+      expect(notes.imported).toMatchObject({ tags: ['botany', 'question'], related: [{ ref: other }], bibtex: 'Invented entry' });
+      expect(format).toHaveBeenCalledWith({
+        type: 'journalArticle', citekey: 'moss2025',
+        fields: { title: 'IMAGINARY MOSS', date: '2025-00-00', DOI: '10.1234/one', citationKey: 'moss2025' },
+        creators: [{ first: 'Aster', last: 'Example', role: 'author' }, { first: '', last: 'Fictional Press', role: 'editor' }],
+      });
+      const reverse = await preparePaperNotes(checked.value, [other], 'other', null);
+      expect(reverse.imported.related).toEqual([{ ref: first, title: 'Imaginary moss', authors: ['Aster Example'], year: 2025 }]);
+      expect(format.mock.lastCall?.[0]).toMatchObject({ citekey: null, fields: { DOI: '10.1234/two' } });
+      expect(listZoteroPapers(checked.value, { groupId: 42, key: 'COLL0003' })[0]?.zoteroTags).toEqual(['botany', 'question']);
+    } finally { format.mockRestore(); }
   });
 
   it('imports images, links and tags from merged copies, keeping an earlier picture when missing', async () => {

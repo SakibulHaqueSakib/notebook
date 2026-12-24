@@ -64,6 +64,70 @@ test('one press reads Zotero and updates; Update all reads once; an unreadable Z
   expect(await highlights()).toBe(before);
 });
 
+test('paper details follow Check Zotero, Update notes saves them offline, and highlights and summaries stay current', async () => {
+  const folder = join(dir, 'library'), root = join(dir, 'desk');
+  await mkdir(folder);
+  const db = makeZoteroDatabase(folder);
+  db.exec(`
+    INSERT INTO itemRelations VALUES (1,2,'http://zotero.org/users/1/items/TEST0003'),(1,3,'http://zotero.org/users/1/items/TEST0003');
+    INSERT INTO itemTags VALUES (2,2);
+  `);
+  db.close();
+  const desk = createDesk({ who: 'user' });
+  await desk.createDesk(root);
+  await desk.updateSettings({ zoteroFolder: folder });
+  const one = { zotero: { groupId: null, key: 'TEST0001' } };
+  const other = { zotero: { groupId: null, key: 'TEST0003' } };
+  const first = await desk.importPaperNotes(one);
+  if (!first.ok) throw new Error(first.problem.message);
+  const id = first.value.paper.id!;
+  const path = join(root, 'Highlights', first.value.paper.citekeys[0] + '.json');
+  const old = JSON.parse(await readFile(path, 'utf8')) as Record<string, unknown>;
+  delete old.related;
+  delete old.bibtex;
+  await writeFile(path, JSON.stringify(old));
+  await desk.updateSettings({ zoteroFolder: null });
+  const older = await desk.getPaper({ id });
+  expect(older?.zotero).toBeUndefined();
+  expect(older?.paper.zoteroTags).toEqual(['botany', 'question']);
+  await desk.updateSettings({ zoteroFolder: folder });
+  await desk.checkZotero();
+  const source = await desk.getPaperNotes(one);
+  if (!source.ok) throw new Error(source.problem.message);
+  expect((await desk.getPaper(one))?.zotero?.related).toEqual([]);
+  const live = new DatabaseSync(join(folder, 'zotero.sqlite'));
+  live.exec(`
+    INSERT INTO itemRelations VALUES (3,1,'https://zotero.org/groups/42/items/TEST0002');
+    UPDATE items SET dateModified='2099-01-01' WHERE itemID=1;
+    UPDATE itemDataValues SET value='changedKey' WHERE valueID=6;
+  `);
+  live.close();
+  await desk.checkZotero();
+  expect(await desk.getPaper(other)).toMatchObject({
+    paper: { id: null, zoteroTags: [] }, zotero: { related: [{ id, status: null, ref: one.zotero }] },
+  });
+  expect(await desk.getPaper({ id })).toMatchObject({
+    paper: { newNotes: false, zoteroTags: ['botany', 'question'] },
+    zotero: { related: [{ ref: other.zotero, id: null, status: null }] },
+  });
+  expect(await desk.getZoteroStatus()).toMatchObject({ papersWithNewNotes: 0 });
+  const added = await desk.updatePaper(other, { status: 'reading' });
+  if (!added.ok) throw new Error(added.problem.message);
+  expect(await desk.importPaperNotes(one)).toMatchObject({ ok: true, value: { added: 0, changed: 0, removed: 0 } });
+  const fresh = await desk.getPaperNotes(one);
+  if (!fresh.ok) throw new Error(fresh.problem.message);
+  expect(fresh.value.source).toBe(source.value.source);
+  expect(fresh.value.imported?.tags).toEqual(['botany', 'question']);
+  expect(fresh.value.imported).not.toHaveProperty('related');
+  expect(fresh.value.imported).not.toHaveProperty('bibtex');
+  await desk.updateSettings({ zoteroFolder: null });
+  const offline = await desk.getPaper({ id });
+  expect(offline?.zotero).toMatchObject({ related: [{ ref: other.zotero, id: added.value.id, status: 'reading' }] });
+  expect(offline?.zotero?.bibtex).toBe(offline?.imported?.bibtex);
+  expect(offline?.zotero?.bibtex).toBeTruthy();
+  expect((await desk.listPapers({})).find(p => p.id === id)?.zoteroTags).toEqual(['botany', 'question']);
+});
+
 test('Zotero is found where its own settings say, and else in the home folder', async () => {
   const home = join(dir, 'home'), data = join(dir, process.platform === 'win32' ? 'My papers' : 'My "papers"', 'Zotero data'), usual = join(home, 'Zotero');
   for (const name of ['HOME', 'USERPROFILE']) vi.stubEnv(name, home);

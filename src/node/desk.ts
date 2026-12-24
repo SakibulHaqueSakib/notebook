@@ -329,7 +329,9 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
     const myNotes = target ? n.body.slice(target.start, target.end) : '';
     const importedNote = await imported(ctx, n);
     const legend = await currentLegend(ctx, (await readSettings()).legend);
-    const data = { myNotes, imported: importedNote, legend };
+    const data = { myNotes, legend, imported: importedNote && {
+      paperId: importedNote.paperId, importedAt: importedNote.importedAt, tags: importedNote.tags, annotations: importedNote.annotations,
+    } };
     // Not the time of the import: Update notes with nothing new must not make a summary old.
     const hashed = [myNotes, importedNote?.annotations ?? [], importedNote?.tags ?? [], legend];
     return { ...data, source: createHash('sha256').update(JSON.stringify(hashed)).digest('hex') };
@@ -339,6 +341,9 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
     try {
       const note = JSON.parse(bytes.toString()) as ImportedNote | null;
       if (!note || note.paperId !== id) return null;
+      if (!Array.isArray(note.tags)) note.tags = [];
+      if (!Array.isArray(note.related)) delete note.related;
+      if (typeof note.bibtex !== 'string') delete note.bibtex;
       return { ...note, annotations: note.annotations.map(a => {
         // Older files store the page number in the generated link. Never reuse the URL itself.
         const page = a.page ?? Number(/\?page=([1-9]\d*)&annotation=/.exec(a.link)?.[1] ?? 1);
@@ -385,12 +390,12 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
   }
   const paperSummary = (idx: WorkspaceIndex, n: ParsedNote, of: SummaryKind) =>
     idx.notes.find(s => s.kind === 'summary' && s.properties['paper'] === ownId(n.id) && s.properties['of'] === of);
-  async function card(ctx: FileContext, n: ParsedNote): Promise<PaperCard> {
+  async function card(ctx: FileContext, n: ParsedNote, saved?: ImportedNote | null): Promise<PaperCard> {
     const keys = arr(n, 'zoteroKeys').map(parseZoteroKey).filter(k => zoteroLink(k) !== null);
-    const importedNote = await imported(ctx,n);
+    const importedNote = saved === undefined ? await imported(ctx, n) : saved;
     const group = keys.map(k => snapshot?.copiesByKey.get(zoteroKey(k))).find(Boolean);
     const allKeys = [...new Map([...keys,...(group?.map(p=>p.ref) ?? [])].map(k=>[zoteroKey(k),k])).values()];
-    return { aiNotes: nullable(n, 'aiNotes') as PaperCard['aiNotes'], aiFullText: nullable(n, 'aiFullText') as PaperCard['aiFullText'], id: n.id, twin: shownTwin(n), title: n.title, authors: arr(n, 'authors'), year: n.properties['year'] as number | null ?? null, venue: str(n, 'venue'), doi: str(n, 'doi'), zoteroKeys: allKeys, citekeys: arr(n, 'citekeys'), status: nullable(n, 'status') as PaperCard['status'], tags: arr(n, 'tags'), why: str(n, 'why'), added: nullable(n, 'added'), hasNotes: !!importedNote, newNotes: !!group?.some(p => p.annotationCount > 0 && (!importedNote || Date.parse(p.modifiedAt) > Date.parse(importedNote.importedAt))), zoteroLink: keys[0] ? zoteroLink(keys[0]) : null };
+    return { aiNotes: nullable(n, 'aiNotes') as PaperCard['aiNotes'], aiFullText: nullable(n, 'aiFullText') as PaperCard['aiFullText'], id: n.id, twin: shownTwin(n), title: n.title, authors: arr(n, 'authors'), year: n.properties['year'] as number | null ?? null, venue: str(n, 'venue'), doi: str(n, 'doi'), zoteroKeys: allKeys, citekeys: arr(n, 'citekeys'), status: nullable(n, 'status') as PaperCard['status'], tags: arr(n, 'tags'), zoteroTags: group ? zotero.paperTags(group) : importedNote?.tags ?? [], why: str(n, 'why'), added: nullable(n, 'added'), hasNotes: !!importedNote, newNotes: !!group?.some(p => p.annotationCount > 0 && (!importedNote || Date.parse(p.modifiedAt) > Date.parse(importedNote.importedAt))), zoteroLink: keys[0] ? zoteroLink(keys[0]) : null };
   }
   function copies(ref: PaperRef) {
     return 'zotero' in ref ? snapshot?.copiesByKey.get(zoteroKey(ref.zotero)) : undefined;
@@ -430,6 +435,27 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
     }
     return false;
   }
+  function papersByKey(idx: WorkspaceIndex, source: ZoteroSnapshot | null) {
+    const notes = new Map<string, ParsedNote>();
+    for (const n of idx.notes) {
+      if (n.kind === 'paper') for (const key of arr(n, 'zoteroKeys')) if (!notes.has(key)) notes.set(key, n);
+    }
+    for (const group of source?.merged ?? []) {
+      const note = group.map(p => notes.get(zoteroKey(p.ref))).find(Boolean);
+      if (note) for (const p of group) notes.set(zoteroKey(p.ref), note);
+    }
+    return notes;
+  }
+  function zoteroInfo(idx: WorkspaceIndex, data: Pick<ImportedNote, 'related' | 'bibtex'> | null): PaperPage['zotero'] {
+    if (!data || (!data.related && !data.bibtex)) return undefined;
+    if (!data.related?.length) return { related: [], bibtex: data.bibtex ?? '' };
+    const notes = papersByKey(idx, snapshot);
+    const related = data.related.filter(p => p?.ref && zoteroLink(p.ref)).map(p => {
+      const note = notes.get(zoteroKey(p.ref));
+      return { ...p, id: note?.id ?? null, status: note ? nullable(note, 'status') as PaperCard['status'] : null };
+    });
+    return { related, bibtex: data.bibtex ?? '' };
+  }
   async function page(ctx: FileContext, idx: WorkspaceIndex, n: ParsedNote): Promise<PaperPage> {
     const target = paperSection(n.body, 'My notes');
     const similar = idx.notes.filter(p => p.kind === 'paper' && p.id !== n.id && (arr(n, 'similar').includes(p.id) || arr(p, 'similar').includes(ownId(n.id))));
@@ -438,7 +464,11 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
       const summary = paperSummary(idx, n, of);
       if (summary) summaries[of] = { id: summary.id, text: summary.body, at: str(summary, 'at'), source: str(summary, 'source'), outOfDate: of === 'notes' ? str(summary, 'source') !== (await notesSource(ctx, n)).source : !!snapshot && !await fullSourceMatches(ctx, n, str(summary, 'source'), false) };
     }
-    return { summaries, paper: await card(ctx, n), myNotes: target ? n.body.slice(target.start, target.end) : '', myNotesVersion: versionOf(ctx, n), imported: await imported(ctx, n), tasks: tasksIn(n), similar: await Promise.all(similar.map(p => card(ctx,p))), toExplore: explore(n), exploreCode: exploreCode(n) };
+    const saved = await imported(ctx, n);
+    const paper = await card(ctx, n, saved);
+    const group = paper.zoteroKeys.map(k => snapshot?.copiesByKey.get(zoteroKey(k))).find(Boolean);
+    const details = group ? zotero.paperDetails(group) : saved;
+    return { summaries, paper, zotero: zoteroInfo(idx, details), myNotes: target ? n.body.slice(target.start, target.end) : '', myNotesVersion: versionOf(ctx, n), imported: saved, tasks: tasksIn(n), similar: await Promise.all(similar.map(p => card(ctx,p))), toExplore: explore(n), exploreCode: exploreCode(n) };
   }
   async function editPaper(ref: PaperRef, edit: (n: ParsedNote, ctx: FileContext) => string | null, deskId?: string, existingVersion?: string): Promise<Result<PaperPage>> {
     return mutate(async (ctx, idx) => {
@@ -552,7 +582,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
       const old = owned ?? await readBytes(ctx.root, clash ?? path);
       const previous = old ? importedData(old.bytes, ownId(n.id)) : null;
       if (old && !previous) return fail('invalid', 'Highlights belong to another paper or cannot be read.');
-      const prepared = await zotero.preparePaperNotes(source,(await card(ctx,n)).zoteroKeys,ownId(n.id),previous);
+      const prepared = await zotero.preparePaperNotes(source,arr(n, 'zoteroKeys').map(parseZoteroKey),ownId(n.id),previous);
       if (await stale()) return changed();
       for (const picture of prepared.pictures) {
         const path = 'Highlights/pictures/'+picture.name;
@@ -978,7 +1008,8 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
       if (n) return page(ctx,idx,n);
       const group=copies(ref), p=group?.[0];
       if(!p || !group) return null;
-      return { paper:{id:null,title:p.title,authors:p.authors,year:p.year,venue:p.venue,doi:p.doi,zoteroKeys:group.map(c=>c.ref),citekeys:group.flatMap(c=>c.citekey?[c.citekey]:[]),status:null,tags:[],why:'',added:null,hasNotes:false,newNotes:group.some(c=>c.annotationCount>0),zoteroLink:p.link},myNotes:'',myNotesVersion:versionOf(ctx),imported:null,tasks:[],similar:[],toExplore:[],exploreCode:'' };
+      const details = zotero.paperDetails(group);
+      return { zotero: zoteroInfo(idx, details), paper:{id:null,title:p.title,authors:p.authors,year:p.year,venue:p.venue,doi:p.doi,zoteroKeys:group.map(c=>c.ref),citekeys:group.flatMap(c=>c.citekey?[c.citekey]:[]),status:null,tags:[],zoteroTags:details.tags,why:'',added:null,hasNotes:false,newNotes:group.some(c=>c.annotationCount>0),zoteroLink:p.link},myNotes:'',myNotesVersion:versionOf(ctx),imported:null,tasks:[],similar:[],toExplore:[],exploreCode:'' };
     },
     async getPaperGraph() {
       const ctx = await context(); if (!ctx) return { papers: [], similar: [] };
@@ -1071,14 +1102,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
       const source = snapshot;
       const idx = await index(), ctx = await context();
       if (source !== snapshot || (await readSettings()).zoteroFolder !== source.folder) return [];
-      const notes = new Map<string, ParsedNote>();
-      for (const n of idx.notes) {
-        if (n.kind === 'paper') for (const key of arr(n, 'zoteroKeys')) if (!notes.has(key)) notes.set(key, n);
-      }
-      for (const group of source.merged) {
-        const note = group.map(p => notes.get(zoteroKey(p.ref))).find(Boolean);
-        if (note) for (const p of group) notes.set(zoteroKey(p.ref), note);
-      }
+      const notes = papersByKey(idx, source);
       return Promise.all(zotero.listZoteroPapers(source,collection).map(async p => {
         const n = notes.get(zoteroKey(p.ref));
         const c = n && ctx ? await card(ctx,n) : null;

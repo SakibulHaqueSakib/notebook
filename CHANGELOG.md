@@ -6,6 +6,7 @@ All notable changes to Notebook are listed here.
 
 ### Added
 
+- Filter papers by Zotero tag, even before importing. **Update notes** now saves related papers and a BibTeX entry for offline use.
 - **Summaries** in the left bar lists what AI agents summed up, for all papers, with the paper one click away. Search opens a summary there too. `Ctrl+9` goes to it.
 - **Open paper text** and **Show in folder** on a paper open the Markdown file, and the folder with its pictures, that Docling made of the PDF.
 

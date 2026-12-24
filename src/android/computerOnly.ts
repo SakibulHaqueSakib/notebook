@@ -19,6 +19,8 @@ export const getZoteroReading: typeof Zotero.getZoteroReading = async () => ({ o
 export const findZotero: typeof Zotero.findZotero = async () => null;
 export const listZoteroCollections: typeof Zotero.listZoteroCollections = () => [];
 export const listZoteroPapers: typeof Zotero.listZoteroPapers = () => [];
+export const paperTags: typeof Zotero.paperTags = no;
+export const paperDetails: typeof Zotero.paperDetails = no;
 export const paperPdfs: typeof Zotero.paperPdfs = async () => [];
 export const preparePaperNotes: typeof Zotero.preparePaperNotes = no;
 

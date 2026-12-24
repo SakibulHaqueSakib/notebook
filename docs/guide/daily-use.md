@@ -51,7 +51,8 @@ The left tree shows **My papers** (papers with imported notes, a status, or an A
 - Notebook remembers the sort and the filter. Reading times and tabs refresh when you choose either control, press **Check Zotero**, or return to the window with either on. If a paper was added in Zotero since the last check, Notebook tells you to press **Check Zotero** to include it.
 - After a check, **New highlights** marks papers with more to import. **Update all (N)** reads Zotero once and updates every marked paper in the list.
 - Set **Planned**, **Reading**, or **Read** in one click (click the chosen status again to clear it), in the list or on the paper. The chosen one is filled with its colour. Point at a row, or reach it with `Tab`, for **Update notes** and **Open in Zotero**.
-- On a paper’s page, add your own tags with **+ Tag**.
+- Type a Zotero tag in **Filter papers** to find it in **My papers**, **All of Zotero** or a collection. Add your own tags on the paper with **+ Tag**.
+- **Check Zotero** refreshes tags, related papers and the BibTeX entry. Use **Update notes** on an older import to keep these details on your desk and phone, even if the highlights are the same.
 - **Import notes** / **Update notes** reads Zotero first, so one press pulls in highlights, comments, pictures, and Zotero tags. Your own **My notes**, **To do**, **Similar papers** (shown on both sides), and **References to explore** live in the paper's Markdown file and are never touched by Zotero updates.
 - **Delete paper…** (in **⋯**, or **More** on the paper page) removes the paper, your notes, and its highlights from your desk (recoverable for 90 days; Zotero is not changed).
 
