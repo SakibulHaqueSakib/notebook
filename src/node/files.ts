@@ -111,6 +111,8 @@ export async function writeStagingFile(file: string, bytes: Buffer): Promise<voi
   try { await handle.writeFile(bytes); await handle.sync(); }
   finally { await handle.close(); }
 }
+/** A file name for a title, on every system. */
+export const safeName = (value: string) => [...value.normalize('NFC')].map(c => c.charCodeAt(0) < 32 ? ' ' : c).join('').replace(/[<>:"/\\|?*]/g, ' ').trim().slice(0, 100).replace(/[. ]+$/, '').replace(/^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?=\.|$)/i, '$&_') || 'Note';
 /** Windows refuses to replace or move a file that another program has open, often only for a moment. */
 function isHeld(error: unknown): boolean {
   return platform() === 'win32' && ['EPERM', 'EACCES', 'EBUSY'].includes((error as NodeJS.ErrnoException).code || '');

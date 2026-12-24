@@ -10,7 +10,7 @@ import { similarPairs } from '../core/graph';
 import { annotationLink } from '../core/highlights';
 import { deskIdForVersion, LOOSE_TASKS_ID } from '../shared/app';
 import type { SummaryKind, PaperNotesSource, Activity, AiLogEntry, BodyEdit, Desk, ImportedNote, LineRef, Meeting, Note, NotesImport, OldVersion, PaperCard, PaperPage, PaperRef, ProblemCode, PropertyEdit, ReferenceToExplore, Result, Task, Thought, WorkItem, WorkspaceSettings } from '../shared/types';
-import { atomicWrite, deskStateDir, historyEntries, isMissing, readBytes, readHistory, removeFile, replaceFile, safePath, withLock } from './files';
+import { atomicWrite, deskStateDir, historyEntries, isMissing, readBytes, readHistory, removeFile, replaceFile, safePath, withLock, safeName as name } from './files';
 import type { FileContext, HistoryEntry } from './files';
 import { mcpSetup } from '../agent/setup';
 import { addEditLine, writePlace } from '../core/drafts';
@@ -53,7 +53,6 @@ const work = (n: ParsedNote): WorkItem => {
 const thought = (n: ParsedNote): Thought => ({ id: n.id, title: n.title, date: str(n, 'date'), body: n.body, version: n.version });
 const meeting = (n: ParsedNote): Meeting => ({ ...thought(n), with: arr(n, 'with') });
 const ai = (n: ParsedNote): AiLogEntry => ({ id: n.id, when: str(n, 'when'), done: str(n, 'done'), check: str(n, 'check'), project: str(n, 'project') });
-const name = vaultImport.safeName;
 const fold = (value: string) => value.normalize('NFC').toLowerCase();
 /** Existing entry in the same folder matching `rel` regardless of capitals or Unicode form. */
 async function matchInFolder(root: string, rel: string): Promise<string | null> {

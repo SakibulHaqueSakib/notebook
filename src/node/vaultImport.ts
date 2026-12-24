@@ -5,7 +5,7 @@ import { samePaper } from '../core/papers';
 import { annotationIdentity } from '../core/highlights';
 import { appendPaperSection, appendSection, closeFence, createNote, lines, newline, parseNote, setBody, type Properties } from '../core/notes';
 import { addOldNotes, convertTasks, datedName, emptyCounts, list, literatureNote, paperStatus, splitVaultNote, text, tidyMyNotes, wikiTarget } from '../core/vaultImport';
-import { atomicWrite, deskStateDir, hashBytes, isMissing, readBytes, replaceFile, type FileContext } from './files';
+import { atomicWrite, deskStateDir, hashBytes, isMissing, readBytes, replaceFile, type FileContext, safeName } from './files';
 import type { VaultImportPreview, VaultImportReport, VaultItemKind, VaultProblem, PaperCard, ImportedNote } from '../shared/types';
 
 interface SourceFile { path: string; kind: VaultItemKind; bytes: Buffer; hash: string }
@@ -17,7 +17,6 @@ const folders = { Thoughts: 'thoughts', Meetings: 'meetings', Work: 'work', Pape
 const date = (value: unknown) => /^\d{4}-\d\d-\d\d$/.test(text(value)) ? text(value) : null;
 const idFor = (source: string, path: string) => hashBytes(Buffer.from(source + '\0' + path));
 const stem = (path: string) => basename(path, '.md');
-export const safeName = (value: string) => [...value.normalize('NFC')].map(c => c.charCodeAt(0) < 32 ? ' ' : c).join('').replace(/[<>:"/\\|?*]/g, ' ').trim().slice(0, 100).replace(/[. ]+$/, '').replace(/^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?=\.|$)/i, '$&_') || 'Note';
 async function retry<T>(fn: () => Promise<T>): Promise<T> {
   for (let attempt = 0;; attempt++) {
     try { return await fn(); } catch (e) { if (attempt === 2) throw e; await delay(100 * (attempt + 1)); }
