@@ -1,5 +1,6 @@
 import { lines } from './notes';
 import { placeIn } from './drafts';
+import { linksIn } from './links';
 import type { ParsedNote } from './notes';
 import type { Task, TaskSourceKind, LineRef } from '../shared/types';
 
@@ -14,7 +15,9 @@ export function tasksIn(note: ParsedNote): Task[] {
     const doneOn = /(?:^|\s)done:(\d{4}-\d{2}-\d{2})(?=\s|$)/.exec(text)?.[1] ?? null;
     const place = note.kind === 'draft' ? placeIn(text) : null;
     if (place) text = place.rest;
-    return [{ ref: { noteId: note.id, line: line.line, text: line.text }, ...(place && { at: place.at }), text: text.replace(/(?:^|\s)(?:due|done):\d{4}-\d{2}-\d{2}(?=\s|$)/g, '').trim(), done: match[2]!.toLowerCase() === 'x', due, doneOn, source: { kind, noteId: note.id, title: note.title } }];
+    const { links, rest } = linksIn(text);
+    text = rest;
+    return [{ ref: { noteId: note.id, line: line.line, text: line.text }, ...(place && { at: place.at }), ...(links.length && { links }), text: text.replace(/(?:^|\s)(?:due|done):\d{4}-\d{2}-\d{2}(?=\s|$)/g, '').trim(), done: match[2]!.toLowerCase() === 'x', due, doneOn, source: { kind, noteId: note.id, title: note.title } }];
   });
 }
 export function changeLine(note: ParsedNote, ref: LineRef, replacement: string): string | null {

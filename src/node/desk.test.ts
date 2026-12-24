@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { appendFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile, rename } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { makeZoteroDatabase } from '../../tests/fixtures/zotero';
@@ -625,4 +625,17 @@ it('gives the second note a suffix when names differ only in capitals or Unicode
   const summaryFiles = await readdir(join(root, 'Summaries'));
   expect(summaryFiles).toHaveLength(2);
   expect(new Set(summaryFiles.map(f => f.normalize('NFC').toLowerCase())).size).toBe(2);
+});
+
+it('keeps the links of a task in its line, home as ~, and refuses a server', async () => {
+  const desk = createDesk({ who: 'user' }), root = join(temp, 'desk');
+  await desk.createDesk(root);
+  const added = await desk.addTask({ text: 'Fix the plot', due: '2030-01-02', links: [{ file: join(homedir(), 'code', 'plot.py'), line: 4 }] });
+  expect(added).toMatchObject({ ok: true, value: { text: 'Fix the plot', links: [{ file: '~/code/plot.py', line: 4 }] } });
+  expect(await readFile(join(root, 'Tasks.md'), 'utf8')).toContain('- [ ] Fix the plot link:~/code/plot.py:4 due:2030-01-02');
+  if (!added.ok) return;
+  expect(await desk.setTaskLinks(added.value.ref, [{ file: '\\\\server\\share\\a.pdf', line: null }])).toMatchObject({ ok: false, problem: { code: 'invalid' } });
+  const changed = await desk.setTaskLinks(added.value.ref, [{ note: 'some-note' }]);
+  expect(changed).toMatchObject({ ok: true, value: { links: [{ note: 'some-note' }] } });
+  expect(await readFile(join(root, 'Tasks.md'), 'utf8')).toContain('- [ ] Fix the plot link:desk/some-note due:2030-01-02');
 });

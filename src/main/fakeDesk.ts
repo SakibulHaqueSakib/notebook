@@ -5,6 +5,7 @@ import { mediaInNote } from '../core/media';
  * ponytail: stands in for the real desk, so no parsing or files; delete once `src/node/desk.ts` exists.
  */
 import { similarPairs } from '../core/graph';
+import { withLinks, writeLink } from '../core/links';
 import { annotationLink, zoteroLink } from '../core/highlights';
 import { LOOSE_TASKS_ID } from '../shared/app';
 import { fakeDrafts } from './fakeDrafts';
@@ -604,22 +605,32 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
         .map(toTask)
         .filter((t) => !sources || sources.includes(t.source.kind))
         .sort(byDue),
-    addTask: async ({ text, due, noteId, paper }) => {
+    addTask: async ({ text, due, noteId, paper, links }) => {
       const refused = needDesk();
       if (refused) return refused;
       const target = paper ? ensure(paper)?.id : (noteId ?? LOOSE_TASKS_ID);
-      return target ? changed(toTask(newTask(target, text, due ?? null))) : gone();
+      if (!target) return gone();
+      const task = newTask(target, text, due ?? null);
+      if (links?.length) Object.assign(task, { links, ref: { ...task.ref, text: withLinks(task.ref.text, links) } });
+      return changed(toTask(task));
     },
     setTaskDone: async (ref, done) => {
       const task = findTask(ref);
       if (!task) return stale();
-      Object.assign(task, { done, doneOn: done ? day(0) : null, ref: { ...task.ref, text: `- [${done ? 'x' : ' '}] ${task.text}` } });
+      const line = `- [${done ? 'x' : ' '}] ${[task.text, ...(task.links ?? []).map(writeLink)].join(' ')}`;
+      Object.assign(task, { done, doneOn: done ? day(0) : null, ref: { ...task.ref, text: line } });
       return changed(toTask(task));
     },
     setTaskDue: async (ref, due) => {
       const task = findTask(ref);
       if (!task) return stale();
       task.due = due;
+      return changed(toTask(task));
+    },
+    setTaskLinks: async (ref, links) => {
+      const task = findTask(ref);
+      if (!task) return stale();
+      Object.assign(task, { links: links.length ? links : undefined, ref: { ...task.ref, text: withLinks(task.ref.text, links) } });
       return changed(toTask(task));
     },
     makeTask: async (ref) => {

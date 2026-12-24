@@ -1,5 +1,5 @@
 /** The only bridge into the page: `window.desk` and `window.shell`, built from the channel list. */
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import { CHANGED_CHANNEL, deskArgs, deskChannel, shellArgs, shellChannel } from '../shared/ipc';
 
 const bridge = <K extends string>(schemas: Record<K, unknown>, channel: (name: K) => string) =>
@@ -19,3 +19,5 @@ contextBridge.exposeInMainWorld('desk', {
   },
 });
 contextBridge.exposeInMainWorld('shell', bridge(shellArgs, shellChannel));
+// Where a file dropped on the page is; only the preload can tell.
+contextBridge.exposeInMainWorld('pathOf', (file: File) => webUtils.getPathForFile(file));

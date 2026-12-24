@@ -9,6 +9,10 @@ All notable changes to Notebook are listed here.
 - Paste, drop or choose pictures, clips and files in desktop notes. Pictures and clips show in the editor, and attachments travel with sync and desk copies.
 - Paste a web address to make a link, or select words first to use them as the link text.
 - Vault import copies simple local picture embeds. Settings can move unused attachments to the system bin.
+- **Link a file to a task or edit**: the paperclip on a task, a file dropped on it, or **Link a file…** in Quick add. A link can have a line number, and can point at a paper, draft, work item or note instead. In the note it is written `link:~/code/plot.py:40`.
+- A linked file has **Open**, **Show in folder**, **Copy path** and **Remove link**. Code and text are shown in the app, read only, at the line. Scripts, programs and unknown types are never handed to the system.
+- A file that is elsewhere on another computer says **Not on this computer**; **Find it…** is remembered on that computer only.
+- AI agents see a task’s linked paths and can set them (`set_task_links`). Notebook does not read the files for them.
 
 ## 0.2.1 — 2026-12-24
 

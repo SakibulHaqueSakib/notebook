@@ -24,6 +24,10 @@ Any `- [ ]` line in any note (outside fenced code) appears in **Tasks**, grouped
 
 - Filter by source: **All**, **Work**, **Meetings**, **Papers**, **AI checks**, **Thoughts**, **Drafts**, or **No note**.
 - Tick a box to finish it (`done:YYYY-MM-DD`). Hover or focus a task to set a due date (`due:YYYY-MM-DD`). Click its source tag to open that note — or its file/line link on a draft edit.
+- **Link a file** to a task (also an edit of a draft): the paperclip on the task, or drop the file on it, or **Link a file…** in Quick add. The same box finds a paper, draft, work item or note on your desk. Give a line number if you want the file to open there.
+  - A link is a small chip. Press it for **Open**, **Show in folder**, **Copy path** or **Remove link**. Code and text open inside Notebook, read only. Documents such as PDF, Word and pictures open in their usual program. Scripts, programs and other kinds are only shown in their folder, because notes can come from another computer or an AI agent.
+  - In the note it is written in the task’s line, for example `- [ ] Fix the axis link:~/code/plot.py:40`. `~` is your home folder; spaces are written `%20`. Files on a server address (`\\server\…`) cannot be linked.
+  - On another computer a file may be elsewhere. The chip then says **Not on this computer**: press **Find it…**. The answer stays on that computer, and is offered for other files from the same folder.
 - Every date box accepts typing or the calendar button. Type `24 Dec`, `24/12`, `2026-12-24`, `today`, or `tomorrow`, then press `Enter`. Numeric dates are day-first; without a year, Notebook picks the nearest one.
 
 ## Papers

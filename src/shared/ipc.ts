@@ -33,6 +33,7 @@ const workStatus = z.enum(['now', 'next', 'later', 'done']);
 const paperStatus = z.enum(['planned', 'reading', 'read']);
 const color = z.enum(['yellow', 'orange', 'gray', 'red', 'green', 'blue', 'purple', 'magenta']);
 const names = z.array(str);
+const taskLinks = z.array(z.union([z.strictObject({ file: id, line: z.int().positive().nullable() }), z.strictObject({ note: id })])).max(50);
 const storageTarget = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('folder'), path: id }),
   z.strictObject({ kind: z.literal('onedrive'), path: str }),
@@ -83,11 +84,13 @@ export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
         noteId: id.optional(),
         paper: paperRef.optional(),
         at: z.strictObject({ file: id, line: z.int().positive().nullable() }).optional(),
+        links: taskLinks.optional(),
       })
       .refine((task) => !(task.noteId && task.paper), 'Give a note or a paper, not both.'),
   ]),
   setTaskDone: z.tuple([lineRef, z.boolean()]),
   setTaskDue: z.tuple([lineRef, date.nullable()]),
+  setTaskLinks: z.tuple([lineRef, taskLinks]),
   makeTask: z.tuple([lineRef]),
 
   listWork: nothing,
@@ -260,4 +263,9 @@ export const shellArgs: ArgSchemas<Shell, keyof Shell> = {
   openDraftFolder: z.tuple([id]),
   openDraftPdfWindow: z.tuple([id, id.nullable(), id.nullable()]),
   setFullScreen: z.tuple([z.boolean()]),
+  pickFile: nothing,
+  checkFile: z.tuple([id]),
+  openFile: z.tuple([id, z.enum(['open', 'show'])]),
+  readLinkedFile: z.tuple([id]),
+  findFile: z.tuple([id, z.boolean()]),
 };

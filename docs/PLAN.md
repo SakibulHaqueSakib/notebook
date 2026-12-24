@@ -59,6 +59,9 @@ Tasks.md                      loose tasks
 - Work status `now | next | later | done`. Paper status `planned | reading | read` or none.
 - Links between notes use `id`, so renaming a file or title breaks nothing.
 - A task is a `- [ ] text` line in any note, with optional `due:YYYY-MM-DD`; done is `- [x] text done:YYYY-MM-DD`. Skip fenced code.
+  It may link files and notes of the desk (0.3): `link:~/code/plot.py:40` (any file of the computer, home as `~`, spaces as `%20`,
+  optional line; never `\\server` or an address) or `link:desk/<note id>`. Only harmless documents are handed to the system to open;
+  code and text are shown in the app; anything else is only shown in its folder. Where a missing file was found is kept per computer.
   A task is addressed by note id + line + exact text. If that line no longer has that text, refuse with `changed` and reload. Never guess.
 - Changing one property or one task replaces only that property's or line's characters (use the YAML parser's source ranges, never
   re-write the whole block). Everything else stays byte for byte: comments, quotes, unknown properties, CRLF, BOM, final newline.
@@ -142,7 +145,7 @@ Read, decide and write happen inside the same lock. Editors outside the app do n
 
 ## AI agents
 `notebook <command>` and `notebook mcp` (stdio) run from the installed app; no separate Node needed.
-Tools: overview, search, read_note, list_tasks, add_task, complete_task, list_papers, set_paper_status, add_paper_note,
+Tools: overview, search, read_note, list_tasks, add_task, set_task_links (paths only, reads no file), complete_task, list_papers, set_paper_status, add_paper_note,
 list_work, add_work, update_work, add_thought, add_meeting, log_done, import_paper_notes, sync_now.
 - Settings has one switch: agents Off / Can read / Can read and change. Starts Off; first run asks. Checked on every call, also in a running MCP session.
 - No delete tool. Every agent change is written to an activity list with the old version, so the user can undo it.

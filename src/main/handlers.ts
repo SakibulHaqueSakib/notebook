@@ -4,6 +4,7 @@ import { app, BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } f
 import { APP_NAME } from '../shared/app';
 import { CHANGED_CHANNEL, deskArgs, deskChannel, shellArgs, shellChannel, type DeskMethod } from '../shared/ipc';
 import { isAllowedLink } from '../shared/links';
+import { checkLinked, readLinked, rememberFound } from '../node/linkedFiles';
 import type { Desk, Result, Shell, StorageTarget, VaultImportPreview } from '../shared/types';
 
 type AnyMethod = (...args: unknown[]) => Promise<unknown>;
@@ -43,8 +44,42 @@ export function serve(desk: Desk, windows?: { openPdfWindow?: (target: PdfWindow
     const s = await desk.getSettings();
     return [s.folder, s.zoteroFolder, s.linkedPdfFolder, s.storage && inFolder(s.storage)].some((f) => !!f && resolve(f) === resolve(folder));
   }
+  /** The page may act only on a file that a task links to. */
+  const linked = async (file: string) => (await desk.listTasks({ includeDone: true })).some(t => t.links?.some(l => 'file' in l && l.file === file));
+  const problem = (code: 'notAllowed' | 'notFound' | 'storage', message: string) => ({ ok: false as const, problem: { code, message } });
+  const notLinked = () => problem('notAllowed', 'No task links to that file.');
+  const askFile = async () => {
+    const window = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+    if (!window) return null;
+    return (await dialog.showOpenDialog(window, { properties: ['openFile', 'showHiddenFiles'] })).filePaths[0] ?? null;
+  };
   const appShell: Shell = {
     ...mediaShell(desk),
+    pickFile: askFile,
+    checkFile: checkLinked,
+    async openFile(file, how) {
+      if (!await linked(file)) return notLinked();
+      const local = await checkLinked(file);
+      if (!local.path) return problem('notFound', 'This file is not on this computer.');
+      if (how === 'show') {
+        shell.showItemInFolder(local.path);
+        return { ok: true, value: null };
+      }
+      if (local.open !== 'document') return problem('notAllowed', 'This kind of file is not opened from here. Show it in its folder.');
+      const failed = await shell.openPath(local.path);
+      return failed ? problem('storage', failed) : { ok: true, value: null };
+    },
+    async readLinkedFile(file) {
+      if (!await linked(file)) return notLinked();
+      try { return { ok: true, value: await readLinked(file) }; }
+      catch (error) { return problem('storage', error instanceof Error ? error.message : 'Could not read the file.'); }
+    },
+    async findFile(file, offered) {
+      if (!await linked(file)) return notLinked();
+      const local = offered ? (await checkLinked(file)).offer : await askFile();
+      if (local) await rememberFound(file, local);
+      return { ok: true, value: null };
+    },
     openLink: async (url) => {
       if (!isAllowedLink(url)) {
         return { ok: false, problem: { code: 'notAllowed', message: 'That link cannot be opened.' } };
