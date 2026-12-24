@@ -904,17 +904,19 @@ a:hover {
 
 /* Under a row that is a button of its own. */
 .has-menu > .work-tags {
-  padding: 0 var(--space-3) var(--space-1);
+  padding: var(--space-1) var(--space-3);
 }
 
+/* Beside the row while its title has room, else under it. */
 .today-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: 0 var(--space-2);
 }
 
 .today-row > .list-row {
-  flex: 1;
+  flex: 1 1 18rem;
   min-width: 0;
 }
 
@@ -946,8 +948,17 @@ a:hover {
   white-space: nowrap;
 }
 
+/* `.add-line` is styled with Papers, which may not be loaded. */
 .work-choices + .add-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   margin-top: var(--space-3);
+}
+
+.work-choices + .add-line .input {
+  flex: 1;
+  min-width: 0;
 }
 
 .link-menu:popover-open {
