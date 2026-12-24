@@ -91,7 +91,7 @@ You see how many files will be sent, received, or differ before anything moves. 
 
 ![Find Zotero](img/first-run-zotero.png)
 
-Click **Find Zotero** to check `~/Zotero`, or **Choose folder myself** to pick the folder holding `zotero.sqlite`. Notebook only reads a temporary copy of Zotero's database and never changes your library.
+Click **Find Zotero** to look where Zotero’s own settings say its data is, and in `~/Zotero`, or **Choose folder myself** to pick the folder holding `zotero.sqlite`. Notebook only reads a temporary copy of Zotero's database and never changes your library.
 
 ### Step 4: AI agents (optional)
 

@@ -16,6 +16,10 @@ Open **Settings → Sync** to choose how and when your desk syncs:
   - **Google Drive**: shown only when built with a Google client ID (see [Connect Google Drive](../googledrive-setup.md)). Uses the `drive.file` scope and tracks files by Drive ID. Choose an existing Notebook folder or create a new one, then review the preview.
   - **OneDrive**: shown only when built with a Microsoft app ID (see [Connect OneDrive](../onedrive-setup.md)). Cloud sync runs in the desktop app.
 
+Sync compares sizes and dates and reads only the files that changed. **Check every file** in the same place reads them all; use it if a change does not come through. If you close the app during a sync, it asks first: a sync stopped part way is finished by the next one.
+
+Making the same desk on two computers: set it up on the first and connect storage, then choose **Open a synced desk** on the second. Two desks made separately, even from the same vault, cannot share a storage folder.
+
 During a first connection or upload, you see counts first and can keep working while files sync.
 
 ## Copies by hand

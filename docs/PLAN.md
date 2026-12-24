@@ -119,7 +119,7 @@ Safety rules, each with a test:
   is not the version we planned on, another computer was faster: keep its bytes as a conflict file. Then rename the temp file into place and read it back. On mounts without hard links, there is a short gap before rename in which both computers retain their own version in local history.
 - **Crash at any point.** Steps are ordered so that a copy of every version exists before one is replaced; `base` for a path is written last; names of conflict and trash files come
   from the content hash, so repeating a step does nothing new. Test by stopping after every single step and running again.
-- **Mounts lie about size and time.** Those are only a hint for skipping reads. "Sync now" and one run a day read every remote file. A changed revision only counts if the bytes differ.
+- **Mounts lie about size and time.** Those are only a hint for skipping reads. A press on Sync trusts them, or a slow mount needs minutes for two changed notes (user, 24 Dec); "Check every file" and one automatic run a week read every remote file. A changed revision only counts if the bytes differ.
 - One run at a time per desk. Every write goes through `src/node/files.ts` (below).
 - Names: refuse absolute paths, `..`, symlinks and special files. Report names that differ only by case or Unicode form, and names Windows does not allow.
 - Never synced: `.git`, `node_modules`, `__pycache__`, `.trash`, `.notebook-trash`, temp files.
