@@ -33,6 +33,8 @@ if (nodeMode) {
     void Promise.all([import('./handlers'), import('./security')]).then(([{ serve }, { lockDown, webPreferences }]) => {
       // Honoured only from a source checkout: an installed app never loads a URL from the environment.
       const devUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL'];
+      let mainWindow: InstanceType<typeof BrowserWindow> | null = null;
+      const pdfWindows = new Map<string, InstanceType<typeof BrowserWindow>>();
 
       function createWindow(): void {
         const window = new BrowserWindow({
@@ -44,8 +46,51 @@ if (nodeMode) {
           show: false,
           webPreferences: webPreferences(join(__dirname, '../preload/index.js')),
         });
+        mainWindow = window;
         window.once('ready-to-show', () => window.show());
+        window.on('closed', () => {
+          if (mainWindow === window) mainWindow = null;
+          for (const pdf of [...pdfWindows.values()]) {
+            if (!pdf.isDestroyed()) pdf.close();
+          }
+        });
         void (devUrl ? window.loadURL(devUrl) : window.loadFile(join(__dirname, '../renderer/index.html')));
+      }
+
+      function openPdfWindow({ draftId, kept, file, title }: { draftId: string; kept: string | null; file: string | null; title: string }): void {
+        const key = `${draftId}\0${kept ?? ''}\0${file ?? ''}`;
+        const existing = pdfWindows.get(key);
+        if (existing && !existing.isDestroyed()) {
+          existing.setTitle(title);
+          if (existing.isMinimized()) existing.restore();
+          existing.show();
+          existing.focus();
+          return;
+        }
+        const win = new BrowserWindow({
+          title,
+          width: 900,
+          height: 820,
+          minWidth: 480,
+          minHeight: 400,
+          show: false,
+          webPreferences: webPreferences(join(__dirname, '../preload/index.js')),
+        });
+        pdfWindows.set(key, win);
+        win.once('ready-to-show', () => win.show());
+        win.on('closed', () => {
+          if (pdfWindows.get(key) === win) pdfWindows.delete(key);
+        });
+        const query: Record<string, string> = { view: 'pdf', draft: draftId };
+        if (kept) query['kept'] = kept;
+        if (file) query['file'] = file;
+        if (devUrl) {
+          const url = new URL(devUrl);
+          for (const [k, v] of Object.entries(query)) url.searchParams.set(k, v);
+          void win.loadURL(url.toString());
+        } else {
+          void win.loadFile(join(__dirname, '../renderer/index.html'), { query });
+        }
       }
 
       lockDown(devUrl);
@@ -79,10 +124,10 @@ if (nodeMode) {
         const env = (import.meta as ImportMeta & { env: Record<string, string | undefined> }).env;
         const googleId = env.MAIN_VITE_NOTEBOOK_GOOGLE_CLIENT_ID;
         const googleDrive = googleId ? new GoogleDriveAuth(googleId, env.MAIN_VITE_NOTEBOOK_GOOGLE_CLIENT_SECRET ?? '', tokenStorage, url => shell.openExternal(url)) : undefined;
-        serve(process.env.NOTEBOOK_FAKE === '1' ? createFakeDesk() : createDesk({ who: 'user', oneDrive, googleDrive }));
+        serve(process.env.NOTEBOOK_FAKE === '1' ? createFakeDesk() : createDesk({ who: 'user', oneDrive, googleDrive }), { openPdfWindow });
         createWindow();
         app.on('activate', () => {
-          if (BrowserWindow.getAllWindows().length === 0) createWindow();
+          if (!mainWindow || mainWindow.isDestroyed()) createWindow();
         });
       });
 

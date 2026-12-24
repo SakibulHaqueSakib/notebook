@@ -24,6 +24,9 @@ const ICONS = {
   lock: 'M3.5 7h9v6.5h-9zM5.5 7V5a2.5 2.5 0 0 1 5 0v2',
   more: 'M2.5 4.5h11M2.5 8h11M2.5 11.5h11',
   alert: 'M8 2.2 14 13H2L8 2.2ZM8 6.4v3.1M8 11.4h.01',
+  sidebar: 'M2.5 3h11a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM6 3v10',
+  expand: 'M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10',
+  shrink: 'M6 2.5V6H2.5M13.5 6H10V2.5M10 13.5V10h3.5M2.5 10H6v3.5',
 } as const;
 
 export type IconName = keyof typeof ICONS;

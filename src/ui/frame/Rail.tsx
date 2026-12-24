@@ -31,7 +31,15 @@ function syncLabel({ status, conflicts, lastSyncAt, waiting, progress }: SyncSta
   return ['ok', lastSyncAt ? `Synced · ${ago(lastSyncAt)}` : 'Not synced yet'];
 }
 
-export function Rail({ onSearch }: { onSearch: () => void }) {
+export function Rail({
+  onSearch,
+  folded = false,
+  onToggleFold,
+}: {
+  onSearch: () => void;
+  folded?: boolean;
+  onToggleFold?: () => void;
+}) {
   const { route, go, quickAdd, desk } = useApp();
   const { data } = useData(loadCounts);
   const [look, label] = data ? syncLabel(data.sync) : ['ok', ''];
@@ -48,10 +56,11 @@ export function Rail({ onSearch }: { onSearch: () => void }) {
       type="button"
       className="nav-item"
       aria-current={route.screen === screen ? 'page' : undefined}
+      title={folded ? (count ? `${text} (${count})` : dot ? `${text} · ${dot}` : text) : undefined}
       onClick={() => go({ screen })}
     >
       <Icon name={icon} />
-      {text}
+      <span className="nav-label">{text}</span>
       {!!count && <span className="nav-count">{count}</span>}
       {dot && (
         <span className="nav-dot" title={dot}>
@@ -61,22 +70,36 @@ export function Rail({ onSearch }: { onSearch: () => void }) {
     </button>
   );
 
+  const classes = ['rail', open && 'is-open', !onPhone && folded && 'is-folded'].filter(Boolean).join(' ');
+
   return (
-    <aside className={open ? 'rail is-open' : 'rail'} aria-label="Main menu">
+    <aside className={classes} aria-label="Main menu">
       {open && <button type="button" className="rail-scrim" data-back aria-label="Close menu" onClick={() => setOpen(false)} />}
       <div className="rail-brand">
         <span className="brand-mark">
           <span className="brand-glyph">
             <Icon name="desk" />
           </span>
-          {APP_NAME}
+          <span className="brand-name">{APP_NAME}</span>
         </span>
+        {!onPhone && onToggleFold && (
+          <button
+            type="button"
+            className="rail-fold-btn"
+            aria-label={folded ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-expanded={!folded}
+            title={`${folded ? 'Expand' : 'Collapse'} sidebar (${MOD}B)`}
+            onClick={onToggleFold}
+          >
+            <Icon name="sidebar" small />
+          </button>
+        )}
       </div>
       <div className="rail-actions">
-        <button type="button" className="rail-search-btn" onClick={() => (setOpen(false), onSearch())} title="Search and commands">
+        <button type="button" className="rail-search-btn" onClick={() => (setOpen(false), onSearch())} title={`Search and commands (${MOD}K)`}>
           <span className="rail-search-label">
             <Icon name="search" small />
-            Search
+            <span className="rail-search-text">Search</span>
           </span>
           <span className="kbd">{MOD}K</span>
         </button>
@@ -106,13 +129,14 @@ export function Rail({ onSearch }: { onSearch: () => void }) {
             type="button"
             className="sync-pill"
             data-sync={look}
+            title={folded ? label || 'Sync' : undefined}
             style={{ flex: 1, minWidth: 0, width: 'auto' }}
             onClick={() => go({ screen: 'settings', section: 'sync' })}
           >
             <span className="sync-dot" aria-hidden="true" />
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
+            <span className="sync-label" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
           </button>
-          {data?.sync.waiting !== undefined && (
+          {!folded && data?.sync.waiting !== undefined && (
             <Button
               small
               variant={data.sync.waiting > 0 ? undefined : 'ghost'}

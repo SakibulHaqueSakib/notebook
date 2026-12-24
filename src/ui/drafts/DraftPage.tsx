@@ -1,4 +1,4 @@
-/** One draft: edits and notes on one side, the PDF, the files or the kept versions on the other. */
+/** One draft: title, details, edits and notes on one side; PDF, files or kept versions on the other. */
 import { useCallback, useRef, useState, type FormEvent } from 'react';
 import type { Desk, DraftPage, EditPlace, NoteId, Result, WorkItem } from '../../shared/types';
 import {
@@ -17,9 +17,12 @@ import {
   Screen,
   SectionHead,
   Segmented,
+  shortDate,
+  Splitter,
   TaskRow,
   useApp,
   useData,
+  usePane,
 } from '../parts';
 import { NoteMenu } from '../screens/NoteParts';
 import { Files } from './Files';
@@ -41,6 +44,8 @@ export function DraftPageView({ id }: { id: NoteId }) {
   const load = useCallback((d: Desk) => d.getDraft(id), [id]);
   const { data: page } = useData(load);
   const work = useData(loadWork).data;
+  const cols = usePane('draft:cols', { mode: 'ratio', defaultSize: 0.34, min: 250, otherMin: 360 });
+  const leftSplit = usePane('draft:leftSplit', { mode: 'ratio', defaultSize: 0.48, min: 140, otherMin: 150 });
   const [view, setView] = useState<View>({ tab: route.place ? 'files' : 'pdf', place: route.place ?? null, kept: null });
   const [editAt, setEditAt] = useState<EditPlace | null>(null);
   const editBox = useRef<HTMLInputElement>(null);
@@ -85,18 +90,22 @@ export function DraftPageView({ id }: { id: NoteId }) {
       )}
       {page && (
         <div className="draft-page">
-          <Head page={page} work={work ?? []} />
-          <div className="draft-cols">
-            {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
-            <section className="draft-left" aria-label="Edits and notes" tabIndex={0}>
-              <Edits
-                page={page}
-                at={editAt}
-                setAt={setEditAt}
-                input={editBox}
-              />
-              <Notes page={page} />
-            </section>
+          <div className="draft-cols" style={cols.varStyle('--draft-split')}>
+            <div className="draft-left">
+              <Head page={page} work={work ?? []} />
+              <div className="draft-left-panes" style={leftSplit.varStyle('--draft-edits')}>
+                {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+                <section className="draft-edits-pane" aria-label="Edits" tabIndex={0}>
+                  <Edits page={page} at={editAt} setAt={setEditAt} input={editBox} />
+                </section>
+                <Splitter pane={leftSplit} orientation="horizontal" label="Resize edits and notes" />
+                {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+                <section className="draft-notes-pane" aria-label="Notes" tabIndex={0}>
+                  <Notes page={page} />
+                </section>
+              </div>
+            </div>
+            <Splitter pane={cols} orientation="vertical" label="Resize edits and PDF" />
             {onPhone ? (
               // The LaTeX folder, its files and Make PDF are on the computer.
               <section className="draft-kept" aria-label="Kept versions">
@@ -125,8 +134,8 @@ function Head({ page, work }: { page: DraftPage; work: WorkItem[] }) {
   const { desk } = useApp();
   const draft = page.draft;
   const change = (patch: Parameters<Desk['updateDraft']>[1]) => void desk.updateDraft(draft.id, { ...patch, version: draft.version }).then(report);
-  const select = <T extends string>(label: string, value: T, options: [T, string][], key: 'kind' | 'status' | 'work', wide = false) => (
-    <label className={wide ? 'prop-field prop-field--work' : 'prop-field'}>
+  const select = <T extends string>(label: string, value: T, options: [T, string][], key: 'kind' | 'status' | 'work') => (
+    <label className="prop-field">
       <span className="prop-label">{label}</span>
       <select className="select" value={value} onChange={(e) => change({ [key]: e.target.value })}>
         {options.map(([option, text]) => (
@@ -137,31 +146,41 @@ function Head({ page, work }: { page: DraftPage; work: WorkItem[] }) {
       </select>
     </label>
   );
+  const kindLabel = KINDS.find(([k]) => k === draft.kind)?.[1] ?? draft.kind;
+  const statusLabel = STATUSES.find(([s]) => s === draft.status)?.[1] ?? draft.status;
+  const summary = [kindLabel, statusLabel, draft.venue, draft.due ? `Due ${shortDate(draft.due)}` : ''].filter(Boolean).join(' · ');
+
   return (
     <div className="draft-head">
       <div className="title-row">
         <Field {...noteDraft(desk, 'draft', draft.id, draft.title, 'title')} label="Title" value={draft.title} className="editor-title-input" />
         <NoteMenu kind="draft" note={draft} />
       </div>
-      <div className="props-strip">
-        {select('Kind', draft.kind, KINDS, 'kind')}
-        {select('Status', draft.status, STATUSES, 'status')}
-        <div className="prop-field prop-field--wide">
-          <span className="prop-label">Where it goes</span>
-          <Field
-            {...noteDraft(desk, 'draft', draft.id, draft.title, 'venue')}
-            label="Where it goes"
-            placeholder="Journal, conference, or chapter"
-            value={draft.venue}
-            className="input"
-          />
+      <details className="draft-details">
+        <summary className="draft-details-summary">
+          <span className="draft-details-text">{summary}</span>
+          <span className="draft-details-cue">Details</span>
+        </summary>
+        <div className="props-strip">
+          {select('Kind', draft.kind, KINDS, 'kind')}
+          {select('Status', draft.status, STATUSES, 'status')}
+          <div className="prop-field prop-field--wide">
+            <span className="prop-label">Where it goes</span>
+            <Field
+              {...noteDraft(desk, 'draft', draft.id, draft.title, 'venue')}
+              label="Where it goes"
+              placeholder="Journal, conference, or chapter"
+              value={draft.venue}
+              className="input"
+            />
+          </div>
+          <div className="prop-field prop-field--due">
+            <span className="prop-label">Due</span>
+            <DateInput value={draft.due ?? ''} label="Due" onCommit={(due) => change({ due: due || null })} />
+          </div>
+          {select('Work item', draft.work, [['', 'None'], ...work.map((w): [string, string] => [w.id, w.title])], 'work')}
         </div>
-        <div className="prop-field prop-field--due">
-          <span className="prop-label">Due</span>
-          <DateInput value={draft.due ?? ''} label="Due" onCommit={(due) => change({ due: due || null })} />
-        </div>
-        {select('Work item', draft.work, [['', 'None'], ...work.map((w): [string, string] => [w.id, w.title])], 'work', true)}
-      </div>
+      </details>
     </div>
   );
 }
@@ -282,21 +301,7 @@ function Right({ page, view, setView, onEdit }: { page: DraftPage; view: View; s
 
   return (
     <section className="draft-right" aria-label="PDF and files">
-      {page.found ? (
-        <div className="draft-folder">
-          <span className="mono draft-path" title={page.folder!}>
-            {page.folder}
-          </span>
-          <span className="draft-folder-actions">
-            <Button small variant="ghost" icon="folder" onClick={() => void choose()}>
-              Choose folder
-            </Button>
-            <Button small variant="ghost" icon="external" onClick={() => done(shell.openDraftFolder(id))}>
-              Open folder
-            </Button>
-          </span>
-        </div>
-      ) : (
+      {!page.found && (
         <div className={page.folder ? 'draft-callout draft-callout--warn' : 'draft-callout'}>
           <div className="draft-missing">
             <strong>{page.folder || page.versions.length ? 'Not on this computer' : 'No LaTeX folder yet'}</strong>
@@ -315,8 +320,46 @@ function Right({ page, view, setView, onEdit }: { page: DraftPage; view: View; s
           </Button>
         </div>
       )}
+      <div className="draft-tabs">
+        <Segmented
+          label="Show"
+          options={[
+            ['pdf', 'PDF'],
+            ['files', 'Files'],
+            ['versions', `Versions${page.versions.length ? ` (${page.versions.length})` : ''}`],
+          ]}
+          value={view.tab}
+          onChange={(tab) => setView({ ...view, tab })}
+        />
+        {view.tab === 'pdf' && !kept && page.pdf && (
+          <span className="section-meta draft-pdf-stamp">
+            {page.pdf.made ? 'Made here' : 'From the folder'} · {moment(page.pdf.at)}
+          </span>
+        )}
+        {view.tab === 'pdf' && !kept && page.pdfFile && (
+          <Button small variant="ghost" onClick={() => set({ pdf: null })}>
+            Use automatic PDF
+          </Button>
+        )}
+        {page.found && (
+          <div className="draft-make-actions">
+            <Button small onClick={() => setKeeping(true)}>
+              Keep a version
+            </Button>
+            {making ? (
+              <Button small onClick={() => done(desk.cancelDraftPdf(id))}>
+                Cancel
+              </Button>
+            ) : (
+              <Button small variant="primary" disabled={!page.main} onClick={() => void make()}>
+                Make PDF
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
       {page.found && (
-        <div className="draft-make">
+        <div className="draft-latex-bar">
           <div className="draft-make-inputs">
             <label className="draft-main">
               <span className="draft-main-label">Main file</span>
@@ -335,16 +378,17 @@ function Right({ page, view, setView, onEdit }: { page: DraftPage; view: View; s
               ))}
             </select>
           </div>
-          <div className="draft-make-actions">
-            <Button onClick={() => setKeeping(true)}>Keep a version</Button>
-            {making ? (
-              <Button onClick={() => done(desk.cancelDraftPdf(id))}>Cancel</Button>
-            ) : (
-              <Button variant="primary" disabled={!page.main} onClick={() => void make()}>
-                Make PDF
-              </Button>
-            )}
-          </div>
+          <span className="mono draft-path" title={page.folder!}>
+            {page.folder}
+          </span>
+          <span className="draft-folder-actions">
+            <Button small variant="ghost" icon="folder" onClick={() => void choose()}>
+              Choose folder
+            </Button>
+            <Button small variant="ghost" icon="external" onClick={() => done(shell.openDraftFolder(id))}>
+              Open folder
+            </Button>
+          </span>
         </div>
       )}
       {page.found && !page.boxed && <p className="draft-notice">LaTeX is not walled off on this computer. Only make PDFs of files you trust.</p>}
@@ -368,28 +412,6 @@ function Right({ page, view, setView, onEdit }: { page: DraftPage; view: View; s
               ))}
             </ul>
           </div>
-        )}
-      </div>
-      <div className="draft-tabs">
-        <Segmented
-          label="Show"
-          options={[
-            ['pdf', 'PDF'],
-            ['files', 'Files'],
-            ['versions', `Versions${page.versions.length ? ` (${page.versions.length})` : ''}`],
-          ]}
-          value={view.tab}
-          onChange={(tab) => setView({ ...view, tab })}
-        />
-        {view.tab === 'pdf' && !kept && page.pdf && (
-          <span className="section-meta">
-            {page.pdf.made ? 'Made here' : 'From the folder'} · {moment(page.pdf.at)}
-          </span>
-        )}
-        {view.tab === 'pdf' && !kept && page.pdfFile && (
-          <Button small variant="ghost" onClick={() => set({ pdf: null })}>
-            Use automatic PDF
-          </Button>
         )}
       </div>
       {kept && view.tab !== 'versions' && (

@@ -12,9 +12,11 @@ import {
   noteDraftFor,
   notify,
   onPhone,
+  Splitter,
   useApp,
   useData,
   useNotice,
+  usePane,
   type AppValue,
   type QuickKind,
   type Route,
@@ -78,6 +80,8 @@ function Frame() {
   const { route, go, quickAdd } = useApp();
   const { data: settings, failed } = useData(loadSettings);
   const [palette, setPalette] = useState(false);
+  const rail = usePane('rail', { mode: 'px', defaultSize: 210, min: 160, max: 360, otherMin: 480, fold: { width: 52, below: 110 } });
+  const { toggleFold } = rail;
   const ready = !!settings?.setupDone;
   const theme = settings?.theme ?? 'system';
 
@@ -89,22 +93,23 @@ function Frame() {
   useEffect(() => {
     if (!ready) return;
     const onKey = (event: KeyboardEvent) => {
-      // On a Mac, Ctrl+K and Ctrl+N edit text.
+      // On a Mac, Ctrl+K, Ctrl+N and Ctrl+B edit text.
       if (!(MAC ? event.metaKey : event.ctrlKey) || event.altKey || event.shiftKey) return;
       const screen = ORDER[Number(event.key) - 1] ?? (event.key === ',' ? 'settings' : undefined);
       const key = event.key.toLowerCase();
-      if (!screen && key !== 'k' && key !== 'n') return;
+      if (!screen && key !== 'k' && key !== 'n' && (onPhone || key !== 'b')) return;
       event.preventDefault();
       event.stopPropagation();
       // Only one dialog at a time.
       if (document.querySelector('dialog[open]')) return void (key === 'k' && setPalette(false));
       if (screen) go({ screen });
       else if (key === 'k') setPalette(true);
+      else if (key === 'b') toggleFold();
       else quickAdd();
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [ready, go, quickAdd]);
+  }, [ready, go, quickAdd, toggleFold]);
 
   if (!settings) return failed ? <p role="alert">The desk could not be opened.</p> : null;
   if (!settings.setupDone) {
@@ -119,8 +124,9 @@ function Frame() {
   }
   const Current = SCREENS[route.screen];
   return (
-    <div className="app-shell">
-      <Rail onSearch={() => setPalette(true)} />
+    <div className={rail.folded ? 'app-shell is-rail-folded' : 'app-shell'} style={rail.varStyle('--rail-width')}>
+      <Rail onSearch={() => setPalette(true)} folded={rail.folded} onToggleFold={rail.toggleFold} />
+      <Splitter pane={rail} orientation="vertical" label="Resize sidebar" />
       <main className="workspace-area">
         <Banners />
         <Guard key={route.screen}>
@@ -129,7 +135,7 @@ function Frame() {
           </Suspense>
         </Guard>
       </main>
-      {palette && <Palette onClose={() => setPalette(false)} />}
+      {palette && <Palette onClose={() => setPalette(false)} sidebarFolded={rail.folded} onToggleSidebar={rail.toggleFold} />}
       {onPhone && <SharedCopy firstRun={false} />}
     </div>
   );

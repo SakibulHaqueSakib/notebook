@@ -1,7 +1,7 @@
 /** A list of notes beside the open one. */
 import { useState, type ReactNode } from 'react';
 import type { NoteId } from '../../shared/types';
-import { Button, Empty, List, onPhone, Screen, useApp, type ScreenName } from '../parts';
+import { Button, Empty, List, onPhone, Screen, Splitter, useApp, usePane, type ScreenName } from '../parts';
 
 export function NoteList<T extends { id: NoteId; title: string }>({
   screen,
@@ -23,6 +23,7 @@ export function NoteList<T extends { id: NoteId; title: string }>({
   children: (item: T) => ReactNode;
 }) {
   const { route, go } = useApp();
+  const listPane = usePane(`${screen}:list`, { mode: 'px', defaultSize: 276, min: 180, max: 460, otherMin: 360 });
   // Without a choice, the first one; and it stays, even if the order changes.
   const [first, setFirst] = useState<NoteId>();
   if (!route.id && !items?.some((i) => i.id === first) && items?.[0]) setFirst(items[0].id);
@@ -47,7 +48,7 @@ export function NoteList<T extends { id: NoteId; title: string }>({
         </>
       }
     >
-      <div className="split-editor" data-show={route.id || !items?.length ? 'note' : 'list'}>
+      <div className="split-editor" data-show={route.id || !items?.length ? 'note' : 'list'} style={listPane.varStyle('--list-pane-width')}>
         <nav className="note-list-pane" aria-label={title}>
           <List>
             {items?.map((item) => (
@@ -66,6 +67,7 @@ export function NoteList<T extends { id: NoteId; title: string }>({
             ))}
           </List>
         </nav>
+        <Splitter pane={listPane} orientation="vertical" label={`Resize ${title.toLowerCase()} list`} />
         <div className="editor-pane">
           <div className="editor-inner">
             {open ? children(open) : items && <Empty>{!items.length ? empty : route.id ? 'That note is no longer there.' : 'Choose one from the list.'}</Empty>}

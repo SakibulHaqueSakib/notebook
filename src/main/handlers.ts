@@ -22,8 +22,15 @@ const folderArgs: { [M in DeskMethod]?: (...args: Parameters<Desk[M]>) => (strin
   updateSettings: (patch) => [patch.zoteroFolder, patch.linkedPdfFolder],
 };
 
+export interface PdfWindowTarget {
+  draftId: string;
+  kept: string | null;
+  file: string | null;
+  title: string;
+}
+
 /** Serve a Desk (and the app-only calls) to the window. Every argument is validated here. */
-export function serve(desk: Desk): void {
+export function serve(desk: Desk, windows?: { openPdfWindow?: (target: PdfWindowTarget) => void }): void {
   // The page may name only folders the user chose, or ones the settings already hold.
   const chosen = new Set<string>();
   const copies = new Map<string, boolean>();
@@ -74,6 +81,26 @@ export function serve(desk: Desk): void {
       const problem = draft?.folder && draft.found ? await shell.openPath(draft.folder) : 'The folder is not on this computer.';
       return problem ? { ok: false, problem: { code: 'storage', message: problem } } : { ok: true, value: null };
     },
+    // The page names only the draft and optional kept version or PDF file; main opens the window.
+    openDraftPdfWindow: async (draftId, kept, file) => {
+      const page = await desk.getDraft(draftId);
+      if (!page) return { ok: false, problem: { code: 'notFound', message: 'That draft is no longer there.' } };
+      let title = page.draft.title;
+      if (kept !== null) {
+        const version = page.versions.find((v) => v.name === kept);
+        if (!version || !version.hasPdf) return { ok: false, problem: { code: 'notFound', message: 'This version has no PDF.' } };
+        title = `${page.draft.title} — ${version.label}`;
+      } else if (file !== null) {
+        if (!page.found || !page.files.some((f) => f.file === file && /\.pdf$/i.test(f.file))) {
+          return { ok: false, problem: { code: 'notFound', message: 'That PDF is not there.' } };
+        }
+      } else if (!page.pdf) {
+        return { ok: false, problem: { code: 'notFound', message: 'No PDF yet.' } };
+      }
+      windows?.openPdfWindow?.({ draftId, kept, file, title });
+      return { ok: true, value: null };
+    },
+    setFullScreen: async () => undefined,
   };
 
   const handle = (channel: string, schema: { parse(value: unknown): unknown[] }, method: AnyMethod) => {
@@ -108,10 +135,23 @@ export function serve(desk: Desk): void {
     });
   }
   for (const name of Object.keys(shellArgs) as (keyof Shell)[]) {
-    handle(shellChannel(name), shellArgs[name], (appShell[name] as AnyMethod).bind(appShell));
+    const method = (appShell[name] as AnyMethod).bind(appShell);
+    ipcMain.handle(shellChannel(name), (event: IpcMainInvokeEvent, ...args: unknown[]) => {
+      const win = BrowserWindow.fromWebContents(event.sender);
+      if (!win || event.senderFrame !== event.sender.mainFrame) throw new Error('Refused: unknown sender.');
+      const parsed = shellArgs[name].parse(args);
+      if (name === 'setFullScreen') {
+        const full = parsed[0] as boolean;
+        if (typeof win.setFullScreen === 'function' && win.isFullScreen?.() !== full) win.setFullScreen(full);
+        return undefined;
+      }
+      return method(...parsed);
+    });
   }
 
   desk.subscribe(() => {
-    for (const window of BrowserWindow.getAllWindows()) window.webContents.send(CHANGED_CHANNEL);
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (!window.isDestroyed()) window.webContents.send(CHANGED_CHANNEL);
+    }
   });
 }

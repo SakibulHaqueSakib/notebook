@@ -16,6 +16,8 @@ All notable changes to Notebook are listed here.
 - **Save a copy** and **Bring in a copy**: the whole desk as one ZIP file.
 - **Drafts**: track the papers and reports you write in LaTeX. Link a folder, keep edits (with file and line) and notes, read the files, make the PDF and see it inside the app, keep versions and compare them.
 - **Drafts for AI agents**: six new tools to read a draft, change its files, make its PDF and tick its edits, with undo.
+- **Resizable panes and foldable sidebar**: drag any desktop sidebar or split border (double-click to reset, or use arrow keys / `Home` / `End`), remembered on this computer, and fold the left bar to icons only with `Ctrl+B` (`⌘B`), the sidebar button, or by dragging it narrow.
+- **Draft PDF full screen and separate windows**: open a draft PDF (or a kept version’s PDF) **Full screen** (`F`, `Esc` to leave) or in a **New window** that updates automatically after **Make PDF** at the same page. Added **Fit page**, `PageUp`/`PageDown`, and `Ctrl+wheel` / `Ctrl +/-/0` zoom.
 - **Android app** (first version, a test build): the same screens on a phone, with a desk of its own that works without a network. Read and change tasks, thoughts, meetings, work and papers; highlights and pictures are shown. A bar at the bottom for the main screens, one thing at a time, Android's Back button, light and dark. Words are kept as you type them, also when Android stops the app. It cannot sync yet, and Zotero, agents and the vault import stay on the computer.
 - **Your desk on the phone**: bring in a copy (ZIP) of the computer's desk with Android's file picker, or share the ZIP to Notebook from another app, and save a copy to take changes back. The graph works by touch, and kept versions of drafts open as PDF.
 - **Remove** on a kept version of a draft.
@@ -25,6 +27,7 @@ All notable changes to Notebook are listed here.
 - The first upload to a synced folder takes about half as many steps.
 - **Import notes** and **Update notes** read Zotero first, so one press brings in what you just highlighted. **Update all** reads it once.
 - What the highlight colours mean is now kept in the desk (`Highlights/legend.json`), so it syncs; the later change wins. Your old setting is taken over. A meaning can be left empty: the colour’s name is shown.
+- The draft page gives the PDF most of the window by default, with draft metadata tucked under **Details** and a resizable split between edits and notes.
 
 ### Fixed
 
