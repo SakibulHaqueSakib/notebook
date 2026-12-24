@@ -108,3 +108,115 @@ for (const [name, size] of [['user', { works: 18, papers: 50, tasks: 20 }], ['bi
     await shot(`${name}-one`);
   });
 }
+
+/** Two work items that share a file and a paper, one finished, one with nothing. */
+async function small(): Promise<void> {
+  const root = join(folder, 'desk');
+  const write = (path: string, text: string) => writeFileSync(join(root, path), text);
+  mkdirSync(join(folder, 'code'));
+  writeFileSync(join(folder, 'code/plot.py'), 'print("a plot")\n');
+  writeFileSync(join(folder, 'code/probe.bin'), '0101');
+  const code = join(folder, 'code');
+  write('Work/Rig.md', `---\nid: rig\nstatus: now\nlinks: ["desk/p1", "${code}/plot.py:1", "${code}/probe.bin"]\n---\n## To do\n- [ ] Fix the clamp\n- [x] Buy screws done:2030-01-01\n`);
+  write('Work/Chapter.md', '---\nid: chapter\nstatus: next\nlinks: [desk/p2]\n---\n');
+  write('Work/Old study.md', '---\nid: old\nstatus: done\nlinks: [desk/p1]\n---\n');
+  write('Work/New idea.md', '---\nid: idea\nstatus: later\n---\n');
+  write('Papers/p1.md', '---\nid: p1\ntitle: Probes in clay\nsimilar: [p2]\n---\n');
+  write('Papers/p2.md', '---\nid: p2\ntitle: Probes in sand\n---\n');
+  write('Tasks.md', `- [ ] Redo the plot link:desk/chapter link:${code}/plot.py:7\n`);
+  await start();
+}
+
+test('from a work item through a shared file to another one, and back', async () => {
+  await small();
+  // The menu of a card, by keyboard.
+  await page.locator('[data-work="rig"]').focus();
+  await page.keyboard.press('Shift+F10');
+  await page.getByRole('menuitem', { name: 'Graph', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Rig' })).toBeVisible();
+  await expect(canvas()).toBeVisible();
+
+  // The middle is chosen already: all it has, in words. Done tasks only when asked for.
+  await expect(picked().getByRole('heading', { level: 2 })).toHaveText('Rig');
+  await expect(picked().getByRole('button', { name: 'Fix the clamp' })).toBeVisible();
+  await expect(picked().getByRole('button', { name: 'Buy screws' })).toHaveCount(0);
+  await page.getByRole('checkbox', { name: 'Done tasks' }).check();
+  await expect(picked().getByRole('button', { name: 'Buy screws' })).toBeVisible();
+  await shot('small-one');
+
+  // A file: opened by the rules for linked files. What the app does not know is only shown in its folder.
+  await picked().getByRole('button', { name: 'probe.bin' }).click();
+  await expect(picked().getByRole('button', { name: 'Show in folder' })).toBeVisible();
+  await expect(picked().getByRole('button', { name: 'Open', exact: true })).toHaveCount(0);
+  await picked().getByRole('button', { name: 'Rig', exact: true }).click();
+  await picked().getByRole('button', { name: 'plot.py' }).click();
+  await picked().getByRole('button', { name: 'Open', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'plot.py' })).toContainText('a plot');
+  await button('Close').last().click();
+
+  // The other task's line 7 is the same file: one dot, which leads to the other work item.
+  await expect(picked().getByRole('button', { name: 'Redo the plot' })).toBeVisible();
+  await picked().getByRole('button', { name: 'Show its links' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'plot.py' })).toBeVisible();
+  await picked().getByRole('button', { name: 'Redo the plot' }).click();
+  await picked().getByRole('button', { name: 'Chapter' }).click();
+  await picked().getByRole('button', { name: 'Show its links' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Chapter' })).toBeVisible();
+  await button('Back').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'plot.py' })).toBeVisible();
+  await button('Back').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Rig' })).toBeVisible();
+  await button('Back').click();
+  await expect(page.locator('[data-work="rig"]')).toBeVisible();
+
+  // One with nothing says what to do. From its own page.
+  await page.locator('[data-work="idea"]').click();
+  await button('Graph').click();
+  await expect(page.getByText('Add tasks, papers and files to this work item, and they appear here.')).toBeVisible();
+  await shot('small-empty');
+});
+
+test('all work: Board or Graph, a click picks and a second opens, and the same as a list', async () => {
+  await small();
+  await button('Graph').click();
+  await expect(canvas()).toBeVisible();
+  await expect(page.getByText('3 work items')).toBeVisible();
+
+  // Point at the canvas until something is under the mouse.
+  const box = (await canvas().boundingBox())!;
+  let name = '';
+  for (let y = 20; !name && y < box.height; y += 8) {
+    for (let x = 20; !name && x < box.width; x += 8) {
+      await page.mouse.move(box.x + x, box.y + y);
+      name = (await canvas().getAttribute('title')) ?? '';
+      if (['Rig', 'Chapter', 'New idea'].includes(name)) await page.mouse.click(box.x + x, box.y + y);
+      else name = '';
+    }
+  }
+  await expect(picked().getByRole('heading', { level: 2 })).toHaveText(name);
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue(name);
+  await button('Back to graph').click();
+  await expect(canvas()).toBeVisible();
+
+  await button('As a list').click();
+  const papers = page.getByRole('region', { name: 'Papers and their links' });
+  await expect(papers.getByRole('listitem')).toHaveCount(2);
+  await expect(page.getByRole('region', { name: 'Work items and their links' })).not.toContainText('Old study');
+  await page.getByRole('checkbox', { name: 'Finished work' }).check();
+  await expect(papers.getByRole('listitem').first()).toContainText('Belongs to:Old studyRig');
+  await page.getByRole('group', { name: 'Show' }).getByRole('button', { name: 'Files' }).click();
+  await expect(papers).toHaveCount(0);
+  await shot('small-list');
+  // By keyboard: into the panel and back to the row.
+  await page.locator('[data-dot="chapter"]').focus();
+  await page.keyboard.press('Enter');
+  await expect(picked().getByRole('heading', { level: 2 })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-dot="chapter"]')).toBeFocused();
+  await page.getByRole('searchbox', { name: 'Search the graph' }).fill('no such thing');
+  await expect(page.locator('.graph-row')).toHaveCount(0);
+  await button('Board').click();
+  await expect(page.locator('[data-work="rig"]')).toBeVisible();
+});

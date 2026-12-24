@@ -40,4 +40,7 @@ test('names never lie over each other: the most used tag wins, the picked one al
 test('a name with another place takes it when its own is covered', () => {
   const name = (y: number, links: number) => ({ left: 0, right: 50, y, rank: 2, links, or: [{ y: y - 30 }] });
   expect(fitting([name(0, 9), name(5, 1), name(2, 0)], 14).map((n) => n.y)).toEqual([0, -25]);
+  expect(fitting([name(0, 9), name(5, 1), { ...name(2, 0), must: true }], 14)).toHaveLength(3);
+  // Not over what is to stay visible.
+  expect(fitting([name(0, 9)], 14, [{ left: 10, right: 20, y: 5 }]).map((n) => n.y)).toEqual([-30]);
 });

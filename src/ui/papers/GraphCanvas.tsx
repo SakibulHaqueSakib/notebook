@@ -260,10 +260,14 @@ export function GraphCanvas(props: GraphCanvasProps) {
           const middle = y - r - TEXT / 1.6;
           return [at(x, y, text), at(x, y - 2 * r - TEXT - 5, text), at(x + r + 4, middle, text), at(x - r - 4, middle, text)];
         };
-        const all = label.work ? [...around(label.text), ...around(short(label.text, 16))] : [at(label.x, label.y, label.text)];
-        return { ...label, ...all[0]!, or: all.slice(1) };
+        const all = label.work ? [...around(label.text), ...around(short(label.text, 16)), ...around(short(label.text, 10))] : [at(label.x, label.y, label.text)];
+        // Not where the edge of the window cuts it, if there is another place.
+        const whole = all.filter(({ left, right }) => left > 2 && right < width - 2);
+        const [first, ...others] = whole.length ? whole : all;
+        return { ...label, ...first!, or: others, must: label.work };
       });
-      for (const label of fitting(boxes, TEXT + 2)) {
+      const squares = labels.flatMap(({ work, x, y, r }) => (work ? [{ left: x - r, right: x + r, y: y - r - TEXT + 5 }] : []));
+      for (const label of fitting(boxes, TEXT + 2, squares)) {
         ctx.font = font(label.strong);
         ctx.globalAlpha = label.alpha;
         ctx.fillStyle = colour(label.strong ? '--text-primary' : '--text-secondary');

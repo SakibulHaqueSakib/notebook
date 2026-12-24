@@ -23,14 +23,15 @@ function ringsOf(nodes: GraphNode[]): number[] {
 
 /**
  * The names that cover no other, best rank first, then the most used. Rank 0 is always there. One with other
- * places or shorter words (`or`) takes the first that is free.
+ * places or shorter words (`or`) takes the first that is free, and the last if none is
+ * and it `must` be there. `kept`: what no name should cover.
  */
-export function fitting<T extends { left: number; right: number; y: number; rank: number; links: number; or?: Partial<T>[] }>(names: T[], height: number): T[] {
+export function fitting<T extends { left: number; right: number; y: number; rank: number; links: number; or?: Partial<T>[]; must?: boolean }>(names: T[], height: number, kept: { left: number; right: number; y: number }[] = []): T[] {
   const taken: T[] = [];
-  const free = (name: T) => !taken.some((t) => Math.abs(t.y - name.y) < height && t.left < name.right && name.left < t.right);
+  const free = (name: T) => ![...kept, ...taken].some((t) => Math.abs(t.y - name.y) < height && t.left < name.right && name.left < t.right);
   for (const name of [...names].sort((a, b) => a.rank - b.rank || b.links - a.links)) {
     const places = [name, ...(name.or ?? []).map((other) => ({ ...name, ...other }))];
-    const place = places.find(free) ?? (name.rank ? null : name);
+    const place = places.find(free) ?? (!name.rank ? name : name.must ? places.at(-1) : null);
     if (place) taken.push(place);
   }
   return taken;
@@ -40,16 +41,18 @@ export function fitting<T extends { left: number; right: number; y: number; rank
 function nameRoom(works: Dot[], dots: number): (alpha: number) => void {
   // A big graph is seen from further away, and its names stay the same size.
   const far = Math.max(1, Math.sqrt(dots / 120));
-  const [wide, high] = [190 * far, 60 * far];
+  const [wide, high] = [150 * far, 80 * far];
   return (alpha) => {
     works.forEach((a, i) => {
       for (const b of works.slice(i + 1)) {
         const [dx, dy] = [b.x! - a.x!, b.y! - a.y!];
         const [across, down] = [wide - Math.abs(dx), high - Math.abs(dy)];
         if (across <= 0 || down <= 0) continue;
-        const by = down * 0.5 * Math.max(alpha, 0.1) * (dy < 0 ? -1 : 1);
-        a.vy = (a.vy ?? 0) - by;
-        b.vy = (b.vy ?? 0) + by;
+        // The way that is shorter, as names are wide and low.
+        const [axis, gap, way] = across / wide < down / high ? (['vx', across, dx] as const) : (['vy', down, dy] as const);
+        const by = gap * 0.5 * Math.max(alpha, 0.1) * (way < 0 ? -1 : 1);
+        a[axis] = (a[axis] ?? 0) - by;
+        b[axis] = (b[axis] ?? 0) + by;
       }
     });
   };
