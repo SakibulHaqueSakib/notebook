@@ -134,7 +134,7 @@ function sample() {
     tags: pick([['methods'], [], ['methods', 'key paper'], ['to cite']], i),
     zoteroTags:
       i === 0
-        ? ['methods', 'soil moisture', 'calibration', 'field sensors', 'hydrology', 'drift', 'probes', 'time series', 'low-cost', 'vadose zone', 'monitoring']
+        ? ['methods', 'soil moisture', 'calibration', 'field work', 'hydrology', 'drift', 'probes', 'time series', 'low-cost', 'vadose zone', 'monitoring']
         : i < 11 && i % 2 === 1
           ? ['hydrology', 'fieldwork']
           : [],
