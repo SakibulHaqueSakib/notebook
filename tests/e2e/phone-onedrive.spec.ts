@@ -27,7 +27,8 @@ async function openPhonePage(query: string, theme: 'light' | 'dark' = 'light'): 
       height,
       useContentSize: true,
       show: true,
-      webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
+      // Each page with a storage of its own, as in the browser.
+      webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, partition: 'page-' + Date.now() },
     });
     void win.loadURL(url);
   }, { url, ...VIEW });
@@ -65,6 +66,8 @@ test.beforeAll(async () => {
     browser = await chromium.launch({ channel: 'chrome', args: ['--no-sandbox'] });
   } catch {
     electronApp = await launch();
+    // On a slow computer the app's own window comes late, and would be taken for the first page.
+    await electronApp.app.firstWindow();
   }
 });
 

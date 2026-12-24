@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defineConfig, type Plugin } from 'vitest/config';
@@ -30,7 +30,8 @@ export default defineConfig({
         plugins: [phone],
         test: {
           name: 'phone',
-          env,
+          // On a Mac this folder is behind a link, which an app's folder on a phone never is.
+          env: { ...env, TMPDIR: realpathSync(tmpdir()) },
           // Its hashes are made in JavaScript.
           testTimeout: testTimeout * 3,
           include: ['src/node/desk.test.ts', 'tests/unit/{files,sync,sync-crash,copies,phone-onedrive,box,box-orders,box-random-1,phone-files}.test.ts'],
