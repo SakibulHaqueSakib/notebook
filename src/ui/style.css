@@ -89,6 +89,7 @@ a:hover {
 :root,
 [data-kind='none'] { --kind: var(--kind-none); }
 [data-kind='tasks'] { --kind: var(--kind-tasks); }
+[data-kind='summaries'],
 [data-kind='papers'] { --kind: var(--kind-papers); }
 [data-kind='work'] { --kind: var(--kind-work); }
 [data-kind='drafts'] { --kind: var(--kind-drafts); }

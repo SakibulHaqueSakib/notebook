@@ -1,11 +1,11 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { appendFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile, rename } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile, rename } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { makeZoteroDatabase } from '../../tests/fixtures/zotero';
-import { readHistory, hashBytes, removeFile, withLock } from './files';
+import { deskStateDir, readHistory, hashBytes, removeFile, withLock } from './files';
 import * as zotero from './zotero';
 import { SyncService } from './sync';
 import type { Result, SyncState } from '../shared/types';
@@ -486,6 +486,29 @@ it('reads stored and linked PDFs by annotation count, and clears a full text req
   await writeFile(join(stored, 'paper.pdf'), pdf + ' changed');
   expect(await agent.savePaperSummary(paper, 'fullText', source, 'Old source')).toMatchObject({ ok: true, value: { waiting: true } });
   expect(await user.getPaper(paper)).toMatchObject({ summaries: { fullText: { outOfDate: true } } });
+
+  // The Markdown Docling made: of the attachment, the newest, and without Zotero of the summary's PDF.
+  expect(await user.getPaperTextFile(paper)).toBeNull();
+  const { deskId } = await user.getSettings();
+  const made = async (name: string, age: number) => {
+    const file = join(deskStateDir(deskId!), 'fulltext', name, 'paper.md');
+    await mkdir(join(file, '..'), { recursive: true });
+    await writeFile(file, 'Text');
+    await utimes(file, age, age);
+    return file;
+  };
+  await made('OTHER001-abc', 5000);
+  const older = await made('FILE0001-' + source, 1000), newer = await made('FILE0001-changed', 2000);
+  expect(await user.getPaperTextFile(paper)).toBe(newer);
+  expect(await createDesk({ who: 'user' }).getPaperTextFile(paper)).toBe(older);
+  expect(await agent.getPaperTextFile(paper)).toMatchObject({ ok: false, problem: { code: 'notAllowed' } });
+
+  const [summary] = await user.listSummaries();
+  expect(summary).toMatchObject({ paperId: paper.id, of: 'fullText', text: 'Old source' });
+  expect(await user.getPaper(paper)).toMatchObject({ summaries: { fullText: { id: summary!.id } } });
+  const note = await user.readNote(paper.id);
+  await rm(join(root, note!.path));
+  expect(await user.listSummaries()).toEqual([]);
 });
 
 it('keeps paper attachments through an external rename, update, removal and restore', async () => {

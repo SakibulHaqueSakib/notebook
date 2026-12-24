@@ -163,6 +163,7 @@ export function Rail({
         <NavRow add="meeting">{item('meetings', 'meetings', 'Meetings')}</NavRow>
         <NavRow add="thought">{item('thoughts', 'thoughts', 'Thoughts')}</NavRow>
         <NavRow>{item('ailog', 'ailog', 'AI log', undefined, data?.aiChecks ? `${data.aiChecks} to check` : undefined)}</NavRow>
+        <NavRow>{item('summaries', 'summaries', 'Summaries')}</NavRow>
       </nav>
       {onPhone && (
         <button ref={moreButton} type="button" className="nav-item rail-more" aria-expanded={open} onClick={() => setOpen(!open)}>

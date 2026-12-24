@@ -141,6 +141,7 @@ const shell: Shell = {
     if (answer.startsWith('!')) throw new Error(answer.slice(1));
     return answer.slice(1) || null;
   },
+  openPaperText: async () => ({ ok: false, problem: { code: 'notAllowed', message: 'The text of a paper is on the computer.' } }),
   openDraftFolder: async () => ({ ok: false, problem: { code: 'notAllowed', message: 'Draft folders are on the computer.' } }),
   openDraftPdfWindow: async () => ({ ok: false, problem: { code: 'notAllowed', message: 'Separate windows are on the computer.' } }),
   openDraftFile: async () => ({ ok: false, problem: { code: 'notAllowed', message: 'LaTeX files are on the computer.' } }),

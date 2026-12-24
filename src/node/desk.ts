@@ -14,7 +14,7 @@ import { similarPairs } from '../core/graph';
 import { deskGraph } from '../core/deskGraph';
 import { annotationLink } from '../core/highlights';
 import { deskIdForVersion, LOOSE_TASKS_ID } from '../shared/app';
-import type { SummaryKind, PaperNotesSource, Activity, AiLogEntry, BodyEdit, Desk, ImportedNote, LineRef, TaskLink, Meeting, Note, NotesImport, OldVersion, PaperCard, PaperPage, PaperRef, ProblemCode, PropertyEdit, ReferenceToExplore, Result, Task, Thought, WorkItem, WorkspaceSettings } from '../shared/types';
+import type { Summary, SummaryKind, PaperNotesSource, Activity, AiLogEntry, BodyEdit, Desk, ImportedNote, LineRef, TaskLink, Meeting, Note, NotesImport, OldVersion, PaperCard, PaperPage, PaperRef, ProblemCode, PropertyEdit, ReferenceToExplore, Result, Task, Thought, WorkItem, WorkspaceSettings } from '../shared/types';
 import { atomicWrite, deskStateDir, historyEntries, isMissing, readBytes, readHistory, removeFile, replaceFile, safePath, withLock, safeName as name } from './files';
 import type { FileContext, HistoryEntry } from './files';
 import { mcpSetup } from '../agent/setup';
@@ -436,7 +436,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
     const summaries: PaperPage['summaries'] = {};
     for (const of of summaryKinds) {
       const summary = paperSummary(idx, n, of);
-      if (summary) summaries[of] = { text: summary.body, at: str(summary, 'at'), source: str(summary, 'source'), outOfDate: of === 'notes' ? str(summary, 'source') !== (await notesSource(ctx, n)).source : !!snapshot && !await fullSourceMatches(ctx, n, str(summary, 'source'), false) };
+      if (summary) summaries[of] = { id: summary.id, text: summary.body, at: str(summary, 'at'), source: str(summary, 'source'), outOfDate: of === 'notes' ? str(summary, 'source') !== (await notesSource(ctx, n)).source : !!snapshot && !await fullSourceMatches(ctx, n, str(summary, 'source'), false) };
     }
     return { summaries, paper: await card(ctx, n), myNotes: target ? n.body.slice(target.start, target.end) : '', myNotesVersion: versionOf(ctx, n), imported: await imported(ctx, n), tasks: tasksIn(n), similar: await Promise.all(similar.map(p => card(ctx,p))), toExplore: explore(n), exploreCode: exploreCode(n) };
   }
@@ -872,6 +872,12 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
     async listMeetings() { return byNewest((await index()).notes.filter(n => n.kind === 'meeting').map(meeting), m => m.date); },
     async addMeeting(m) { return mutate(async ctx => { const r = await add(ctx, 'Meetings', m.title, { date: m.date ?? day(), with: m.with ?? [] }, m.body ?? '## Notes\n\n## Decided\n\n## To do\n'); return r.ok ? ok(meeting(visible(ctx, r.value))) : r; }); },
     async updateMeeting(id, { title, body, version, expected, deskId, ...p }) { return update(id, 'meeting', p, meeting, body, title, { version, expected, deskId }); },
+    async listSummaries() {
+      const { notes } = await index(), papers = new Map(notes.filter(n => n.kind === 'paper').map(n => [n.id, n.title]));
+      return byNewest(notes.filter(n => n.kind === 'summary' && papers.has(str(n, 'paper'))).map((n): Summary => ({
+        id: n.id, twin: shownTwin(n), title: papers.get(str(n, 'paper'))!, paperId: str(n, 'paper'), of: str(n, 'of') as SummaryKind, at: str(n, 'at'), text: n.body,
+      })), s => s.at);
+    },
     async listThoughts() { return byNewest((await index()).notes.filter(n => n.kind === 'thought').map(thought), t => t.date); },
     async addThought(t) { return mutate(async ctx => { const r = await add(ctx, 'Thoughts', t.title ?? t.body.split(/\r?\n/)[0] ?? 'Untitled', { date: day() }, t.body); return r.ok ? ok(thought(visible(ctx, r.value))) : r; }); },
     async updateThought(id, p) { return update(id, 'thought', {}, thought, p.body, p.title, p); },
@@ -899,6 +905,12 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
     installLatexPart: part => latexJob(() => extras.installLatexPart(part)),
     cancelLatex: () => latexJob(() => extras.cancelLatex()),
     removeLatex: () => latexJob(() => extras.removeLatex()),
+    async getPaperTextFile(ref) {
+      const ctx = await context(); if (!ctx) return null;
+      const idx = await indexWorkspace(ctx), n = paperNote(idx, ref); if (!n) return null;
+      const summary = paperSummary(idx, n, 'fullText');
+      return fulltext.textFile(ctx.deskId, (await pdfs(ctx, n, false)).map(p => zoteroKey(p.attachment)), summary ? str(summary, 'source') : '');
+    },
     async getPaperText(ref, attachment, offset) {
       const ctx = await context(); if (!ctx) return fail('noDesk', 'Open a desk first.');
       const n = paperNote(await indexWorkspace(ctx), ref); if (!n) return missing();

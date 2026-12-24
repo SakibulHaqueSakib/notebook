@@ -9,7 +9,7 @@ const KINDS: Record<NoteKind, [IconName, string]> = {
   thought: ['thoughts', 'Thought'],
   meeting: ['meetings', 'Meeting'],
   work: ['work', 'Work'],
-  summary: ['papers', 'Summary'],
+  summary: ['summaries', 'Summary'],
   paper: ['papers', 'Paper'],
   aiLog: ['ailog', 'AI log'],
   tasks: ['tasks', 'Tasks'],
@@ -83,6 +83,7 @@ export function Palette({
       command('meetings', 'Go to Meetings', `${MOD}6`, () => go({ screen: 'meetings' })),
       command('thoughts', 'Go to Thoughts', `${MOD}7`, () => go({ screen: 'thoughts' })),
       command('ailog', 'Go to AI log', `${MOD}8`, () => go({ screen: 'ailog' })),
+      command('summaries', 'Go to Summaries', `${MOD}9`, () => go({ screen: 'summaries' })),
       command('settings', 'Open Settings', `${MOD},`, () => go({ screen: 'settings' })),
       command('refresh', 'Check Zotero', 'Papers', () => {
         void desk.checkZotero().then((r) => report(r) && notify('Zotero checked.'));

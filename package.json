@@ -1,7 +1,7 @@
 {
   "name": "notebook",
   "productName": "Notebook",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Tasks, work, papers and AI activity for researchers, on one calm screen.",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",

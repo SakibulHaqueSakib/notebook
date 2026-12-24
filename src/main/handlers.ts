@@ -148,6 +148,14 @@ export function serve(desk: Desk, windows?: { openPdfWindow?: (target: PdfWindow
       const problem = draft?.folder && draft.found ? await shell.openPath(draft.folder) : 'The folder is not on this computer.';
       return problem ? { ok: false, problem: { code: 'storage', message: problem } } : { ok: true, value: null };
     },
+    // The page names only the paper; the file is the one Docling made.
+    openPaperText: async (ref, show) => {
+      const file = await desk.getPaperTextFile(ref);
+      if (!file) return problem('notFound', 'The text of this paper is not on this computer.');
+      if (show === 'folder') { shell.showItemInFolder(file); return { ok: true, value: null }; }
+      const failed = await shell.openPath(file);
+      return failed ? problem('storage', failed) : { ok: true, value: null };
+    },
     // The page names only the draft and optional kept version or PDF file; main opens the window.
     openDraftPdfWindow: async (draftId, kept, file) => {
       const page = await desk.getDraft(draftId);

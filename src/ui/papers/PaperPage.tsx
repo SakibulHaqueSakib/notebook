@@ -16,6 +16,7 @@ import {
   plural,
   report,
   SectionHead,
+  shortDate,
   Segmented,
   Splitter,
   StatusMark,
@@ -177,9 +178,9 @@ const TABS = [
 type Tab = (typeof TABS)[number][0];
 
 export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
-  const { desk, route, go, back: goBack } = useApp();
+  const { desk, shell, route, go, back: goBack } = useApp();
   const load = useCallback(
-    async (d: Desk) => ({ page: await d.getPaper(paperRef) }),
+    async (d: Desk) => ({ page: await d.getPaper(paperRef), textFile: onPhone ? null : await d.getPaperTextFile(paperRef) }),
     [paperRef],
   );
   const { data, failed } = useData(load);
@@ -292,7 +293,15 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
                   <button type="button" className="link" onClick={() => go({ screen: 'settings' })}>Open Settings</button>
                 </p>
               )}
-              {summary && <><p className="section-meta">Done {new Date(summary.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}{summary.outOfDate && (of === 'notes' ? ' · Your notes changed since' : ' · Full paper changed since')}</p><NoteText text={summary.text} /></>}
+              {summary && <p className="section-meta">Done {shortDate(summary.at.slice(0, 10))}{summary.outOfDate && (of === 'notes' ? ' · Your notes changed since' : ' · Full paper changed since')}</p>}
+              {summary && of === 'notes' && <NoteText text={summary.text} />}
+              {of === 'fullText' && (summary || data.textFile) && (
+                <div className="ai-summary-actions">
+                  {summary && <Button small onClick={() => go({ screen: 'summaries', id: summary.id })}>Open summary</Button>}
+                  {data.textFile && <Button small variant="ghost" icon="external" title="The whole paper as Markdown, made by Docling" onClick={() => void shell.openPaperText(paperRef, 'file').then(report)}>Open paper text</Button>}
+                  {data.textFile && <Button small variant="ghost" onClick={() => void shell.openPaperText(paperRef, 'folder').then(report)}>Show in folder</Button>}
+                </div>
+              )}
             </div>;
           })}
         </section>

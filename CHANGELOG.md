@@ -2,6 +2,17 @@
 
 All notable changes to Notebook are listed here.
 
+## 0.5.1 — unreleased
+
+### Added
+
+- **Summaries** in the left bar lists what AI agents summed up, for all papers, with the paper one click away. Search opens a summary there too. `Ctrl+9` goes to it.
+- **Open paper text** and **Show in folder** on a paper open the Markdown file, and the folder with its pictures, that Docling made of the PDF.
+
+### Changed
+
+- The summary of a full paper no longer stands between the notes of the paper. **Open summary** opens it on its own.
+
 ## 0.5.0 — 2026-12-25
 
 ### Added

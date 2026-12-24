@@ -69,8 +69,8 @@ The left tree shows **My papers** (papers with imported notes, a status, or an A
 Each paper page has a **For AI** section with two tick boxes: **Summarise my notes** and **Read and summarise the full paper**.
 
 - Ticking a box saves the request on the paper. The next AI agent that connects (with **Can read and change** access) finds waiting requests via `list_ai_requests`, writes the summary to its own file under `Summaries/`, and clears the tick. Your **My notes** and `Highlights/` are never touched.
-- Summaries stay visible under the tick boxes. If your notes or the paper change later, Notebook notes that the summary is out of date; tick again to request a new one (the old copy goes to local history).
-- Full papers are converted to Markdown and figure images on this computer with **Docling** — the agent reads that output, never PDF pages as images. To set it up, open **Settings → Extras** (or press **Open Settings** under the tick box) and click **Install Docling** (downloads about 4 GB, uses about 8 GB, takes several minutes; it brings the installer `uv` along if you have none). Pages without text (scans) are read with OCR. The same place shows the version, removes Docling again, or takes one you installed yourself with **Choose program**. You can also set a **Linked PDF folder** for Zotero linked attachments.
+- The summary of your notes shows under its tick box. The one of the full paper has an **Open summary** button. **Summaries** in the left bar lists all of them, the newest first; they are read only. If your notes or the paper change later, Notebook notes that the summary is out of date; tick again to request a new one (the old copy goes to local history).
+- Full papers are converted to Markdown and figure images on this computer with **Docling** — the agent reads that output, never PDF pages as images. Once a paper has been converted on this computer, **Open paper text** opens the Markdown file in your usual program and **Show in folder** shows it with its pictures. The files are not synced, and your changes to them do not go into the desk. To set it up, open **Settings → Extras** (or press **Open Settings** under the tick box) and click **Install Docling** (downloads about 4 GB, uses about 8 GB, takes several minutes; it brings the installer `uv` along if you have none). Pages without text (scans) are read with OCR. The same place shows the version, removes Docling again, or takes one you installed yourself with **Choose program**. You can also set a **Linked PDF folder** for Zotero linked attachments.
 - Start your AI agent and say “Do what is waiting for you in Notebook.” It needs no other explanation. Docling misreads some formulas, so check an equation against the PDF before you use it.
 - Remember: any agent allowed to read can send what it reads to its AI provider.
 
@@ -177,7 +177,7 @@ Pictures can be up to 25 MB and other files up to 200 MB. Files of 50 MB or more
 | `Ctrl+F` | Find in the open file, PDF or note. Pressed again, or where there is nothing to find in: the same search as `Ctrl+K` |
 | `Enter` or `F3` / `Shift+Enter` or `Shift+F3` | Next / previous match, while the find bar is open |
 | `Ctrl+N` | Quick add (Task, Thought, Meeting, Work; `Enter` saves, `Ctrl+Enter` saves a Thought) |
-| `Ctrl+1` … `Ctrl+8` | Switch screens: 1 Today, 2 Tasks, 3 Papers, 4 Work, 5 Drafts, 6 Meetings, 7 Thoughts, 8 AI log |
+| `Ctrl+1` … `Ctrl+9` | Switch screens: 1 Today, 2 Tasks, 3 Papers, 4 Work, 5 Drafts, 6 Meetings, 7 Thoughts, 8 AI log, 9 Summaries |
 | `Ctrl+,` | Open Settings |
 | `Ctrl+B` | Fold or expand the left sidebar (desktop) |
 | `Ctrl+Shift+T` | Turn the current editor line into a task |

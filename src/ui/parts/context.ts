@@ -2,11 +2,11 @@
 import { createContext, useContext } from 'react';
 import type { Desk, DraftSource, EditPlace, NoteId, NoteKind, PaperRef, PdfWord, Shell } from '../../shared/types';
 
-export type ScreenName = 'today' | 'tasks' | 'papers' | 'work' | 'meetings' | 'thoughts' | 'ailog' | 'drafts' | 'settings';
+export type ScreenName = 'today' | 'tasks' | 'papers' | 'work' | 'meetings' | 'thoughts' | 'summaries' | 'ailog' | 'drafts' | 'settings';
 
 export interface Route {
   screen: ScreenName;
-  /** The open note: work, meeting, thought or draft. */
+  /** The open note: work, meeting, thought, draft or summary. */
   id?: NoteId;
   /** A file of the open draft to show, at that line. */
   place?: EditPlace;
@@ -53,7 +53,7 @@ export function noteRoute(kind: NoteKind, id: NoteId, paperId?: NoteId): Route {
     case 'thought':
       return { screen: 'thoughts', id };
     case 'summary':
-      return paperId ? { screen: 'papers', paper: { id: paperId } } : { screen: 'settings', section: 'history' };
+      return paperId ? { screen: 'summaries', id } : { screen: 'settings', section: 'history' };
     case 'paper':
       return { screen: 'papers', paper: { id } };
     case 'aiLog':

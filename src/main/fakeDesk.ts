@@ -720,6 +720,7 @@ export function createFakeDesk({ empty = false, noCloud = false, removals = fals
       return changed(copy(meeting));
     },
     updateMeeting: async (id, patch) => update(meetings, id, patch),
+    listSummaries: async () => [],
     listThoughts: async () => recent(thoughts),
     addThought: async ({ body, title }) => {
       const refused = needDesk();
@@ -754,6 +755,7 @@ export function createFakeDesk({ empty = false, noCloud = false, removals = fals
     installLatexPart: async () => ok(null),
     cancelLatex: async () => ok(null),
     removeLatex: async () => ok(null),
+    getPaperTextFile: async () => null,
     getPaperText: async () => fail('notFound', 'No PDF.'),
     listAiRequests: async () => [],
     getPaperNotes: async () => fail('notFound', 'No source.'),

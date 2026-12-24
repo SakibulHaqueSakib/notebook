@@ -332,7 +332,9 @@ export type PaperRef = { id: NoteId } | { zotero: ZoteroRef };
 
 /** One card per paper, also when Zotero holds several copies. */
 export type SummaryKind = 'notes' | 'fullText';
-export interface PaperSummary { text: string; at: string; source: string; outOfDate: boolean }
+export interface PaperSummary { id: NoteId; text: string; at: string; source: string; outOfDate: boolean }
+/** One summary by an AI agent, in the list of all of them. `title` is its paper's. */
+export interface Summary extends Twin { id: NoteId; title: string; paperId: NoteId; of: SummaryKind; at: string; text: string }
 /** `own`: there is an environment the app installed, which Remove takes away. */
 export interface DoclingStatus { installing: boolean; working: boolean; progress: string; installed: boolean; version: string | null; own: boolean }
 /** The LaTeX on this computer. */
@@ -814,11 +816,15 @@ export interface Desk extends DraftDesk {
   addMeeting(meeting: NewMeeting): Promise<Result<Meeting>>;
   updateMeeting(id: NoteId, patch: MeetingPatch): Promise<Result<Meeting>>;
   listThoughts(): Promise<Thought[]>;
+  /** Of papers that are on the desk, the newest first. */
+  listSummaries(): Promise<Summary[]>;
   addThought(thought: NewThought): Promise<Result<Thought>>;
   updateThought(id: NoteId, patch: ThoughtPatch): Promise<Result<Thought>>;
 
   // Papers
   /** Only papers with imported notes or a status. */
+  /** The Markdown file Docling made of a paper, if this computer has it. */
+  getPaperTextFile(ref: PaperRef): Promise<string | null>;
   getPaperText(ref: PaperRef, attachment: string | null, offset: number): Promise<Result<PaperTextSource>>;
   installDocling(): Promise<Result>;
   cancelDocling(): Promise<Result>;
@@ -954,6 +960,8 @@ export interface Shell {
   pickDeskPlace(): Promise<string | null>;
   /** Show the linked folder of a draft in the system's file manager. */
   openDraftFolder(draftId: NoteId): Promise<Result>;
+  /** Open the Markdown file Docling made of a paper, or show it in its folder with the pictures. */
+  openPaperText(ref: PaperRef, show: 'file' | 'folder'): Promise<Result>;
   /** Open a draft's PDF (or a kept version's PDF) in its own window. */
   openDraftPdfWindow(draftId: NoteId, kept: string | null, file: string | null): Promise<Result>;
   /** Hand a LaTeX file of a draft's folder to the system's own program for it. */

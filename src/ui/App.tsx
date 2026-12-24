@@ -35,6 +35,7 @@ import { goBack } from './frame/back';
 import { SharedCopy } from './settings/SharedCopy';
 import { DeskMissing } from './settings/Desk';
 import { Meetings } from './screens/Meetings';
+import { Summaries } from './screens/Summaries';
 import { Tasks } from './screens/Tasks';
 import { Thoughts } from './screens/Thoughts';
 import { Today } from './screens/Today';
@@ -59,12 +60,13 @@ const SCREENS: Record<ScreenName, ComponentType> = {
   work: Work,
   meetings: Meetings,
   thoughts: Thoughts,
+  summaries: Summaries,
   ailog: AiLog,
   drafts: Drafts,
   settings: Settings,
 };
-/** Ctrl+1 … Ctrl+8 (Cmd on a Mac), in the order of the left bar. */
-const ORDER: ScreenName[] = ['today', 'tasks', 'papers', 'work', 'drafts', 'meetings', 'thoughts', 'ailog'];
+/** Ctrl+1 … Ctrl+9 (Cmd on a Mac), in the order of the left bar. */
+const ORDER: ScreenName[] = ['today', 'tasks', 'papers', 'work', 'drafts', 'meetings', 'thoughts', 'ailog', 'summaries'];
 
 /** A screen that breaks must not take the rest of the window with it. */
 class Guard extends Component<{ children: ReactNode }, { broken: boolean }> {

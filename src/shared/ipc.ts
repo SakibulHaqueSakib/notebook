@@ -151,12 +151,14 @@ export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
     }),
   ]),
   listThoughts: nothing,
+  listSummaries: nothing,
   addThought: z.tuple([z.strictObject({ body: str, title: id.optional() })]),
   updateThought: z.tuple([
     id,
     z.strictObject({ ...propertyEdit, title: id.optional(), body: bodyEdit.optional() }),
   ]),
 
+  getPaperTextFile: z.tuple([paperRef]),
   getPaperText: z.tuple([paperRef, str.nullable(), z.int().nonnegative()]),
   installDocling: nothing,
   cancelDocling: nothing,
@@ -292,6 +294,7 @@ export const shellArgs: ArgSchemas<Shell, keyof Shell> = {
   openDeskFolder: nothing,
   pickDeskPlace: nothing,
   openDraftFolder: z.tuple([id]),
+  openPaperText: z.tuple([paperRef, z.enum(['file', 'folder'])]),
   openDraftPdfWindow: z.tuple([id, id.nullable(), id.nullable()]),
   openDraftFile: z.tuple([id, id]),
   showMainWindow: nothing,

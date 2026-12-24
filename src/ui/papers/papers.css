@@ -90,7 +90,7 @@ html:not(.phone) .papers-toolbar .btn-sm { height: 28px; }
 .status-picker .seg-btn[aria-pressed='false']:hover { background: var(--bg-surface); }
 
 .paper-ai { margin: var(--space-4) var(--space-6) 0; }
-.paper-ai > .ai-summary:not(:has(.note-text)) { display: inline-block; margin: 0 var(--space-6) 0 0; }
+.paper-ai > .ai-summary:not(:has(.note-text, .ai-summary-actions)) { display: inline-block; margin: 0 var(--space-6) 0 0; }
 
 .screen-scroll.paper-scroll { padding: 0; }
 /* Many actions: on a narrow window they go to a second line, and Back stays. */
@@ -178,3 +178,4 @@ button.side-row-title:hover { color: var(--accent); text-decoration: underline; 
 .ai-summary { margin-block: 0.65rem; }
 .ai-summary > label { display: inline-flex; align-items: center; gap: 0.5rem; margin-right: 0.75rem; }
 .ai-summary .note-text { overflow-wrap: anywhere; }
+.ai-summary-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }

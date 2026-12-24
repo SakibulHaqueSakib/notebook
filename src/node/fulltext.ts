@@ -220,6 +220,16 @@ async function convert(custom: string | null | undefined, temp: string) {
 }
 
 export const pdfSource = (bytes: Buffer) => hashBytes(bytes);
+/** The Markdown of a paper that was read before: the newest from one of these attachments, or from the PDF with this source. */
+export async function textFile(deskId: string, attachments: string[], source: string): Promise<string | null> {
+  const root = join(deskStateDir(deskId), 'fulltext');
+  const own = (await readdir(root).catch(() => [])).filter(name => (source && name.endsWith('-' + source)) || attachments.some(a => name.startsWith(a.replace('/', '-') + '-')));
+  const files = await Promise.all(own.map(async name => {
+    const path = join(root, name, 'paper.md');
+    return { path, at: (await stat(path).catch(() => null))?.mtimeMs ?? 0 };
+  }));
+  return files.filter(f => f.at).sort((a, b) => b.at - a.at)[0]?.path ?? null;
+}
 export async function paperText(deskId: string, attachment: string, bytes: Buffer, custom: string | null | undefined, offset: number) {
   const source = pdfSource(bytes);
   const root = join(deskStateDir(deskId), 'fulltext');
