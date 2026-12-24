@@ -199,10 +199,18 @@ test('copy directory rejects overlapping entries and implausible sizes before re
   const second = first + 46 + good.readUInt16LE(first + 28) + good.readUInt16LE(first + 30) + good.readUInt16LE(first + 32);
   for (const [offset, value] of [[second + 42, 0], [second + 24, 513 * 1024 * 1024], [second + 24, 10 * 1024 * 1024]]) {
     const bytes = Buffer.from(good);
-    bytes.writeUInt32LE(value!, offset!);
+    bytes.writeUInt32LE(value!, offset);
     await writeFile(zip(), bytes);
     await expect(withCopy(zip(), async () => undefined)).rejects.toThrow();
   }
+  const oversizedDirectory = Buffer.alloc(200_000 + 22);
+  const end = oversizedDirectory.length - 22;
+  oversizedDirectory.writeUInt32LE(0x06054b50, end);
+  oversizedDirectory.writeUInt16LE(1, end + 8);
+  oversizedDirectory.writeUInt16LE(1, end + 10);
+  oversizedDirectory.writeUInt32LE(end, end + 12);
+  await writeFile(zip(), oversizedDirectory);
+  await expect(withCopy(zip(), async () => undefined)).rejects.toThrow();
   await put(ctx, 'Thoughts/repeated.md', note('repeat', 'a'.repeat(300_000)));
   await put(ctx, 'Drafts/versions/d1/example.pdf', '%PDF-1.7\n' + 'a'.repeat(300_000));
   await saveCopy(ctx, zip());
@@ -277,10 +285,11 @@ test.each([false, true])('retry after a crash during a copied rename or write (r
   if (renamed) await del(phone, from);
   await saveCopy(phone, zip());
   // Stop at the journaled write, after bytes reach the desk but before the record is finalized.
-  const theirRecords = JSON.parse(await readFile(join(deskStateDir(phone.deskId), 'copies.json'), 'utf8'));
+  type Journal = { files: Record<string, { hash: string; clock: Record<string, number>; id?: string }>; pending?: unknown };
+  const theirRecords = JSON.parse(await readFile(join(deskStateDir(phone.deskId), 'copies.json'), 'utf8')) as Journal;
   on('computer');
   const recordsPath = join(deskStateDir(computer.deskId), 'copies.json');
-  const records = JSON.parse(await readFile(recordsPath, 'utf8'));
+  const records = JSON.parse(await readFile(recordsPath, 'utf8')) as Journal;
   records.pending = renamed ? { rel: to, known: records.files[from], from } : { rel: to, known: theirRecords.files[to] };
   await writeFile(recordsPath, JSON.stringify(records));
   await put(computer, to, note('a', renamed ? 'first' : 'second'));
