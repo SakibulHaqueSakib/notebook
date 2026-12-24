@@ -61,6 +61,7 @@ one_file() {
   # shellcheck disable=SC2206
   matches=("$dir"/$pattern)
   shopt -u nullglob
+  if [ "${#matches[@]}" -eq 0 ] && [ "${3:-}" = optional ]; then return 0; fi
   if [ "${#matches[@]}" -ne 1 ]; then
     echo "Expected 1 file matching '$pattern' in '$dir', found ${#matches[@]}." >&2
     return 1
@@ -103,9 +104,26 @@ cmd_notes() {
   local version=${tag#v}
   local deb appimage exe dmg_arm64 dmg_x64 apk changes sums
 
-  deb=$(one_file "$files_dir" '*.deb')
-  appimage=$(one_file "$files_dir" '*.AppImage')
-  exe=$(one_file "$files_dir" '*.exe')
+  deb=$(one_file "$files_dir" '*-amd64.deb')
+  appimage=$(one_file "$files_dir" '*-x86_64.AppImage')
+  exe=$(one_file "$files_dir" '*-x64.exe')
+  local arm_deb arm_appimage arm_exe windows linux
+  arm_deb=$(one_file "$files_dir" '*-arm64.deb' optional)
+  arm_appimage=$(one_file "$files_dir" '*-arm64.AppImage' optional)
+  arm_exe=$(one_file "$files_dir" '*-arm64.exe' optional)
+
+  windows="- **Windows**: Most laptops (Intel or AMD) use x64 (\`$exe\`)."
+  if [ -n "$arm_exe" ]; then
+    windows+=" For Snapdragon, choose arm64 (\`$arm_exe\`)."
+  fi
+  linux="- **Linux**: For Intel or AMD, choose amd64 (\`$deb\`) or x86_64 (\`$appimage\`)."
+  if [ -n "$arm_deb$arm_appimage" ]; then
+    linux+=" For Raspberry Pi and other ARM computers, choose arm64:"
+    if [ -n "$arm_deb" ]; then linux+=" \`$arm_deb\`"; fi
+    if [ -n "$arm_deb" ] && [ -n "$arm_appimage" ]; then linux+=" or"; fi
+    if [ -n "$arm_appimage" ]; then linux+=" \`$arm_appimage\`"; fi
+    linux+="."
+  fi
   local mac="- **macOS**: not in this version yet; its tests did not finish."
   if list_installers "$files_dir" | grep -q '\.dmg$'; then
     dmg_arm64=$(one_file "$files_dir" '*-arm64.dmg')
@@ -135,16 +153,23 @@ cmd_notes() {
   )
 
   cat >"$out" <<EOF
-$changes
+### Which file do I need?
+
+$windows
+$linux
+
+Notebook needs a 64-bit computer.
 
 ### Install
 
 $signing_note
 
-- **Linux (Ubuntu / Debian)**: \`$deb\` — install with \`sudo apt install ./$deb\` (also puts \`notebook\` on your \`PATH\`).
-- **Linux (other)**: \`$appimage\` — run \`chmod +x $appimage\` and start it. Ubuntu 23.10+ blocks its sandbox; use the \`.deb\` there.
-- **Windows**: \`$exe\` — installs for you alone, without administrator rights. On the first run, click **More info**, then **Run anyway**.
+- **Windows**: Open the \`.exe\`. It installs for your account without administrator rights. On the first run, click **More info**, then **Run anyway**.
+- **Ubuntu / Debian**: In Downloads, run \`sudo apt install ./FILE\` with your \`.deb\` name in place of \`FILE\`. This also puts \`notebook\` on your \`PATH\`.
+- **Other Linux**: Make the \`.AppImage\` executable with \`chmod +x FILE\` using its file name, then open it. On Ubuntu 23.10 or later, use the \`.deb\` for sandbox support.
 $mac$android
+
+$changes
 
 ### SHA-256
 
@@ -209,7 +234,7 @@ cmd_report() {
     echo "time: $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
     echo ""
     echo "jobs:"
-    for job in check linux windows mac android; do
+    for job in check linux windows linux-arm64 windows-arm64 mac android; do
       if [ -f "$reports_dir/report-$job/status.txt" ]; then
         status=$(tr -d '\r\n' < "$reports_dir/report-$job/status.txt")
       elif [ "$job" = check ]; then
