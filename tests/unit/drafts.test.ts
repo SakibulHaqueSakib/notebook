@@ -70,6 +70,9 @@ test('only the user links a folder, and only one that holds nothing of the app',
   const page = (await user.getDraft(id))!;
   expect(page).toMatchObject({ found: true, folder: paper, main: 'main.tex' });
   expect(page.files.map(f => f.file)).toEqual(['main.tex', 'refs.bib', 'chapters/intro.tex']);
+  // For the search. Folders of this computer are not for agents to list.
+  expect(await user.listDraftFiles()).toEqual([{ id, title: 'Invented paper', files: ['main.tex', 'refs.bib', 'chapters/intro.tex'] }]);
+  expect(await agent.listDraftFiles()).toMatchObject({ ok: false, problem: { code: 'notAllowed' } });
   // The folder is this computer's business: it never goes into the synced note.
   expect((await user.readNote(id))!.body + await fs.readFile(path.join(deskRoot, 'Drafts/Invented paper.md'), 'utf8')).not.toContain(paper);
 });

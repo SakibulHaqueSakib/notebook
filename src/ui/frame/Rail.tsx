@@ -141,7 +141,7 @@ export function Rail({
         )}
       </div>
       <div className="rail-actions">
-        <button type="button" className="rail-search-btn" onClick={() => (setOpen(false), onSearch())} title={`Search and commands (${MOD}K)`}>
+        <button type="button" className="rail-search-btn" onClick={() => (setOpen(false), onSearch())} title={`Search and commands (${MOD}K; ${MOD}F where there is no text to find in)`}>
           <span className="rail-search-label">
             <Icon name="search" small />
             <span className="rail-search-text">Search</span>

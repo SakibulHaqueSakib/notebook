@@ -8,6 +8,7 @@ export * from './drafts';
 export * from './extras';
 export type { EditorLine } from './Editor';
 export * from './Field';
+export * from './Find';
 export * from './format';
 export * from './keys';
 export * from './LazyEditor';

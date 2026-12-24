@@ -64,6 +64,7 @@ export function fakeDrafts({ empty, tasksOf, addEdit, changed, nextId }: FakeToo
     },
     linkDraftFolder: async () => changed(null),
     setDraftFiles: async () => changed(null),
+    listDraftFiles: async () => drafts.filter(d => d.id === 'draft-0').map(({ id, title }) => ({ id, title, files: ['main.tex'] })),
     readDraftFile: async (_id, file) => file === 'main.tex' ? { ok: true, value: { file, ...tex } } : gone(),
     editDraftFile: async (_id, { oldText, newText, version }) => {
       if (version !== tex.version || oldText !== tex.text) return { ok: false, problem: { code: 'changed', message: 'The file changed. Read it again.' } };

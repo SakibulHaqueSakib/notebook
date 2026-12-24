@@ -2,7 +2,8 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { findWord, splitLines } from '../../core/texFile';
 import type { Desk, DraftFile, DraftPage, DraftSource, EditPlace, PdfWord } from '../../shared/types';
-import { Button, currentDraftKey, Empty, ErrorLine, report, useApp, useData, useUnsaved } from '../parts';
+import { Button, currentDraftKey, Empty, ErrorLine, FindBar, FindButton, report, useApp, useData, useFind, useFindShown, useUnsaved } from '../parts';
+import { useAllFiles } from './AllFiles';
 import type { FileSpot } from './FileEditor';
 import { Pdf } from './Pdf';
 import { markQuote, rangeForQuote, SelectionBar, selectWithKeys, textOffset, type SelectionActions } from './Selection';
@@ -43,7 +44,7 @@ export function Files({
 }) {
   const { desk, shell } = useApp();
   const id = page.draft.id;
-  const files = kept === null ? page.files.map((f) => f.file) : (page.versions.find((v) => v.name === kept)?.files ?? []);
+  const files = useMemo(() => (kept === null ? page.files.map((f) => f.file) : (page.versions.find((v) => v.name === kept)?.files ?? [])), [kept, page.files, page.versions]);
   const file = place?.file ?? (kept === null && page.main ? page.main : files[0]);
   const entry = kept === null ? page.files.find((f) => f.file === file) : undefined;
   const isPdf = kept === null && !!file && /\.pdf$/i.test(file);
@@ -63,9 +64,15 @@ export function Files({
   if (open && !mine) edit(spot);
   const canEdit = kept === null && !!text && !text.fixed;
 
+  const root = useRef<HTMLDivElement>(null);
+  const find = useFind(root, { on: !!text });
+  const matches = useFindShown(find, list, text && !open ? text : null, { gap: '\n', from: () => list.current?.children[lineInView(list.current) - 1] });
+  const textFiles = useMemo(() => (kept === null ? page.files.filter((f) => f.text).map((f) => f.file) : files), [kept, page.files, files]);
+  const all = useAllFiles({ id, files: textFiles, kept, find, onOpen });
+
   if (!files.length) return <Empty>{kept === null ? 'No files to show.' : 'This version has no files.'}</Empty>;
   return (
-    <div className="draft-file">
+    <div className="draft-file" ref={root}>
       <div className="draft-file-bar">
         <select className="select" aria-label="File" value={file ?? ''} onChange={(e) => onOpen({ file: e.target.value, line: null })}>
           {file && !files.includes(file) && <option value={file}>{file} (not there)</option>}
@@ -92,14 +99,16 @@ export function Files({
         )}
         {kept === null && text?.fixed && <span className="section-meta">{text.fixed}</span>}
         {!isPdf && isText && !kept && onEdit && !open && <span className="section-meta draft-file-hint">Click a line number to add an edit</span>}
+        {text && <FindButton find={find} />}
         {page.moreFiles && <span className="section-meta">Only the first 2,000 files are listed.</span>}
       </div>
       {file && isPdf && <Pdf id={id} kept={null} file={file} version={String(entry?.size)} draft={page.draft} onEdit={onEdit} onLatex={onLatex} />}
+      {find.open && !open && !isPdf && isText && <FindBar find={find} matches={matches} more={all.button}>{all.list}</FindBar>}
       {data && !data.ok && <ErrorLine>{data.problem.message}</ErrorLine>}
       {text && open && (
         <Suspense fallback={<Empty>Opening…</Empty>}>
           {/* A place that came after Edit was pressed (another click in the PDF) goes first. */}
-          <FileEditor key={file} id={id} title={page.draft.title} data={text} at={mine && mine.place === place ? mine.at : spot}
+          <FileEditor key={file} id={id} title={page.draft.title} data={text} at={mine && mine.place === place ? mine.at : spot} find={find} all={all}
             onClose={(line) => {
               setEditing(null);
               onOpen({ file: text.file, line });
@@ -165,7 +174,20 @@ function Text({ list, data, kept, place, quote, word, onEdit, onNotes, onChange 
     return () => clear.forEach(fn => fn());
   }, [data, place, quote, word, list]);
 
-  const lines = splitLines(data.text.replace(/\r?\n$/, ''));
+  // Kept, so that typing in the find bar does not draw a long file again.
+  const rows = useMemo(() => splitLines(data.text.replace(/\r?\n$/, '')).map((text, i) => (
+    <li key={i} data-line={i + 1} className={line === i + 1 ? 'is-shown' : undefined}>
+      {onEdit ? (
+        <button type="button" className="line-number num" aria-label={`Write an edit about line ${i + 1}`} title="Write an edit about this line"
+          onClick={() => onEdit({ at: { file, line: i + 1, kept: kept ?? undefined } })}>
+          {i + 1}
+        </button>
+      ) : (
+        <span className="line-number num">{i + 1}</span>
+      )}
+      <code>{text}</code>
+    </li>
+  )), [data.text, file, kept, line, onEdit]);
   return (
     <>
       {/* Reachable by keyboard, so a long file can be scrolled. */}
@@ -183,19 +205,7 @@ function Text({ list, data, kept, place, quote, word, onEdit, onNotes, onChange 
           const { anchorNode, anchorOffset } = window.getSelection()!;
           onChange({ line: Number(row.dataset['line']), column: row.querySelector('code')!.contains(anchorNode) ? anchorOffset : 0 });
         }}>
-        {lines.map((text, i) => (
-          <li key={i} data-line={i + 1} className={line === i + 1 ? 'is-shown' : undefined}>
-            {onEdit ? (
-              <button type="button" className="line-number num" aria-label={`Write an edit about line ${i + 1}`} title="Write an edit about this line"
-                onClick={() => onEdit({ at: { file, line: i + 1, kept: kept ?? undefined } })}>
-                {i + 1}
-              </button>
-            ) : (
-              <span className="line-number num">{i + 1}</span>
-            )}
-            <code>{text}</code>
-          </li>
-        ))}
+        {rows}
       </ol>
       <SelectionBar root={list} sourceFor={sourceFor} onEdit={onEdit} onNotes={onNotes} />
     </>

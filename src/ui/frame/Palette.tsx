@@ -1,7 +1,7 @@
-/** Ctrl+K: search the desk, or run a command. */
+/** Ctrl+K, and Ctrl+F where there is no text to find in: search the desk, or run a command. */
 import { useCallback, useState, type KeyboardEvent } from 'react';
 import type { Desk, NoteKind } from '../../shared/types';
-import { Dialog, Icon, KindIcon, MOD, noteRoute, notify, onPhone, report, twinWords, useApp, useData, type IconName } from '../parts';
+import { Dialog, Icon, KindIcon, MOD, noteRoute, notify, onPhone, report, SOURCE_ICON, SOURCE_LABEL, sourceRoute, twinWords, useApp, useData, type IconName } from '../parts';
 
 const KINDS: Record<NoteKind, [IconName, string]> = {
   thought: ['thoughts', 'Thought'],
@@ -14,8 +14,12 @@ const KINDS: Record<NoteKind, [IconName, string]> = {
   draft: ['drafts', 'Draft'],
 };
 
+const GROUPS = ['Notes', 'Tasks', 'Draft files', 'Commands'] as const;
+const loadTasks = (desk: Desk) => desk.listTasks({ includeDone: true });
+const loadFiles = (desk: Desk) => desk.listDraftFiles();
+
 interface Item {
-  group: 'Notes' | 'Commands';
+  group: (typeof GROUPS)[number];
   icon: IconName;
   label: string;
   meta: string;
@@ -23,18 +27,23 @@ interface Item {
 }
 
 export function Palette({
+  words,
   onClose,
   sidebarFolded,
   onToggleSidebar,
 }: {
+  /** To start with. */
+  words: string;
   onClose: () => void;
   sidebarFolded?: boolean;
   onToggleSidebar?: () => void;
 }) {
   const { desk, go, quickAdd } = useApp();
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(words);
   const [active, setActive] = useState(0);
   const hits = useData(useCallback((d: Desk) => d.search(query), [query])).data;
+  const tasks = useData(loadTasks).data;
+  const files = useData(loadFiles).data;
 
   const command = (icon: IconName, label: string, meta: string, run: () => void): Item => ({
     group: 'Commands',
@@ -64,14 +73,37 @@ export function Palette({
     }),
   ].filter((c) => !(onPhone && c.label === 'Check Zotero') && c.label.toLowerCase().includes(query.trim().toLowerCase()));
 
+  const needle = query.trim().toLowerCase();
+  const has = (text: string) => !!needle && text.toLowerCase().includes(needle);
   const items: Item[] = [
-    ...(query.trim() ? (hits ?? []) : []).slice(0, 20).map((hit): Item => ({
+    // The tasks without a note stand below, one by one.
+    ...(needle ? (hits ?? []) : []).filter((hit) => hit.kind !== 'tasks').slice(0, 20).map((hit): Item => ({
       group: 'Notes',
       icon: KINDS[hit.kind][0],
       label: hit.title,
       meta: [KINDS[hit.kind][1], twinWords(hit)].filter(Boolean).join(' · '),
       run: () => go(noteRoute(hit.kind, hit.id, hit.paperId)),
     })),
+    ...(tasks ?? [])
+      .filter((task) => has(task.text) || task.links?.some((link) => 'file' in link && has(link.file)))
+      .sort((a, b) => Number(a.done) - Number(b.done))
+      .slice(0, 10)
+      .map((task): Item => ({
+        group: 'Tasks',
+        icon: SOURCE_ICON[task.source.kind],
+        label: task.text,
+        meta: [task.done && 'Done', task.source.kind === 'loose' ? 'Task' : `${SOURCE_LABEL[task.source.kind]}: ${task.source.title}`].filter(Boolean).join(' · '),
+        run: () => go(sourceRoute(task.source) ?? { screen: 'tasks' }),
+      })),
+    ...(files ?? [])
+      .flatMap(({ id, title, files }) => files.filter(has).map((file): Item => ({
+        group: 'Draft files',
+        icon: 'drafts',
+        label: file,
+        meta: title,
+        run: () => go({ screen: 'drafts', id, place: { file, line: null } }),
+      })))
+      .slice(0, 10),
     ...commands,
   ];
   const current = Math.min(active, items.length - 1);
@@ -105,8 +137,9 @@ export function Palette({
           aria-expanded="true"
           aria-controls="cmdk-list"
           aria-activedescendant={current >= 0 ? `cmdk-${current}` : undefined}
-          aria-label="Search notes and papers, or run a command"
+          aria-label="Search notes, tasks and files, or run a command"
           placeholder="Search, or run a command…"
+          onFocus={(e) => e.target.select()}
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
@@ -114,10 +147,12 @@ export function Palette({
           }}
           onKeyDown={onKey}
         />
+        <span className="kbd">{MOD}K</span>
+        <span className="kbd">{MOD}F</span>
         <span className="kbd">Esc</span>
       </div>
       <div className="cmdk-body" role="listbox" id="cmdk-list" aria-label="Results">
-        {(['Notes', 'Commands'] as const).map((group) => {
+        {GROUPS.map((group) => {
           if (!items.some((i) => i.group === group)) return null;
           return (
             <div key={group} role="group" aria-label={group}>

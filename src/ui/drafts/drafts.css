@@ -736,6 +736,9 @@ li:last-child > .draft-row {
   margin: 0 auto var(--space-3);
   background: #fff;
   box-shadow: 0 0 0 1px var(--border-subtle);
+  --find-bg: var(--find-bg-paper);
+  --find-now-bg: var(--find-now-bg-paper);
+  --find-now-text: transparent;
 }
 .pdf-page-box canvas {
   display: block;

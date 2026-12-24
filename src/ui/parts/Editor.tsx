@@ -14,6 +14,8 @@ import { linkLabel, linkTarget, mediaMarkdown } from '../../shared/media';
 import { useApp } from './context';
 import { onPhone } from './phone';
 import { addMedia } from './media';
+import { FindBar, FindButton, useFind, useFindShown, type Finder } from './Find';
+import { useFindEditor } from './findEditor';
 import { livePreview } from './livePreview';
 import { maths } from './mathsEditor';
 import { NoteText } from './NoteText';
@@ -55,6 +57,9 @@ export function Editor({ saved, label, onMakeTask, ...spec }: Props) {
   const attach = useRef<(files: File[], at?: number) => void>(() => {});
   const [attaching, setAttaching] = useState(false);
   const latest = useRef({ text: draft.text, makeTask: () => {} });
+  const root = useRef<HTMLDivElement>(null);
+  const find = useFind(root);
+  const { extension: finding, bar } = useFindEditor(find);
 
   const makeTask = async () => {
     const editor = view.current;
@@ -90,6 +95,7 @@ export function Editor({ saved, label, onMakeTask, ...spec }: Props) {
             ...historyKeymap,
           ]),
           markdown({ base: markdownLanguage, pasteURLAsLink: false }),
+          finding,
           maths,
           livePreview(shell),
           syntaxHighlighting(styles),
@@ -174,7 +180,7 @@ export function Editor({ saved, label, onMakeTask, ...spec }: Props) {
   const state = draft.saving ? 'Saving…' : draft.text === draft.base.text ? 'Saved' : 'Not saved yet';
 
   return (
-    <div className="editor-box">
+    <div className="editor-box" ref={root}>
       {draft.theirs && (
         <div className="conflict-box" role="alert">
           <p>This changed somewhere else while you were writing. Your words are still here. The other version:</p>
@@ -224,6 +230,7 @@ export function Editor({ saved, label, onMakeTask, ...spec }: Props) {
           <Button small disabled={attaching} onClick={() => input.current?.click()}>Add picture or file</Button>
           {attaching && <span role="status">Adding file…</span>}
         </>}
+        <FindButton find={find} />
         <Segmented
           label="Write or read"
           options={[
@@ -234,7 +241,25 @@ export function Editor({ saved, label, onMakeTask, ...spec }: Props) {
           onChange={(next) => { if (!attaching) setMode(next); }}
         />
       </div>
-      {mode === 'write' ? <div ref={holder} /> : <NoteText text={draft.text} />}
+      {mode === 'write' ? (
+        <>
+          <div ref={holder} />
+          {bar}
+        </>
+      ) : (
+        <Read text={draft.text} find={find} />
+      )}
     </div>
+  );
+}
+
+function Read({ text, find }: { text: string; find: Finder }) {
+  const page = useRef<HTMLDivElement>(null);
+  const matches = useFindShown(find, page, text);
+  return (
+    <>
+      {find.open && <FindBar find={find} matches={matches} />}
+      <div ref={page} tabIndex={-1} className="editor-read"><NoteText text={text} /></div>
+    </>
   );
 }

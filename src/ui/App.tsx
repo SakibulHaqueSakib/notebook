@@ -19,6 +19,7 @@ import {
   Splitter,
   useApp,
   useData,
+  useFindKeys,
   WorkProvider,
   useNotice,
   useNoticeAction,
@@ -86,7 +87,8 @@ const loadSettings = (desk: Desk) => desk.getSettings();
 function Frame() {
   const { route, go, quickAdd } = useApp();
   const { data: settings, failed } = useData(loadSettings);
-  const [palette, setPalette] = useState(false);
+  /** The words it opens with, or `null`: closed. */
+  const [palette, setPalette] = useState<string | null>(null);
   const rail = usePane('rail', { mode: 'px', defaultSize: 210, min: 160, max: 360, otherMin: 480, fold: { width: 52, below: 110 } });
   const { toggleFold } = rail;
   const missing = !!settings?.deskMissing && !onPhone;
@@ -98,6 +100,7 @@ function Frame() {
     else document.documentElement.dataset['theme'] = theme;
   }, [theme]);
 
+  useFindKeys(ready ? setPalette : undefined);
   useEffect(() => {
     if (!ready) return;
     const onKey = (event: KeyboardEvent) => {
@@ -109,9 +112,9 @@ function Frame() {
       event.preventDefault();
       event.stopPropagation();
       // Only one dialog at a time.
-      if (document.querySelector('dialog[open]')) return void (key === 'k' && setPalette(false));
+      if (document.querySelector('dialog[open]')) return void (key === 'k' && setPalette(null));
       if (screen) go({ screen });
-      else if (key === 'k') setPalette(true);
+      else if (key === 'k') setPalette('');
       else if (key === 'b') toggleFold();
       else quickAdd();
     };
@@ -134,7 +137,7 @@ function Frame() {
   const Current = SCREENS[route.screen];
   return (
     <div className={rail.folded ? 'app-shell is-rail-folded' : 'app-shell'} style={rail.varStyle('--rail-width')}>
-      <Rail onSearch={() => setPalette(true)} folded={rail.folded} onToggleFold={rail.toggleFold} />
+      <Rail onSearch={() => setPalette('')} folded={rail.folded} onToggleFold={rail.toggleFold} />
       <Splitter pane={rail} orientation="vertical" label="Resize sidebar" />
       <main className="workspace-area" data-kind={route.screen}>
         <Banners />
@@ -146,7 +149,7 @@ function Frame() {
           </Suspense>
         </Guard>
       </main>
-      {palette && <Palette onClose={() => setPalette(false)} sidebarFolded={rail.folded} onToggleSidebar={rail.toggleFold} />}
+      {palette !== null && <Palette words={palette} onClose={() => setPalette(null)} sidebarFolded={rail.folded} onToggleSidebar={rail.toggleFold} />}
       {onPhone && <SharedCopy firstRun={false} />}
     </div>
   );

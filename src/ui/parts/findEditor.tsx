@@ -1,0 +1,98 @@
+/** The find bar in a CodeMirror editor: our bar, its search. */
+import { closeSearchPanel, findNext, findPrevious, getSearchQuery, openSearchPanel, replaceAll, replaceNext, search, searchPanelOpen, SearchQuery, setSearchQuery } from '@codemirror/search';
+import { EditorView, ViewPlugin } from '@codemirror/view';
+import { useEffect, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { MOD, notify } from './data';
+import { FindBar, NONE, type Finder, type Matches } from './Find';
+
+/** Not at the very edge. */
+const MARGIN = { yMargin: 60 };
+
+function makeSearch(find: Finder, setMatches: (matches: Matches) => void) {
+  const slot = document.createElement('div');
+  let view: EditorView | undefined;
+  let now = find;
+  let sought = find.seek;
+  let looked: { doc: unknown; query: SearchQuery; from: number[]; to: number[] } | undefined;
+
+  const count = ({ state }: EditorView) => {
+    if (!searchPanelOpen(state)) return;
+    const { doc, selection: { main } } = state;
+    const query = getSearchQuery(state);
+    if (looked?.doc !== doc || !looked.query.eq(query)) {
+      looked = { doc, query, from: [], to: [] };
+      const cursor = query.valid ? query.getCursor(state) : null;
+      for (let next = cursor?.next(); next && !next.done; next = cursor?.next()) {
+        looked.from.push(next.value.from);
+        looked.to.push(next.value.to);
+      }
+    }
+    const at = looked.from.indexOf(main.from);
+    setMatches({ count: looked.from.length, at: at >= 0 && looked.to[at] === main.to ? at : -1 });
+  };
+
+  /** Tell the editor what the bar asks for. */
+  const tell = () => {
+    if (!view) return;
+    if (now.open !== searchPanelOpen(view.state)) (now.open ? openSearchPanel : closeSearchPanel)(view);
+    if (!now.open) return;
+    const query = new SearchQuery({ search: now.words, caseSensitive: now.capitals, literal: true, replace: now.instead });
+    if (!getSearchQuery(view.state).eq(query)) view.dispatch({ effects: setSearchQuery.of(query) });
+    if (sought !== now.seek) {
+      sought = now.seek;
+      // The first one from the cursor on, else from the top.
+      let next = query.valid ? query.getCursor(view.state, view.state.selection.main.from).next() : null;
+      if (next?.done) next = query.getCursor(view.state).next();
+      if (next && !next.done) {
+        const { from: anchor, to: head } = next.value;
+        view.dispatch({ selection: { anchor, head }, effects: EditorView.scrollIntoView(anchor, MARGIN), userEvent: 'select.search' });
+      }
+    }
+    now.focus();
+  };
+
+  return {
+    slot,
+    extension: [
+      search({ literal: true, createPanel: () => ({ dom: slot, top: true }), scrollToMatch: (range) => EditorView.scrollIntoView(range, MARGIN) }),
+      // Runs again when the whole state is set anew.
+      ViewPlugin.define((editor) => {
+        view = editor;
+        queueMicrotask(tell);
+        return { destroy: () => { if (view === editor) view = undefined; } };
+      }),
+      EditorView.updateListener.of((update) => {
+        if (update.docChanged || update.selectionSet || update.transactions.some((t) => t.effects.length)) count(update.view);
+      }),
+    ],
+    ask: (next: Finder) => {
+      now = next;
+      tell();
+    },
+    surface: {
+      step: (by: 1 | -1) => void (view && (by > 0 ? findNext : findPrevious)(view)),
+      home: () => view?.focus(),
+    },
+    replace: {
+      one: () => void (view && replaceNext(view)),
+      all: () => {
+        const before = looked?.from.length ?? 0;
+        if (!view || !replaceAll(view)) return;
+        // There the undo keys work.
+        view.focus();
+        notify(`Replaced ${before.toLocaleString('en')}. ${MOD}Z undoes it.`);
+      },
+    },
+  };
+}
+
+/** `extension` belongs in the editor. `bar` goes anywhere: it is shown inside the editor, over the text. */
+export function useFindEditor(find: Finder, extra: { more?: ReactNode; children?: ReactNode } = {}) {
+  const [matches, setMatches] = useState<Matches>(NONE);
+  const [{ slot, extension, ask, surface, replace }] = useState(() => makeSearch(find, setMatches));
+  useEffect(() => ask(find), [ask, find]);
+  const { connect } = find;
+  useEffect(() => connect(surface), [connect, surface]);
+  return { extension, bar: find.open && createPortal(<FindBar find={find} matches={matches} replace={replace} more={extra.more}>{extra.children}</FindBar>, slot) };
+}

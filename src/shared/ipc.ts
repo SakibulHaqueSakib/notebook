@@ -253,6 +253,7 @@ export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
     id,
     z.strictObject({ main: id.optional(), pdf: id.nullable().optional(), engine: z.enum(['pdflatex', 'xelatex', 'lualatex']).optional() }),
   ]),
+  listDraftFiles: nothing,
   readDraftFile: z.tuple([id, id, id.nullable()]),
   editDraftFile: z.tuple([id, z.strictObject({ file: id, oldText: str, newText: str, version: str })]),
   makeDraftPdf: z.tuple([id]),

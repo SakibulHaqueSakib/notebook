@@ -1,0 +1,50 @@
+import { expect, test } from 'vitest';
+import { findAll, findInPage, foldPage, pdfWords, type PdfPiece } from './find';
+
+const words = (text: string, wanted: string, capitals = false) => findAll(text, wanted, capitals).map(({ from, to }) => text.slice(from, to));
+
+test('finds words with and without capitals, as typed', () => {
+  expect(words('Probe, probe, PROBE', 'probe')).toEqual(['Probe', 'probe', 'PROBE']);
+  expect(words('Probe, probe, PROBE', 'probe', true)).toEqual(['probe']);
+  expect(words('aaaa', 'aa')).toHaveLength(2);
+  expect(words('a \\newline (b)* c', '\\newline (b)*')).toEqual(['\\newline (b)*']);
+  expect(words('text', '')).toEqual([]);
+  expect(words('text', 'none')).toEqual([]);
+});
+
+test('places are right behind letters that change their length', () => {
+  expect(words('İİ 😀 eﬃcient ﬁt, Größe here', 'here')).toEqual(['here']);
+  expect(words('😀 a ﬁt and a fit', 'FIT')).toEqual(['ﬁt', 'fit']);
+  expect(words('Größe', 'größe')).toEqual(['Größe']);
+  expect(words('cafe\u0301 café', 'café')).toEqual(['cafe\u0301', 'café']);
+});
+
+test('one MB is quick', () => {
+  const text = 'A line about probes and glass, with é in it.\n'.repeat(24_000);
+  const start = performance.now();
+  expect(findAll(text, 'glass', false)).toHaveLength(24_000);
+  expect(performance.now() - start).toBeLessThan(500);
+});
+
+const line = (str: string): PdfPiece => ({ str, hasEOL: true });
+function inPage(pieces: PdfPiece[], wanted: string, capitals = false) {
+  const text = pieces.map((p) => p.str).join('');
+  return findInPage(foldPage(pieces, capitals, wanted.includes('-')), pdfWords(wanted, capitals)).map(({ from, to }) => text.slice(from, to));
+}
+
+test('PDF: words over the end of a line, cut by a hyphen or not', () => {
+  const page = [line('The measure-'), line('ment of a self-'), line('made probe'), { str: 'under', hasEOL: false }, { str: ' ', hasEOL: false }, line('glass')];
+  expect(inPage(page, 'measurement')).toEqual(['measure-ment']);
+  expect(inPage(page, 'self-made')).toEqual(['self-made']);
+  expect(inPage(page, 'probe under glass')).toEqual(['probeunder glass']);
+  expect(inPage(page, 'Made', true)).toEqual([]);
+  // The hyphen comes as a piece of its own, or with a space behind it.
+  expect(inPage([{ str: 'cali', hasEOL: false }, { str: '\u2010 ', hasEOL: false }, line(''), line('bration')], 'calibration')).toEqual(['cali\u2010 bration']);
+  // A dash between numbers is not a cut word.
+  expect(inPage([line('pages 3-'), line('4 there')], '34')).toEqual([]);
+});
+
+test('PDF: ligatures and curly quotes', () => {
+  expect(inPage([line('An eﬃcient ﬂow, the probe’s “ﬁeld”')], 'efficient flow')).toEqual(['eﬃcient ﬂow']);
+  expect(inPage([line('An eﬃcient ﬂow, the probe’s “ﬁeld”')], 'probe\'s "field"')).toEqual(['probe’s “ﬁeld”']);
+});
