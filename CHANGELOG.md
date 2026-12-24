@@ -10,7 +10,7 @@ All notable changes to Notebook are listed here.
 - **Replace** and **Replace all** while changing a LaTeX file or writing a note, undone in one step.
 - **All files** in the find bar lists every line with the words in the text files of a draft.
 - On screens without a text to find in, `Ctrl+F` opens the app’s search, like `Ctrl+K`. In the find bar, a second `Ctrl+F` takes the words there.
-- The app’s search also lists single tasks, and the files in your drafts’ folders by name.
+- The app’s search also lists single tasks, draft files and files linked from tasks by name, with the closest matches first.
 
 ## 0.4.0 — 2026-12-24
 

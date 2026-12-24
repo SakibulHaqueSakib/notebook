@@ -143,7 +143,7 @@ Press `Ctrl+F` (`Cmd+F` on a Mac), or the magnifier button, in a draft’s file,
 - **Replace** and **Replace all** are there while you change a file or write a note. `Ctrl+Z` brings back what **Replace all** changed, in one step. A draft’s file is still only saved with **Save**.
 - **All files** (in a draft’s **Files**) lists the lines of all its text files that have the words, up to 200. Click one to go there. It looks in the files as they are saved.
 - In a PDF you can find a phrase across lines and pages. A word split at a line end can match with or without the hyphen. A scan needs a text layer for Find to work.
-- On screens without such a text, `Ctrl+F` opens the search of the whole app, like `Ctrl+K`: notes, tasks, papers, drafts, and the files in your drafts’ folders by name. From the find bar, press `Ctrl+F` once more to search the whole app for the same words.
+- On screens without such a text, `Ctrl+F` opens the search of the whole app, like `Ctrl+K`: notes, tasks, papers, drafts, draft files and files linked from tasks by name. From the find bar, press `Ctrl+F` once more to search the whole app for the same words.
 
 ## Meetings and thoughts
 
