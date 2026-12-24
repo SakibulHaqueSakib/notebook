@@ -19,7 +19,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   vi.unstubAllEnvs();
-  await fs.rm(dir, { recursive: true, force: true });
+  await fs.rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
 export interface Computer { ctx: FileContext; use: () => Desk; sync: () => Promise<void>;

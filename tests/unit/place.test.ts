@@ -34,7 +34,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   vi.unstubAllEnvs();
-  await fs.rm(dir, { recursive: true, force: true });
+  await fs.rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
 /** A desk with notes and a draft folder inside it. */
@@ -49,7 +49,7 @@ async function desk(name = 'desk') {
 
 test.each([['rename', false], ['copy', true]])('a stop after any step of a move by %s leaves one whole desk', async (_how, copy) => {
   async function run(stop: number): Promise<number> {
-    for (const name of await fs.readdir(dir)) await fs.rm(at(name), { recursive: true, force: true });
+    for (const name of await fs.readdir(dir)) await fs.rm(at(name), { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
     const ctx = await desk();
     const before = await files(ctx.root);
     const to = at('new', 'Notebook');

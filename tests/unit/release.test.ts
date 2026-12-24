@@ -20,7 +20,7 @@ function seedInstallers(withApk: boolean): { files: string; changelog: string; n
   return { files, changelog, notes: join(dir, 'notes.md') };
 }
 
-test('release.sh notes names the APK and hashes it when present', () => {
+test.skipIf(process.platform === 'win32')('release.sh notes names the APK and hashes it when present', () => {
   const { files, changelog, notes } = seedInstallers(true);
   execFileSync('bash', ['scripts/release.sh', 'notes', 'v0.3.0', files, notes, changelog]);
   const text = readFileSync(notes, 'utf8');
@@ -29,7 +29,7 @@ test('release.sh notes names the APK and hashes it when present', () => {
   expect(text).toMatch(/[0-9a-f]{64} {2}notebook-0\.3\.0\.apk/);
 });
 
-test('release.sh notes omits Android cleanly when no APK is present', () => {
+test.skipIf(process.platform === 'win32')('release.sh notes omits Android cleanly when no APK is present', () => {
   const { files, changelog, notes } = seedInstallers(false);
   execFileSync('bash', ['scripts/release.sh', 'notes', 'v0.3.0', files, notes, changelog]);
   const text = readFileSync(notes, 'utf8');
@@ -38,7 +38,7 @@ test('release.sh notes omits Android cleanly when no APK is present', () => {
   expect(text).not.toContain('.apk');
 });
 
-test('release.sh report includes the android job status and APK entry', () => {
+test.skipIf(process.platform === 'win32')('release.sh report includes the android job status and APK entry', () => {
   const { files } = seedInstallers(true);
   const reports = join(dir, 'reports');
   const out = join(dir, 'out');
