@@ -40,7 +40,7 @@ test('agents use stdio, share a desk and obey live access levels', async () => {
     }
     const a = await connect();
     const b = await connect();
-    expect((await a.listTools()).tools).toHaveLength(30);
+    expect((await a.listTools()).tools).toHaveLength(31);
     async function call<T = Record<string, unknown>>(name: string, args: Record<string, unknown> = {}, client = a) {
       const response = await client.callTool({ name, arguments: args });
       const result = response.structuredContent as Result<T>;
@@ -63,7 +63,9 @@ test('agents use stdio, share a desk and obey live access levels', async () => {
     await value('add_meeting', { title: 'Invented meeting' });
     const work = await value<{ id: string }>('add_work', { title: 'Invented work' });
     await value('update_work', { id: work.id, patch: { status: 'now' } });
-    await value('list_work');
+    await value('link_to_work', { work: work.id, item: { note: thought.id } });
+    expect(await value('list_work')).toMatchObject({ items: [{ links: [{ note: thought.id }] }] });
+    await value('link_to_work', { work: work.id, item: { note: thought.id }, on: false });
     await value('log_done', { done: 'Invented check', check: 'Review draft' });
     const [first] = await Promise.all([
       value<{ ref: object }>('add_task', { text: 'First task' }),

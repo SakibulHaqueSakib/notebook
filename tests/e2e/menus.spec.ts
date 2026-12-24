@@ -68,7 +68,7 @@ test('the menu of a row: by ⋯, right click and keyboard; deleting opens the ne
   await more.focus();
   await page.keyboard.press('Enter');
   const menu = page.getByRole('menu', { name: `Actions for ${second}` });
-  await expect(menu.getByRole('menuitem')).toHaveText(['Rename', 'Older versions', 'New thought', 'Delete thought…']);
+  await expect(menu.getByRole('menuitem')).toHaveText(['Rename', 'Add to work…', 'Older versions', 'New thought', 'Delete thought…']);
   await expect(item('Rename')).toBeFocused();
   await page.keyboard.press('ArrowUp');
   await expect(item('Delete thought…')).toBeFocused();
