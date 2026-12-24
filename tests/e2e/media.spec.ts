@@ -131,7 +131,7 @@ test('picks a file, drops a clip, blocks unsafe opens and moves unused files onl
     await page.getByRole('button', { name: 'Open Handout.pdf' }).click();
     await page.getByRole('button', { name: 'Show in folder: Handout.pdf' }).click();
     const actions = () => app.evaluate(() => (globalThis as unknown as { actions: string[] }).actions);
-    expect((await actions()).map(line => line.split(' ')[0])).toEqual(['open', 'show']);
+    await expect.poll(async () => (await actions()).map(line => line.split(' ')[0])).toEqual(['open', 'show']);
 
     const editor = page.getByRole('textbox', { name: 'Note text' });
     await editor.evaluate(async node => {

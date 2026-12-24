@@ -24,7 +24,7 @@ async function found(): Promise<Found> {
 }
 
 const there = async (file: string) => path.isAbsolute(file) && await stat(file).then(() => true, () => false);
-const expand = (file: string) => file.startsWith('~/') ? path.join(homedir(), file.slice(2)) : file;
+const expand = (file: string) => file.startsWith('~/') ? path.join(homedir(), file.slice(2)) : path.normalize(file); // Backslashes on Windows, or its Explorer shows nothing.
 const folderOf = (file: string) => file.slice(0, file.lastIndexOf('/'));
 
 /** Judged by where the path really leads, so a link named `.pdf` to a script is not opened. */

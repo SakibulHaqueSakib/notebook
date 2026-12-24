@@ -65,7 +65,8 @@ export function serve(desk: Desk, windows?: { openPdfWindow?: (target: PdfWindow
   };
   const appShell: Shell = {
     ...mediaShell(desk),
-    pickFile: askFile,
+    // As links are written, also before one is saved: `/` between folders.
+    pickFile: async () => { const file = await askFile(); return process.platform === 'win32' ? file?.replaceAll('\\', '/') ?? null : file; },
     checkFile: checkLinked,
     async openFile(file, how) {
       if (!await linked(file)) return notLinked();
