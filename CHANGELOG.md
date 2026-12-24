@@ -2,6 +2,12 @@
 
 All notable changes to Notebook are listed here.
 
+## 0.5.0 — unreleased
+
+### Changed
+
+- **Licence**: Notebook is now free for personal and other noncommercial use. Before, all rights were reserved.
+
 ## 0.4.1 — 2026-12-24
 
 ### Added

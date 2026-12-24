@@ -89,7 +89,11 @@ The source is `build/icon.svg`. After changing it, `npm run icons` redraws every
 
 ## Licences
 
-`LICENSE`: all rights reserved, for now: you can read the code here, but not reuse it. `THIRD-PARTY-LICENSES.txt` is written by `npm run licenses` and
+Notebook is free for personal and other noncommercial use, study and research included. Commercial use, changed versions and
+passing it on are not allowed; send people to this page instead. `LICENSE` has the exact terms (PolyForm Strict 1.0.0).
+For anything else, open an issue and ask.
+
+`THIRD-PARTY-LICENSES.txt` is written by `npm run licenses` and
 installed with the app, next to Chromium's own `LICENSES.chromium.html`.
 
 ## Before a release
