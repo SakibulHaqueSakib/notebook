@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { findAll, findInPage, foldPage, pdfWords, type PdfPiece } from './find';
+import { findAll, findInPage, foldPage, pdfWords, whole, type PdfPiece } from './find';
 
 const words = (text: string, wanted: string, capitals = false) => findAll(text, wanted, capitals).map(({ from, to }) => text.slice(from, to));
 
@@ -17,6 +17,15 @@ test('places are right behind letters that change their length', () => {
   expect(words('😀 a ﬁt and a fit', 'FIT')).toEqual(['ﬁt', 'fit']);
   expect(words('Größe', 'größe')).toEqual(['Größe']);
   expect(words('cafe\u0301 café', 'café')).toEqual(['cafe\u0301', 'café']);
+});
+
+test('only whole letters: no part of é or ﬁ, as Replace changes only those', () => {
+  expect(words('café cafe\u0301 cafe', 'cafe')).toEqual(['cafe']);
+  expect(words('ﬁt fit', 'f')).toEqual(['f']);
+  expect(words('İstanbul istanbul', 'i')).toEqual(['i']);
+  expect(words('中文的中文', '中文')).toEqual(['中文', '中文']);
+  expect(whole('ﬁ', '', 'FI', false)).toBe(true);
+  expect(whole('e', '\u0301', 'e', false)).toBe(false);
 });
 
 test('one MB is quick', () => {

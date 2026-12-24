@@ -48,8 +48,19 @@ function placesIn({ text, from, to }: Folded, words: string): Found[] {
   return found;
 }
 
+/**
+ * Whole letters only: not "e" in "é" (one letter, or "e" with an accent `after` it), nor "f" in "ﬁ".
+ * CodeMirror's Replace leaves those, so they are neither counted nor marked.
+ */
+export const whole = (match: string, after: string, words: string, capitals: boolean): boolean =>
+  !/^\p{M}/u.test(after) && plain(match, capitals) === plain(words, capitals);
+
 /** In order, none over another. */
-export const findAll = (text: string, words: string, capitals: boolean): Found[] => placesIn(fold(text, capitals), plain(words, capitals));
+export function findAll(text: string, words: string, capitals: boolean): Found[] {
+  const folded = fold(text, capitals);
+  const found = placesIn(folded, plain(words, capitals));
+  return folded.from ? found.filter(({ from, to }) => whole(text.slice(from, to), text.slice(to, to + 2), words, capitals)) : found;
+}
 
 /** A piece of a line, as pdf.js gives it. */
 export interface PdfPiece {

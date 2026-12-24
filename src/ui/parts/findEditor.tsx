@@ -1,6 +1,8 @@
 /** The find bar in a CodeMirror editor: our bar, its search. */
 import { closeSearchPanel, findNext, findPrevious, getSearchQuery, openSearchPanel, replaceAll, replaceNext, search, searchPanelOpen, SearchQuery, setSearchQuery } from '@codemirror/search';
+import type { EditorState } from '@codemirror/state';
 import { EditorView, ViewPlugin } from '@codemirror/view';
+import { whole } from '../../core/find';
 import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { MOD, notify } from './data';
@@ -45,8 +47,12 @@ function makeSearch(find: Finder, setMatches: (matches: Matches) => void) {
     }
     if (now.open !== searchPanelOpen(view.state)) (now.open ? openSearchPanel : closeSearchPanel)(view);
     if (!now.open) return;
-    const query = new SearchQuery({ search: now.words, caseSensitive: now.capitals, literal: true, replace: now.instead });
-    if (!getSearchQuery(view.state).eq(query)) view.dispatch({ effects: setSearchQuery.of(query) });
+    const { words, capitals } = now;
+    // Whole letters only, as in what is only shown (`findAll`).
+    const test = (match: string, state: EditorState, _from: number, to: number) => whole(match, state.sliceDoc(to, to + 2), words, capitals);
+    const query = new SearchQuery({ search: words, caseSensitive: capitals, literal: true, replace: now.instead, test });
+    const old = getSearchQuery(view.state);
+    if (!old.test || old.search !== words || old.caseSensitive !== capitals || old.replace !== now.instead) view.dispatch({ effects: setSearchQuery.of(query) });
     if (sought !== now.seek) {
       sought = now.seek;
       // The first one from the cursor on, else from the top.

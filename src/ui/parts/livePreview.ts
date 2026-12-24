@@ -4,7 +4,7 @@
  * ticking a box.
  */
 import { syntaxTree } from '@codemirror/language';
-import { searchPanelOpen } from '@codemirror/search';
+import { getSearchQuery, searchPanelOpen } from '@codemirror/search';
 import type { Range } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { changeTask } from '../../core/tasks';
@@ -14,7 +14,7 @@ import type { Shell } from '../../shared/types';
 import { MOD, report } from './data';
 import { attachment } from './media';
 import { DATE_MARK, dateWords, today } from './format';
-import { inMaths } from './mathsEditor';
+import { foundLines, inMaths } from './mathsEditor';
 
 class Tick extends WidgetType {
   constructor(
@@ -96,7 +96,7 @@ const bullet = Decoration.replace({ widget: new Bullet() });
 function marks(view: EditorView, shell: Shell): DecorationSet {
   const { doc, selection } = view.state;
   const found: Range<Decoration>[] = [];
-  const active = new Set<number>();
+  const active = foundLines(view.state, view.viewport.from, view.viewport.to);
   // What was found must be seen, also with the focus in the find bar.
   if (view.hasFocus || searchPanelOpen(view.state)) {
     for (const range of selection.ranges) {
@@ -190,6 +190,7 @@ export const livePreview = (shell: Shell) => [ViewPlugin.fromClass(
         update.viewportChanged ||
         update.focusChanged ||
         searchPanelOpen(update.state) !== searchPanelOpen(update.startState) ||
+        getSearchQuery(update.state) !== getSearchQuery(update.startState) ||
         syntaxTree(update.state) !== syntaxTree(update.startState)
       ) {
         this.decorations = marks(update.view, shell);

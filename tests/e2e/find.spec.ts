@@ -8,6 +8,8 @@ import type {} from '../../src/ui/window';
 
 const MAIN = ['\\documentclass{article}', '\\begin{document}', 'Probe one. \\newline A probe two.', ...Array.from({ length: 80 }, (_, i) => `Filler ${i}.`), 'The last probe, a PROBE.', '\\end{document}', ''].join('\n');
 const BIG = 'A line about glass and other invented things.\n'.repeat(21_000) + 'Here is the needle.\n';
+/** A UTF-8 marker, line ends of two kinds, signs that mean something elsewhere, letters made of two. */
+const MARKS = '\ufeff\\section{Sample}\r\nA sample, a Sample and a SAMPLE.\r\nCost $5 & 10^2 {x} \\\\ \\sample.\nCafé, cafe\u0301 and cafe; ﬁt.\r\n中文的中文\r\n';
 
 /** A PDF of plain lines. `\u0001` is drawn, and read, as the one letter "fi". */
 function pdfOf(pages: string[][]): Buffer {
@@ -45,6 +47,7 @@ test.beforeAll(async () => {
   writeFileSync(join(paper, 'main.tex'), MAIN);
   writeFileSync(join(paper, 'chapters/intro.tex'), 'An introduction.\nNo probe here but one.\n');
   writeFileSync(join(paper, 'big.txt'), BIG);
+  writeFileSync(join(paper, 'marks.tex'), MARKS);
   writeFileSync(join(paper, 'main.pdf'), pdfOf(Array.from({ length: 200 }, (_, i) => [
     `Page number ${i + 1} of the invented report.`,
     ...(i === 149 ? ['A long measure-', 'ment of the \u0001eld, with an ef\u0001gy.'] : ['Nothing of note.']),
@@ -214,6 +217,87 @@ test('a file of a draft: reading, changing, all files', async () => {
   await says('4 found');
   await words().press('Enter');
   await says(/of 4$/);
+});
+
+test('Replace changes only what is marked: signs, capitals, accents, line ends, while saving', async () => {
+  await openDraft('Files');
+  await page.getByRole('combobox', { name: 'File', exact: true }).selectOption('marks.tex');
+  await expect(page.locator('.draft-lines')).toContainText('SAMPLE');
+  await page.locator('.draft-file-bar').getByRole('button', { name: 'Find', exact: true }).click();
+  // Not the "cafe" in "café", written as one letter or two.
+  await words().fill('cafe');
+  await says('1 of 1');
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  const editor = page.getByRole('textbox', { name: 'Edit marks.tex' });
+  await expect(editor).toBeFocused();
+  await says(/^1 found|1 of 1$/);
+  const lines = () => page.locator('.draft-file-text .cm-line').allTextContents();
+  const instead = bar().getByRole('textbox', { name: 'Replace with' });
+  const all = bar().getByRole('button', { name: 'Replace all' });
+  const first = await lines();
+  await instead.fill('tea');
+  await all.click();
+  await says('Not found');
+  expect((await lines())[3]).toBe('Café, cafe\u0301 and tea; ﬁt.');
+
+  // Without capitals, with the word in what replaces it; back in one step.
+  await words().fill('sample');
+  await says(/^5 found|of 5$/);
+  await instead.fill('samples');
+  await all.click();
+  await says(/^5 found|of 5$/);
+  expect((await lines()).slice(0, 3)).toEqual(['\\section{samples}', 'A samples, a samples and a samples.', 'Cost $5 & 10^2 {x} \\\\ \\samples.']);
+  await page.keyboard.press('ControlOrMeta+z');
+  expect((await lines()).slice(0, 3)).toEqual(first.slice(0, 3));
+
+  // With capitals; signs are only letters, in both fields.
+  await bar().getByRole('button', { name: 'Match capitals' }).click();
+  await words().fill('Sample');
+  await says(/^2 found|of 2$/);
+  await instead.fill('$&\\1^{}');
+  await all.click();
+  expect((await lines()).slice(0, 2)).toEqual(['\\section{$&\\1^{}}', 'A sample, a $&\\1^{} and a SAMPLE.']);
+  await page.keyboard.press('ControlOrMeta+z');
+  await words().fill('Cost $5 & 10^2 {x} \\\\ ');
+  await says(/^1 found|1 of 1$/);
+  await instead.fill('');
+  await all.click();
+  expect((await lines()).slice(0, 3)).toEqual([...first.slice(0, 2), '\\sample.']);
+
+  // Replace all while Save runs: the save has the words from before, the rest waits for the next Save.
+  await words().fill('中文');
+  await says(/^2 found|of 2$/);
+  await instead.fill('汉语');
+  await page.evaluate(() => {
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>('.draft-file-edit button')];
+    buttons.find((b) => b.textContent === 'Save')!.click();
+    buttons.find((b) => b.textContent === 'Replace all')!.click();
+  });
+  const before = '\ufeff\\section{Sample}\r\nA sample, a Sample and a SAMPLE.\r\n\\sample.\nCafé, cafe\u0301 and tea; ﬁt.\r\n';
+  await expect.poll(() => readFileSync(join(paper, 'marks.tex'), 'utf8')).toBe(`${before}中文的中文\r\n`);
+  await expect(page.locator('.draft-file-tools [role="status"]')).toHaveText('Not saved yet');
+  await page.keyboard.press('ControlOrMeta+s');
+  await expect.poll(() => readFileSync(join(paper, 'marks.tex'), 'utf8')).toBe(`${before}汉语的汉语\r\n`);
+  await bar().getByRole('button', { name: 'Match capitals' }).click();
+  await page.keyboard.press('Escape');
+  await page.locator('.draft-file-tools').getByRole('button', { name: 'Close' }).click();
+});
+
+test('a note: what is hidden is shown where it is found', async () => {
+  await page.evaluate(() => window.desk!.addMeeting({ title: 'Hidden marks', body: 'First sensor here.\n\nSee [a page](https://example.invalid/sensor) and $sensor^2$.\n' }));
+  await goTo('Meetings');
+  await page.getByRole('button', { name: /^Hidden marks/ }).click();
+  await page.locator('.cm-content').click();
+  await page.keyboard.press('ControlOrMeta+Home');
+  await page.keyboard.press('ControlOrMeta+f');
+  await words().fill('sensor');
+  await says('1 of 3');
+  await expect(page.locator('.cm-content .cm-searchMatch')).toHaveCount(3);
+  await bar().getByRole('textbox', { name: 'Replace with' }).fill('probe');
+  await bar().getByRole('button', { name: 'Replace all' }).click();
+  await expect.poll(() => page.evaluate(async () => (await window.desk!.listMeetings()).find((m) => m.title === 'Hidden marks')?.body))
+    .toContain('First probe here.\n\nSee [a page](https://example.invalid/probe) and $probe^2$.');
+  await page.keyboard.press('Escape');
 });
 
 test('a file of 1 MB: the first match in under half a second', async () => {
