@@ -545,9 +545,11 @@ export class SyncService {
     };
     const remoteWrite = async (rel: string, bytes: Buffer, expected: RemoteFile | null) => {
       await atomicWrite(path.join(deskStateDir(ctx.deskId), 'history', hashBytes(bytes)), bytes);
-      if (!await remote.replace(rel, bytes, expected)) throw new Error('Storage file changed: ' + rel);
-      const hint = (await remote.hints?.([rel]).catch(() => undefined))?.[rel];
-      if (hint !== undefined) sent.set(rel, hint);
+      if (!await remote.replace(rel, bytes, expected, hint => sent.set(rel, hint))) throw new Error('Storage file changed: ' + rel);
+      if (!(remote instanceof FolderRemote)) {
+        const hint = (await remote.hints?.([rel]).catch(() => undefined))?.[rel];
+        if (hint !== undefined) sent.set(rel, hint);
+      }
       await this.step('remote replace');
     };
     // What both sides hold once this is done. That is the new base, whatever is typed in the meantime.
@@ -611,6 +613,8 @@ export class SyncService {
         if (version(await readBytes(ctx.root, copy)) !== local.version ||
             version(await readRemote(remote, copy)) !== local.version) throw new Error('Conflict copy changed: ' + copy);
         base.files[copy] = local.version;
+        const hint = sent.get(copy);
+        if (base.hints && hint !== undefined) base.hints[copy] = { hint, version: local.version };
         await withLock(ctx.deskId, () => this.saveBase(base));
         agreed = other.version;
         break;

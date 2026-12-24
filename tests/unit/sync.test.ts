@@ -289,6 +289,10 @@ test('opening verifies the whole download and seeds the exact base without uploa
   const opened = await downloadDesk(remote, destination);
   expect(opened.ok).toBe(true);
   if (!opened.ok) return;
+  const read = vi.spyOn(remote, 'read');
+  const quick = new SyncService(opened.value, { deviceName: 'test', target: target(), remote: () => remote });
+  expect((await quick.syncNow()).ok).toBe(true);
+  expect(read.mock.calls.map(([rel]) => rel)).toEqual(['desk.json']);
   await fs.unlink(path.join(remoteRoot, 'a.md'));
   const upload = vi.spyOn(remote, 'replace');
   const sync = new SyncService(opened.value, { deviceName: 'test', target: target(), remote: () => remote });
@@ -551,6 +555,23 @@ test.each(['\n', '\r\n'])('keep both on tasks adds nothing inside a code block l
   const list = await bothLists(['- [ ] a', '```', 'code', ''].join(eol), ['- [ ] a', '- [ ] extra task', ''].join(eol));
   expect(tasksIn(parseNote('Tasks.md', list, '')!).map(t => t.text)).toEqual(['a', 'extra task']);
   expect(lines(list).filter(line => line.fenced).map(line => line.text)).toEqual(['```', 'code', '```']);
+});
+
+test('a write immediately after verification does not get cached as our upload', async () => {
+  await put(ctx, 'a.md', 'before');
+  await setup();
+  await put(ctx, 'a.md', 'during');
+  const remote = new FolderRemote(remoteRoot, async step => {
+    if (step === 'remote publish') {
+      const file = path.join(remoteRoot, 'a.md');
+      await fs.writeFile(file, 'latest');
+      await fs.utimes(file, new Date(), new Date(Date.now() + 1000));
+    }
+  });
+  const sync = service({ target: target(), remote: () => remote });
+  expect((await sync.syncNow()).ok).toBe(true);
+  expect((await sync.syncNow()).ok).toBe(true);
+  expect(await text(ctx.root, 'a.md')).toBe('latest');
 });
 
 test('a change made elsewhere while a slower file still travels is seen by the next automatic run', async () => {

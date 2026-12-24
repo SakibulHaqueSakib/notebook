@@ -1,7 +1,7 @@
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { atomicWrite, deskStateDir, hashBytes, isMissing, readBytes, rename, safePath, validateRelative, publishTemp, writeStagingFile } from '../files';
+import { atomicWrite, deskStateDir, fileHint, hashBytes, isMissing, readBytes, rename, safePath, validateRelative, publishTemp, writeStagingFile } from '../files';
 import { ignoredPath } from '../../core/syncPlan';
 import type { Version } from '../../shared/types';
 
@@ -21,7 +21,7 @@ export interface Remote {
   read(rel: string): Promise<RemoteFile | null>;
   confirmMissing?(rel: string): Promise<boolean>;
   /** Preserve any replaced bytes before publishing. Return false if the expected version changed. */
-  replace(rel: string, bytes: Buffer, expected: RemoteFile | null): Promise<boolean>;
+  replace(rel: string, bytes: Buffer, expected: RemoteFile | null, verifiedHint?: (hint: string) => void): Promise<boolean>;
   remove(rel: string, expected: RemoteFile): Promise<boolean>;
 }
 
@@ -70,7 +70,6 @@ export function checkFileNames(names: string[]): void {
 }
 // Leave a thread free in Node's default four-thread pool for local work.
 export const FOLDER_BATCH_SIZE = 3;
-const fileHint = (stat: { size: number; mtimeMs: number }) => stat.size + ':' + stat.mtimeMs;
 export async function listFolder(root: string, allowClashes = false, hints?: Map<string, string>): Promise<string[]> {
   const rootStat = await fs.lstat(root);
   if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) throw new Error('Invalid storage folder');
@@ -257,8 +256,7 @@ export class FolderRemote implements Remote {
     }
     // The old version is safe under its original name or in the trash before
     // the record goes away. A writer still running either publishes or retries.
-    await this.finishTrash(staging, meta, true, moved);
-    await this.clearPending(staging);
+    await this.finishTrash(staging, meta, false, moved);
     return true;
   }
   async confirmMissing(rel: string): Promise<boolean> {
@@ -312,7 +310,7 @@ export class FolderRemote implements Remote {
     await this.finishTrash(claimed);
     await this.clearIfEmpty(claimed);
   }
-  private async moveToTrash(rel: string, expected: RemoteFile, staging: string, keepPending = false): Promise<boolean> {
+  private async stageOld(rel: string, expected: RemoteFile, staging: string): Promise<{ meta: Move; moved: RemoteFile } | null> {
     const stagePath = await safePath(this.root, staging + '/data');
     const meta: Move = { rel, expected: expected.version, at: new Date().toISOString() };
     await writeStagingFile(path.join(path.dirname(stagePath), 'move.json'), Buffer.from(JSON.stringify(meta)));
@@ -320,15 +318,17 @@ export class FolderRemote implements Remote {
     try { await rename(await safePath(this.root, rel), stagePath); }
     catch (error) {
       // A mount can complete the rename and still report a failure.
-      if (await readBytes(this.root, staging + '/data')) return this.finishTrash(staging, meta, keepPending);
+      const moved = await readBytes(this.root, staging + '/data');
+      if (moved) return { meta, moved };
       await this.clearPending(staging);
-      if (isMissing(error)) return false;
+      if (isMissing(error)) return null;
       throw error;
     }
     await this.afterStep?.('remote move to trash');
-    return this.finishTrash(staging, meta, keepPending);
+    const moved = await readBytes(this.root, staging + '/data');
+    return moved ? { meta, moved } : null;
   }
-  async replace(rel: string, bytes: Buffer, expected: RemoteFile | null): Promise<boolean> {
+  async replace(rel: string, bytes: Buffer, expected: RemoteFile | null, verified?: (hint: string) => void): Promise<boolean> {
     const destination = await safePath(this.root, rel);
     const hash = hashBytes(bytes);
     const temp = await this.stagingFile(destination);
@@ -340,17 +340,26 @@ export class FolderRemote implements Remote {
       if ((current?.version ?? null) !== (expected?.version ?? null)) return false;
       if (!expected && this.owner && rel.includes('/')) await fs.mkdir(path.dirname(destination), { recursive: true });
       const staging = expected ? '.notebook-trash/replace-' + this.token() : null;
-      if (staging && !await this.moveToTrash(rel, expected!, staging, true)) {
-        await this.restoreReplacement(staging);
+      const old = staging && expected ? await this.stageOld(rel, expected, staging) : null;
+      if (staging && !old) return false;
+      if (old && old.moved.version !== expected?.version) {
+        await this.restoreReplacement(staging!);
         return false;
       }
       try {
-        await publishTemp(temp, destination, bytes, async () => !await this.read(rel));
+        const hint = await publishTemp(temp, destination, bytes, async () => !await this.read(rel));
+        verified?.(hint);
       } catch {
-        if ((await this.read(rel))?.version !== hash) return false;
+        const published = await this.read(rel);
+        if (published?.version !== hash) {
+          if (staging && old) await this.finishTrash(staging, old.meta, !published, old.moved);
+          return false;
+        }
       }
       await this.afterStep?.('remote publish');
-      if (staging) await this.clearPending(staging);
+      // The old bytes were already durable in pending storage. Move them to
+      // their hash name after publication, while the new note can be read.
+      if (staging && old) await this.finishTrash(staging, old.meta, false, old.moved);
       return true;
     } finally { await fs.rm(temp, { force: true }); }
   }
@@ -358,7 +367,8 @@ export class FolderRemote implements Remote {
     const current = await this.read(rel);
     if (current?.version !== expected.version) return false;
     const staging = '.notebook-trash/pending-' + expected.version + '-' + this.token();
-    return await this.moveToTrash(rel, expected, staging) && !await this.read(rel);
+    const old = await this.stageOld(rel, expected, staging);
+    return !!old && await this.finishTrash(staging, old.meta, false, old.moved) && !await this.read(rel);
   }
 }
 

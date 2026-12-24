@@ -80,13 +80,16 @@ export async function safePath(root: string, rel: string): Promise<string> {
   }
   return current;
 }
-export async function readBytes(root: string, rel: string): Promise<{ bytes: Buffer; version: Version } | null> {
+export const fileHint = (stat: { size: number; mtimeMs: number }) => stat.size + ':' + stat.mtimeMs;
+export async function readBytes(root: string, rel: string, observedHint?: (hint: string) => void): Promise<{ bytes: Buffer; version: Version } | null> {
   const file = await safePath(root, rel);
   try {
     const handle = await fs.open(file, constants.O_RDONLY | (platform() === 'win32' ? 0 : constants.O_NOFOLLOW | constants.O_NONBLOCK));
     try {
-      if (!(await handle.stat()).isFile()) throw new Error('Not a file: ' + rel);
+      const stat = await handle.stat();
+      if (!stat.isFile()) throw new Error('Not a file: ' + rel);
       const bytes = await handle.readFile();
+      observedHint?.(fileHint(stat));
       return { bytes, version: hashBytes(bytes) };
     } finally { await handle.close(); }
   } catch (error) {
@@ -139,13 +142,16 @@ export async function atomicWrite(file: string, bytes: Buffer, guard?: () => Pro
     if (createOnly) await publishTemp(temp, file, bytes, guard);
     else {
       try { await rename(temp, file, guard); }
-      catch (error) { if (!await hasPublished(file, bytes)) throw error; }
-      if (!await hasPublished(file, bytes)) throw new Overtaken(file);
+      catch (error) { if (typeof await publishedHint(file, bytes) !== 'string') throw error; }
+      if (typeof await publishedHint(file, bytes) !== 'string') throw new Overtaken(file);
     }
   } finally { await fs.rm(temp, { force: true }); }
 }
-async function hasPublished(file: string, bytes: Buffer): Promise<boolean> {
-  return (await readBytes(path.dirname(file), path.basename(file)))?.version === hashBytes(bytes);
+// undefined means the name is free; null means it holds different bytes.
+async function publishedHint(file: string, bytes: Buffer): Promise<string | null | undefined> {
+  let hint: string | undefined;
+  const found = await readBytes(path.dirname(file), path.basename(file), value => { hint = value; });
+  return found ? found.version === hashBytes(bytes) ? hint : null : undefined;
 }
 /** A failed creation can leave its first part behind. Only that is removed: every word of it is in `bytes`. */
 async function dropPartial(file: string, bytes: Buffer): Promise<void> {
@@ -153,26 +159,29 @@ async function dropPartial(file: string, bytes: Buffer): Promise<void> {
   if (found && found.length < bytes.length && bytes.subarray(0, found.length).equals(found)) await fs.rm(file, { force: true });
 }
 /** Create `file`, and verify the actual result even if the mount reports an error after publication. */
-export async function publishTemp(temp: string, file: string, bytes: Buffer, guard?: () => Promise<boolean>): Promise<void> {
+export async function publishTemp(temp: string, file: string, bytes: Buffer, guard?: () => Promise<boolean>): Promise<string> {
   try { await fs.link(temp, file); }
   catch (error) {
-    if (await hasPublished(file, bytes)) return;
+    const found = await publishedHint(file, bytes);
+    if (typeof found === 'string') return found;
     const code = (error as NodeJS.ErrnoException).code || '';
     if (code === 'EEXIST') throw new FileChanged();
     if (!['ENOSYS', 'ENOTSUP', 'EOPNOTSUPP', 'EPERM', 'EXDEV'].includes(code)) {
       await dropPartial(file, bytes);
       throw error;
     }
-    if (guard && !await guard()) throw new FileChanged();
+    if (found === null) throw new FileChanged();
     try { await rename(temp, file, guard); }
     catch (error) {
-      if (!await hasPublished(file, bytes)) {
-        await dropPartial(file, bytes);
-        throw error;
-      }
+      const found = await publishedHint(file, bytes);
+      if (typeof found === 'string') return found;
+      await dropPartial(file, bytes);
+      throw error;
     }
   }
-  if (!await hasPublished(file, bytes)) throw new Overtaken(file);
+  const found = await publishedHint(file, bytes);
+  if (typeof found !== 'string') throw new Overtaken(file);
+  return found;
 }
 
 // Windows gives a start time only through PowerShell, a second for every save. There the owner of a
