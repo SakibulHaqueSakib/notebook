@@ -764,6 +764,7 @@ export interface Desk extends DraftDesk {
   previewCopy(file: string): Promise<Result<StoragePreview>>;
   bringCopy(file: string, folder: string | null): Promise<Result>;
   syncNow(): Promise<Result<SyncState>>;
+  checkEveryFile(): Promise<Result<SyncState>>;
   /** Go ahead with the removals a run stopped on. */
   approveRemovals(runId: string): Promise<Result<SyncState>>;
   listConflicts(): Promise<SyncConflict[]>;

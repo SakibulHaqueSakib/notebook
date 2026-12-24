@@ -812,6 +812,7 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
     saveCopy: async () => ok(null),
     previewCopy: async () => ok({ upload: 0, download: 5, differ: 1, remoteIsNew: false }),
     bringCopy: async (_file, folder) => { if (folder) setSettings({ folder }); return ok(null); },
+    checkEveryFile: async () => desk.syncNow(),
     syncNow: async () => {
       if (!settings.storage) return fail('notAllowed', 'Connect storage first.');
       lastSyncAt = new Date().toISOString();

@@ -15,6 +15,7 @@ export type { Remote, RemoteFile } from './remotes/folder';
 type Base = { deskId: string; remoteId: string; files: Record<string, Version>; hints?: Record<string, { hint: string; version: Version }>; lastFull?: number };
 /** Which version is where. Without the content: a whole desk of pictures does not fit in a phone's memory. */
 export type Snapshot = Map<string, RemoteFile>;
+const WEEK = 7 * 86_400_000;
 const NOTHING = Buffer.alloc(0);
 type Plan = { rel: string; local: RemoteFile | null; remote: RemoteFile | null; base: Version | null };
 /** A file changed after it was planned: its path is left for the next pass. */
@@ -167,12 +168,16 @@ export async function downloadDesk(remote: Remote, folder: string, copied?: Reco
         return file;
       });
       if (files.get('desk.json')?.version !== marker.version) return error('Storage desk changed.', 'changed');
-      const checked = await snapshot(await remote.list(), rel => readRemote(remote, rel));
+      const checkedNames = await remote.list();
+      const hints = copied ? undefined : await remote.hints?.(checkedNames);
+      const checked = await snapshot(checkedNames, rel => readRemote(remote, rel));
       if (checked.size !== files.size || [...files].some(([rel, file]) => checked.get(rel)?.version !== file.version) ||
           (await remote.identity?.() ?? remote.id) !== identity ||
           version(await readRemote(remote, 'desk.json')) !== marker.version) return error('Storage changed during download.', 'changed');
       const finalCtx = { root, deskId: id };
-      const base: Base = { deskId: id, remoteId: remote.id, files: Object.fromEntries([...files].filter(([rel]) => rel !== 'desk.json').map(([rel, file]) => [rel, file.version])), lastFull: Date.now() };
+      const base: Base = { deskId: id, remoteId: remote.id, files: Object.fromEntries([...files].filter(([rel]) => rel !== 'desk.json').map(([rel, file]) => [rel, file.version])), lastFull: Date.now(),
+        hints: hints && Object.fromEntries([...checked].filter(([rel]) => hints[rel] !== undefined)
+          .map(([rel, file]) => [rel, { hint: hints[rel]!, version: file.version }])) };
       if (!await emptyFolder(root)) return error('Choose an empty folder.', 'invalid');
       await fs.rmdir(root);
       await fs.rename(ctx.root, root);
@@ -283,7 +288,7 @@ export class SyncService {
     if (this.state.status === 'syncing') this.update({ progress: { completed, total, text: (phase === 'scan' ? 'Checking ' : 'Syncing ') + completed + ' of ' + total + ' files' } });
     this.options.onProgress?.(completed, total, phase);
   }
-  private async scan(remote: Remote, base?: Base, force = true, allowClashes = false): Promise<{ local: Snapshot; remote: Snapshot; clashing: Set<string>; clashes: [string, string][] }> {
+  private async scan(remote: Remote, base?: Base, force = true, allowClashes = false, marker?: RemoteFile): Promise<{ local: Snapshot; remote: Snapshot; clashing: Set<string>; clashes: [string, string][] }> {
     await this.verifySeparate(remote);
     const ctx = this.ctx;
     const names = await remote.list();
@@ -298,23 +303,23 @@ export class SyncService {
     const readableRemote = names.filter(rel => !clashing.has(rel));
     const readableLocal = localNames.filter(rel => !clashing.has(rel));
     const hints = await remote.hints?.(readableRemote);
-    const full = force || !base?.lastFull || Date.now() - base.lastFull >= 86_400_000;
+    const full = force;
     const local = ctx ? await snapshot(readableLocal, rel => readBytes(ctx.root, rel)) : new Map<string, RemoteFile>();
     const entries = await parallel(readableRemote, async rel => {
       const cached = base?.hints?.[rel];
       // Cached hashes are used only for planning. Changed paths are read before applying.
       if (!full && rel !== 'desk.json' && hints && cached && hints[rel] !== undefined && cached.hint === hints[rel] &&
-          cached.version === local.get(rel)?.version && cached.version === base?.files[rel]) {
+          cached.version === base?.files[rel]) {
         return [rel, { bytes: NOTHING, version: cached.version }] as const;
       }
-      const file = await readRemote(remote, rel);
+      const file = rel === 'desk.json' && marker ? marker : await readRemote(remote, rel);
       if (!file || hashBytes(file.bytes) !== file.version) throw new Error('Storage file changed during scan: ' + rel);
       return [rel, { ...file, bytes: NOTHING }] as const;
     }, (done, total) => this.progress(done, total, 'scan'));
     const remoteFiles = new Map<string, RemoteFile>(entries);
     if (!allowClashes) checkFileNames([...local.keys(), ...remoteFiles.keys()]);
     if (base) {
-      base.hints = hints && Object.fromEntries(entries.map(([rel, file]) => [rel, { hint: hints[rel]!, version: file.version }]));
+      base.hints = hints && Object.fromEntries(entries.filter(([rel]) => hints[rel] !== undefined).map(([rel, file]) => [rel, { hint: hints[rel]!, version: file.version }]));
       if (full) base.lastFull = Date.now();
     }
     return { local, remote: remoteFiles, clashing, clashes: pairs };
@@ -392,25 +397,26 @@ export class SyncService {
     if (!result.ok) this.update({ progress: undefined, status: offline ? 'offline' : 'error', problem: result.problem, removals: null });
     return result;
   }
-  async syncNow(force = true): Promise<Result<SyncState>> {
+  async syncNow(force = false, scheduled = false): Promise<Result<SyncState>> {
     if (!this.target) return error('Storage is not connected', 'invalid');
     if (this.running) return error('Sync is running', 'busy');
     this.running = true;
     try {
       const remote = this.remote(this.target);
-      return await withLock(this.context().deskId + '-sync', () => this.run(remote, force));
+      return await withLock(this.context().deskId + '-sync', () => this.run(remote, force, scheduled));
     } catch (cause) { return this.fail(cause); }
     finally { this.running = false; }
   }
-  private async run(remote: Remote, force = true): Promise<Result<SyncState>> {
+  private async run(remote: Remote, force = true, scheduled = false): Promise<Result<SyncState>> {
     const ctx = this.context();
     this.update({ status: 'syncing', problem: null, removals: null, progress: { completed: 0, total: 0, text: 'Syncing 0 of 0' } });
-    if (deskId(await readRemote(remote, 'desk.json')) !== ctx.deskId) throw new Error('Storage is missing or holds a different desk');
+    const marker = await readRemote(remote, 'desk.json');
+    if (!marker || deskId(marker) !== ctx.deskId) throw new Error('Storage is missing or holds a different desk');
     if (deskId(await readBytes(ctx.root, 'desk.json')) !== ctx.deskId) throw new Error('Local desk is missing');
     await this.verifySeparate(remote);
     await remote.recover?.();
     const base = await this.loadBase(remote);
-    const data = await this.scan(remote, base, force, !this.options.agreed);
+    const data = await this.scan(remote, base, force || (scheduled && Date.now() - (base.lastFull ?? 0) >= WEEK), !this.options.agreed, marker);
     if (this.options.agreed) Object.assign(base.files, await this.options.agreed(data.local, data.remote));
     const list = plans(data.local, data.remote, base, data.clashing).filter(p => !this.options.agreed || !['upload', 'removeRemote'].includes(action(p)));
     // A listing omission must never be interpreted as a deletion.
@@ -418,6 +424,7 @@ export class SyncService {
       if (await readRemote(remote, p.rel)) throw new Error('Storage listing missed ' + p.rel);
     });
     const removalPlans = list.filter(removes);
+    const work = list.filter(p => action(p) !== 'equal' || p.base !== version(p.local));
     // The many files of kept draft versions must not raise how much may go without asking.
     const signature = JSON.stringify(removalPlans.map(p => [p.rel, action(p), p.base, version(p.local), version(p.remote)]));
     if (removalPlans.length > removalLimit(list.filter(p => !p.rel.startsWith('Drafts/versions/')).length) && this.approval !== signature) {
@@ -431,24 +438,23 @@ export class SyncService {
     // Independent paths use a small batch so a slow mount can make progress on
     // other files. Process conflicts alone because they can create a second path.
     let index = 0;
-    this.progress(0, list.length, 'apply');
-    while (index < list.length) {
+    while (index < work.length) {
       const batch: Plan[] = [];
       do {
-        const p = list[index]!;
+        const p = work[index]!;
         if (batch.length && action(p) === 'conflict') break;
         index++;
-        if (action(p) === 'equal' && p.base === version(p.local)) continue;
         batch.push(p);
         if (action(p) === 'conflict') break;
-      } while (index < list.length && batch.length < AT_ONCE);
+      } while (index < work.length && batch.length < AT_ONCE);
+      this.progress(index - batch.length, work.length, 'apply');
       if (batch.length) {
         const localFiles = await withLock(ctx.deskId, () => Promise.all(batch.map(p => readBytes(ctx.root, p.rel))));
         // Hints of our own uploads, asked at once: after the whole group they could name what another computer wrote meanwhile.
         const sent = new Map<string, string>();
         const results = await Promise.allSettled(batch.map(async (p, i) => {
           const local = localFiles[i]!;
-          const other = await readRemote(remote, p.rel);
+          const other = remote instanceof FolderRemote && action(p) === 'upload' ? p.remote : await readRemote(remote, p.rel);
           if (version(local) !== version(p.local) || version(other) !== version(p.remote)) return undefined;
           p.local = local;
           p.remote = other;
@@ -485,7 +491,7 @@ export class SyncService {
         const failure = results.find(result => result.status === 'rejected');
         if (failure) throw failure.reason;
       }
-      this.progress(index, list.length, 'apply');
+      this.progress(index, work.length, 'apply');
     }
     await withLock(ctx.deskId, () => this.saveBase(base));
     const conflicts = (await this.listConflicts()).length;
@@ -662,7 +668,7 @@ export class SyncService {
   start(alreadySynced = false): void {
     if (this.options.manual || this.timer) return;
     if (this.target && !alreadySynced) void this.syncNow(false);
-    this.timer = setInterval(() => { if (this.target) void this.syncNow(false); }, 600_000);
+    this.timer = setInterval(() => { if (this.target) void this.syncNow(false, true); }, 600_000);
     this.timer.unref();
     if (alreadySynced && this.changesDuringConnection) this.localChanged();
     this.changesDuringConnection = false;

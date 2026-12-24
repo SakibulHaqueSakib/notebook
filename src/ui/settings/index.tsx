@@ -93,6 +93,11 @@ function Storage({ settings, sync }: { settings: WorkspaceSettings; sync: SyncSt
           <StoragePicker settings={settings} mode="connect" />
         </div>
       )}
+      {storage && (
+        <Row label="Check every file" help="Use this if a change in storage did not come through.">
+          <Button disabled={sync.status === 'syncing'} onClick={() => void desk.checkEveryFile().then(report)}>Check every file</Button>
+        </Row>
+      )}
       {sync.problem && <ErrorLine>{sync.problem.message}</ErrorLine>}
       {removals && (
         <div className="conflict-box" role="alert">

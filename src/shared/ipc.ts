@@ -204,6 +204,7 @@ export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
   previewCopy: z.tuple([id]),
   bringCopy: z.tuple([id, id.nullable()]),
   syncNow: nothing,
+  checkEveryFile: nothing,
   approveRemovals: z.tuple([id]),
   listConflicts: nothing,
   resolveConflict: z.tuple([id, z.enum(['original', 'copy', 'both']), str.nullable(), str]),

@@ -990,6 +990,9 @@ export function createDesk({ who, oneDrive, googleDrive }: { who: 'user' | 'agen
       if (who === 'agent' && (await readSettings()).storage?.kind === 'onedrive') return fail('notAllowed', 'Sync OneDrive in the app.');
       return (await syncService()).syncNow();
     },
+    async checkEveryFile() {
+      return who === 'agent' ? fail('notAllowed', 'Check every file in the app.') : (await syncService()).syncNow(true);
+    },
     async approveRemovals(id) { return who==='agent' ? fail('notAllowed','Only the user can approve removals.') : (await syncService()).approveRemovals(id); },
     async listConflicts() { return (await syncService()).listConflicts(); },
     async resolveConflict(id,choice,version,copyVersion) { return who==='agent' ? fail('notAllowed','Only the user can resolve conflicts.') : (await syncService()).resolveConflict(id,choice,version,copyVersion); },

@@ -192,7 +192,23 @@ test('a save does not wait while remote publication hangs', async () => {
   expect((await sync.syncNow()).ok).toBe(true);
 });
 
-test('automatic runs skip unchanged bytes; manual and daily runs hash even unchanged hints', async () => {
+test('Sync reads only three changed paths and the marker on a 265-file desk', async () => {
+  for (let i = 0; i < 265; i++) await put(ctx, 'note-' + i + '.md', 'invented');
+  await setup();
+  const remote = new FolderRemote(remoteRoot);
+  const read = vi.spyOn(remote, 'read');
+  await put(ctx, 'note-0.md', 'local revision');
+  await put(ctx, 'note-1.md', 'local revision');
+  const changed = path.join(remoteRoot, 'note-2.md');
+  await fs.writeFile(changed, 'remotely'); // Same size, newer date.
+  await fs.utimes(changed, new Date(), new Date(Date.now() + 1000));
+  const sync = service({ target: target(), remote: () => remote });
+  expect((await sync.syncNow()).ok).toBe(true);
+  expect([...new Set(read.mock.calls.map(([rel]) => rel).filter(rel => !rel.startsWith('.notebook-trash/')))].sort()).toEqual(['desk.json', 'note-0.md', 'note-1.md', 'note-2.md']);
+  expect(await text(ctx.root, 'note-2.md')).toBe('remotely');
+});
+
+test('quick runs skip unchanged bytes; explicit and weekly checks hash even unchanged hints', async () => {
   await put(ctx, 'a.md', 'one');
   await setup();
   const remote = new FolderRemote(remoteRoot);
@@ -200,7 +216,7 @@ test('automatic runs skip unchanged bytes; manual and daily runs hash even uncha
   const sync = service({ target: target(), remote: () => remote });
   read.mockClear();
   expect((await sync.syncNow(false)).ok).toBe(true);
-  expect(read.mock.calls.map(([rel]) => rel)).toEqual(['desk.json', 'desk.json']);
+  expect(read.mock.calls.map(([rel]) => rel)).toEqual(['desk.json']);
   const file = path.join(remoteRoot, 'a.md');
   const original = await fs.stat(file);
   const hints = await remote.hints(['a.md', 'desk.json']);
@@ -210,13 +226,13 @@ test('automatic runs skip unchanged bytes; manual and daily runs hash even uncha
   vi.spyOn(remote, 'hints').mockResolvedValue(hints);
   expect((await sync.syncNow(false)).ok).toBe(true);
   expect((await readBytes(ctx.root, 'a.md'))?.bytes.toString()).toBe('one');
-  expect((await sync.syncNow()).ok).toBe(true);
+  expect((await sync.syncNow(true)).ok).toBe(true);
   expect((await readBytes(ctx.root, 'a.md'))?.bytes.toString()).toBe('two');
   await fs.writeFile(file, 'new');
   const now = Date.now;
-  vi.spyOn(Date, 'now').mockImplementation(() => now() + 86_400_001);
+  vi.spyOn(Date, 'now').mockImplementation(() => now() + 7 * 86_400_000 + 1);
   try {
-    expect((await sync.syncNow(false)).ok).toBe(true);
+    expect((await sync.syncNow(false, true)).ok).toBe(true);
     expect((await readBytes(ctx.root, 'a.md'))?.bytes.toString()).toBe('new');
   } finally { vi.restoreAllMocks(); }
 });
