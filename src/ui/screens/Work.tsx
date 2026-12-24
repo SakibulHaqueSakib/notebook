@@ -20,10 +20,12 @@ import {
   TwinMark,
   useApp,
   useData,
+  WorkTags,
   type FieldName,
 } from '../parts';
 import { choices, useNewArea, useRowMenu } from './actions';
 import { NoteEditor, NoteMenu, NoteTasks } from './NoteParts';
+import { BelongsToWork } from './WorkParts';
 
 const load = (desk: Desk) => desk.listWork();
 
@@ -110,6 +112,7 @@ function Card({
       <div className="work-slip-meta">
         {item.area && <Tag>{item.area}</Tag>}
         <TwinMark of={item} />
+        <WorkTags id={item.id} />
         {item.openTasks + item.doneTasks > 0 && (
           <span className="num">
             {item.doneTasks} / {item.openTasks + item.doneTasks} tasks
@@ -222,6 +225,7 @@ function Detail({ item }: { item: WorkItem }) {
         {field('title', 'Title', item.title, 'editor-title-input')}
         <NoteMenu kind="work" note={item} />
       </div>
+      <WorkTags id={item.id} />
       <div className="props-strip">
         <div className="prop-field">
           <span className="prop-label">Status</span>
@@ -254,6 +258,7 @@ function Detail({ item }: { item: WorkItem }) {
       </div>
       <NoteEditor kind="work" note={item} />
       <NoteTasks noteId={item.id} />
+      <BelongsToWork item={item} />
     </div>
   );
 }

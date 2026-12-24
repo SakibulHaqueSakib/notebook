@@ -1,7 +1,7 @@
 /** A list of notes beside the open one. */
 import { useState, type ReactNode } from 'react';
 import type { NoteId, Twin } from '../../shared/types';
-import { Button, Empty, ErrorLine, List, Loading, MenuButton, onPhone, plural, Screen, Splitter, TwinMark, useApp, usePane } from '../parts';
+import { Button, Empty, ErrorLine, List, Loading, MenuButton, onPhone, plural, Screen, Splitter, TwinMark, useApp, usePane, WorkTags } from '../parts';
 import { useNewArea, useRowMenu } from './actions';
 
 const KIND = { thoughts: 'thought', meetings: 'meeting' } as const;
@@ -22,6 +22,7 @@ function Row({ screen, item, open, meta }: { screen: keyof typeof KIND; item: { 
         <span className="note-list-meta num">{meta}</span>
         <TwinMark of={item} />
       </button>
+      <WorkTags id={item.id} />
       <MenuButton name={item.title} menu={menu} />
       {menu.menu}
       {dialog}

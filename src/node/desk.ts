@@ -825,8 +825,8 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange, trash }: 
           const r = await patch(ctx, to, { links: on ? [...entries, wanted.slice('link:'.length)] : entries.filter(e => !same(e)) });
           if (!r.ok) return r;
         }
-        if (!on && named) {
-          const r = await patch(ctx, draft!, { work: '' });
+        if (!on && draft && named) {
+          const r = await patch(ctx, draft, { work: '' });
           if (!r.ok) return r;
         }
         return ok(null);

@@ -884,6 +884,72 @@ a:hover {
   background: transparent;
 }
 
+/* What belongs to a work item: the chip with its title, and the list on its page. */
+.work-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.work-tag .kind-icon,
+.work-tag .kind-icon .icon {
+  width: 12px;
+  height: 12px;
+}
+
+.work-tags > .work-tag {
+  max-width: 100%;
+}
+
+/* Under a row that is a button of its own. */
+.has-menu > .work-tags {
+  padding: 0 var(--space-3) var(--space-1);
+}
+
+.today-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.today-row > .list-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.work-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+  padding: var(--space-1) 0;
+  list-style: none;
+}
+
+.work-chips .source-name {
+  max-width: 40ch;
+}
+
+.work-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+}
+
+.work-choice-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.work-choices + .add-line {
+  margin-top: var(--space-3);
+}
+
 .link-menu:popover-open {
   display: flex;
   flex-direction: column;

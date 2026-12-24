@@ -21,6 +21,8 @@ import {
   StatusMark,
   Tag,
   TaskRow,
+  WorkTags,
+  AddToWork,
   useApp,
   useData,
   usePane,
@@ -186,6 +188,7 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
   const notesHeight = usePane('paper:notesHeight', { mode: 'px', defaultSize: 260, min: 140, max: 720 });
   const [tab, setTab] = useState<Tab>(() => (localStorage.getItem('paperTab') === 'notes' ? 'notes' : 'highlights'));
   const [noDocling, setNoDocling] = useState(false);
+  const [filing, setFiling] = useState(false);
   const wantsFullText = !onPhone && data?.page?.paper.aiFullText === 'wanted';
   useEffect(() => {
     if (wantsFullText) void desk.doclingStatus().then((status) => setNoDocling(!status.installed));
@@ -235,7 +238,14 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
           {fromZotero && !onPhone && <CheckZotero quiet />}
           {fromZotero && <ImportButton paperRef={paperRef} hasNotes={paper.hasNotes} small={false} />}
           <ZoteroButton text link={paper.zoteroLink} />
-          {paper.id && <NoteMenu kind="paper" note={{ id: paper.id, title: paper.title }} drafts={[currentDraftKey(draftId)]} />}
+          {paper.id ? (
+            <NoteMenu kind="paper" note={{ id: paper.id, title: paper.title }} drafts={[currentDraftKey(draftId)]} />
+          ) : (
+            <Button variant="ghost" onClick={() => setFiling(true)}>
+              Add to work…
+            </Button>
+          )}
+          {filing && <AddToWork item={paper.id ? { note: paper.id } : { paper: paperRef }} onClose={() => setFiling(false)} />}
         </div>
       </header>
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
@@ -252,6 +262,7 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
           <div className="paper-controls-row">
             <StatusPicker paperRef={paperRef} status={paper.status} title={paper.title} />
             <Tags page={page} paperRef={paperRef} />
+            <WorkTags id={paper.id} />
           </div>
         </div>
         <section className="sheet paper-ai" data-kind="ailog" aria-label="For AI">
@@ -328,7 +339,7 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
               {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
               <ul className="rows" data-list onKeyDown={arrowList}>
                 {page.tasks.map((task) => (
-                  <li key={`${task.ref.line}:${task.ref.text}`}>
+                  <li key={`${task.ref.line}:${task.text}`}>
                     <TaskRow task={task} source={false} staysWhenDone />
                   </li>
                 ))}

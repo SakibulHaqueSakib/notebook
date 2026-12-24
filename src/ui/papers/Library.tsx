@@ -1,7 +1,7 @@
 /** The tree, and next to it the papers on your desk or in one collection. */
 import { useCallback, useState, type ReactNode } from 'react';
 import type { Desk, NoteId, PaperCard, PaperRef, PaperStatus, Twin, ZoteroPaper, ZoteroRef } from '../../shared/types';
-import { Button, Empty, ErrorLine, Loading, MenuButton, onPhone, plural, report, Screen, Segmented, Splitter, StageGlyph, STATUS_LABEL, Tag, TwinMark, useApp, useData, usePane } from '../parts';
+import { Button, Empty, ErrorLine, Loading, MenuButton, onPhone, plural, report, Screen, Segmented, Splitter, StageGlyph, STATUS_LABEL, Tag, TwinMark, useApp, useData, usePane, WorkTags } from '../parts';
 import { choices, myNotesDraft, useNewArea, useRowMenu } from '../screens/actions';
 import { CheckZotero, ImportButton, StatusPicker, ZoteroButton } from './bits';
 import { collectionId, Tree } from './Tree';
@@ -126,6 +126,7 @@ function Row({ item, mine }: { item: Item; mine: boolean }) {
             <Tag key={tag} hash>{tag}</Tag>
           ))}
           <TwinMark of={item} />
+          <WorkTags id={item.id} />
         </div>
       </div>
       <div className="paper-row-actions">

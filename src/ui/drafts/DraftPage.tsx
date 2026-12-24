@@ -23,6 +23,7 @@ import {
   shortDate,
   Splitter,
   TaskRow,
+  WorkTags,
   useApp,
   useData,
   usePane,
@@ -181,6 +182,7 @@ function Head({ page, work }: { page: DraftPage; work: WorkItem[] }) {
         <Field {...noteDraft(desk, 'draft', draft.id, draft.title, 'title')} label="Title" value={draft.title} className="editor-title-input" />
         <NoteMenu kind="draft" note={draft} />
       </div>
+      <WorkTags id={draft.id} also={draft.work} />
       <details className="draft-details">
         <summary className="draft-details-summary">
           <span className="draft-details-text">{summary}</span>

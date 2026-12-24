@@ -1,8 +1,8 @@
 /** The files and notes a task links to: chips, the box that adds one, and the read-only view of a file. */
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { linkName, writeLink } from '../../core/links';
-import type { Desk, LinkedFile, Note, TaskLink } from '../../shared/types';
-import { Button, ErrorLine, Icon, Loading } from './bits';
+import type { Desk, LinkedFile, Note, NoteId, Task, TaskLink } from '../../shared/types';
+import { Button, ErrorLine, Icon, KindIcon, Loading } from './bits';
 import { noteRoute, useApp } from './context';
 import { copyText, report, useData } from './data';
 import { Dialog } from './Dialog';
@@ -32,12 +32,12 @@ function useLinked(file: string) {
 }
 
 /** A chip with its menu. The menu closes on any choice. */
-function Chip({ label, title, name, items }: { label: string; title: string; name: string; items: [string, () => void][] }) {
+function Chip({ label, title, name, items, work }: { label: string; title: string; name: string; items: [string, () => void][]; work?: boolean }) {
   const menu = useId();
   return (
     <>
-      <button type="button" className="link-chip" title={title} aria-label={label} popoverTarget={menu}>
-        <Icon name="link" small />
+      <button type="button" className={work ? 'link-chip work-tag' : 'link-chip'} title={title} aria-label={label} popoverTarget={menu}>
+        {work ? <KindIcon name="work" /> : <Icon name="link" small />}
         <span className="source-name">{name}</span>
       </button>
       <div id={menu} popover="auto" className="menu-popover link-menu">
@@ -51,7 +51,7 @@ function Chip({ label, title, name, items }: { label: string; title: string; nam
   );
 }
 
-function FileChip({ link, onRemove }: { link: { file: string; line: number | null }; onRemove: () => void }) {
+export function FileChip({ link, onRemove, removeLabel = 'Remove link' }: { link: { file: string; line: number | null }; onRemove: () => void; removeLabel?: string }) {
   const { shell } = useApp();
   const state = useLinked(link.file);
   const [viewing, setViewing] = useState(false);
@@ -64,7 +64,7 @@ function FileChip({ link, onRemove }: { link: { file: string; line: number | nul
     ...(state?.open ? [['Open', open] as [string, () => void]] : []),
     ...(state?.path ? [['Show in folder', () => void shell.openFile(link.file, 'show').then(report)] as [string, () => void]] : []),
     ['Copy path', () => copyText(state?.path ?? link.file)],
-    ['Remove link', onRemove],
+    [removeLabel, onRemove],
   ];
 
   return (
@@ -90,7 +90,7 @@ function FileChip({ link, onRemove }: { link: { file: string; line: number | nul
   );
 }
 
-function NoteChip({ id, onRemove }: { id: string; onRemove: () => void }) {
+export function NoteChip({ id, onRemove, removeLabel = 'Remove link' }: { id: string; onRemove: () => void; removeLabel?: string }) {
   const { desk, go } = useApp();
   const [note, setNote] = useState<Note | null>();
   useEffect(() => {
@@ -107,9 +107,10 @@ function NoteChip({ id, onRemove }: { id: string; onRemove: () => void }) {
         label={`Linked note ${name}`}
         title={name}
         name={name}
+        work={note?.kind === 'work'}
         items={[
           ...(note ? [['Open', () => go(noteRoute(note.kind, note.id, note.paperId))] as [string, () => void]] : []),
-          ['Remove link', onRemove],
+          [removeLabel, onRemove],
         ]}
       />
     </span>
@@ -133,56 +134,96 @@ export function TaskLinks({ links, onChange }: { links: TaskLink[]; onChange: (l
 
 const KINDS: Partial<Record<Note['kind'], string>> = { paper: 'Paper', draft: 'Draft', work: 'Work', meeting: 'Meeting', thought: 'Thought' };
 
+/** For a work item: the box stays open for more, finds open tasks too, and leaves out what belongs. */
+export interface Adding {
+  /** Open tasks that do not belong yet. */
+  tasks: Task[];
+  addTask: (task: Task) => void;
+  has: (id: NoteId) => boolean;
+}
+
 /** Choose a file of this computer, or search for something on the desk. */
-export function LinkDialog({ onLink, onClose }: { onLink: (link: TaskLink) => void; onClose: () => void }) {
+export function LinkDialog({ onLink, onClose, adding }: { onLink: (link: TaskLink) => void; onClose: () => void; adding?: Adding }) {
   const { shell } = useApp();
   const [line, setLine] = useState('');
   const [query, setQuery] = useState('');
+  const [added, setAdded] = useState('');
+  const search = useRef<HTMLInputElement>(null);
   const found = useData(useCallback((d: Desk) => d.search(query), [query])).data;
-  const hits = (found ?? []).filter((hit) => KINDS[hit.kind]).slice(0, 8);
+  const hits = (found ?? []).filter((hit) => KINDS[hit.kind] && !adding?.has(hit.id)).slice(0, 8);
+  const needle = query.trim().toLowerCase();
+  const tasks = needle ? (adding?.tasks ?? []).filter((task) => task.text.toLowerCase().includes(needle)).slice(0, 8) : [];
+  const title = adding ? 'Add to this work' : 'Link to this task';
 
-  const add = (link: TaskLink) => {
-    onClose();
+  /** The box stays: say what was taken, and go back to the search, as the pressed row leaves. */
+  const taken = (name: string) => {
+    setAdded(`Added “${name}”.`);
+    search.current?.focus();
+  };
+  const add = (link: TaskLink, name: string) => {
+    if (adding) taken(name);
+    else onClose();
     onLink(link);
   };
   const choose = async () => {
     const file = await shell.pickFile();
-    if (file) add({ file, line: Number(line) > 0 ? Math.floor(Number(line)) : null });
+    const at = Number(line) > 0 ? Math.floor(Number(line)) : null;
+    if (file) add({ file, line: at }, linkName(file));
   };
 
   return (
-    <Dialog label="Link to this task" onClose={onClose}>
+    <Dialog label={title} onClose={onClose}>
       <div className="modal-header">
-        <h2 className="modal-title">Link to this task</h2>
+        <h2 className="modal-title">{title}</h2>
       </div>
       <div className="modal-body">
         {!onPhone && (
           <div className="link-pick">
-            <Button variant="primary" icon="folder" data-autofocus onClick={() => void choose()}>
+            <Button variant="primary" icon="folder" data-autofocus={!adding || undefined} onClick={() => void choose()}>
               Choose a file…
             </Button>
             <input type="number" min={1} className="input edit-line num" aria-label="Line (optional)" placeholder="Line" value={line} onChange={(e) => setLine(e.target.value)} />
           </div>
         )}
         <label>
-          <span className="field-label">Or a paper, draft, work item or note</span>
-          <input type="search" className="input" value={query} data-autofocus={onPhone || undefined} onChange={(e) => setQuery(e.target.value)} />
+          <span className="field-label">{adding ? 'Or a task, paper, draft, work item or note' : 'Or a paper, draft, work item or note'}</span>
+          <input ref={search} type="search" className="input" value={query} data-autofocus={onPhone || !!adding || undefined} onChange={(e) => setQuery(e.target.value)} />
         </label>
         <ul className="rows link-hits">
+          {tasks.map((task) => (
+            <li key={`${task.ref.noteId}:${task.ref.line}`}>
+              <button
+                type="button"
+                className="list-row"
+                onClick={() => {
+                  taken(task.text);
+                  adding!.addTask(task);
+                }}
+              >
+                <span className="list-row-title">{task.text}</span>
+                <span className="section-meta">{task.source.kind === 'loose' ? 'Task' : `Task · ${task.source.title}`}</span>
+              </button>
+            </li>
+          ))}
           {hits.map((hit) => (
             <li key={hit.id}>
-              <button type="button" className="list-row" onClick={() => add({ note: hit.id })}>
+              <button type="button" className="list-row" onClick={() => add({ note: hit.id }, hit.title)}>
                 <span className="list-row-title">{hit.title}</span>
                 <span className="section-meta">{KINDS[hit.kind]}</span>
               </button>
             </li>
           ))}
         </ul>
-        {query.trim() && !hits.length && <p className="empty-line">Nothing found.</p>}
+        {needle && !hits.length && !tasks.length && <p className="empty-line">Nothing found.</p>}
+        {adding && (
+          <p className="update-line" role="status">
+            {added}
+          </p>
+        )}
       </div>
       <div className="modal-footer">
         <span />
-        <Button onClick={onClose}>Cancel</Button>
+        <Button onClick={onClose}>{adding ? 'Done' : 'Cancel'}</Button>
       </div>
     </Dialog>
   );

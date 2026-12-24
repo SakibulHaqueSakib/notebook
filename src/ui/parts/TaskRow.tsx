@@ -9,9 +9,10 @@ import { Dialog } from './Dialog';
 import { flushAll } from './drafts';
 import { shortDate, today } from './format';
 import { focusRow } from './keys';
-import { MenuButton, useMenu } from './Menu';
+import { MenuButton, useMenu, type MenuItem } from './Menu';
 import { onPhone } from './phone';
 import { LinkDialog, TaskLinks } from './TaskLinks';
+import { AddToWork } from './WorkTags';
 
 export const SOURCE_LABEL: Record<TaskSourceKind, string> = {
   loose: 'No note',
@@ -47,11 +48,14 @@ export function TaskRow({
   date = 'input',
   source = true,
   staysWhenDone = false,
+  extra = [],
 }: {
   task: Task;
   date?: 'input' | 'label';
   source?: boolean;
   staysWhenDone?: boolean;
+  /** More for the menu of this row. */
+  extra?: MenuItem[];
 }) {
   const { desk, go, quickAdd } = useApp();
   const [dating, setDating] = useState(false);
@@ -77,6 +81,7 @@ export function TaskRow({
   };
 
   const [linking, setLinking] = useState(false);
+  const [filing, setFiling] = useState(false);
   const [dropping, setDropping] = useState(false);
   const setLinks = async (links: TaskLink[]) => {
     await flushAll();
@@ -104,6 +109,8 @@ export function TaskRow({
   const menu = useMenu(`Actions for ${task.text}`, [
     { label: 'Link a file…', run: () => setLinking(true) },
     { label: 'Set a date…', run: () => setDating(true) },
+    { label: 'Add to work…', run: () => setFiling(true) },
+    ...extra,
     ...(source && route ? [{ label: 'Go to its note', run: () => go(route) }] : []),
     { line: '' },
     { label: 'New task', icon: 'tasks', run: () => quickAdd('task') },
@@ -166,6 +173,7 @@ export function TaskRow({
       {task.links && <TaskLinks links={task.links} onChange={(links) => void setLinks(links)} />}
       {linking && <LinkDialog onClose={() => setLinking(false)} onLink={(link) => void setLinks([...(task.links ?? []), link])} />}
       {menu.menu}
+      {filing && <AddToWork item={{ task }} onClose={() => setFiling(false)} />}
       {dating && (
         <Dialog label="Set a date" onClose={() => setDating(false)}>
           <div className="modal-header">

@@ -1,5 +1,5 @@
 import type { Desk, Meeting } from '../../shared/types';
-import { DateInput, Field, noteDraft, report, shortDate, today, useApp, useData } from '../parts';
+import { DateInput, Field, noteDraft, report, shortDate, today, useApp, useData, WorkTags } from '../parts';
 import { NoteList } from './NoteList';
 import { NoteEditor, NoteMenu, NoteTasks } from './NoteParts';
 
@@ -40,6 +40,7 @@ export function Meetings() {
             />
             <NoteMenu kind="meeting" note={meeting} />
           </div>
+          <WorkTags id={meeting.id} />
           <div className="props-strip">
             <div className="prop-field">
               <span className="prop-label">Date</span>

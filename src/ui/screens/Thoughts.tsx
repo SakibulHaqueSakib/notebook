@@ -1,5 +1,5 @@
 import type { Desk } from '../../shared/types';
-import { Field, noteDraft, shortDate, useApp, useData } from '../parts';
+import { Field, noteDraft, shortDate, useApp, useData, WorkTags } from '../parts';
 import { NoteList } from './NoteList';
 import { NoteEditor, NoteMenu, NoteTasks } from './NoteParts';
 
@@ -30,6 +30,7 @@ export function Thoughts() {
             />
             <NoteMenu kind="thought" note={thought} />
           </div>
+          <WorkTags id={thought.id} />
           <NoteEditor kind="thought" note={thought} />
           <NoteTasks noteId={thought.id} />
         </div>

@@ -2,6 +2,7 @@
 import { useCallback, useState } from 'react';
 import type { Desk, NoteId } from '../../shared/types';
 import {
+  AddToWork,
   Editor,
   List,
   noteDraft,
@@ -24,12 +25,14 @@ export function NoteMenu({
   drafts,
 }: {
   kind: MenuKind;
-  note: { id: NoteId; title: string };
+  note: { id: NoteId; title: string; work?: NoteId };
   /** The paper page's own text; the others are worked out. */
   drafts?: string[];
 }) {
   const actions = useNoteActions(kind, note, { open: true, drafts });
-  const menu = useMenu('More', [actions.older, { line: '' }, actions.remove], SCREEN[kind]);
+  const [filing, setFiling] = useState(false);
+  const add = kind === 'work' ? [] : [{ label: 'Add to work…', run: () => setFiling(true) }];
+  const menu = useMenu('More', [...add, actions.older, { line: '' }, actions.remove], SCREEN[kind]);
   return (
     <div className="note-menu">
       <button type="button" className="btn btn-ghost btn-sm" aria-haspopup="menu" aria-expanded={menu.open} onClick={menu.toggle}>
@@ -37,6 +40,7 @@ export function NoteMenu({
       </button>
       {menu.menu}
       {actions.dialog}
+      {filing && <AddToWork item={{ note: note.id, also: note.work }} onClose={() => setFiling(false)} />}
     </div>
   );
 }

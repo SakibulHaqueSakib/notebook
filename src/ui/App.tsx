@@ -18,6 +18,7 @@ import {
   Splitter,
   useApp,
   useData,
+  WorkProvider,
   useNotice,
   useNoticeAction,
   usePane,
@@ -138,7 +139,9 @@ function Frame() {
         <Banners />
         <Guard key={route.screen}>
           <Suspense fallback={<Loading />}>
-            <Current />
+            <WorkProvider>
+              <Current />
+            </WorkProvider>
           </Suspense>
         </Guard>
       </main>

@@ -1,7 +1,8 @@
 /** What the menus on rows and in the left bar can do with a note: delete, rename, make a new one. */
 import { useCallback, useState, type ReactNode } from 'react';
-import type { Desk, NoteId, Result, ZoteroRef } from '../../shared/types';
+import type { Desk, NoteId, PaperRef, Result, ZoteroRef } from '../../shared/types';
 import {
+  AddToWork,
   Button,
   currentDraftKey,
   Dialog,
@@ -196,12 +197,14 @@ export const choices = <T extends string>(heading: string, options: readonly (re
 /** The menu of one row. Put `menu.onContextMenu` on the row, and `menu.menu` and `dialog` in it. */
 export function useRowMenu(
   kind: MenuKind,
-  note: { id: NoteId | null | undefined; title: string },
+  /** `work`: a draft's own work item. `ref`: how a paper with no file yet is named. */
+  note: { id: NoteId | null | undefined; title: string; work?: NoteId; ref?: PaperRef },
   { open = false, extra = [], drafts }: { open?: boolean; extra?: MenuItem[]; drafts?: string[] } = {},
 ) {
   const { go } = useApp();
   const make = useNew();
   const actions = useNoteActions(kind, { id: note.id ?? '', title: note.title }, { open, drafts: drafts?.map(currentDraftKey) });
+  const [filing, setFiling] = useState(false);
   const rename = async () => {
     await flushAll();
     go(noteRoute(kind, note.id!));
@@ -210,12 +213,19 @@ export function useRowMenu(
   const items: MenuItem[] = [
     ...(kind === 'paper' ? [] : [{ label: 'Rename', run: () => void rename() }]),
     ...extra,
+    ...(kind === 'work' ? [] : [{ label: 'Add to work…', run: () => setFiling(true) }]),
     // A paper that is only in Zotero has no file of its own yet.
     ...(note.id ? [actions.older, { line: '' }] : []),
     ...(kind === 'paper' && onPhone ? [] : [{ label: NEW_LABEL[kind], icon: SCREEN[kind], run: () => void make(kind) }]),
     ...(note.id ? [actions.remove] : []),
   ];
-  return { menu: useMenu(`Actions for ${note.title}`, items, SCREEN[kind]), dialog: actions.dialog };
+  const dialog = (
+    <>
+      {actions.dialog}
+      {filing && <AddToWork item={note.id ? { note: note.id, also: note.work } : { paper: note.ref! }} onClose={() => setFiling(false)} />}
+    </>
+  );
+  return { menu: useMenu(`Actions for ${note.title}`, items, SCREEN[kind]), dialog };
 }
 
 /** A right click on the empty part of a list: `onContextMenu` goes on the list's own element. */

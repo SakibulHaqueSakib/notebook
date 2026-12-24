@@ -1,6 +1,6 @@
 /** The user's own papers and reports: a list by status, and a page for each. */
 import type { Desk, DraftNote } from '../../shared/types';
-import { Button, DueLabel, ErrorLine, List, Loading, MenuButton, onPhone, plural, report, Screen, SectionHead, StageGlyph, Tag, TwinMark, useApp, useData } from '../parts';
+import { Button, DueLabel, ErrorLine, List, Loading, MenuButton, onPhone, plural, report, Screen, SectionHead, StageGlyph, Tag, TwinMark, useApp, useData, WorkTags } from '../parts';
 import { choices, useNewArea, useRowMenu } from '../screens/actions';
 import { DraftPageView } from './DraftPage';
 import './drafts.css';
@@ -31,6 +31,7 @@ function Row({ draft }: { draft: DraftNote }) {
           <DueLabel due={draft.due} />
         </span>
       </button>
+      <WorkTags id={draft.id} also={draft.work} />
       <MenuButton name={draft.title} menu={menu} />
       {menu.menu}
       {dialog}

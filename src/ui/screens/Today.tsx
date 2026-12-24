@@ -23,6 +23,7 @@ import {
   useApp,
   useData,
   usePane,
+  WorkTags,
   type IconName,
   type Route,
 } from '../parts';
@@ -41,10 +42,11 @@ const load = async (desk: Desk) => {
   return { overview, broken, undated, anyPapers: papers.length > 0, nothingYet: shown.every((list) => !list.length) };
 };
 
-function Row({ title, sub, right, to, icon }: { icon?: IconName; title: string; sub?: ReactNode; right?: ReactNode; to: Route }) {
+/** `tag`: the id whose work items are shown beside the row. */
+function Row({ title, sub, right, to, icon, tag }: { icon?: IconName; title: string; sub?: ReactNode; right?: ReactNode; to: Route; tag?: string | null }) {
   const { go } = useApp();
   return (
-    <li>
+    <li className="today-row">
       <button type="button" className="list-row" data-row title={title} onClick={() => go(to)}>
         <span className="list-row-main">
           {icon && <KindIcon name={icon} />}
@@ -53,6 +55,7 @@ function Row({ title, sub, right, to, icon }: { icon?: IconName; title: string; 
         </span>
         {right && <span className="list-row-right num">{right}</span>}
       </button>
+      <WorkTags id={tag} />
     </li>
   );
 }
@@ -128,6 +131,7 @@ function Work({ title, items, limit, empty, sub }: { title: string; items: WorkI
         {shown.map((item) => (
           <Row
             key={item.id}
+            tag={item.id}
             to={noteRoute('work', item.id)}
             title={item.title}
             sub={[item.area, sub(item), twinWords(item)].filter(Boolean).join(' · ')}
@@ -189,6 +193,7 @@ const workTasks = (item: WorkItem) =>
 const paperRow = (paper: PaperCard) => (
   <Row
     key={paper.id}
+    tag={paper.id}
     to={paper.id ? { screen: 'papers', paper: { id: paper.id } } : { screen: 'papers' }}
     title={paper.title}
     sub={[paper.authors.slice(0, 2).join(' & '), paper.year, paper.hasNotes ? '' : 'no notes yet', twinWords(paper)].filter(Boolean).join(' · ')}
@@ -355,6 +360,7 @@ export function Today() {
                     .map((note) => (
                       <Row
                         key={note.id}
+                        tag={note.id}
                         to={note.to}
                         icon={note.icon}
                         title={note.title}
