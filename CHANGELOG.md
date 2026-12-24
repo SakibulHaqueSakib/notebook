@@ -17,6 +17,7 @@ All notable changes to Notebook are listed here.
 
 ### Fixed
 
+- The text cursor and selected words are easy to see in dark mode, in notes and LaTeX files. The cursor is a little thicker in light mode too.
 - Taking the last entry out of a list written by hand at the margin of a note no longer makes that note unreadable.
 - Words can be selected where they are on PDF pages that lie on their side.
 - Dark mode: the grey words on the search result under the mouse are easier to read.

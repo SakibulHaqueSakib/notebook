@@ -225,3 +225,37 @@ test('words that will not save can be copied', async () => {
     await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText()), { timeout: 1000 }).toContain('Keep me safe.');
   }).toPass();
 });
+
+test('the cursor and selected words are seen in dark and in light', async () => {
+  await desk((d) => d.addMeeting({ title: 'Seen', date: '2030-01-01', body: 'Some words to select\n\nMore words' }));
+  await nav(/^Meetings/);
+  await page.getByRole('button', { name: /^Seen/ }).click();
+  await editor().getByText('Some words').click();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Control+Shift+ArrowRight');
+  const luminance = (rgb: number[]) => rgb.map((v) => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i]!, 0);
+  const contrast = (a: number[], b: number[]) => { const [x, y] = [luminance(a), luminance(b)]; return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  for (const theme of ['light', 'dark'] as const) {
+    await page.evaluate((t) => window.desk!.updateSettings({ theme: t }), theme);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await page.waitForTimeout(400);
+    // As painted, one over the other.
+    const { cursor, words, selected, paper } = await page.evaluate(() => {
+      const box = document.querySelector('.cm-editor')!;
+      const ink = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+      const paint = (...colours: string[]) => {
+        for (const colour of colours) { ink.fillStyle = colour; ink.fillRect(0, 0, 1, 1); }
+        return [...ink.getImageData(0, 0, 1, 1).data].slice(0, 3);
+      };
+      let under: Element | null = box;
+      while (under && getComputedStyle(under).backgroundColor === 'rgba(0, 0, 0, 0)') under = under.parentElement;
+      const paper = getComputedStyle(under!).backgroundColor;
+      const style = (name: string) => getComputedStyle(box.querySelector(name)!);
+      return { cursor: paint(style('.cm-cursor').borderLeftColor), words: paint(style('.cm-content').color), selected: paint(paper, style('.cm-selectionBackground').backgroundColor), paper: paint(paper) };
+    });
+    expect(contrast(cursor, paper), `cursor, ${theme}`).toBeGreaterThan(7);
+    expect(contrast(words, selected), `selected words, ${theme}`).toBeGreaterThan(4.5);
+    expect(contrast(selected, paper), `selection, ${theme}`).toBeGreaterThan(1.2);
+    if (process.env['NOTEBOOK_SHOTS']) await page.locator('.cm-editor').screenshot({ path: `${process.env['NOTEBOOK_SHOTS']}/cursor-${theme}.png` });
+  }
+});

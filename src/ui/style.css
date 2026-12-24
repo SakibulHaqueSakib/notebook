@@ -3035,6 +3035,15 @@ button.link:hover {
   font-size: var(--text-md);
 }
 
+/* The editor paints its own cursor and selection, by itself always in the colours for a white page. */
+.cm-editor :is(.cm-cursor, .cm-dropCursor) {
+  border-left: 2px solid var(--text-primary) !important;
+}
+
+.cm-editor .cm-selectionBackground {
+  background: color-mix(in srgb, var(--accent) 35%, transparent) !important;
+}
+
 .editor-box .cm-editor.cm-focused {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
