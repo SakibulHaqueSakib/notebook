@@ -36,20 +36,40 @@ interface Known {
   /** The note in it, to recognise it under another name. */
   id?: string;
 }
-interface Records { me: string; files: Map<string, Known> }
+interface Records { me: string; files: Map<string, Known>; pending?: { rel: string; known: Known; from?: string } }
 
 const recordsFile = (deskId: string) => join(deskStateDir(deskId), 'copies.json');
 async function readRecords(deskId: string): Promise<Records> {
   try {
-    const { me, files } = JSON.parse(await fs.readFile(recordsFile(deskId), 'utf8')) as { me: string; files: Record<string, Known> };
-    return { me, files: new Map(Object.entries(files)) };
+    const { me, files, pending } = JSON.parse(await fs.readFile(recordsFile(deskId), 'utf8')) as { me: string; files: Record<string, Known>; pending?: Records['pending'] };
+    return { me, files: new Map(Object.entries(files)), pending };
   } catch (error) {
     if (isMissing(error)) return { me: randomUUID(), files: new Map() };
     throw error;
   }
 }
-const saveRecords = (deskId: string, { me, files }: Records) =>
-  atomicWrite(recordsFile(deskId), Buffer.from(JSON.stringify({ me, files: Object.fromEntries(files) })));
+const saveRecords = (deskId: string, { me, files, pending }: Records) =>
+  atomicWrite(recordsFile(deskId), Buffer.from(JSON.stringify({ me, files: Object.fromEntries(files), pending })));
+
+/** Finish a write whose bytes reached the desk before its clock did. */
+async function recover(ctx: FileContext, records: Records): Promise<void> {
+  const pending = records.pending;
+  if (!pending) return;
+  const { rel, known, from } = pending;
+  if ((await readBytes(ctx.root, rel))?.version === known.hash) {
+    if (from) {
+      const old = await readBytes(ctx.root, from);
+      if (old?.version === known.hash) {
+        const removed = await removeFile({ ...ctx, why: 'changed' }, from, old.version);
+        if (!removed.ok) throw new Error(removed.problem.message);
+      }
+      records.files.delete(from);
+    }
+    records.files.set(rel, known);
+  }
+  delete records.pending;
+  await saveRecords(ctx.deskId, records);
+}
 
 function readClock(comment: string): Clock | undefined {
   try {
@@ -106,9 +126,11 @@ export async function saveCopy(ctx: FileContext, destination: string): Promise<v
   const [parent, root] = await Promise.all([fs.realpath(resolve(target, '..')), fs.realpath(ctx.root)]);
   if (parent === root || parent.startsWith(root + sep)) throw new Error('Save the copy outside the desk.');
   await withLock(ctx.deskId, async () => {
+    const records = await readRecords(ctx.deskId);
+    await recover(ctx, records);
     const names = await listFolder(ctx.root);
     if (names.length > COUNT_LIMIT) throw new Error('Too many files.');
-    const records = await readRecords(ctx.deskId), present = new Set(names);
+    const present = new Set(names);
     const now = new Date();
     const time = now.getHours() << 11 | now.getMinutes() << 5 | now.getSeconds() >> 1;
     const date = (now.getFullYear() - 1980) << 9 | (now.getMonth() + 1) << 5 | now.getDate();
@@ -325,6 +347,22 @@ function joining(ctx: FileContext | null, copy: Copy, records: Records, renames:
     deviceName: 'copy',
     manual: true,
     remote: () => copy,
+    async beforeCopyWrite(rel, file) {
+      if (!ctx) return;
+      await recover(ctx, records);
+      const known = records.files.get(rel);
+      records.pending = { rel, known: { hash: file.version, clock: merged(known?.clock, copy.entries.get(rel)?.clock ?? { [records.me]: 1 }), id: await noteId(rel, async () => file) } };
+      await saveRecords(ctx.deskId, records);
+    },
+    async afterCopyConflict(rel, file) {
+      if (!ctx) return;
+      const known = records.files.get(rel);
+      if (known) records.files.set(rel, { ...known, clock: counted(merged(known.clock, copy.entries.get(rel)?.clock), records.me), hash: file.version });
+      await saveRecords(ctx.deskId, records);
+    },
+    async afterCopyWrite() {
+      if (ctx) await recover(ctx, records);
+    },
     async agreed(local: Snapshot, remote: Snapshot) {
       const base: Record<string, Version> = Object.create(null) as Record<string, Version>;
       if (!ctx) return base;
@@ -388,6 +426,9 @@ export async function bringCopy(ctx: FileContext | null, file: string, folder: s
       await withLock(copy.deskId, () => saveRecords(copy.deskId, records));
       return ok(result.value.root);
     }
+    const preview = await joining(ctx, copy, await readRecords(copy.deskId), []).service.previewStorage(target);
+    if (!preview.ok) return preview;
+    await withLock(ctx.deskId, () => recover(ctx, records));
     const renames = await renamed(ctx, copy, records);
     for (const rename of renames) {
       const { from, to, last } = rename, known = files.get(from)!, clock = copy.entries.get(to)!.clock;
@@ -396,16 +437,18 @@ export async function bringCopy(ctx: FileContext | null, file: string, folder: s
         if (last === null) {
           await keepBeside(ctx, from, (await copy.read(to))!);
           files.set(from, { ...known, clock: counted(merged(known.clock, clock), me) });
+          await saveRecords(ctx.deskId, records);
           rename.last = 'mine';
           return ok(null);
         }
         // Named and perhaps changed there since: the new name first, so that the two texts meet.
         const old = (await readBytes(ctx.root, from))!;
+        records.pending = { rel: to, known, from };
+        await saveRecords(ctx.deskId, records);
         const added = await replaceFile(ctx, to, old.bytes, null);
         if (!added.ok) return added;
-        files.set(to, known);
-        files.delete(from);
-        return removeFile({ ...ctx, why: 'changed' }, from, old.version);
+        await recover(ctx, records);
+        return ok(null);
       });
       if (!done.ok) return done;
     }

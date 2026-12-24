@@ -175,3 +175,20 @@ test('rejects cut-off, escaping, clashing, changed and foreign copies', async ()
   await writeFile(zip(), zipSync({ 'desk.json': Buffer.from('{"version":1,"id":"other-desk"}') }));
   for (const act of [previewCopy, bringCopy]) expect(await act(ctx, zip(), null)).toMatchObject({ ok: false, problem: { message: 'This is a copy of another desk.' } });
 });
+
+test('a clash refuses the whole copy before changing other notes', async () => {
+  const computer = on('computer');
+  await put(computer, 'Thoughts/Alpha.md', note('a', 'first'));
+  await put(computer, 'Thoughts/other.md', note('b', 'first'));
+  await saveCopy(computer, zip());
+  const phone = on('phone');
+  await bringCopy(null, zip(), phone.root);
+  await rename(join(phone.root, 'Thoughts/Alpha.md'), join(phone.root, 'Thoughts/alpha.md'));
+  await put(phone, 'Thoughts/other.md', note('b', 'second'));
+  await saveCopy(phone, zip());
+  on('computer');
+  const before = await contents(computer);
+  expect(await previewCopy(computer, zip())).toMatchObject({ ok: false });
+  expect(await bringCopy(computer, zip(), null)).toMatchObject({ ok: false });
+  expect(await contents(computer)).toEqual(before);
+});
