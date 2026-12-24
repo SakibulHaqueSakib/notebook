@@ -40,6 +40,7 @@ const storageTarget = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('folder'), path: id }),
   z.strictObject({ kind: z.literal('onedrive'), path: str }),
   z.strictObject({ kind: z.literal('googledrive'), path: id }),
+  z.strictObject({ kind: z.literal('box') }),
 ]);
 
 export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
@@ -211,9 +212,6 @@ export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
   getAgentSetup: nothing,
   undoActivity: z.tuple([id]),
 
-  setUpPhone: nothing,
-  phoneStatus: nothing,
-  removePhone: nothing,
   getSyncState: nothing,
   previewStorage: z.tuple([storageTarget]),
   connectStorage: z.tuple([storageTarget]),
@@ -233,6 +231,9 @@ export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
   bringCopy: z.tuple([id, id.nullable()]),
   syncNow: nothing,
   checkEveryFile: nothing,
+  setUpPhone: nothing,
+  phoneStatus: nothing,
+  removePhone: nothing,
   approveRemovals: z.tuple([id]),
   listConflicts: nothing,
   resolveConflict: z.tuple([id, z.enum(['original', 'copy', 'both']), str.nullable(), str]),

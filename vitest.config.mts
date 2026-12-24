@@ -20,7 +20,7 @@ export default defineConfig({
         test: {
           name: 'phone',
           testTimeout,
-          include: ['src/node/desk.test.ts', 'tests/unit/{files,sync,sync-crash,copies,phone-onedrive}.test.ts'],
+          include: ['src/node/desk.test.ts', 'tests/unit/{files,sync,sync-crash,copies,phone-onedrive,box,box-random-1}.test.ts'],
           setupFiles: ['tests/android/underService.ts'],
         },
       },

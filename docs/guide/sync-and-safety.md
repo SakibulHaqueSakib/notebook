@@ -30,6 +30,19 @@ Open **Settings → Sync** to choose how and when your desk syncs:
   - **Google Drive** (computers): shown only when built with a Google client ID (see [Connect Google Drive](../googledrive-setup.md)). Uses the `drive.file` scope and tracks files by Drive ID. Choose an existing Notebook folder or create a new one, then review the preview.
   - **OneDrive** (computers and Android phones): shown only when built with a Microsoft app ID (see [Connect OneDrive](../onedrive-setup.md)). Notebook finds OneDrive folders that already hold a `desk.json` and offers them first. On a phone, initial downloads show progress, can be cancelled, and continue where they stopped. If a phone already has a desk from a copy, connecting to the same desk ID links them; another desk is never mixed.
 
+### A phone without a sign-in
+
+Many universities do not let Notebook sign in to OneDrive. The phone can then sync through three files in your cloud folder:
+
+- On a computer with storage connected, set up phone sync once. Notebook makes a folder beside your desk's folder, named like it with **phone** at the end, with three files: **Notebook 1 notes**, **Notebook 2 pictures** and **Notebook 3 from phone**. Your other computers find them by themselves.
+- On the phone, choose these three files once. From then on it syncs like any other storage.
+- Leave the files where they are. If one is removed, renamed or replaced, the phone loses it, and you choose the three again.
+- What you change or remove on the phone arrives when a computer syncs next, so a computer has to be on. Every 10 minutes is usual; **Sync now** does it at once.
+- If a note changed on the phone and on a computer, the computer's keeps its name and the phone's is saved beside it as a conflict. If many notes were removed on the phone, the computer asks first.
+- One phone at a time. A second phone can take over; the first one then says so and stops.
+- The storage folder must lie inside another folder of your cloud, or there is no room beside it.
+- The files are a second copy of your desk in your cloud. A picture you remove stays in the pictures file until that is next written.
+
 Sync compares sizes and dates and reads only the files that changed. **Check every file** in the same place reads them all; use it if a change does not come through. If you close the app during a sync, it asks first: a sync stopped part way is finished by the next one.
 
 Making the same desk on two computers: set it up on the first and connect storage, then choose **Open a synced desk** on the second. Two desks made separately, even from the same vault, cannot share a storage folder: see [Where your desk is](#where-your-desk-is).

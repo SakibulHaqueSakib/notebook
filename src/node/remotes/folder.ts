@@ -1,7 +1,7 @@
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { atomicWrite, deskStateDir, fileHint, hashBytes, isMissing, readBytes, rename, safePath, validateRelative, publishTemp, writeStagingFile } from '../files';
+import { atomicWrite, deskStateDir, fileHint, hashBytes, isMissing, readBytes, readVersion, rename, safePath, validateRelative, publishTemp, writeStagingFile } from '../files';
 import { ignoredPath } from '../../core/syncPlan';
 import type { Version } from '../../shared/types';
 
@@ -26,7 +26,33 @@ export interface Remote {
   /** Preserve any replaced bytes before publishing. Return false if the expected version changed. */
   replace(rel: string, bytes: Buffer, expected: RemoteFile | null, verifiedHint?: (hint: string) => void): Promise<boolean>;
   remove(rel: string, expected: RemoteFile): Promise<boolean>;
+  /** Known without reading the file, and the same until this object is done with. */
+  version?(rel: string): Version | undefined;
+  /** Was this version here once, and has another taken its place? */
+  replaced?(version: Version): Promise<boolean>;
+  /** This desk is connected here anew. Gives what both sides are known to have agreed on before. */
+  join?(): Promise<Record<string, Version>>;
+  /** After a run: send what `replace` and `remove` have collected. */
+  finish?(): Promise<void>;
+  /** The folder of phone sync, beside the desk's (box.ts); null: there is no room beside it. */
+  beside?(): Beside | null;
 }
+/**
+ * A folder with a few files that keep their identity: a phone knows each one by its item in the cloud,
+ * so `store` writes into the file that is there and never puts another in its place.
+ */
+export interface Beside {
+  /** As people find it. */
+  readonly folder: string;
+  /** Size and time, or what the service has for them, of each file; null: there is no such folder. */
+  stamps(): Promise<Map<string, string> | null>;
+  fetch(name: string, to: string): Promise<void>;
+  /** Makes the folder and the file where they are missing. Gives the new stamp, or null while the old one still shows. */
+  store(name: string, from: string): Promise<string | null>;
+  /** The folder with these files. */
+  remove(names: string[]): Promise<void>;
+}
+export const besideName = (folder: string) => folder + ' phone';
 
 /** Paths whose folder or file name differs from another only by case or Unicode form. */
 export function nameClashes(names: string[]): { clashing: Set<string>; pairs: [string, string][] } {
@@ -118,7 +144,65 @@ export async function listFolder(root: string, allowClashes = false, hints?: Map
   return files.sort();
 }
 
-type Move = { rel: string; expected: Version; at: string };
+class FolderBeside implements Beside {
+  constructor(readonly folder: string) {}
+  async stamps(): Promise<Map<string, string> | null> {
+    const names = await fs.readdir(this.folder).catch(error => {
+      if (isMissing(error)) return null;
+      throw error;
+    });
+    if (!names) return null;
+    const found = new Map<string, string>();
+    for (const name of names) {
+      const stat = await fs.lstat(path.join(this.folder, name)).catch(() => null);
+      if (stat?.isFile()) found.set(name, fileHint(stat));
+    }
+    return found;
+  }
+  async fetch(name: string, to: string): Promise<void> { await copyInto(await safePath(this.folder, name), to); }
+  async store(name: string, from: string): Promise<string | null> {
+    await fs.mkdir(this.folder, { recursive: true });
+    const file = await safePath(this.folder, name);
+    const before = (await this.stamps())?.get(name);
+    // The whole content through `w`: a OneDrive mount refuses to change part of a file, and keeps the item this way.
+    await copyInto(from, file);
+    // Such a mount gives the new text at once, but the old size and time for some seconds.
+    const { size } = await fs.stat(from);
+    let stamp: string | null = null;
+    for (let wait = 0; wait <= 8 && !stamp; wait++) {
+      if (wait) await new Promise(resolve => setTimeout(resolve, 1000));
+      const now = (await this.stamps())?.get(name);
+      if (now && now !== before && now.startsWith(size + ':')) stamp = now;
+    }
+    // Read after the stamp was taken: so it cannot be of what another computer wrote since.
+    if (await readVersion(this.folder, name) !== await readVersion(path.dirname(from), path.basename(from))) throw new Error('The storage did not keep ' + name + ' whole. The next sync writes it again.');
+    return stamp;
+  }
+  async remove(names: string[]): Promise<void> {
+    for (const name of names) await fs.rm(await safePath(this.folder, name), { force: true });
+    // Something else in there is not ours.
+    await fs.rmdir(this.folder).catch(() => undefined);
+  }
+}
+async function copyInto(from: string, to: string): Promise<void> {
+  const source = await fs.open(from, 'r');
+  try {
+    const out = await fs.open(to, 'w');
+    try {
+      const chunk = Buffer.allocUnsafe(1024 * 1024);
+      for (let at = 0; ;) {
+        const { bytesRead } = await source.read(chunk, 0, chunk.length, at);
+        if (!bytesRead) break;
+        await out.writeFile(chunk.subarray(0, bytesRead));
+        at += bytesRead;
+      }
+      await out.sync();
+    } finally { await out.close(); }
+  } finally { await source.close(); }
+}
+
+/** `wanted`: what was to take its place. Two computers may bring the same words from a phone at once: no conflict. */
+type Move = { rel: string; expected: Version; at: string; wanted?: Version };
 
 export class FolderRemote implements Remote {
   readonly id: string;
@@ -164,6 +248,11 @@ export class FolderRemote implements Remote {
       if (stat?.isFile() && Date.now() - stat.mtimeMs >= 86_400_000) await fs.rm(file, { force: true });
     }
     return names;
+  }
+  async replaced(version: Version): Promise<boolean> { return !!await fs.lstat(await safePath(this.root, '.notebook-trash/' + version)).catch(() => null); }
+  beside(): Beside | null {
+    const root = path.resolve(this.root);
+    return path.dirname(root) === root ? null : new FolderBeside(besideName(root));
   }
   async identity(): Promise<string> {
     const stat = await fs.lstat(this.root);
@@ -227,7 +316,7 @@ export class FolderRemote implements Remote {
       });
     }
     await this.afterStep?.('remote trash hash');
-    if (moved.version !== meta.expected) {
+    if (moved.version !== meta.expected && moved.version !== meta.wanted) {
       // A name that already holds other bytes (a damaged write) is left alone; take the next one.
       let conflict = conflictPath(meta.rel, 'remote', moved.version, new Date(meta.at));
       let existing = await this.read(conflict);
@@ -327,9 +416,9 @@ export class FolderRemote implements Remote {
     await this.finishTrash(claimed);
     await this.clearIfEmpty(claimed);
   }
-  private async stageOld(rel: string, expected: RemoteFile, staging: string): Promise<{ meta: Move; moved: RemoteFile } | null> {
+  private async stageOld(rel: string, expected: RemoteFile, staging: string, wanted?: Version): Promise<{ meta: Move; moved: RemoteFile } | null> {
     const stagePath = await safePath(this.root, staging + '/data');
-    const meta: Move = { rel, expected: expected.version, at: new Date().toISOString() };
+    const meta: Move = { rel, expected: expected.version, at: new Date().toISOString(), wanted };
     await writeStagingFile(path.join(path.dirname(stagePath), 'move.json'), Buffer.from(JSON.stringify(meta)));
     await this.afterStep?.('remote trash prepare');
     try { await rename(await safePath(this.root, rel), stagePath); }
@@ -357,11 +446,11 @@ export class FolderRemote implements Remote {
       if ((current?.version ?? null) !== (expected?.version ?? null)) return false;
       if (!expected && this.owner && rel.includes('/')) await fs.mkdir(path.dirname(destination), { recursive: true });
       const staging = expected ? '.notebook-trash/replace-' + this.token() : null;
-      const old = staging && expected ? await this.stageOld(rel, expected, staging) : null;
+      const old = staging && expected ? await this.stageOld(rel, expected, staging, hash) : null;
       if (staging && !old) return false;
       if (old && old.moved.version !== expected?.version) {
         await this.restoreReplacement(staging!);
-        return false;
+        return old.moved.version === hash;
       }
       try {
         const hint = await publishTemp(temp, destination, bytes, async () => !await this.read(rel));

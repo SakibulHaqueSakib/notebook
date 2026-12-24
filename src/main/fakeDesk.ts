@@ -323,6 +323,7 @@ export function createFakeDesk({ empty = false, noCloud = false, removals = fals
     oneDriveAccount: null,
   };
   let zotero: ZoteroStatus = { folder: settings.zoteroFolder, checkedAt: empty ? null : at(0, '09:00'), papersWithNewNotes: empty ? 0 : 2, problem: null };
+  let phoneFolder: string | null = null;
   let lastSyncAt: string | null = empty ? null : at(0, '09:05');
 
   const listeners = new Set<() => void>();
@@ -500,7 +501,6 @@ export function createFakeDesk({ empty = false, noCloud = false, removals = fals
   let downloadedSoFar = 0;
 
   // ----- sync, import -----
-  let phoneFolder: string | null = null;
   const syncState = (): SyncState => ({
     status: downloadProgress ? 'syncing' : pendingRemovals ? 'needsApproval' : settings.storage ? 'idle' : 'off',
     lastSyncAt,
@@ -859,13 +859,6 @@ export function createFakeDesk({ empty = false, noCloud = false, removals = fals
       return changed(null);
     },
 
-    setUpPhone: async () => {
-      if (!settings.storage) return fail('notAllowed', 'Connect storage first.');
-      phoneFolder = 'Notebook phone';
-      return changed({ folder: phoneFolder });
-    },
-    phoneStatus: async () => ({ on: phoneFolder !== null, folder: phoneFolder, lastFromPhone: phoneFolder && lastSyncAt }),
-    removePhone: async () => { phoneFolder = null; return changed(null); },
     getSyncState: async () => syncState(),
     previewStorage: async () =>
       ok(settings.folder
@@ -922,6 +915,13 @@ export function createFakeDesk({ empty = false, noCloud = false, removals = fals
     saveCopy: async () => ok(null),
     previewCopy: async () => ok({ upload: 0, download: 5, differ: 1, remoteIsNew: false }),
     bringCopy: async (_file, folder) => { if (folder) setSettings({ folder }); return ok(null); },
+    setUpPhone: async () => {
+      if (!settings.storage) return fail('notAllowed', 'Connect storage first.');
+      phoneFolder = 'Notebook phone';
+      return changed({ folder: phoneFolder });
+    },
+    phoneStatus: async () => ({ on: phoneFolder !== null, folder: phoneFolder, lastFromPhone: phoneFolder && lastSyncAt }),
+    removePhone: async () => { phoneFolder = null; return changed(null); },
     checkEveryFile: async () => desk.syncNow(),
     syncNow: async () => {
       if (!settings.storage) return fail('notAllowed', 'Connect storage first.');

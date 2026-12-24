@@ -37,11 +37,7 @@ export function phoneSync(storage: Storage, identify = boxPart) {
   const file = (part: BoxPart) => {
     const access = documentFile(part, () => files[part]?.uri, bytes(BOX_NAMES[part]));
     return {
-      async stamp() {
-        const stamp = await access.stamp();
-        if (!stamp) throw new Error('Choose ' + BOX_NAMES[part] + ' again.');
-        return stamp;
-      },
+      stamp: () => access.stamp(),
       async fetch(to: string) {
         // Reuse the full file just read by the picker. A partial transfer has a different name.
         const kept = files[part];

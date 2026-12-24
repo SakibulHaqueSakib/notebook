@@ -115,7 +115,7 @@ test('a slow first upload shows progress while you keep working', async () => {
     expect(result.ok).toBe(true);
     await page.getByRole('navigation', { name: 'Screens' }).getByRole('button', { name: /^Tasks/ }).click();
     await expect(page.getByText('Typed during first upload')).toBeVisible();
-    await expect.poll(async () => (await desk(d => d.getSettings())).storage?.path, { timeout: 20_000 }).toBe(remote);
+    await expect.poll(async () => (await desk(d => d.getSettings())).storage, { timeout: 20_000 }).toEqual({ kind: 'folder', path: remote });
   } finally { await close(); rmSync(root, { recursive: true, force: true }); }
 });
 

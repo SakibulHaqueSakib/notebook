@@ -1,6 +1,8 @@
+import { openAsBlob } from 'node:fs';
+import { stat, writeFile } from 'node:fs/promises';
 import { hashBytes, validateRelative } from '../files';
 import { ignoredPath } from '../../core/syncPlan';
-import { checkFileFolder, conflictPath, type Remote, type RemoteFile } from './folder';
+import { besideName, checkFileFolder, conflictPath, type Beside, type Remote, type RemoteFile } from './folder';
 
 const folderMime = 'application/vnd.google-apps.folder';
 const fields = 'id,name,mimeType,headRevisionId,modifiedTime,md5Checksum,size,trashed,parents,createdTime';
@@ -21,7 +23,7 @@ export class GoogleDriveApi {
       let response: Response;
       const url = new URL(path, this.origin);
       if (url.origin !== new URL(this.origin).origin) throw new Error('Invalid Google Drive upload link.');
-      try { response = await fetch(url, { ...init, headers, signal: AbortSignal.timeout(120_000) }); }
+      try { response = await fetch(url, { signal: AbortSignal.timeout(120_000), ...init, headers }); }
       catch { throw Object.assign(new Error('Google Drive is offline.'), { code: 'ENETDOWN' }); }
       if (response.ok) return response;
       const rate = response.status === 429 || response.status === 403 && /rateLimitExceeded|userRateLimitExceeded/.test(await response.text());
@@ -50,14 +52,25 @@ export class GoogleDriveApi {
     try { return await (await this.request('/drive/v3/files/' + encodeURIComponent(id) + '?fields=' + fields)).json() as Item; }
     catch (error) { if (error instanceof DriveError && error.status === 404) return null; throw error; }
   }
-  async bytes(id: string): Promise<Buffer> {
-    return Buffer.from(await (await this.request('/drive/v3/files/' + encodeURIComponent(id) + '?alt=media')).arrayBuffer());
+  async bytes(id: string, signal = AbortSignal.timeout(120_000)): Promise<Buffer> {
+    return Buffer.from(await (await this.request('/drive/v3/files/' + encodeURIComponent(id) + '?alt=media', { signal })).arrayBuffer());
   }
-  async createFolder(): Promise<string> {
+  async createFolder(name = 'Notebook', appProperties: Record<string, string> = { notebook: 'desk' }, parents?: string[]): Promise<string> {
     const item = await (await this.request('/drive/v3/files?fields=id', {
-      method: 'POST', ...json({ name: 'Notebook', mimeType: folderMime, appProperties: { notebook: 'desk' } }),
+      method: 'POST', ...json({ name, mimeType: folderMime, appProperties, parents }),
     })).json() as Item;
     return item.id;
+  }
+  /** New content for a file that stays the same file. */
+  async update(id: string, from: string): Promise<Item> {
+    const body = await openAsBlob(from), { size } = await stat(from), signal = AbortSignal.timeout(30 * 60_000);
+    const at = '/upload/drive/v3/files/' + encodeURIComponent(id) + '?fields=' + fields + '&uploadType=';
+    const headers = { 'Content-Type': 'application/octet-stream' };
+    if (size <= 5 * 1024 * 1024) return await (await this.request(at + 'media', { method: 'PATCH', headers, body })).json() as Item;
+    const session = await this.request(at + 'resumable', { method: 'PATCH', headers: { 'X-Upload-Content-Type': 'application/octet-stream', 'X-Upload-Content-Length': String(size) } });
+    const location = session.headers.get('Location');
+    if (!location) throw new Error('Google Drive upload did not start.');
+    return await (await this.request(location, { method: 'PUT', headers, body, signal })).json() as Item;
   }
   async folders(): Promise<Item[]> {
     return this.list("mimeType = '" + folderMime + "' and appProperties has { key='notebook' and value='desk' }");
@@ -93,6 +106,9 @@ export class GoogleDriveApi {
       throw error;
     }
   }
+  async trash(id: string): Promise<void> {
+    await this.request('/drive/v3/files/' + encodeURIComponent(id), { method: 'PATCH', ...json({ trashed: true }) });
+  }
   async rename(id: string, name: string): Promise<void> {
     await this.request('/drive/v3/files/' + encodeURIComponent(id), { method: 'PATCH', ...json({ name }) });
   }
@@ -113,6 +129,36 @@ export class GoogleDriveRemote implements Remote {
     const item = await this.api.item(this.folder);
     if (!item || item.trashed || item.mimeType !== folderMime) throw new Error('Google Drive folder is missing.');
     return this.id;
+  }
+  /** Found by a mark on the folder, as the desk's own is, and by the desk it belongs to. */
+  beside(): Beside {
+    const { api, folder: desk } = this;
+    const find = async () => (await api.list("mimeType = '" + folderMime + "' and appProperties has { key='notebook' and value='phone' } and appProperties has { key='desk' and value=" + quote(desk) + ' }'))
+      .sort((a, b) => a.id.localeCompare(b.id))[0]?.id;
+    const files = async (folder: string) => new Map((await api.list(quote(folder) + ' in parents')).sort((a, b) => b.id.localeCompare(a.id)).map(item => [item.name, item]));
+    const stampOf = (item: Item) => item.headRevisionId ?? item.modifiedTime ?? '';
+    return {
+      folder: besideName('Notebook'),
+      async stamps() {
+        const folder = await find();
+        return folder ? new Map([...await files(folder)].map(([name, item]) => [name, stampOf(item)])) : null;
+      },
+      async fetch(name, to) {
+        const folder = await find(), item = folder && (await files(folder)).get(name);
+        if (!item) throw new Error('Google Drive file is missing: ' + name);
+        await writeFile(to, await api.bytes(item.id, AbortSignal.timeout(30 * 60_000)));
+      },
+      async store(name, from) {
+        const folder = await find() ?? await api.createFolder(besideName('Notebook'), { notebook: 'phone', desk }, (await api.item(desk))?.parents);
+        const item = (await files(folder)).get(name) ?? await api.upload(folder, name, Buffer.alloc(0));
+        return stampOf(await api.update(item.id, from)) || null;
+      },
+      /** To Google Drive's own bin. */
+      async remove() {
+        const folder = await find();
+        if (folder) await api.trash(folder);
+      },
+    };
   }
   private async children(name?: string): Promise<Item[]> {
     await this.identity();

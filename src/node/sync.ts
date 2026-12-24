@@ -2,21 +2,24 @@ import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { platform } from 'node:os';
-import { atomicWrite, deskStateDir, emptyFolder, hashBytes, isMissing, readBytes, readVersion, replaceFile, removeFile, withLock } from './files';
+import { atomicWrite, deskStateDir, emptyFolder, hashBytes, historyEntries, isMissing, readBytes, readVersion, replaceFile, removeFile, withLock } from './files';
 import type { FileContext } from './files';
 import { checkFileFolder, checkFileNames, checkNames, conflictPath, FOLDER_BATCH_SIZE, FolderRemote, listFolder, nameClashes } from './remotes/folder';
 import type { Remote, RemoteFile } from './remotes/folder';
-import { closeFence, kindOf, parseNote } from '../core/notes';
+import { closeFence, kindOf, originalPath, parseNote } from '../core/notes';
 import { removalLimit, syncPlan } from '../core/syncPlan';
 import type { ConflictChoice, Result, StoragePreview, StorageTarget, SyncConflict, SyncState, Version } from '../shared/types';
 import { mediaUsed } from '../core/media';
 import { asOwnNote, isPaper, listTwins, resolveTwin, stillWanted, withoutRenames, type ReadSide } from './sameNote';
 import { refuseNewer } from './workspace';
+import type { ComputerBox } from './box';
 
 export type { Remote, RemoteFile } from './remotes/folder';
 type Base = { deskId: string; remoteId: string; files: Record<string, Version>; hints?: Record<string, { hint: string; version: Version }>; lastFull?: number;
   /** What the last run left for the next one. */
-  left?: string[] };
+  left?: string[];
+  /** What was about to go to the other side (`true`: come from there) when this was written. */
+  moving?: Record<string, { version: Version; here: boolean }> };
 /** Which version is where. Without the content: a whole desk of pictures does not fit in a phone's memory. */
 export type Snapshot = Map<string, RemoteFile>;
 const WEEK = 7 * 86_400_000;
@@ -154,12 +157,17 @@ export function conflictInfo(copyPath: string): { path: string; device: string; 
   return { path: match[1] + (match[6] ?? ''), device: match[2]!, at: match[3] + 'T' + match[4] + ':' + match[5] + ':00Z' };
 }
 
+/** Was this once the content of that file here, or a conflict copy of it? */
+export async function history(ctx: FileContext): Promise<(rel: string, version: Version) => boolean> {
+  const seen = new Set((await historyEntries(ctx)).map(e => originalPath(e.path) + '\n' + e.version));
+  return (rel, version) => seen.has(originalPath(rel) + '\n' + version);
+}
 /** The copy's version of a note, as a conflict of the one here. Once: a copy may be brought in again. */
-export async function keepBeside(ctx: FileContext, rel: string, file: RemoteFile): Promise<void> {
+export async function keepBeside(ctx: FileContext, rel: string, file: RemoteFile, as = conflictPath(rel, 'copy', file.version)): Promise<void> {
   for (const name of await listFolder(ctx.root)) {
     if (conflictInfo(name)?.path === rel && (await readBytes(ctx.root, name))?.version === file.version) return;
   }
-  written(await replaceFile(ctx, conflictPath(rel, 'copy', file.version), file.bytes, null));
+  written(await replaceFile(ctx, as, file.bytes, null));
 }
 
 export interface DownloadOptions {
@@ -321,6 +329,7 @@ export async function downloadDesk(
         keepStaging = false;
         return error('Choose an empty folder.', 'invalid');
       }
+      await remote.join?.();
       await fs.rmdir(root);
       await fs.rename(ctx.root, root);
       keepStaging = false;
@@ -345,7 +354,15 @@ export interface SyncOptions {
    * desk's version keeps the name. Says, once both sides are known, which version of a file is the older one.
    */
   agreed?: (local: Snapshot, remote: Snapshot) => Promise<Record<string, Version>>;
+  /**
+   * With `agreed`, for what a phone sent (box.ts): what it removed is removed here too, by the rules and
+   * limits of any sync. Gives the name of a conflict copy, the same on every computer.
+   */
+  fromPhone?: (rel: string, version: Version) => string;
+  /** On a phone: the three files it reads and writes. */
   phoneFiles?: () => Remote;
+  /** On a computer: the three files beside the desk's storage, once phone sync is set up. */
+  box?: ComputerBox;
   target?: StorageTarget | null;
   /** From the service before this one, when only a setting changed. */
   lastSyncAt?: string | null;
@@ -354,8 +371,8 @@ export interface SyncOptions {
   onProgress?: (completed: number, total: number, phase: 'scan' | 'apply') => void;
   /** Optional provider factory for OneDrive or tests. */
   remote?: (target: StorageTarget) => Remote;
-  oneDrive?: (target: Exclude<StorageTarget, { kind: 'box' }>) => Remote;
-  googleDrive?: (target: Exclude<StorageTarget, { kind: 'box' }>) => Remote;
+  oneDrive?: (target: { path: string }) => Remote;
+  googleDrive?: (target: { path: string }) => Remote;
   /** For copies.ts: record what is about to be written, so that a stop part way can be finished. */
   beforeCopyWrite?: (rel: string, file: RemoteFile) => Promise<void>;
   afterCopyWrite?: () => Promise<void>;
@@ -388,11 +405,11 @@ export class SyncService {
     this.options.onChange?.(this.state);
   }
   private remote(target: StorageTarget): Remote {
+    if (this.options.remote) return this.options.remote(target);
     if (target.kind === 'box') {
       if (!this.options.phoneFiles) throw new Error('Choose the three files again.');
       return this.options.phoneFiles();
     }
-    if (this.options.remote) return this.options.remote(target);
     if (target.kind === 'googledrive') {
       if (!this.options.googleDrive) throw new Error('Google Drive is not available');
       return this.options.googleDrive(target);
@@ -419,9 +436,11 @@ export class SyncService {
   private copyBase: Base | undefined;
   /** After joining a copy: the version each file got. One that changed meanwhile is not there. */
   copyAgreed(): Record<string, Version> { return this.copyBase?.files ?? {}; }
+  /** Something changed meanwhile and was left. */
+  copyLeft(): boolean { return !!this.copyBase?.left?.length; }
   private async loadBase(remote: Remote | null): Promise<Base> {
     const empty: Base = { deskId: this.context().deskId, remoteId: remote?.id ?? '', files: Object.create(null) as Record<string, Version> };
-    if (this.options.agreed) return this.copyBase ?? empty;
+    if (this.options.agreed) return empty;
     try {
       const raw = JSON.parse(await fs.readFile(this.baseFile(), 'utf8')) as Base;
       if (raw.deskId !== empty.deskId || (remote && raw.remoteId !== remote.id)) return empty;
@@ -432,6 +451,7 @@ export class SyncService {
       empty.hints = raw.hints;
       empty.lastFull = raw.lastFull;
       empty.left = raw.left;
+      empty.moving = raw.moving;
       return empty;
     } catch (cause) { if (isMissing(cause)) return empty; throw cause; }
   }
@@ -474,6 +494,8 @@ export class SyncService {
     const full = force;
     const local = ctx ? await scanLocal(ctx.root, readableLocal) : new Map<string, RemoteFile>();
     const read = async (rel: string) => {
+      const known = rel === 'desk.json' ? undefined : remote.version?.(rel);
+      if (known) return [rel, { bytes: NOTHING, version: known }] as const;
       const cached = base?.hints?.[rel];
       // Cached hashes are used only for planning. Changed paths are read before applying.
       if (!full && rel !== 'desk.json' && hints && cached && hints[rel] !== undefined && cached.hint === hints[rel] &&
@@ -602,7 +624,7 @@ export class SyncService {
         const remoteMarker = await readRemote(remote, 'desk.json');
         if (remoteMarker && deskId(remoteMarker) !== ctx.deskId) throw new OtherDesk();
         if (!remoteMarker && !await remote.replace('desk.json', marker.bytes, null)) throw new Error('Storage changed');
-        await this.saveBase({ deskId: ctx.deskId, remoteId: remote.id, files: {} });
+        await this.saveBase({ deskId: ctx.deskId, remoteId: remote.id, files: await remote.join?.() ?? {} });
         this.target = target;
         return await this.run(remote);
       });
@@ -631,17 +653,45 @@ export class SyncService {
     if (!result.ok) this.update({ progress: undefined, status: offline ? 'offline' : 'error', problem: result.problem, removals: null });
     return result;
   }
+  /** One run at a time for a desk. What a phone sent is taken in as a part of one. */
+  private alone<T>(run: () => Promise<T>): Promise<T> {
+    return this.options.fromPhone ? run() : withLock(this.context().deskId + '-sync', run);
+  }
   async syncNow(force = false, scheduled = false): Promise<Result<SyncState>> {
     if (!this.target) return error('Storage is not connected', 'invalid');
     if (this.running) return error('Sync is running', 'busy');
     this.running = true;
     try {
       const remote = this.remote(this.target);
-      return await withLock(this.context().deskId + '-sync', () => this.run(remote, force, scheduled));
+      return await this.alone(() => this.run(remote, force, scheduled));
     } catch (cause) { return this.fail(cause); }
     finally { this.running = false; }
   }
+  /** What both sides hold after a run that left nothing; null after any other. */
+  private settled: Record<string, Version> | null = null;
+  /** A run, and on a computer the files for the phone after it (box.ts). */
   private async run(remote: Remote, force = true, scheduled = false): Promise<Result<SyncState>> {
+    let result = await this.once(remote, force, scheduled);
+    if (result.ok && this.state.status === 'idle') await remote.finish?.();
+    const box = this.options.box, beside = box && remote.beside?.();
+    if (!box || !beside) return result;
+    for (let round = 0; result.ok && this.settled; round++) {
+      const next = await box.run(beside, this.settled, text => this.update({ status: 'syncing', progress: { completed: 0, total: 0, text } }));
+      if (next === 'done' || next === 'later' || round === 6) {
+        this.update({ status: 'idle', progress: undefined, conflicts: (await this.listConflicts()).length });
+        if (next !== 'done') this.localChanged();
+        return ok(await this.getSyncState());
+      }
+      if (next !== 'again') {
+        this.update({ progress: undefined, status: 'needsApproval', removals: next });
+        return ok(await this.getSyncState());
+      }
+      result = await this.once(remote, false);
+    }
+    return result;
+  }
+  private async once(remote: Remote, force: boolean, scheduled = false): Promise<Result<SyncState>> {
+    this.settled = null;
     const ctx = this.context();
     this.lookingAtStorage();
     const marker = await readRemote(remote, 'desk.json');
@@ -652,10 +702,22 @@ export class SyncService {
     if (remote instanceof FolderRemote) await remote.useOwner(ctx.deskId);
     await remote.recover?.();
     const base = await this.loadBase(remote);
-    const data = await this.scan(remote, base, force || (scheduled && Date.now() - (base.lastFull ?? 0) >= WEEK), !this.options.agreed, marker);
+    const data = await this.scan(remote, base, force || (scheduled && Date.now() - (base.lastFull ?? 0) >= WEEK), !this.options.agreed || !!this.options.fromPhone, marker);
     if (this.options.agreed) Object.assign(base.files, await this.options.agreed(data.local, data.remote));
+    if (base.moving) {
+      // Stopped between a change and the note of it: what arrived is agreed, also where either side went on since.
+      const old = await history(ctx);
+      for (const [rel, { version: moved, here }] of Object.entries(base.moving)) {
+        const mine = version(data.local.get(rel) ?? null), theirs = version(data.remote.get(rel) ?? null);
+        const arrived = here ? mine === moved || theirs === moved && old(rel, moved) && mine !== base.files[rel]
+          : theirs === moved || theirs !== base.files[rel] && !!await remote.replaced?.(moved);
+        if (arrived) base.files[rel] = moved;
+      }
+      delete base.moving;
+      await withLock(ctx.deskId, () => this.saveBase(base));
+    }
     const read: ReadSide = async (p, side) => (side === 'local' || version(p.local) === version(p.remote) ? await readBytes(ctx.root, p.rel) : await readRemote(remote, p.rel))?.bytes ?? null;
-    const wanted = this.options.agreed ? [] : await stillWanted(plans(data.local, data.remote, base, data.clashing), read);
+    const wanted = this.options.agreed && !this.options.fromPhone ? [] : await stillWanted(plans(data.local, data.remote, base, data.clashing), read);
     // Dropped from the base itself and saved, so that a stopped run plans the same.
     for (const rel of wanted) delete base.files[rel];
     if (wanted.length) await withLock(ctx.deskId, () => this.saveBase(base));
@@ -711,11 +773,21 @@ export class SyncService {
         // Recheck large files without holding the desk's write lock while reading.
         const readLocal = () => Promise.all(batch.map(p => readBytes(ctx.root, p.rel)));
         const localFiles = isMedia(batch[0]!.rel) ? await readLocal() : await withLock(ctx.deskId, readLocal);
+        const moving = batch.flatMap((p, i) => {
+          const next = action(p), coming = next === 'download';
+          const to = coming ? version(p.remote) : next === 'upload' ? version(localFiles[i]!) : null;
+          return to ? [[p.rel, { version: to, here: coming }] as const] : [];
+        });
+        if (moving.length && !this.options.agreed) {
+          base.moving = Object.fromEntries(moving);
+          await withLock(ctx.deskId, () => this.saveBase(base));
+          delete base.moving;
+        }
         // Hints of our own uploads, asked at once: after the whole group they could name what another computer wrote meanwhile.
         const sent = new Map<string, string>();
         const results = await Promise.allSettled(batch.map(async (p, i) => {
           const local = localFiles[i]!;
-          const other = remote instanceof FolderRemote && action(p) === 'upload' ? p.remote : await readRemote(remote, p.rel);
+          const other = remote instanceof FolderRemote && action(p) === 'upload' || remote.version && ['upload', 'removeRemote'].includes(action(p)) ? p.remote : await readRemote(remote, p.rel);
           const now = { ...p, local, remote: other };
           const same = version(local) === version(p.local) && version(other) === version(p.remote);
           const keep = removes(p) && isPaper(p.rel);
@@ -731,7 +803,10 @@ export class SyncService {
           });
         }));
         await withLock(ctx.deskId, async () => {
-          let baseChanged = false;
+          let baseChanged = !!moving.length && !this.options.agreed;
+          // Whatever failed may have arrived all the same.
+          const failed = moving.filter(([rel]) => results[batch.findIndex(p => p.rel === rel)]?.status === 'rejected');
+          if (failed.length && !this.options.agreed) base.moving = Object.fromEntries(failed);
           for (const [i, result] of results.entries()) {
             if (result.status !== 'fulfilled') continue;
             const p = batch[i]!;
@@ -775,6 +850,7 @@ export class SyncService {
       this.update({ progress: undefined, status: 'error', lastSyncAt: new Date().toISOString(), problem, conflicts });
       return { ok: false, problem };
     }
+    if (!base.left.length) this.settled = { ...base.files };
     this.update({ progress: undefined, status: 'idle', lastSyncAt: new Date().toISOString(), conflicts });
     return ok(await this.getSyncState());
   }
@@ -784,9 +860,9 @@ export class SyncService {
     this.running = true;
     try {
       const remote = this.remote(this.target);
-      // run() checks each removal against a fresh scan.
-      this.approval = this.pendingApproval;
-      return await withLock(this.context().deskId + '-sync', () => this.run(remote));
+      // run() checks each removal against a fresh scan. What a phone removed is asked about by its box.
+      if (!this.options.box?.approve(runId)) this.approval = this.pendingApproval;
+      return await this.alone(() => this.run(remote));
     } catch (cause) {
       this.approval = null;
       return this.fail(cause);
@@ -855,7 +931,7 @@ export class SyncService {
         const other = p.remote!;
         if (this.options.agreed) {
           await withLock(ctx.deskId, async () => {
-            await keepBeside(ctx, p.rel, other);
+            await keepBeside(ctx, p.rel, other, this.options.fromPhone?.(p.rel, other.version));
             await this.options.afterCopyConflict?.(p.rel, local);
           });
           break;
