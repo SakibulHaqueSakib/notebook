@@ -25,7 +25,7 @@ All notable changes to Notebook are listed here.
 - **Remove** is now called **Delete**.
 - Deleting the open note opens the one next to it.
 - A desk folder that was moved by hand, or is on a disk that is not connected, is said at start, with **Find it…** and **Try again**.
-- “Storage holds a different desk” now says what it means, shows which notes the other desk lacks, and offers **Open that desk here**.
+- “Storage holds a different desk” now says what it means, shows which notes and files the other desk lacks, and offers **Open that desk here**.
 - The folder suggested for a new desk is always a free one (**Notebook**, **Notebook 2**, …).
 - **A note renamed on one computer and changed on another** no longer disappears from the lists. Both files are shown, marked **In two files**, and **Sync conflicts** lets you keep one or both. Versions before 0.3 still hide both until you have chosen.
 - The conflict screen shows a note as its words and its properties by name, not as the text of the file.

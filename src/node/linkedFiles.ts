@@ -5,7 +5,7 @@
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { atomicWrite, isMissing, stateDir, withLock } from './files';
+import { atomicWrite, inside, isMissing, stateDir, withLock } from './files';
 import type { LinkedFile } from '../shared/types';
 
 /** Shown inside the app, read only; also scripts, which are never run. */
@@ -15,12 +15,12 @@ const TEXT = new Set(('txt md markdown tex bib sty cls bst log csv tsv json yaml
 const DOCUMENTS = new Set('pdf docx xlsx pptx odt ods odp epub png jpg jpeg gif webp bmp tif tiff mp3 wav mp4'.split(' '));
 const TEXT_LIMIT = 2 * 1024 * 1024;
 
-/** Where missing files were found: by file, and by the folder they were in. Kept on this computer only. */
-interface Found { files: Record<string, string>; folders: Record<string, string> }
+/** Where missing files were found: by file, and by the folder they were in; and where desks went. Kept on this computer only. */
+interface Found { files: Record<string, string>; folders: Record<string, string>; desks: Record<string, string> }
 const store = () => path.join(stateDir(), 'links.json');
 async function found(): Promise<Found> {
-  try { return { files: {}, folders: {}, ...JSON.parse(await readFile(store(), 'utf8')) as Partial<Found> }; }
-  catch (error) { if (isMissing(error)) return { files: {}, folders: {} }; throw error; }
+  try { return { files: {}, folders: {}, desks: {}, ...JSON.parse(await readFile(store(), 'utf8')) as Partial<Found> }; }
+  catch (error) { if (isMissing(error)) return { files: {}, folders: {}, desks: {} }; throw error; }
 }
 
 const there = async (file: string) => path.isAbsolute(file) && await stat(file).then(() => true, () => false);
@@ -38,7 +38,9 @@ async function kind(file: string): Promise<LinkedFile['open']> {
 
 export async function checkLinked(file: string): Promise<LinkedFile> {
   const moved = await found();
-  for (const local of [expand(file), moved.files[file]]) {
+  const first = expand(file);
+  const along = Object.entries(moved.desks).filter(([from]) => inside(first, from)).map(([from, to]) => follow(first, from, to));
+  for (const local of [first, moved.files[file], ...along]) {
     if (local && await there(local)) return { path: local, open: await kind(local).catch(() => null), offer: null };
   }
   const folder = moved.folders[folderOf(file)];
@@ -46,6 +48,19 @@ export async function checkLinked(file: string): Promise<LinkedFile> {
   return { path: null, open: null, offer: offer && await there(offer) ? offer : null };
 }
 
+const follow = (file: string, from: string, to: string) => inside(file, from) ? path.join(to, path.relative(from, file)) : file;
+/** The desk moved: links to files in it still name the old folder, here and on other computers. */
+export async function followFiles(from: string, to: string): Promise<void> {
+  await withLock('__links__', async () => {
+    const moved = await found();
+    for (const places of [moved.files, moved.folders, moved.desks]) {
+      for (const [name, place] of Object.entries(places)) places[name] = follow(place, from, to);
+    }
+    moved.desks[from] = to;
+    delete moved.desks[to];
+    await atomicWrite(store(), Buffer.from(JSON.stringify(moved, null, 2)));
+  });
+}
 export async function rememberFound(file: string, local: string): Promise<void> {
   await withLock('__links__', async () => {
     const moved = await found();

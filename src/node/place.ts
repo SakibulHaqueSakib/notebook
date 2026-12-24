@@ -2,6 +2,7 @@
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { readLinks, writeLinks } from './draftFiles';
+import { followFiles } from './linkedFiles';
 import { atomicWrite, hashBytes, inside, isMissing, rename, stateDir, withLock, writeStagingFile, type FileContext } from './files';
 import { readSettings, saveSettings } from './settings';
 import { openWorkspace } from './workspace';
@@ -103,6 +104,12 @@ export async function refuseMove(root: string, target: string, options: MoveOpti
   if (overlaps(to, from)) return 'Choose a folder outside the desk you have now.';
   if (options.storage?.kind === 'folder' && overlaps(to, await real(options.storage.path))) return 'Choose a folder outside the storage folder.';
   if (overlaps(to, await real(stateDir()))) return 'Choose a folder outside Notebook’s own files.';
+  // A draft's folder inside the desk goes along; any other would then hold the notes as files of the paper.
+  const { deskId } = await openWorkspace(from);
+  for (const { folder } of Object.values(await readLinks(deskId))) {
+    const linked = await real(folder);
+    if (!inside(linked, from) && overlaps(to, linked)) return 'Choose a folder outside the LaTeX folder of your draft: ' + linked;
+  }
   const stat = await fs.lstat(to).catch(error => { if (isMissing(error)) return null; throw error; });
   if (stat && !(stat.isDirectory() && (await fs.readdir(to)).every(name => name === '.DS_Store'))) return 'Choose an empty or new folder.';
   let near = path.dirname(to);
@@ -117,12 +124,13 @@ export async function refuseMove(root: string, target: string, options: MoveOpti
   return null;
 }
 
-/** Folders of drafts that were inside the desk are inside it still. */
+/** Folders of drafts that were inside the desk are inside it still, and so are files that tasks link to. */
 export async function followLinks(deskId: string, from: string, to: string): Promise<void> {
   const links = await readLinks(deskId);
   const moved = Object.values(links).filter(link => inside(link.folder, from));
   for (const link of moved) link.folder = path.join(to, path.relative(from, link.folder));
   if (moved.length) await writeLinks(deskId, links);
+  await followFiles(from, to);
 }
 
 // ---------- Moving. The journal says what was under way, so that a stop at any point can be settled. ----------
@@ -130,6 +138,8 @@ export async function followLinks(deskId: string, from: string, to: string): Pro
 interface Journal { deskId: string; from: string; to: string }
 const MOVE_LOCK = '__move__';
 const journalFile = () => path.join(stateDir(), 'move.json');
+/** The old folder while it is compared for the last time: nothing saves into a folder that is not there. */
+const asideOf = (j: Journal) => path.join(path.dirname(j.from), '.notebook-tmp-old-' + j.deskId);
 const stagingOf = (j: Journal) => path.join(path.dirname(j.to), '.notebook-tmp-move-' + j.deskId);
 async function readJournal(): Promise<Journal | null> {
   try { return JSON.parse(await fs.readFile(journalFile(), 'utf8')) as Journal; }
@@ -137,17 +147,22 @@ async function readJournal(): Promise<Journal | null> {
 }
 const holds = (folder: string, deskId: string) => openWorkspace(folder).then(ctx => ctx.deskId === deskId, () => false);
 
-/** The settings name the new folder: the old one can go. Kept when it holds something the new one does not. */
+/** The settings name the new folder: the old one can go. Kept when it holds something the new one does not, or cannot go to the bin. */
 async function finish(j: Journal, options: MoveOptions): Promise<string | null> {
   await followLinks(j.deskId, j.from, j.to);
-  let kept: string | null = null;
-  if (await exists(j.from)) {
-    if (await within(j.from, j.to).catch(() => false)) {
-      await options.trash?.(j.from).catch(() => undefined);
-      await fs.rm(j.from, { recursive: true, force: true }).catch(() => undefined);
+  const aside = asideOf(j);
+  if (await exists(j.from) && !await exists(aside)) await rename(j.from, aside).catch(() => undefined);
+  await options.afterStep?.('aside');
+  if (await exists(aside)) {
+    const same = await within(aside, j.to).catch(() => false);
+    if (same && !options.trash) await fs.rm(aside, { recursive: true, force: true }).catch(() => undefined);
+    else {
+      // Under its own name again, also in the bin.
+      const back = await rename(aside, j.from).then(() => true, () => false);
+      if (same) await options.trash!(back ? j.from : aside).catch(() => undefined);
     }
-    if (await exists(j.from)) kept = j.from;
   }
+  const kept = await exists(j.from) ? j.from : await exists(aside) ? aside : null;
   await options.afterStep?.('remove');
   await fs.rm(journalFile(), { force: true });
   return kept;

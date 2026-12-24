@@ -1,4 +1,4 @@
-import { lstat, readdir } from 'node:fs/promises';
+import { lstat, readdir, rm } from 'node:fs/promises';
 import { mediaUsed } from '../core/media';
 import { isMediaName, isMediaPath } from '../shared/media';
 import { isMissing, readBytes, readVersion, safeName, safePath, type FileContext } from './files';
@@ -10,6 +10,20 @@ async function mediaNames(root: string) {
     if (isMissing(error)) return [];
     throw error;
   })).filter(entry => entry.isFile() && isMediaName(entry.name)).map(entry => 'Media/' + entry.name);
+}
+
+/** Upload under this name in `Media/` until it is whole. */
+export const UPLOAD = '.notebook-tmp-media-';
+/** What a stopped upload left. After a day nothing writes to it any more. */
+export async function clearUploads(root: string): Promise<void> {
+  try {
+    const folder = await safePath(root, 'Media');
+    for (const name of await readdir(folder)) {
+      if (!name.startsWith(UPLOAD)) continue;
+      const file = await safePath(root, 'Media/' + name);
+      if (Date.now() - (await lstat(file)).mtimeMs >= 86_400_000) await rm(file, { force: true });
+    }
+  } catch { /* No such folder, or it cannot be read: next time. */ }
 }
 
 export async function mediaFile(root: string, path: string) {

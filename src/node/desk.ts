@@ -1,4 +1,5 @@
 import { mediaInNote } from '../core/media';
+import { clearUploads } from './media';
 import { createHash, randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { appendFile, mkdir, readFile, readdir, rm } from 'node:fs/promises';
@@ -160,6 +161,7 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange, trash }: 
     if (ctx?.root === watchedRoot && stopWatch) return;
     stopWatch?.();
     watchedRoot = listeners.size ? ctx?.root ?? null : null;
+    if (ctx) await clearUploads(ctx.root);
     const stopDesk = ctx && listeners.size ? watchWorkspace(ctx, () => { notify(); sync?.localChanged(); }) : undefined;
     // Changes in a linked LaTeX folder are not desk changes: nothing to sync.
     const stopDrafts = stopDesk && drafts.watch(notify);

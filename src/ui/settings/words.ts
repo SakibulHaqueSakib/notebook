@@ -3,6 +3,8 @@ import { plural, shortDate } from '../parts/format';
 
 /** `Meetings/Lab meeting.md` as `Lab meeting (Meetings)`: the user picks by these, so they must be told apart. */
 export function friendlyName(path: string): string {
+  const version = /^Drafts\/versions\/[^/]+\/([^/]+)$/.exec(path);
+  if (version) return `${version[1]} (kept version of a draft)`;
   const parts = path.split('/');
   const name = parts.pop()!.replace(/\.(md|json)$/, '');
   return parts.length ? `${name} (${parts.join(', ')})` : name;

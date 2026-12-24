@@ -240,7 +240,7 @@ export function OtherDesk({ target, onDone }: { target: StorageTarget; onDone?: 
           {lacking.length ? (
             <>
               <p>
-                The desk you have open has {plural(lacking.length, 'note')} that the other one lacks or has with other words.
+                The desk you have open has {plural(lacking.length, 'note or file', 'notes or files')} that the other one lacks or has with other words.
                 Nothing is merged by itself.
               </p>
               <ul className="problem-list">
@@ -251,7 +251,7 @@ export function OtherDesk({ target, onDone }: { target: StorageTarget; onDone?: 
               </ul>
             </>
           ) : (
-            <p>The other desk has every note of the one you have open.</p>
+            <p>The other desk has every note and file of the one you have open.</p>
           )}
           <p>The folder of the desk you have open is not touched. Where should the other one go?</p>
           <Place disabled={busy} onChoose={(folder) => void open(folder)} />

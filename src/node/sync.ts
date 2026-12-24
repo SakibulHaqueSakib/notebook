@@ -410,23 +410,34 @@ export class SyncService {
     } catch (cause) { return error(message(cause)); }
   }
   /**
-   * The notes of this desk that the desk in `target` lacks or holds with other words. Ids are left
-   * out: two desks made from the same notes give each its own.
+   * What of this desk the desk in `target` lacks or holds with other words: notes, conflict copies, files,
+   * kept versions of drafts (each once). Ids and import times are left out: two desks made from the same
+   * notes give each its own.
    */
   async notThere(target: StorageTarget): Promise<Result<string[]>> {
     try {
       const ctx = this.context(), remote = this.remote(target);
       const words = (bytes: Buffer) => bytes.toString('utf8').replace(/\r\n/g, '\n')
-        .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '').replace(/^id:.*\n/m, '').trim();
+        .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '').replace(/^id:.*\n/m, '').replace(/"importedAt": *"[^"]*"/, '').trim();
       const there = new Set(await remote.list());
-      const lacking: string[] = [];
-      for (const rel of (await listFolder(ctx.root, true)).filter(kindOf).sort()) {
-        const here = words((await readBytes(ctx.root, rel))?.bytes ?? NOTHING);
-        if (!here) continue;
-        const other = there.has(rel) ? await readRemote(remote, rel) : null;
-        if (!other || words(other.bytes) !== here) lacking.push(rel);
+      const lacking = new Set<string>();
+      for (const rel of (await listFolder(ctx.root, true)).filter(rel => rel !== 'desk.json').sort()) {
+        const name = /^Drafts\/versions\/[^/]+\/[^/]+/.exec(rel)?.[0] ?? rel;
+        if (lacking.has(name)) continue;
+        if (/\.(md|json)$/.test(rel)) {
+          const here = words((await readBytes(ctx.root, rel))?.bytes ?? NOTHING);
+          if (!here) continue;
+          const other = there.has(rel) ? await readRemote(remote, rel) : null;
+          if (!other || words(other.bytes) !== here) lacking.add(name);
+          continue;
+        }
+        const here = await readVersion(ctx.root, rel);
+        // An added file has its own hash in its name: the same name is the same file, without a download.
+        const same = here && there.has(rel) && (rel.includes('-' + here.slice(0, 16)) ||
+          (remote instanceof FolderRemote ? await readVersion(remote.root, rel) : version(await readRemote(remote, rel))) === here);
+        if (!same) lacking.add(name);
       }
-      return ok(lacking);
+      return ok([...lacking]);
     } catch (cause) { return error(message(cause)); }
   }
   async connectStorage(target: StorageTarget): Promise<Result<SyncState>> {

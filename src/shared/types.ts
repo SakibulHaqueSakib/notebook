@@ -696,7 +696,7 @@ export interface Desk extends DraftDesk {
   moveDesk(folder: string): Promise<Result<{ folder: string; kept: string | null }>>;
   /** Like `previewStorage`, for a desk to be opened from there: the open desk plays no part. */
   previewDesk(target: StorageTarget): Promise<Result<StoragePreview>>;
-  /** Notes of the open desk that the desk in storage lacks or holds with other words. */
+  /** Notes and files of the open desk that the desk in storage lacks or holds with other words. */
   compareDesk(target: StorageTarget): Promise<Result<string[]>>;
   listBrokenFiles(): Promise<BrokenFile[]>;
 
