@@ -47,8 +47,8 @@ The left tree shows **My papers** (papers with imported notes, a status, or an A
 
 - **Check Zotero** refreshes the Zotero view (no background timer). It appears on the Papers screen and on each paper page, beside the time of the last check. Copies of the same paper (same DOI, or same title and year when one lacks a DOI) merge into one card.
 - On a computer, **All of Zotero** includes papers outside collections and in group libraries. Choose **Sort → Recently opened in Zotero** to see the newest PDF first. Copies share the latest time. Papers with no recorded time stay at the end. Older Zotero versions may lack these times.
-- Tick **Open in Zotero** to see papers with a PDF in a tab or a separate window. When Zotero is closed, you see its last saved tabs. Combine this with status and search in **My papers**, **All of Zotero** or a collection.
-- Notebook remembers the sort and the tick. Reading times and tabs refresh when you choose either control, press **Check Zotero**, or return to the window with either on. Press **Check Zotero** to bring in new papers.
+- Press **Open in Zotero** to see papers with a PDF in a tab or a separate window. When Zotero is closed, you see its last saved tabs. Combine this with status and search in **My papers**, **All of Zotero** or a collection.
+- Notebook remembers the sort and the filter. Reading times and tabs refresh when you choose either control, press **Check Zotero**, or return to the window with either on. If a paper was added in Zotero since the last check, Notebook tells you to press **Check Zotero** to include it.
 - After a check, **New highlights** marks papers with more to import. **Update all (N)** reads Zotero once and updates every marked paper in the list.
 - Set **Planned**, **Reading**, or **Read** in one click (click the chosen status again to clear it), in the list or on the paper. The chosen one is filled with its colour. Point at a row, or reach it with `Tab`, for **Update notes** and **Open in Zotero**.
 - On a paper’s page, add your own tags with **+ Tag**.
