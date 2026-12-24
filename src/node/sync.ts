@@ -533,7 +533,7 @@ export class SyncService {
         checkFileNames(names);
         const files = names.filter(rel => rel !== 'desk.json');
         const sizes = await remote.sizes?.(files);
-        const notes = files.filter(rel => kindOf(rel) !== null).length;
+        const notes = files.filter(rel => !!kindOf(rel)).length;
         const bytes = sizes ? files.reduce((sum, rel) => sum + (sizes[rel] ?? 0), 0) : undefined;
         return ok({ upload: 0, download: files.length, differ: 0, remoteIsNew: false, notes, bytes });
       }

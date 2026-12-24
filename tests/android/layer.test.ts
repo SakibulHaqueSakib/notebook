@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import './bridge';
 import { PhoneBuffer } from '../../src/android/buffer';
 import * as phoneFs from '../../src/android/fs';
+import * as phoneNode from '../../src/android/node';
 import * as phonePath from '../../src/android/path';
 import { sha256 } from '../../src/android/sha256';
 import { argb } from '../../src/android/theme';
@@ -28,9 +29,22 @@ test('bytes and text come out as from Node', () => {
     expect(ours.toString()).toBe(text);
     expect(PhoneBuffer.fromLatin1(ours.toString('latin1')).equals(ours)).toBe(true);
     expect(ours.toString('base64')).toBe(Buffer.from(text).toString('base64'));
+    expect(ours.toString('base64url')).toBe(Buffer.from(text).toString('base64url'));
+    expect(ours.toString('hex')).toBe(Buffer.from(text).toString('hex'));
+    expect(PhoneBuffer.from(ours.toString('base64url'), 'base64url').equals(ours)).toBe(true);
+    expect(PhoneBuffer.from(ours.toString('hex'), 'hex').equals(ours)).toBe(true);
   }
   const bad = [0x61, 0xff, 0xc3, 0x28];
   expect(PhoneBuffer.from(bad).toString()).toBe(Buffer.from(bad).toString());
+});
+
+test('phone randomBytes and createHash match Node for hex, base64, and base64url', () => {
+  const sample = phoneNode.randomBytes(32);
+  expect(sample).toHaveLength(32);
+  expect(sample.toString('base64url')).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  for (const encoding of ['hex', 'base64', 'base64url'] as const) {
+    expect(phoneNode.createHash().update(sample).digest(encoding)).toBe(createHash('sha256').update(sample).digest(encoding));
+  }
 });
 
 test('paths come out as from Node', () => {
