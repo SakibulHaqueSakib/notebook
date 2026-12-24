@@ -30,7 +30,8 @@ function fileDraft(desk: Desk, id: NoteId, title: string, file: string): DraftSp
 }
 
 export interface FileSpot {
-  line: number;
+  /** Without one: where the unsaved words are. */
+  line?: number;
   column?: number;
   word?: PdfWord;
 }
@@ -47,12 +48,16 @@ export default function FileEditor({ id, title, data, at, onClose }: {
   const spec = fileDraft(desk, id, title, data.file);
   const draft = useDraft(spec, plain(data));
   const key = spec.draftId;
-  const [sure, setSure] = useState(false);
+  const dirty = draft.text !== draft.base.text;
+  /** What was pressed that drops words, and waits for a yes. */
+  const [sure, setSure] = useState<'cancel' | 'load' | null>(null);
+  const cancelling = dirty && sure === 'cancel';
   const holder = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   /** Set while the text comes from the desk, not from the keyboard. */
   const given = useRef(false);
-  const dirty = draft.text !== draft.base.text;
+  const saved = useRef(draft.base.text);
+  useEffect(() => { saved.current = draft.base.text; });
   const save = () => void saveDraft(key);
 
   useEffect(() => {
@@ -68,7 +73,7 @@ export default function FileEditor({ id, title, data, at, onClose }: {
           highlightActiveLineGutter(),
           keymap.of([{ key: 'Mod-s', run: () => (void saveDraft(key), true) }, ...defaultKeymap, ...historyKeymap]),
           EditorView.lineWrapping,
-          EditorView.contentAttributes.of({ 'aria-label': `Edit ${data.file}`, spellcheck: 'true' }),
+          EditorView.contentAttributes.of({ 'aria-label': `Edit ${data.file}`, spellcheck: 'true', tabindex: '0' }),
           EditorView.updateListener.of((update) => {
             if (update.docChanged && !given.current) typeDraft(key, update.state.doc.toString());
           }),
@@ -98,8 +103,12 @@ export default function FileEditor({ id, title, data, at, onClose }: {
     const editor = view.current;
     if (!editor) return;
     const { doc } = editor.state;
-    const found = at.word && findWord(splitLines(doc.toString()), at.line, at.word);
-    const line = doc.line(Math.min(found?.line ?? at.line, doc.lines));
+    const text = doc.toString();
+    let same = 0;
+    if (!at.line && text !== saved.current) while (text[same] === saved.current[same]) same++;
+    const wanted = at.line ?? doc.lineAt(same).number;
+    const found = at.word && findWord(splitLines(text), wanted, at.word);
+    const line = doc.line(Math.min(found?.line ?? wanted, doc.lines));
     const anchor = Math.min(line.from + (found?.from ?? at.column ?? 0), line.to);
     editor.dispatch({
       selection: { anchor, head: found ? line.from + found.to : anchor },
@@ -109,7 +118,7 @@ export default function FileEditor({ id, title, data, at, onClose }: {
   }, [at, key]);
 
   const leave = () => {
-    const line = view.current?.state.doc.lineAt(view.current.state.selection.main.head).number ?? at.line;
+    const line = view.current?.state.doc.lineAt(view.current.state.selection.main.head).number ?? 1;
     discardDraft(key);
     onClose(line);
   };
@@ -120,10 +129,10 @@ export default function FileEditor({ id, title, data, at, onClose }: {
         <Button small variant="primary" disabled={!dirty || draft.saving || !!draft.theirs} title={`${MOD}S`} onClick={save}>
           Save
         </Button>
-        <Button small variant={sure && dirty ? 'danger' : undefined} onClick={() => (dirty && !sure ? setSure(true) : leave())}>
-          {!dirty ? 'Close' : sure ? 'Yes, drop my words' : 'Cancel'}
+        <Button small variant={cancelling ? 'danger' : undefined} onClick={() => (dirty && !cancelling ? setSure('cancel') : leave())}>
+          {!dirty ? 'Close' : cancelling ? 'Yes, drop my words' : 'Cancel'}
         </Button>
-        {sure && dirty && <Button small onClick={() => setSure(false)}>Keep writing</Button>}
+        {cancelling && <Button small onClick={() => setSure(null)}>Keep writing</Button>}
         <span className="editor-state" role="status">
           {draft.saving ? 'Saving…' : dirty ? 'Not saved yet' : 'Saved'}
         </span>
@@ -133,11 +142,11 @@ export default function FileEditor({ id, title, data, at, onClose }: {
           <p>This file was changed in another program while you were writing. That change was not overwritten, and your words are still here. Copy them, load the file again, and put them in where they belong.</p>
           <div className="empty-actions">
             <Button small variant="primary" onClick={() => copyText(draft.text)}>Copy my text</Button>
-            <Button small variant={sure ? 'danger' : undefined} onClick={() => {
-              if (sure) resolveDraft(key, 'theirs');
-              setSure(!sure);
+            <Button small variant={sure === 'load' ? 'danger' : undefined} onClick={() => {
+              if (sure === 'load') resolveDraft(key, 'theirs');
+              setSure(sure === 'load' ? null : 'load');
             }}>
-              {sure ? 'Yes, drop my words' : 'Load the file again'}
+              {sure === 'load' ? 'Yes, drop my words' : 'Load the file again'}
             </Button>
           </div>
         </div>

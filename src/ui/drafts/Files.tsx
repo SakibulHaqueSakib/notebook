@@ -58,7 +58,7 @@ export function Files({
   // Words that were not saved are there again, also after a restart.
   const open = kept === null && !!text && !text.fixed && (!!mine || unsaved.includes(currentDraftKey(`file:${id}:${file}`)));
   const edit = (at: FileSpot) => file && setEditing({ file, at, place });
-  const spot = useMemo<FileSpot>(() => ({ line: place?.line ?? 1, word }), [place, word]);
+  const spot = useMemo<FileSpot>(() => ({ line: place?.line ?? undefined, word }), [place, word]);
   // It stays open once they are saved.
   if (open && !mine) edit(spot);
   const canEdit = kept === null && !!text && !text.fixed;
