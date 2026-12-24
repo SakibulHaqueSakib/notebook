@@ -215,10 +215,19 @@ test('1,500 papers in All of Zotero stay quick to open, sort and search', async 
     await box.fill('study 1499');
     await expect(page.locator('.paper-row')).toHaveCount(1);
   });
-  expect(openMs, 'open').toBeLessThan(400);
-  expect(sortMs, 'sort').toBeLessThan(400);
-  expect(broadSearchMs, 'broad search').toBeLessThan(800);
-  expect(narrowSearchMs, 'narrow search').toBeLessThan(400);
+  const clearSearchMs = await measure('clear search back to 1500', async () => {
+    const box = page.getByRole('searchbox', { name: 'Filter papers' });
+    await box.fill('');
+    await expect(page.locator('.paper-row-title').first()).toContainText('Invented study 599');
+  });
+  const limit = process.env['CI'] ? 1000 : 300;
+  expect(openMs, 'open').toBeLessThan(limit);
+  expect(sortMs, 'sort').toBeLessThan(limit);
+  expect(broadSearchMs, 'broad search').toBeLessThan(limit);
+  expect(narrowSearchMs, 'narrow search').toBeLessThan(limit);
+  expect(clearSearchMs, 'clear search').toBeLessThan(limit);
+  await page.getByRole('button', { name: /^Show more/ }).click();
+  await expect(page.locator('.paper-row')).toHaveCount(200);
 });
 
 test('tree: opens with the keyboard, remembers, opens in Zotero', async () => {

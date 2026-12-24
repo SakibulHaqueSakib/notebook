@@ -1,5 +1,5 @@
 /** The tree, and next to it the papers on your desk or in one collection. */
-import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Desk, NoteId, PaperCard, PaperRef, PaperStatus, Twin, ZoteroPaper, ZoteroReading, ZoteroRef } from '../../shared/types';
 import { Button, Empty, ErrorLine, Loading, MenuButton, onPhone, plural, report, Screen, Segmented, Splitter, StageGlyph, STATUS_LABEL, Tag, TwinMark, useApp, useData, usePane, WorkTags } from '../parts';
 import { choices, myNotesDraft, useNewArea, useRowMenu } from '../screens/actions';
@@ -30,6 +30,12 @@ const loadLibrary = async (desk: Desk) => {
   return { cards, collections, zotero };
 };
 
+const BATCH = 80;
+const STEP = 120;
+
+const searchHaystack = (title: string, authors: string[], tags: string[], citekey: string, venue: string, year: number | null) =>
+  [title, ...authors, ...tags, citekey, venue, year ?? ''].join('\n').toLowerCase();
+
 /** A row in either list. */
 interface Item extends Twin {
   key: string;
@@ -38,6 +44,7 @@ interface Item extends Twin {
   id: NoteId | null;
   zotero?: ZoteroRef;
   readingKeys: string[];
+  search: string;
   title: string;
   authors: string[];
   year: number | null;
@@ -59,6 +66,7 @@ const fromCard = (p: PaperCard): Item => ({
   id: p.id,
   zotero: p.zoteroKeys[0],
   readingKeys: p.zoteroKeys.map(zoteroKey),
+  search: searchHaystack(p.title, p.authors, p.tags, p.citekeys[0] ?? '', p.venue, p.year),
   title: p.title,
   authors: p.authors,
   year: p.year,
@@ -80,6 +88,7 @@ const fromZotero = (z: ZoteroPaper, card: PaperCard | undefined): Item => ({
   id: card?.id ?? z.paperId ?? null,
   zotero: card?.zoteroKeys[0] ?? z.ref,
   readingKeys: [...new Set([zoteroKey(z.ref), ...(z.readingRef ? [zoteroKey(z.readingRef)] : []), ...(card?.zoteroKeys.map(zoteroKey) ?? [])])],
+  search: searchHaystack(z.title, z.authors, card?.tags ?? [], z.citekey ?? '', z.venue, z.year),
   title: z.title,
   authors: z.authors,
   year: z.year,
@@ -299,7 +308,7 @@ export function Library({ switcher }: { switcher?: ReactNode }) {
       (i) =>
         (!filterOpen || isOpen(i)) &&
         (filter === 'all' || i.status === filter) &&
-        (!needle || [i.title, ...i.authors, ...i.tags, i.citekey, i.venue, i.year ?? ''].join('\n').toLowerCase().includes(needle)),
+        (!needle || i.search.includes(needle)),
     );
     if (sortRecent && reading?.recorded) {
       const stamp = new Map(filtered.map((i) => [i, opened(i)]));
@@ -311,6 +320,28 @@ export function Library({ switcher }: { switcher?: ReactNode }) {
     }
     return filtered;
   }, [items, readingBlocked, filterOpen, isOpen, filter, needle, sortRecent, reading?.recorded, opened]);
+
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const moreRef = useRef<HTMLDivElement>(null);
+  const [paging, setPaging] = useState<{ of: Item[] | undefined; count: number }>({ of: undefined, count: BATCH });
+  const visibleCount = paging.of === shown ? paging.count : BATCH;
+  const visible = shown ? (shown.length > visibleCount ? shown.slice(0, visibleCount) : shown) : undefined;
+  const remaining = shown && shown.length > visibleCount ? shown.length - visibleCount : 0;
+  const showMore = useCallback(() => {
+    setPaging((old) => ({ of: shown, count: (old.of === shown ? old.count : BATCH) + STEP }));
+  }, [shown]);
+  useEffect(() => {
+    const sentinel = moreRef.current;
+    if (!sentinel || !remaining) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) showMore();
+      },
+      { root: scrollRef.current, rootMargin: '400px' },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [remaining, showMore]);
 
   const { missingOpen, missingRecent } = useMemo(() => {
     if (!reading) return { missingOpen: 0, missingRecent: false };
@@ -433,7 +464,7 @@ export function Library({ switcher }: { switcher?: ReactNode }) {
           </p>
           {/* Reachable by keyboard, so it can be scrolled. */}
           {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
-          <div className="papers-list-scroll" tabIndex={0} onContextMenu={area.onContextMenu}>
+          <div ref={scrollRef} className="papers-list-scroll" tabIndex={0} onContextMenu={area.onContextMenu}>
             {((!items && !failed) || waitingReading) && <Loading />}
             {failed && <ErrorLine>The papers could not be read.</ErrorLine>}
             {active && error && <ErrorLine>{error}</ErrorLine>}
@@ -457,10 +488,17 @@ export function Library({ switcher }: { switcher?: ReactNode }) {
               </p>
             )}
             <ul className="rows">
-              {shown?.map((item) => (
+              {visible?.map((item) => (
                 <Row key={item.key} item={item} mine={!chosen} at={sortRecent ? opened(item) : undefined} open={active && isOpen(item)} />
               ))}
             </ul>
+            {remaining > 0 && (
+              <div ref={moreRef} className="papers-more">
+                <Button variant="ghost" small onClick={showMore}>
+                  Show more ({remaining} left)
+                </Button>
+              </div>
+            )}
             {shown?.length === 0 && (
               <Empty>
                 {items?.length

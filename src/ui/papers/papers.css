@@ -28,6 +28,7 @@ button.tree-twist { cursor: pointer; }
 
 /* Long lists: rows out of sight are not laid out. */
 .paper-row { content-visibility: auto; contain-intrinsic-size: auto 72px; }
+.papers-more { display: flex; justify-content: center; padding: var(--space-3) 0 var(--space-5); }
 .paper-row-title, .side-row-title { overflow-wrap: anywhere; }
 
 /* The status glyphs, without the pill around them. */
