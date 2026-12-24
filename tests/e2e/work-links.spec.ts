@@ -170,6 +170,20 @@ test('Add to work… in a row’s menu, and the chip that says where it belongs'
   await expect(page.getByText('0 / 1 tasks')).toBeVisible();
   await shot('board');
 
+  // A paper: from its row, and on its page.
+  await desk((d) => d.updatePaper({ id: 'paper-1' }, { status: 'reading' }));
+  await nav(/^Papers/);
+  await add('Counting rain with a funnel');
+  await box.getByRole('checkbox', { name: /^Rain gauge/ }).click();
+  await expect(box.getByRole('checkbox', { name: /^Rain gauge/ })).toBeChecked();
+  await box.getByRole('button', { name: 'Done' }).click();
+  await expect(chip).toBeVisible();
+  await shot('papers');
+  await page.getByRole('button', { name: 'Counting rain with a funnel', exact: true }).click();
+  await expect(chip).toBeVisible();
+  await shot('paper-page');
+  expect(read('Work/Rain gauge chapter.md')).toContain('desk/paper-1');
+
   await nav(/^Meetings/);
   await chip.first().click();
   await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Rain gauge chapter');

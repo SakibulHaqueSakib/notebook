@@ -920,6 +920,15 @@ a:hover {
   min-width: 0;
 }
 
+/* With chips, the line under the row runs under them too. */
+.today-row:has(.work-tags):not(:last-child) {
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.today-row:has(.work-tags) > .list-row {
+  border-bottom: 0;
+}
+
 .work-chips {
   display: flex;
   flex-wrap: wrap;
