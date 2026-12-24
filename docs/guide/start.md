@@ -6,15 +6,24 @@ Notebook keeps your tasks, work, drafts, meetings, thoughts, papers, and AI logs
 
 ## 1. Install
 
-- **Linux (`.deb`)** — recommended on Ubuntu and Debian:
+Notebook does not support 32-bit computer systems.
+
+- **Windows**: Most laptops use `x64` (Intel or AMD). For Snapdragon and other ARM PCs, choose `arm64`.
+  Check **Settings → System → About → System type**. Windows 11 on ARM can also run the `x64` app through emulation.
+- **Linux**: Run `uname -m` in Terminal. If it says `x86_64` (Intel or AMD), take the `amd64.deb` or `x86_64.AppImage`.
+  For `aarch64` (Raspberry Pi and other ARM computers), take the `arm64.deb` or `arm64.AppImage`.
+
+Open Downloads in Terminal for the Linux commands below. Use the name of the file you downloaded in place of the example.
+
+- **Linux (`.deb`)** — recommended on Ubuntu, Debian and Raspberry Pi OS:
   ```sh
-  sudo apt install ./notebook-0.2.0-amd64.deb
+  sudo apt install ./notebook-0.4.0-amd64.deb
   ```
   This installs the app and puts the `notebook` command on your `PATH`. Upgrading or removing the app keeps your notes and settings.
 - **Linux (`.AppImage`)**: make the file executable and run it:
   ```sh
-  chmod +x notebook-0.2.0-x86_64.AppImage
-  ./notebook-0.2.0-x86_64.AppImage
+  chmod +x notebook-0.4.0-x86_64.AppImage
+  ./notebook-0.4.0-x86_64.AppImage
   ```
   Ubuntu 23.10 and later block the sandbox an AppImage needs; use the `.deb` there.
 - **macOS (`.dmg`)**: Take `arm64` for a Mac with an Apple chip, `x64` for an Intel Mac. Open the `.dmg` and drag **Notebook** into **Applications**. The app is not signed by an Apple developer account, so macOS stops it the first time:
