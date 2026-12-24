@@ -234,7 +234,9 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           bash scripts/android.sh release 2>&1 | tee -a ci-results/run.log
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose release/*.apk 2>&1 | tee -a ci-results/run.log
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs release/*.apk 2>&1 | tee -a ci-results/run.log
+          # The one key every phone knows: an app signed with another cannot replace it.
+          grep -qi 'SHA-256 digest: 9e48436bb817576717bd15323f4e3ca8f4a4cedc125f1c650ac59a26b03d015c' ci-results/run.log || { echo "Signed with another key." | tee -a ci-results/run.log; exit 1; }
       - uses: actions/upload-artifact@v7
         if: steps.sign.outputs.ready == 'true'
         with:

@@ -202,7 +202,7 @@ test('which places a desk cannot go to', async () => {
   expect(await why(at('state', 'x'))).toMatch(/own files/);
   expect(await why(at('full'))).toMatch(/empty or new/);
   expect(await why(at('full', 'a.txt'))).toMatch(/empty or new/);
-  await fs.symlink(ctx.root, at('door'));
+  await fs.symlink(ctx.root, at('door'), 'junction');
   expect(await why(at('door', 'sub'))).toMatch(/outside the desk/);
   expect(await why(at('new'), { copy: true, free: async () => 3 })).toMatch(/not enough room/);
   expect(await why(at('new'), { copy: true })).toBeNull();

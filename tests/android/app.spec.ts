@@ -61,7 +61,7 @@ test('a desk on the phone keeps everything, also when the app is killed', async 
     kill();
     await start();
     await menu('Thoughts');
-    await page.getByRole('button', { name: /Drift after rain/ }).click();
+    await page.getByRole('button', { name: /^Drift after rain/ }).click();
     await expect(page.locator('.cm-content')).toContainText('The probes read high. Last word: kept');
     // Not only as a draft: the note itself gets them.
     await expect.poll(() => inApp('cat files/notebook/desk/*/*Drift*')).toContain('Last word: kept');
@@ -100,7 +100,7 @@ test('a desk on the phone keeps everything, also when the app is killed', async 
 
   await test.step('Android\'s Back goes back, and in the end leaves', async () => {
     await menu('Thoughts');
-    await page.getByRole('button', { name: /Drift after rain/ }).click();
+    await page.getByRole('button', { name: /^Drift after rain/ }).click();
     await expect(page.locator('.cm-content')).toBeVisible();
     back();
     await expect(page.locator('.cm-content')).toBeHidden();
@@ -383,7 +383,7 @@ test('the computer\'s desk comes over as a copy, is used by touch, and changes g
 
     await test.step('a kept version of a draft opens as a PDF', async () => {
       await menu('Drafts');
-      await page.getByRole('button', { name: /Invented paper/ }).click();
+      await page.getByRole('button', { name: /^Invented paper/ }).click();
       await expect(page.getByText('Make PDF')).toBeHidden();
       await page.getByRole('button', { name: 'PDF of Sent to Sam' }).click();
       await expect(page.locator('.pdf-page-box canvas')).toBeVisible();
