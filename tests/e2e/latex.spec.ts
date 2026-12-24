@@ -120,6 +120,7 @@ test('Ctrl+click a word of the PDF: its file, line and word', async () => {
     await click(page, 'Opening');
     await expect(shown(page)).toContainText('Opening words.');
     await tab(page, 'PDF').click();
+    await expect(page.locator('.pdf-page-box canvas').first()).toBeVisible();
     await page.getByRole('textbox', { name: 'Page number' }).fill('3');
     await page.keyboard.press('Enter');
     await placeOf(page, 'last');
@@ -132,6 +133,7 @@ test('Ctrl+click a word of the PDF: its file, line and word', async () => {
     expect(await marked(page)).toEqual(['stand']);
 
     await tab(page, 'PDF').click();
+    await expect(page.locator('.pdf-page-box canvas').first()).toBeVisible();
     await page.getByRole('textbox', { name: 'Page number' }).fill('4');
     await page.keyboard.press('Enter');
     await click(page, 'Target');
@@ -140,6 +142,7 @@ test('Ctrl+click a word of the PDF: its file, line and word', async () => {
 
     // By the menu, and from the keyboard with selected words.
     await tab(page, 'PDF').click();
+    await expect(page.locator('.pdf-page-box canvas').first()).toBeVisible();
     await page.getByRole('textbox', { name: 'Page number' }).fill('1');
     await page.keyboard.press('Enter');
     await click(page, 'marker5x', { button: 'right' });
@@ -186,6 +189,14 @@ test('Ctrl+click a word of the PDF: its file, line and word', async () => {
       expect(await marked(page)).toEqual(['marker7x']);
       await expect.poll(() => app.evaluate(() => (globalThis as { came?: number }).came)).toBe(time);
     }
+    // A click on the displayed PDF during a build still uses its own map.
+    await tab(page, 'PDF').click();
+    const point = await placeOf(own, 'marker6x');
+    await page.getByRole('button', { name: 'Make PDF' }).click();
+    await own.keyboard.down('ControlOrMeta');
+    await own.mouse.click(point.x, point.y);
+    await own.keyboard.up('ControlOrMeta');
+    await expect(shown(page)).toContainText('marker6x');
     await own.close();
 
     // A kept version is what it was: no way to the text of now.
@@ -262,7 +273,7 @@ test('change a file in the app: nothing typed is lost, and nothing of another pr
     await expect(page.getByRole('checkbox', { name: 'Shorter' })).toBeVisible();
 
     // Another program changes the file: that stays, and so do the words.
-    const theirs = chapter.replace('marker1x', 'elsewhere1x');
+    const theirs = chapter.replace('marker31x', 'elsewhere31x');
     writeFileSync(file, theirs);
     await expect(page.getByRole('alert').filter({ hasText: 'file or its folder changed' })).toBeVisible();
     await editor.focus();
@@ -282,13 +293,11 @@ test('change a file in the app: nothing typed is lost, and nothing of another pr
     expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toContain('New words. The probe marker31x');
     await page.getByRole('button', { name: 'Load the file again' }).click();
     await page.getByRole('button', { name: 'Yes, drop my words' }).click();
-    await editor.press('ControlOrMeta+Home');
-    await expect(editor).toContainText('elsewhere1x');
+    await expect(editor).toContainText('elsewhere31x');
     await expect(state).toHaveText('Saved');
     await editor.focus();
     await page.keyboard.press('ControlOrMeta+z');
-    await editor.press('ControlOrMeta+Home');
-    await expect(editor).toContainText('elsewhere1x');
+    await expect(editor).toContainText('elsewhere31x');
     await expect(state).toHaveText('Saved');
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1280, 820));
 
@@ -311,10 +320,11 @@ test('change a file in the app: nothing typed is lost, and nothing of another pr
     await editor.focus();
     await page.keyboard.press('ControlOrMeta+s');
     await expect(state).toHaveText('Saved');
-    expect(readFileSync(file, 'utf8')).toBe('Really. ' + theirs);
+    const savedChapter = 'Really. ' + theirs;
+    expect(readFileSync(file, 'utf8')).toBe(savedChapter);
     await expect(page.getByRole('button', { name: 'Make PDF' })).toBeEnabled();
     await page.getByRole('button', { name: 'Close', exact: true }).click();
-    await expect(shown(page)).toContainText('Really. The probe elsewhere1x');
+    await expect(shown(page)).toContainText('Really. The probe marker1x');
 
     // Enter on the marked line; Cancel asks before it drops words.
     await page.locator('.draft-lines').focus();
@@ -325,7 +335,7 @@ test('change a file in the app: nothing typed is lost, and nothing of another pr
     await expect(editor).toContainText('Oops');
     await page.getByRole('button', { name: 'Yes, drop my words' }).click();
     await expect(shown(page)).toContainText('Really.');
-    expect(readFileSync(file, 'utf8')).toBe('Really. ' + theirs);
+    expect(readFileSync(file, 'utf8')).toBe(savedChapter);
 
     // The system's own program gets the LaTeX file, and no other kind.
     await app.evaluate(({ shell }) => { shell.openPath = async (path) => { (globalThis as { opened?: string }).opened = path; return ''; }; });
@@ -355,6 +365,15 @@ test('change a file in the app: nothing typed is lost, and nothing of another pr
     await expect(state).toHaveText('Saved');
     expect(readFileSync(join(paper, 'big.tex'), 'utf8')).toBe('Twenty letters here.' + big);
 
+    await large.focus();
+    await page.keyboard.press('ControlOrMeta+Home');
+    await page.keyboard.type('X');
+    await expect.poll(() => page.evaluate(() => Object.keys(localStorage).some(k => k.endsWith(':big.tex')))).toBe(true);
+    await page.keyboard.press('ControlOrMeta+s');
+    await expect(state).toHaveText('Saved');
+    // The last recovery copy must go as soon as the large file is saved.
+    expect(await page.evaluate(() => Object.keys(localStorage).some(k => k.endsWith(':big.tex')))).toBe(false);
+
     // An external save before typing, including a change to just line endings.
     await choose.selectOption('main.tex');
     await expect(page.locator('.draft-lines')).toBeVisible();
@@ -362,7 +381,7 @@ test('change a file in the app: nothing typed is lost, and nothing of another pr
     const main = page.getByRole('textbox', { name: 'Edit main.tex' });
     await expect(main).toBeFocused();
     const source = join(paper, 'main.tex');
-    const external = MAIN.replace(/\n/g, '\r\n');
+    const external = '\ufeff' + MAIN.replace(/\n/g, '\r\n');
     writeFileSync(source, external);
     await page.keyboard.type('Mine');
     await page.keyboard.press('ControlOrMeta+s');
@@ -376,7 +395,8 @@ test('change a file in the app: nothing typed is lost, and nothing of another pr
     await page.keyboard.press('ControlOrMeta+s');
     await page.keyboard.type('B');
     await page.keyboard.press('ControlOrMeta+s');
-    await expect.poll(() => readFileSync(source, 'utf8')).toBe('AB' + external);
+    const saved = '\ufeffAB' + external.slice(1);
+    await expect.poll(() => readFileSync(source, 'utf8')).toBe(saved);
     await expect(state).toHaveText('Saved');
 
     // An identical name and original in a second project cannot inherit a pending save.
@@ -384,7 +404,7 @@ test('change a file in the app: nothing typed is lost, and nothing of another pr
     await page.keyboard.type('Unsaved');
     const other = join(paper, '..', 'Other');
     mkdirSync(other);
-    writeFileSync(join(other, 'main.tex'), 'AB' + external);
+    writeFileSync(join(other, 'main.tex'), saved);
     await pick(app, page, other);
     await page.evaluate(async path => {
       const [first] = await window.desk!.listDrafts();
@@ -393,8 +413,8 @@ test('change a file in the app: nothing typed is lost, and nothing of another pr
     await expect(page.getByRole('button', { name: 'Copy my text' })).toBeVisible();
     await expect(main).toContainText('ABUnsaved');
     await main.press('ControlOrMeta+s');
-    expect(readFileSync(join(other, 'main.tex'), 'utf8')).toBe('AB' + external);
-    expect(readFileSync(source, 'utf8')).toBe('AB' + external);
+    expect(readFileSync(join(other, 'main.tex'), 'utf8')).toBe(saved);
+    expect(readFileSync(source, 'utf8')).toBe(saved);
   } finally {
     await end();
   }

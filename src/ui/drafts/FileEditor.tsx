@@ -1,15 +1,15 @@
 /** A file of the linked folder, to change: plain text, saved only with Save, never over someone else's change. */
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
-import { EditorState, Transaction } from '@codemirror/state';
+import { EditorState } from '@codemirror/state';
 import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from '@codemirror/view';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { findWord, keepLineEnds, splitLines } from '../../core/texFile';
 import type { Desk, DraftFile, NoteId, PdfWord } from '../../shared/types';
 import { Button, copyText, currentDraftKey, discardDraft, ErrorLine, MOD, resolveDraft, saveDraft, typeDraft, useApp, useDraft, type DraftSpec, type Saved } from '../parts';
 
 /** The key of a file's unsaved words. */
 export const fileKey = (id: NoteId, file: string) => currentDraftKey(`file:${id}:${file}`);
-const plain = ({ text, version }: DraftFile): Saved => ({ text: splitLines(text).join('\n'), version });
+const plain = ({ text, version }: DraftFile): Saved => ({ text: splitLines(text.replace(/^\ufeff/, '')).join('\n'), version });
 
 function fileDraft(desk: Desk, id: NoteId, title: string, file: string): DraftSpec {
   const read = () => desk.readDraftFile(id, file, null);
@@ -23,7 +23,11 @@ function fileDraft(desk: Desk, id: NoteId, title: string, file: string): DraftSp
       const now = await read();
       if (!now.ok) return now;
       if (now.value.version !== version) return { ok: false, problem: { code: 'changed', message: 'The file changed.' } };
-      const saved = await desk.editDraftFile(id, { file, oldText: now.value.text, newText: keepLineEnds(now.value.text, text), version });
+      // The UTF-8 marker belongs before the first keystroke, even after Select all.
+      const source = now.value.text;
+      const bom = source.startsWith('\ufeff') ? '\ufeff' : '';
+      const newText = bom + keepLineEnds(source.slice(bom.length), text);
+      const saved = await desk.editDraftFile(id, { file, oldText: source, newText, version });
       return saved.ok ? { ok: true, value: { text, version: saved.value.version } } : saved;
     },
   };
@@ -54,31 +58,28 @@ export default function FileEditor({ id, title, data, at, onClose }: {
   const cancelling = dirty && sure === 'cancel';
   const holder = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
-  /** Set while the text comes from the desk, not from the keyboard. */
-  const given = useRef(false);
   const saved = useRef(draft.base.text);
   useEffect(() => { saved.current = draft.base.text; });
   const save = () => void saveDraft(key);
 
+  const extensions = useMemo(() => [
+    history(),
+    drawSelection(),
+    lineNumbers(),
+    highlightActiveLine(),
+    highlightActiveLineGutter(),
+    keymap.of([{ key: 'Mod-s', run: () => (void saveDraft(key), true) }, ...defaultKeymap, ...historyKeymap]),
+    EditorView.lineWrapping,
+    EditorView.contentAttributes.of({ 'aria-label': `Edit ${data.file}`, spellcheck: 'true', tabindex: '0' }),
+    EditorView.updateListener.of((update) => {
+      if (update.docChanged) typeDraft(key, update.state.doc.toString());
+    }),
+  ], [data.file, key]);
+
   useEffect(() => {
     const editor = new EditorView({
       parent: holder.current!,
-      state: EditorState.create({
-        doc: draft.text,
-        extensions: [
-          history(),
-          drawSelection(),
-          lineNumbers(),
-          highlightActiveLine(),
-          highlightActiveLineGutter(),
-          keymap.of([{ key: 'Mod-s', run: () => (void saveDraft(key), true) }, ...defaultKeymap, ...historyKeymap]),
-          EditorView.lineWrapping,
-          EditorView.contentAttributes.of({ 'aria-label': `Edit ${data.file}`, spellcheck: 'true', tabindex: '0' }),
-          EditorView.updateListener.of((update) => {
-            if (update.docChanged && !given.current) typeDraft(key, update.state.doc.toString());
-          }),
-        ],
-      }),
+      state: EditorState.create({ doc: draft.text, extensions }),
     });
     view.current = editor;
     return () => {
@@ -87,18 +88,18 @@ export default function FileEditor({ id, title, data, at, onClose }: {
     };
     // One editor per file; later texts arrive below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [extensions]);
 
   useEffect(() => {
     const editor = view.current;
     if (!editor || editor.state.doc.toString() === draft.text) return;
-    given.current = true;
+    // Loading another program's text also ends the old undo history.
     const line = editor.state.doc.lineAt(editor.state.selection.main.head).number;
-    // Undo must not bring back what this replaces: it would be saved over someone else's change.
-    editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: draft.text }, annotations: Transaction.addToHistory.of(false) });
-    editor.dispatch({ selection: { anchor: editor.state.doc.line(Math.min(line, editor.state.doc.lines)).from } });
-    given.current = false;
-  }, [draft.text]);
+    const state = EditorState.create({ doc: draft.text, extensions });
+    const anchor = state.doc.line(Math.min(line, state.doc.lines)).from;
+    editor.setState(state);
+    editor.dispatch({ selection: { anchor }, effects: EditorView.scrollIntoView(anchor, { y: 'center' }) });
+  }, [draft.text, extensions]);
 
   useEffect(() => {
     const editor = view.current;

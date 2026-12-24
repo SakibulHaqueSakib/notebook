@@ -72,7 +72,8 @@ const listen = (listener: () => void) => {
 function set(draft: Draft): void {
   drafts = new Map(drafts).set(draft.key, draft);
   // Writing a long text down at every key would make typing slow.
-  if (draft.text.length < 100_000) keep(draft.key);
+  // On Save remove the earlier copy at once, even for a long file.
+  if (draft.text === draft.base.text || draft.text.length < 100_000) keep(draft.key);
   else if (!waiting.has(draft.key)) waiting.set(draft.key, setTimeout(() => keep(draft.key), 1000));
   listeners.forEach((l) => l());
 }
