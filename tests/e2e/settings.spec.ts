@@ -221,3 +221,22 @@ test('first run: a desk already on this computer', async () => {
   await expect(heading('Connect storage')).toBeVisible();
   expect((await settings()).folder).toBe(here);
 });
+
+test('set up a phone beside connected storage and confirm stopping once', async () => {
+  await start(true);
+  await openSettings();
+  const sync = page.getByRole('region', { name: 'Sync', exact: true });
+  await sync.getByRole('button', { name: 'Set up a phone' }).click();
+  await expect(sync.getByText('Notebook phone')).toBeVisible();
+  await expect(sync.locator('.phone-steps > li')).toHaveCount(3);
+  await expect(sync.getByText(/Last from the phone/)).toBeVisible();
+  await button('Stop syncing with the phone').click();
+  await expect(sync.getByText(/desk stays on the phone/)).toBeVisible();
+  await sync.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await button('Stop syncing with the phone').click();
+  await button('Stop syncing').click();
+  await expect(button('Set up a phone')).toBeVisible();
+  await button('Disconnect').click();
+  await expect(button('Set up a phone')).toHaveCount(0);
+  await expect(button('Choose a synced folder')).toBeVisible();
+});
