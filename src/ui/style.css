@@ -124,8 +124,10 @@ a:hover {
 
 /* A section: a sheet on the desk. Nothing inside it is a box of the same kind. */
 .sheet {
+  --sheet-x: var(--space-4);
+  --sheet-y: var(--space-3);
   min-width: 0;
-  padding: var(--space-3) var(--space-4) var(--space-3);
+  padding: var(--sheet-y) var(--sheet-x);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--bg-surface);
@@ -135,7 +137,7 @@ a:hover {
   background: var(--bg-canvas);
 }
 
-.content-wrap > .sheet + .sheet {
+:is(.content-wrap, .list-area) > .sheet + .sheet {
   margin-top: var(--space-4);
 }
 
@@ -210,7 +212,7 @@ a:hover {
   order: 2;
 }
 
-/* The two strengths of the look. Keep one and delete the other with `data-look` in index.html. */
+/* The looks: Settings, Look. `clear` and `calm` here, `plain` at the end of this file. */
 [data-look='calm'] :is(.sheet, .board-col, .menu-popover[data-kind]) {
   background-image: linear-gradient(var(--kind-edge), var(--kind-edge));
   background-size: 100% 3px;
@@ -224,8 +226,8 @@ a:hover {
 [data-look='clear'] .sheet > .section-head,
 [data-look='clear'] .sheet > .task-section > .section-head,
 [data-look='clear'] .sheet > .draft-notes > .section-head {
-  margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-4)) var(--space-2);
-  padding: 7px var(--space-4);
+  margin: calc(-1 * var(--sheet-y)) calc(-1 * var(--sheet-x)) var(--space-2);
+  padding: 7px var(--sheet-x);
   border-bottom: 1px solid color-mix(in srgb, var(--kind) 18%, transparent);
   border-radius: var(--radius-md) var(--radius-md) 0 0;
   background: var(--kind-wash);
@@ -1095,7 +1097,8 @@ dialog.modal-dialog:has(.file-view) {
 
 .status-glyph[data-stage='reading'] { color: var(--status-reading-text); }
 .status-glyph:is([data-stage='read'], [data-stage='done']) { color: var(--status-read-text); }
-.status-glyph:is([data-stage='planned'], [data-stage='later']) { color: var(--text-muted); }
+.status-glyph[data-stage='planned'] { color: var(--status-planned-text); }
+.status-glyph[data-stage='later'] { color: var(--text-muted); }
 .status-glyph:is([data-stage='now'], [data-stage='next'], [data-stage='writing'], [data-stage='review'], [data-stage='submitted']) { color: var(--kind); }
 
 .tag {
@@ -1604,64 +1607,57 @@ span.twin-mark {
 }
 
 /*
- * With a pointer, a row says two things at its end, on the line of the title: what is new, and the
- * status, always in one column. What can be done comes on a second line, on hover or focus; its room
- * is kept, so nothing moves.
+ * The three statuses are always there, in one column. Below them stands what is new; what else can be
+ * done comes beside it on hover or focus. Its room is kept, so nothing moves.
  */
+html:not(.phone) .paper-row {
+  grid-template-columns: minmax(0, 1fr) 292px;
+  align-items: start;
+  padding-block: 7px;
+}
+
+html:not(.phone) .paper-row-actions {
+  flex-wrap: wrap;
+  gap: 3px 6px;
+}
+
+html:not(.phone) .paper-row .status-picker {
+  order: 1;
+  width: 260px;
+}
+
+html:not(.phone) .paper-row .seg-btn {
+  flex: 1;
+  justify-content: center;
+  height: 21px;
+  padding: 0;
+}
+
+html:not(.phone) .paper-row-actions > .row-menu {
+  order: 2;
+}
+
+html:not(.phone) .paper-row-actions::after {
+  content: '';
+  order: 3;
+  flex-basis: 100%;
+}
+
+html:not(.phone) .paper-row-actions > :is(.tag, .notes-indicator) {
+  order: 4;
+}
+
+html:not(.phone) .paper-row-actions > .btn {
+  order: 5;
+  height: 22px;
+}
+
+html:not(.phone) .paper-row-actions > .btn:first-of-type {
+  margin-left: auto;
+}
+
 @media (hover: hover) {
-  html:not(.phone) .paper-row {
-    --chip: 82px;
-    grid-template-columns: minmax(0, 1fr) 304px;
-    align-items: start;
-    padding-block: 7px;
-  }
-
-  html:not(.phone) .paper-row-actions {
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 2px 6px;
-  }
-
-  html:not(.phone) .paper-row-actions > :is(.tag, .notes-indicator) {
-    order: 1;
-  }
-
-  /* Its buttons stand in the row's own line-up: the chosen one in the column, the others below. */
-  html:not(.phone) .paper-row .status-picker {
-    display: contents;
-  }
-
-  html:not(.phone) .paper-row .seg-btn {
-    order: 6;
-    width: var(--chip);
-    height: 22px;
-    padding: 0 7px;
-    border: 1px solid var(--border-subtle);
-    background: var(--bg-surface);
-  }
-
-  html:not(.phone) .paper-row .seg-btn[aria-pressed='true'],
-  html:not(.phone) .paper-row .status-picker:not(:has([aria-pressed='true'])) > .seg-btn:first-child {
-    order: 2;
-    border: 0;
-  }
-
-  html:not(.phone) .paper-row-actions > .row-menu {
-    order: 3;
-  }
-
-  html:not(.phone) .paper-row-actions::after {
-    content: '';
-    order: 4;
-    flex-basis: 100%;
-  }
-
-  html:not(.phone) .paper-row-actions > .btn {
-    order: 5;
-    height: 22px;
-  }
-
-  html:not(.phone) .paper-row:not(:hover, :focus-within) :is(.status-picker .seg-btn[aria-pressed='false'], .paper-row-actions > .btn) {
+  html:not(.phone) .paper-row:not(:hover, :focus-within) .paper-row-actions > .btn {
     opacity: 0;
   }
 }
@@ -2762,18 +2758,17 @@ dialog.modal-dialog::backdrop {
     gap: var(--space-1);
   }
 
-  /* Under the title there is room for all of it in one line, the status first. */
-  html:not(.phone) .paper-row-actions {
-    justify-content: flex-start;
-  }
-
+  /* Under the title there is room for all of it in one line. */
   html:not(.phone) .paper-row-actions::after {
     display: none;
   }
 
-  html:not(.phone) .paper-row .seg-btn[aria-pressed='true'],
-  html:not(.phone) .paper-row .status-picker:not(:has([aria-pressed='true'])) > .seg-btn:first-child {
-    order: 0;
+  html:not(.phone) .paper-row-actions > .btn:first-of-type {
+    margin-left: 0;
+  }
+
+  html:not(.phone) .paper-row-actions > .row-menu {
+    order: 6;
   }
 
   .paper-row-actions {
@@ -3133,7 +3128,7 @@ button.link:hover {
   }
 
   .today-grid .sheet {
-    padding-block: 10px;
+    --sheet-y: 10px;
   }
 
   .today-grid .section-head {
@@ -3158,7 +3153,6 @@ button.link:hover {
   }
 
   [data-look='clear'] .today-grid .sheet > .section-head {
-    margin-top: -10px;
     padding-block: 5px;
   }
 }
@@ -3759,4 +3753,88 @@ html[data-resizing='row'] * {
   max-width: 100%;
   max-height: 84vh;
   object-fit: contain;
+}
+
+/* ==========================================================================
+   Plain look: no hues, no tints, flat sections. Late and the statuses keep their colours.
+   ========================================================================== */
+
+[data-look='plain'],
+[data-look='plain'] [data-kind]:not([data-kind='late']) {
+  --kind: var(--text-secondary);
+}
+
+[data-look='plain'] [data-kind='late'] > .section-head > .kind-icon {
+  --kind: var(--danger-text);
+}
+
+[data-look='plain'],
+[data-look='plain'] [data-kind] {
+  --kind-tile: transparent;
+  --kind-wash: transparent;
+  --kind-edge: var(--border-default);
+}
+
+[data-look='plain'] .screen-topbar {
+  border-bottom-width: 1px;
+}
+
+[data-look='plain'] .screen-scroll:has(.sheet) {
+  background: var(--bg-surface);
+}
+
+[data-look='plain'] .sheet:not(.draft-edits-pane, .draft-notes-pane) {
+  padding-inline: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+[data-look='plain'] .sheet > .section-head,
+[data-look='plain'] .sheet > :is(.task-section, .draft-notes) > .section-head,
+[data-look='plain'] .board-col-head {
+  padding-bottom: var(--space-1);
+  border-bottom: 1px solid var(--border-default);
+}
+
+[data-look='plain'] .board-col {
+  border-width: 0 1px 0 0;
+  border-radius: 0;
+  background: none;
+}
+
+[data-look='plain'] .board-col:last-child {
+  border: 0;
+}
+
+[data-look='plain'] :is(.section-head, .screen-title-group, .nav-item, .cmdk-item-left) > .kind-icon {
+  width: auto;
+  min-width: 18px;
+}
+
+[data-look='plain'] .section-count {
+  padding-inline: 0;
+  font-weight: var(--weight-regular);
+}
+
+[data-look='plain'] .nav-item[aria-current='page'] {
+  background: var(--bg-selected);
+  box-shadow: none;
+}
+
+[data-look='plain'] .nav-item[aria-current='page'] .kind-icon {
+  background: none;
+  color: inherit;
+}
+
+[data-look='plain'] :is(.tree-item-wrap, .note-list-item).is-active {
+  background: var(--bg-selected);
+  box-shadow: none;
+}
+
+[data-look='plain'] :is(.nav-item[aria-current='page'] .nav-count, .tree-item-wrap.is-active .tree-count, .note-list-item.is-active .note-list-meta) {
+  color: var(--text-secondary);
+}
+
+[data-look='plain'] .segmented--filters .seg-btn[aria-pressed='true'] {
+  background: var(--bg-subtle);
 }

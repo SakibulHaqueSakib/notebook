@@ -130,9 +130,9 @@
   --info-text: #194b70;
 
   /* Paper statuses — always paired with distinct shape + text label */
-  --status-planned-bg: #edeae3;
-  --status-planned-border: #857f73;
-  --status-planned-text: #454139;
+  --status-planned-bg: #f3ead3;
+  --status-planned-border: #8a6d2b;
+  --status-planned-text: #564211;
 
   --status-reading-bg: #e4f0f4;
   --status-reading-border: #276a7d;
@@ -239,9 +239,9 @@
   --info-border: #4678a1;
   --info-text: #96c7ed;
 
-  --status-planned-bg: #292722;
-  --status-planned-border: #7d786c;
-  --status-planned-text: #d1ccc0;
+  --status-planned-bg: #302815;
+  --status-planned-border: #a8873a;
+  --status-planned-text: #e4cd96;
 
   --status-reading-bg: #182f37;
   --status-reading-border: #4e99ac;
@@ -348,9 +348,9 @@
     --info-border: #4678a1;
     --info-text: #96c7ed;
 
-    --status-planned-bg: #292722;
-    --status-planned-border: #7d786c;
-    --status-planned-text: #d1ccc0;
+    --status-planned-bg: #302815;
+    --status-planned-border: #a8873a;
+    --status-planned-text: #e4cd96;
 
     --status-reading-bg: #182f37;
     --status-reading-border: #4e99ac;
@@ -398,5 +398,23 @@
   :root {
     --duration-fast: 0ms;
     --duration-normal: 0ms;
+  }
+}
+
+/* Plain look: the surfaces nearly one, as before 0.4. Its other rules are in style.css. */
+[data-look="plain"] {
+  --bg-rail: #efece5;
+  --bg-canvas: #f7f5f0;
+}
+
+[data-look="plain"][data-theme="dark"] {
+  --bg-rail: #10100e;
+  --bg-canvas: #1a1916;
+}
+
+@media (prefers-color-scheme: dark) {
+  [data-look="plain"]:not([data-theme="light"]) {
+    --bg-rail: #10100e;
+    --bg-canvas: #1a1916;
   }
 }

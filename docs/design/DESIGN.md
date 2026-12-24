@@ -34,11 +34,12 @@ Put `data-kind` on an element (`tasks papers work drafts meetings thoughts ailog
 - **Not to be taken for overdue or a status.** No kind is red. Overdue has a `!`; statuses have their own shapes and a word.
 - **Never colour alone.** The icon and the word are always there. For colour-blind eyes seven muted hues cannot all differ, so the order was chosen so that neighbours in the left bar do, for every kind of colour blindness. `tests/unit/look.test.ts` checks all of this.
 
-### Two strengths
+### Three looks
 
-`data-look` on `<html>` (`src/ui/index.html`), until one is chosen; then delete the other's rules in `style.css`.
-- `calm`: the hue is in icons, headlines and a 3 px edge on top of each sheet.
-- `clear`: also a faint tint behind headlines, the top bar and the open row.
+**Settings → Look**, one for each computer (`src/ui/parts/look.ts`, in localStorage, so that it is there before the first paint). `data-look` on `<html>`. The markup and layout are the same in all; only tokens and a few rules in `style.css` differ. A new part must work in each.
+- `clear`, the default: the hue is in icons, and a faint tint of it lies behind headlines, the top bar and the open row.
+- `calm`: no tint; a 3 px edge in the hue on top of each sheet.
+- `plain`: no hues for kinds, flat sections with a line under the headline. Overdue, statuses and highlights keep their colours.
 
 ---
 
@@ -56,7 +57,7 @@ All interactive elements use a `2px solid var(--focus-ring)` (`outline-offset: 2
 | **Extras** | `#tag` in a round outline, `@citekey` in mono, venue in italics, date in tabular figures, count in a round tint | Static |
 | **Inputs & dates** | Native `<input>`, `<select>`, `<textarea>`, `<input type="date">` | Default (`--border-default`), Hover (`--border-strong`), Focus (`--focus-ring`), Invalid (`--danger-border`) |
 | **Task row** | Native checkbox + text + source link chip + due date / `<input type="date">` | Open, Overdue (`!` and `--danger-text` semibold), Due today (`--accent` semibold), Done (strikethrough + `--text-muted`) |
-| **Paper status** | Circle + word: **Planned** (dashed ring), **Reading** (half-filled), **Read** (solid with tick) | In the Papers list the present one is a chip in one column, all of one width, with what is new before it. The others, Update notes and Open in Zotero come on a second line on hover or focus; its room is kept, so nothing moves. Always all on a phone |
+| **Paper status** | Circle + word: **Planned** (dashed ring), **Reading** (half-filled), **Read** (solid with tick), in amber, teal and green | The same control in the list and on the paper: all three always there, one click switches, a click on the chosen one clears it. The chosen one is filled in its hue; the others are grey. In the list they stand in one column of one width. What is new stands below; Update notes and Open in Zotero come beside it on hover or focus, in room that is kept, so nothing moves |
 | **Work and draft stages** | `StageGlyph` + word. Work, squares: **Later** (dashed), **Next** (outline), **Now** (filled), **Done** (ticked). Drafts, a page that fills: **Writing**, **In review**, **Submitted**, then **Done** (ticked) | Static |
 | **Highlight block** | 8 tokens (`yellow` regular, `orange` definition, `gray` heading, `red` contradicting, `green` positive, `blue` interesting, `purple` negative/confusing, `magenta` positive/confusing): `3px` `--hl-*-bar` + `--hl-*-bg` wash + `--hl-*-text` category | Default, Filtered via legend chip, With optional Zotero comment or figure, Quick actions (`Make task`, `Add to explore`), Page link (`p. N ↗`) |
 | **Work slip** | Flat bordered row inside a board column (`--bg-surface`, no resting shadow) | Default, Hover/Focus (`--border-strong`), Dragging (`--shadow-popover`), Keyboard/button column move (`←` / `→`, disabled at outer columns) |

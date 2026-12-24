@@ -118,6 +118,10 @@ test('write an edit about a line, make the PDF, tick it and keep a version', asy
     const opening = app.waitForEvent('window');
     await page.getByRole('button', { name: 'New window' }).click();
     const pdfWindow = await opening;
+    // It has the look of the main window, and follows it.
+    await expect(pdfWindow.locator('html')).toHaveAttribute('data-look', 'clear');
+    await page.evaluate(() => localStorage.setItem('notebook:look', 'calm'));
+    await expect(pdfWindow.locator('html')).toHaveAttribute('data-look', 'calm');
     const pdfPage = pdfWindow.getByRole('textbox', { name: 'Page number' });
     await expect(pdfWindow.getByText('of 4')).toBeVisible();
     await pdfPage.fill('1');

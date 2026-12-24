@@ -131,6 +131,6 @@ function look(): void {
   phone().look(argb(style.getPropertyValue('--bg-surface')), argb(style.getPropertyValue('--bg-rail')), style.colorScheme === 'dark');
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', look);
-new MutationObserver(look).observe(document.documentElement, { attributeFilter: ['data-theme'] });
+new MutationObserver(look).observe(document.documentElement, { attributeFilter: ['data-theme', 'data-look'] });
 if (document.readyState === 'complete') look();
 else addEventListener('load', look);

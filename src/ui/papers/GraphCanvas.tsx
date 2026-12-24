@@ -362,7 +362,7 @@ export function GraphCanvas(props: GraphCanvasProps) {
     resized.observe(el);
     // The colours are read while drawing: draw again when the theme changes.
     const themed = new MutationObserver(redraw);
-    themed.observe(document.documentElement, { attributeFilter: ['data-theme'] });
+    themed.observe(document.documentElement, { attributeFilter: ['data-theme', 'data-look'] });
     const dark = matchMedia('(prefers-color-scheme: dark)');
     dark.addEventListener('change', redraw);
 

@@ -4,7 +4,7 @@ This page follows the left menu from top to bottom. For setup, see [Getting star
 
 On desktop and laptop computers, you can drag the hairline between sidebars and panes to resize them, or focus a border and use the arrow keys, `Home`, and `End`. Double-click any border to return it to its standard size. Press `Ctrl+B` (`Cmd+B` on macOS), click the sidebar button at the top of the left bar, or drag the left bar narrow to fold it to icons only. Sizes are remembered on this computer.
 
-Each kind of thing has its own icon and quiet colour, the same everywhere: tasks, papers, work, drafts, meetings, thoughts and the AI log. A small icon next to a task shows where it comes from. A **!** before a date means it is overdue.
+Each kind of thing has its own icon and quiet colour, the same everywhere: tasks, papers, work, drafts, meetings, thoughts and the AI log. A small icon next to a task shows where it comes from. A **!** before a date means it is overdue. **Settings → Look** has three looks: **Clear**, **Calm** (without tints) and **Plain** (without these colours).
 
 ## Menus and adding
 
@@ -47,8 +47,8 @@ The left tree shows **My papers** (papers with imported notes, a status, or an A
 
 - **Check Zotero** refreshes the Zotero view (no background timer). It appears on the Papers screen and on each paper page, beside the time of the last check. Copies of the same paper (same DOI, or same title and year when one lacks a DOI) merge into one card.
 - After a check, **New highlights** marks papers with more to import. **Update all (N)** reads Zotero once and updates every marked paper in the list.
-- The list shows each paper’s status. Point at a row, or reach it with `Tab`, for the other statuses, **Update notes** and **Open in Zotero**.
-- Set **Planned**, **Reading**, or **Read** in one click (click the chosen status again to clear it), and add your own tags with **+ Tag**.
+- Set **Planned**, **Reading**, or **Read** in one click (click the chosen status again to clear it), in the list or on the paper. The chosen one is filled with its colour. Point at a row, or reach it with `Tab`, for **Update notes** and **Open in Zotero**.
+- On a paper’s page, add your own tags with **+ Tag**.
 - **Import notes** / **Update notes** reads Zotero first, so one press pulls in highlights, comments, pictures, and Zotero tags. Your own **My notes**, **To do**, **Similar papers** (shown on both sides), and **References to explore** live in the paper's Markdown file and are never touched by Zotero updates.
 - **Delete paper…** (in **⋯**, or **More** on the paper page) removes the paper, your notes, and its highlights from your desk (recoverable for 90 days; Zotero is not changed).
 

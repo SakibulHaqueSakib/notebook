@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 
-const css = readFileSync(new URL('../../src/ui/tokens.css', import.meta.url), 'utf8');
+const all = readFileSync(new URL('../../src/ui/tokens.css', import.meta.url), 'utf8');
+const css = all.split('/* Plain look')[0]!;
 const read = (text: string) => Object.fromEntries([...text.matchAll(/--([\w-]+): (#[0-9a-f]{6});/g)].map((m) => [m[1]!, m[2]!]));
 const [light, dark, system] = [css.split('/* Dark Theme')[0]!, css.split('/* Dark Theme')[1]!.split('@media')[0]!, css.split('@media (prefers-color-scheme')[1]!].map(read) as [Colours, Colours, Colours];
 type Colours = Record<string, string>;
@@ -36,7 +37,7 @@ const as = (sight: string, hex: string) => times(SEEN[sight]!, linear(hex)).map(
 test('both dark blocks say the same', () => expect(system).toEqual(dark));
 
 test('docs/design shows the tokens the app uses', () =>
-  expect(readFileSync(new URL('../../docs/design/tokens.css', import.meta.url), 'utf8')).toBe(css));
+  expect(readFileSync(new URL('../../docs/design/tokens.css', import.meta.url), 'utf8')).toBe(all));
 
 test.each([['light', light], ['dark', dark]])('%s: kinds of things can be read and told apart', (_, colours) => {
   const hue = (kind: string) => colours[`kind-${kind}`]!;
@@ -58,4 +59,10 @@ test.each([['light', light], ['dark', dark]])('%s: the bar, the desk and the pag
   const [bar, desk, page] = LEVELS.map((level) => oklab(linear(colours[level]!))[0]) as Three;
   expect(desk - bar).toBeGreaterThan(0.03);
   expect(page - desk).toBeGreaterThan(0.03);
+});
+
+test('Plain: its words can be read on its own surfaces', () => {
+  const [day, night] = [/data-look="plain"\] \{([^}]*)/, /data-look="plain"\]\[data-theme="dark"\] \{([^}]*)/].map((block) => read(all.match(block)![1]!)) as [Colours, Colours];
+  for (const [colours, own] of [[light, day], [dark, night]] as const)
+    for (const text of ['text-secondary', 'text-muted']) for (const level of LEVELS) expect(contrast(colours[text]!, { ...colours, ...own }[level]!), `${text} on ${level}`).toBeGreaterThan(4.5);
 });

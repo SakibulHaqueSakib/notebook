@@ -51,39 +51,71 @@ test('a kind has one hue: in the bar, its headline and its links', async () => {
   expect(await css(page.locator('.screen-title-group .kind-icon'), 'color')).toBe(hue);
 });
 
-test('a paper in the list shows its status; the rest comes with the pointer or the keyboard', async () => {
+test('the statuses are always there, in one column; the rest comes with the pointer or the keyboard', async () => {
   await nav(/^Papers/);
-  const row = page.getByRole('listitem').filter({ hasText: 'Sensing soil moisture with cheap probes (1)' });
-  const [now, other, update] = [row.getByRole('button', { name: 'Reading' }), row.getByRole('button', { name: 'Planned' }), row.getByRole('button', { name: 'Update notes' })];
-  await page.mouse.move(1270, 60);
-  await expect(now).toHaveCSS('opacity', '1');
-  await expect(other).toHaveCSS('opacity', '0');
-  await expect(update).toHaveCSS('opacity', '0');
-  await row.hover();
-  await expect(other).toHaveCSS('opacity', '1');
-  await page.mouse.move(1270, 60);
-  await expect(other).toHaveCSS('opacity', '0');
-  await update.focus();
-  await expect(update).toHaveCSS('opacity', '1');
-  await expect(other).toHaveCSS('opacity', '1');
-});
-
-test('the statuses stand in one column, and stay there under the pointer', async () => {
-  await nav(/^Papers/);
-  const chips = page.locator('.paper-row .seg-btn[aria-pressed="true"]');
-  await expect(chips.nth(4)).toBeVisible();
-  const places = () => chips.evaluateAll((all) => all.slice(0, 5).map((el) => el.getBoundingClientRect()).map((r) => [r.left, r.width, r.top].map(Math.round)));
+  const pickers = page.locator('.paper-row .status-picker');
+  await expect(pickers.nth(4)).toBeVisible();
+  const places = () => pickers.evaluateAll((all) => all.slice(0, 5).map((el) => el.getBoundingClientRect()).map((r) => [r.left, r.width, r.top].map(Math.round)));
   const before = await places();
   expect(new Set(before.map(([left, width]) => `${left} ${width}`)).size).toBe(1);
-  // What is new stands before it, on the same line.
+
   const row = page.getByRole('listitem').filter({ hasText: 'New highlights' }).first();
-  const tag = (await row.getByText('New highlights').boundingBox())!;
-  const chip = (await row.locator('.seg-btn[aria-pressed="true"]').boundingBox())!;
-  expect(tag.x + tag.width).toBeLessThan(chip.x);
-  expect(Math.abs(tag.y + tag.height / 2 - chip.y - chip.height / 2)).toBeLessThan(3);
+  const status = (name: string) => row.getByRole('button', { name, exact: true });
+  const update = row.getByRole('button', { name: 'Update notes' });
+  await page.mouse.move(1270, 60);
+  for (const name of ['Planned', 'Reading', 'Read']) await expect(status(name)).toHaveCSS('opacity', '1');
+  await expect(update).toHaveCSS('opacity', '0');
   await row.hover();
-  await expect(row.getByRole('button', { name: 'Update notes' })).toHaveCSS('opacity', '1');
+  await expect(update).toHaveCSS('opacity', '1');
   expect(await places()).toEqual(before);
+  await page.mouse.move(1270, 60);
+  await update.focus();
+  await expect(update).toHaveCSS('opacity', '1');
+
+  // One click switches, and only the chosen one is filled; a second click clears it.
+  await status('Planned').click();
+  await expect(status('Planned')).toHaveAttribute('aria-pressed', 'true');
+  await page.mouse.move(1270, 60);
+  const fills = async () => Promise.all(['Planned', 'Reading', 'Read'].map((name) => css(status(name), 'background-color')));
+  await expect.poll(async () => { const [planned, reading, read] = await fills(); return reading === read && planned !== reading; }).toBe(true);
+  await status('Planned').click();
+  await page.mouse.move(1270, 60);
+  await expect.poll(async () => new Set(await fills()).size).toBe(1);
+});
+
+test('Settings has three looks; the choice stays', async () => {
+  const look = page.locator('html');
+  await expect(look).toHaveAttribute('data-look', 'clear');
+  const icon = page.getByRole('navigation', { name: 'Screens' }).getByRole('button', { name: /^Papers/ }).locator('.kind-icon');
+  const hue = await css(icon, 'color');
+  await page.keyboard.press('ControlOrMeta+,');
+  for (const [name, value] of [['Calm', 'calm'], ['Plain', 'plain']] as const) {
+    await page.getByRole('radio', { name: new RegExp(`^${name}`) }).check();
+    await expect(look).toHaveAttribute('data-look', value);
+  }
+  // Plain has no hue for a kind.
+  expect(await css(icon, 'color')).not.toBe(hue);
+  expect(await css(icon, 'color')).toBe(await css(page.getByRole('navigation', { name: 'Screens' }).getByRole('button', { name: /^Work/ }).locator('.kind-icon'), 'color'));
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
+  await expect(look).toHaveAttribute('data-look', 'plain');
+});
+
+test('in a narrow window nothing scrolls sideways', async () => {
+  await page.setViewportSize({ width: 1000, height: 760 });
+  const wide = () => page.evaluate(() => [...document.querySelectorAll('main, main *')].filter((el) => ['auto', 'scroll'].includes(getComputedStyle(el).overflowX) && el.scrollWidth > el.clientWidth).map((el) => el.className));
+  for (const name of ['Today', 'Tasks', 'Papers', 'Work', 'Drafts', 'Meetings']) {
+    await nav(new RegExp(`^${name}`));
+    expect(await wide(), name).toEqual([]);
+  }
+  await nav(/^Drafts/);
+  await page.locator('.draft-row').first().click();
+  await expect(page.getByRole('heading', { level: 2, name: 'Edits' })).toBeVisible();
+  expect(await wide(), 'a draft').toEqual([]);
+  await nav(/^Papers/);
+  const pickers = page.locator('.paper-row .status-picker');
+  const lefts = await pickers.evaluateAll((all) => all.slice(0, 5).map((el) => Math.round(el.getBoundingClientRect().left)));
+  expect(new Set(lefts).size).toBe(1);
 });
 
 test('a menu has the hue of what it is about', async () => {
@@ -97,11 +129,13 @@ test('a menu has the hue of what it is about', async () => {
   await expect(page.getByRole('menu')).toHaveAttribute('data-kind', 'tasks');
 });
 
-for (const look of ['calm', 'clear']) {
+for (const look of ['clear', 'calm', 'plain']) {
   test(`axe finds nothing in the ${look} look`, async () => {
     test.setTimeout(120_000);
+    await page.evaluate((l) => localStorage.setItem('notebook:look', l), look);
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-look', look);
     await page.evaluate(readFileSync(join(__dirname, '../../node_modules/axe-core/axe.min.js'), 'utf8'));
-    await page.evaluate((l) => (document.documentElement.dataset['look'] = l), look);
     const found: string[] = [];
     const check = async (where: string) => {
       await page.waitForTimeout(250);

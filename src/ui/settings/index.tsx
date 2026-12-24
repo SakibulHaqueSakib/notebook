@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { APP_NAME } from '../../shared/app';
 import type { AgentSetup, Desk, DoclingStatus, SyncState, Theme, WorkspaceSettings } from '../../shared/types';
-import { ago, Button, copyText, ErrorLine, Loading, notify, onPhone, plural, report, Screen, Segmented, THIS_DEVICE, useApp, useData } from '../parts';
+import { ago, Button, copyText, ErrorLine, Loading, notify, onPhone, plural, report, Screen, Segmented, setLook, THIS_DEVICE, useApp, useData, useLook, type Look } from '../parts';
 import { MiB } from '../../shared/media';
 import { flushAll, pendingNoteText } from '../parts/drafts';
 import { mediaSaving } from '../parts/media';
@@ -11,7 +11,7 @@ import { Conflicts } from './Conflicts';
 import { History } from './History';
 import { OtherDesk, StoragePicker } from './StoragePicker';
 import { AnotherDeskScreen, YourDesk } from './Desk';
-import { Row, Section } from './parts';
+import { Choices, Row, Section } from './parts';
 import { CopyPicker } from './CopyPicker';
 import { VaultImport } from './VaultImport';
 import { AGENT_CHOICES, friendlyName } from './words';
@@ -218,6 +218,16 @@ const THEMES: readonly (readonly [Theme, string])[] = [
   ['dark', 'Dark'],
 ];
 
+const LOOKS: readonly (readonly [Look, string, string])[] = [
+  ['clear', 'Clear', 'Coloured icons, and headlines on a light tint.'],
+  ['calm', 'Calm', 'Coloured icons, and a thin coloured line above each section.'],
+  ['plain', 'Plain', 'No colours for kinds of things, and flat sections.'],
+];
+
+function Looks() {
+  return <Choices label="Look" choices={LOOKS} value={useLook()} onChange={setLook} />;
+}
+
 export default function Settings() {
   const { desk, shell, route, go } = useApp();
   // `shell` never changes, so neither does this.
@@ -265,6 +275,7 @@ export default function Settings() {
             </Row>
           </Section>
           <Section title="Look" icon="sidebar">
+            <Looks />
             <Row label="Theme">
               <Segmented
                 label="Theme"
