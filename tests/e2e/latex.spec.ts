@@ -191,12 +191,12 @@ test('Ctrl+click a word of the PDF: its file, line and word', async () => {
     }
     // A click on the displayed PDF during a build still uses its own map.
     await tab(page, 'PDF').click();
-    const point = await placeOf(own, 'marker6x');
     await page.getByRole('button', { name: 'Make PDF' }).click();
-    await own.keyboard.down('ControlOrMeta');
-    await own.mouse.click(point.x, point.y);
-    await own.keyboard.up('ControlOrMeta');
-    await expect(shown(page)).toContainText('marker6x');
+    // The line that says so comes and goes above the page, and moves it: as a person does, look and click again.
+    await expect(async () => {
+      await click(own, 'marker6x');
+      await expect(shown(page)).toContainText('marker6x', { timeout: 2000 });
+    }).toPass({ timeout: 20_000 });
     await own.close();
 
     // A kept version is what it was: no way to the text of now.
