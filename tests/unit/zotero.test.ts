@@ -51,6 +51,147 @@ describe('Zotero', () => {
 
   it('ignores invalid session shapes, fractional, unsafe and negative ids', () => {
     expect(sessionAttachments({ windows: [null, { type: 'pane', tabs: {} }, ...[-1, 0, 2.5, '3', 2 ** 54].map(itemID => ({ type: 'reader', itemID }))] }).size).toBe(0);
+    expect([...sessionAttachments({ windows: [{ type: 'reader', data: { itemID: 15 } }, { type: 'pane', tabs: [1, 'x', { data: null }, { data: { itemID: Number.NaN } }] }] })]).toEqual([15]);
+  });
+
+  it('merges two PDFs of one paper, exposes merged copies, and ignores non-numeric lastRead', async () => {
+    const db = makeZoteroDatabase(folder);
+    try {
+      vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('Closed')));
+      addReading(db);
+      // Second PDF on paper 1 with newer time, deleted PDF with even newer time, and a BLOB lastRead on paper 3.
+      db.exec(`
+        INSERT INTO items VALUES (17,2,1,'FILE0006','2026-01-01');
+        INSERT INTO itemAttachments VALUES (17,1,'application/pdf',1500);
+        UPDATE itemAttachments SET lastRead=9999 WHERE itemID=12;
+        UPDATE itemAttachments SET lastRead=X'01' WHERE itemID=15;
+      `);
+      const profiles = join(folder, 'profiles');
+      const dir = join(profiles, 'p1');
+      await mkdir(dir, { recursive: true });
+      await writeFile(join(dir, 'prefs.js'), `user_pref("extensions.zotero.dataDir", ${JSON.stringify(folder)});`);
+      // Both PDF 6 (My Library) and PDF 10 (group copy) are open; BOM at start of session.json.
+      await writeFile(join(dir, 'session.json'), '\uFEFF' + JSON.stringify({
+        windows: [{ type: 'pane', tabs: [{ data: { itemID: 6 } }, { data: { itemID: 10 } }, { data: { itemID: 17 } }] }],
+      }));
+      const res = await getZoteroReading(folder, profiles);
+      expect(res.ok).toBe(true);
+      if (!res.ok) return;
+      expect(res.value.open).toEqual([{ groupId: null, key: 'TEST0001' }]);
+      expect(res.value.opened).toEqual([{ ref: { groupId: null, key: 'TEST0001' }, at: new Date(1500_000).toISOString() }]);
+      expect(res.value.copies).toEqual([[
+        { groupId: null, key: 'TEST0001' },
+        { groupId: 42, key: 'TEST0002' },
+        { groupId: null, key: 'TEST0004' },
+      ]]);
+    } finally { db.close(); }
+  });
+
+  it('picks the active session among several profiles and handles relative, empty, missing, symlink, Windows and macOS paths', async () => {
+    const db = makeZoteroDatabase(folder);
+    try {
+      vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('Closed')));
+      addReading(db);
+      const { utimes, symlink } = await import('node:fs/promises');
+      const profiles = join(folder, 'profiles');
+      const linked = join(folder, 'linked-zotero');
+      await symlink(folder, linked);
+      // Profile 1: relative dataDir (must be ignored).
+      await mkdir(join(profiles, 'rel'), { recursive: true });
+      await writeFile(join(profiles, 'rel', 'prefs.js'), 'user_pref("extensions.zotero.dataDir", "relative/zotero");');
+      await writeFile(join(profiles, 'rel', 'session.json'), JSON.stringify({ windows: [{ type: 'reader', itemID: 15 }] }));
+      // Profile 2: missing dataDir folder (must be ignored).
+      await mkdir(join(profiles, 'miss'), { recursive: true });
+      await writeFile(join(profiles, 'miss', 'prefs.js'), `user_pref("extensions.zotero.dataDir", ${JSON.stringify(join(folder, 'missing-dir'))});`);
+      await writeFile(join(profiles, 'miss', 'session.json'), JSON.stringify({ windows: [{ type: 'reader', itemID: 15 }] }));
+      // Profile 3: newer prefs.js pointing to folder, but NO session.json.
+      await mkdir(join(profiles, 'fresh-no-session'), { recursive: true });
+      await writeFile(join(profiles, 'fresh-no-session', 'prefs.js'), `user_pref("extensions.zotero.dataDir", ${JSON.stringify(folder)});`);
+      await utimes(join(profiles, 'fresh-no-session', 'prefs.js'), 2000, 2000);
+      // Profile 4: older prefs.js pointing via symlink, WITH older session.json.
+      await mkdir(join(profiles, 'older-session'), { recursive: true });
+      await writeFile(join(profiles, 'older-session', 'prefs.js'), `user_pref("extensions.zotero.dataDir", ${JSON.stringify(linked)});`);
+      await writeFile(join(profiles, 'older-session', 'session.json'), JSON.stringify({ windows: [{ type: 'reader', itemID: 6 }] }));
+      await utimes(join(profiles, 'older-session', 'prefs.js'), 1000, 1000);
+      await utimes(join(profiles, 'older-session', 'session.json'), 1000, 1000);
+      // Profile 5: oldest prefs.js pointing to folder (with overridden duplicate pref), WITH newest session.json.
+      await mkdir(join(profiles, 'active-session'), { recursive: true });
+      await writeFile(join(profiles, 'active-session', 'prefs.js'),
+        `user_pref("extensions.zotero.dataDir", "/wrong/first");\nuser_pref("extensions.zotero.dataDir", ${JSON.stringify(folder + '/')});\n`);
+      await writeFile(join(profiles, 'active-session', 'session.json'), JSON.stringify({ windows: [{ type: 'reader', itemID: 15 }] }));
+      await utimes(join(profiles, 'active-session', 'prefs.js'), 500, 500);
+      await utimes(join(profiles, 'active-session', 'session.json'), 3000, 3000);
+
+      const res = await getZoteroReading(folder, profiles);
+      expect(res).toMatchObject({ ok: true, value: { open: [{ groupId: null, key: 'TEST0003' }] } });
+
+      // Huge session file (> 8 MB) is ignored without crashing.
+      await writeFile(join(profiles, 'active-session', 'session.json'), '{"windows":[' + ' '.repeat(8 * 1024 * 1024 + 64) + ']}');
+      await utimes(join(profiles, 'active-session', 'session.json'), 4000, 4000);
+      expect(await getZoteroReading(folder, profiles)).toMatchObject({ ok: true, value: { open: [] } });
+    } finally { db.close(); }
+  });
+
+  it('matches Windows and macOS profile folder paths regardless of case, slashes or Unicode form', async () => {
+    const zoteroMod = await import('../../src/node/zotero');
+    expect(zoteroMod.sameFolder('C:/Users/Ada/Zotero/', 'c:\\users\\ada\\zotero', 'win32')).toBe(true);
+    expect(zoteroMod.sameFolder('C:\\Users\\Ada\\..\\Ada\\Zotero', 'C:/Users/ada/Zotero', 'win32')).toBe(true);
+    expect(zoteroMod.sameFolder('C:\\Users\\Ada\\Zotero', 'D:\\Users\\Ada\\Zotero', 'win32')).toBe(false);
+    expect(zoteroMod.sameFolder('/Users/Ada/Caf\u00e9/Zotero/', '/Users/ada/Cafe\u0301/Zotero', 'darwin')).toBe(true);
+    expect(zoteroMod.sameFolder('/home/ada/Zotero', '/home/Ada/Zotero', 'linux')).toBe(false);
+    expect(zoteroMod.sameFolder('/home/ada/Zotero/', '/home/ada/Zotero', 'linux')).toBe(true);
+  });
+
+  it('rejects a non-Zotero SQLite file in getZoteroReading and retries while Zotero writes', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('Closed')));
+    const empty = join(folder, 'empty');
+    await mkdir(empty);
+    const { DatabaseSync } = await import('node:sqlite');
+    const blank = new DatabaseSync(join(empty, 'zotero.sqlite'));
+    blank.exec('CREATE TABLE other(id INTEGER);');
+    blank.close();
+    expect(await getZoteroReading(empty, join(empty, 'profiles'))).toMatchObject({ ok: false, problem: { code: 'zoteroUnreadable' } });
+
+    // Zotero writing while copying: transient EBUSY or mid-copy WAL change retries and succeeds; persistent change fails cleanly.
+    const live = join(folder, 'live');
+    await mkdir(live);
+    const db = makeZoteroDatabase(live);
+    try {
+      addReading(db);
+      const { default: mutableFs } = await import('node:fs/promises');
+      const { syncBuiltinESMExports } = await import('node:module');
+      const realCopy = mutableFs.copyFile.bind(mutableFs);
+      let step = 0;
+      const spy = vi.spyOn(mutableFs, 'copyFile').mockImplementation(async (src, dest) => {
+        step++;
+        if (step === 1) throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+        await realCopy(src, dest);
+        if (step === 2) db.exec("UPDATE itemAttachments SET lastRead=1600 WHERE itemID=15");
+      });
+      syncBuiltinESMExports();
+      try {
+        const res = await getZoteroReading(live, join(live, 'profiles'));
+        expect(res.ok).toBe(true);
+        if (res.ok) expect(res.value.opened[0]).toMatchObject({ ref: { groupId: null, key: 'TEST0003' }, at: new Date(1600_000).toISOString() });
+        // Always changing across all 3 attempts returns a plain message.
+        let n = 0;
+        spy.mockImplementation(async (src, dest) => {
+          await realCopy(src, dest);
+          if (String(src).endsWith('zotero.sqlite')) {
+            n++;
+            db.exec(`UPDATE itemAttachments SET lastRead=${1700 + n} WHERE itemID=15`);
+          }
+        });
+        syncBuiltinESMExports();
+        expect(await getZoteroReading(live, join(live, 'profiles'))).toMatchObject({
+          ok: false,
+          problem: { code: 'zoteroUnreadable', message: 'Zotero is changing. Try again in a moment.' },
+        });
+      } finally {
+        spy.mockRestore();
+        syncBuiltinESMExports();
+      }
+    } finally { db.close(); }
   });
 
   it('reads the WAL, groups copies, and skips deleted records without changing source bytes', async () => {

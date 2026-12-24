@@ -754,3 +754,50 @@ it('lets an agent link to a work item only with write access, with an undo', asy
   expect((await desk.undoActivity(done!.id)).ok).toBe(true);
   expect((await desk.listWork()).find(w=>w.id===a.value.id)!.links).toEqual([]);
 });
+
+it('coalesces concurrent Zotero light reads, runs fresh after Check Zotero, and reports unseen open papers', async () => {
+  const desk = createDesk({ who: 'user' }), root = join(temp, 'desk'), library = join(temp, 'zotero');
+  await mkdir(library);
+  const db = makeZoteroDatabase(library);
+  const { addReading } = await import('../../tests/fixtures/zotero');
+  addReading(db);
+  db.close();
+  await desk.createDesk(root);
+  await desk.updateSettings({ zoteroFolder: library });
+
+  // Rapid concurrent light reads share one underlying read.
+  let releaseFirst!: (value: Awaited<ReturnType<typeof zotero.getZoteroReading>>) => void;
+  let calls = 0;
+  const spy = vi.spyOn(zotero, 'getZoteroReading').mockImplementation(() => {
+    calls++;
+    if (calls === 1) return new Promise(resolve => { releaseFirst = resolve; });
+    return Promise.resolve({
+      ok: true,
+      value: {
+        running: true,
+        recorded: true,
+        opened: [{ ref: { groupId: null, key: 'NEWPAPER' }, at: '2026-12-24T10:00:00.000Z' }],
+        open: [{ groupId: null, key: 'NEWPAPER' }],
+      },
+    });
+  });
+  try {
+    const a = desk.getZoteroReading();
+    const b = desk.getZoteroReading();
+    await vi.waitFor(() => expect(calls).toBe(1));
+    expect(calls).toBe(1);
+
+    // Check Zotero pressed while light read #1 is still running: next light read must not reuse #1.
+    expect((await desk.checkZotero()).ok).toBe(true);
+    const c = desk.getZoteroReading();
+    // Should still wait for #1 before starting #2 (only one light read at a time).
+    expect(calls).toBe(1);
+    releaseFirst({ ok: true, value: { running: false, recorded: true, opened: [], open: [{ groupId: null, key: 'TEST0001' }] } });
+    expect(await a).toMatchObject({ ok: true, value: { open: [{ groupId: null, key: 'TEST0001' }] } });
+    expect(await b).toMatchObject({ ok: true, value: { open: [{ groupId: null, key: 'TEST0001' }] } });
+    const fresh = await c;
+    expect(calls).toBe(2);
+    // NEWPAPER is open now but was not in the last Check Zotero snapshot.
+    expect(fresh).toMatchObject({ ok: true, value: { open: [{ groupId: null, key: 'NEWPAPER' }], unseenOpen: 1 } });
+  } finally { spy.mockRestore(); }
+});
