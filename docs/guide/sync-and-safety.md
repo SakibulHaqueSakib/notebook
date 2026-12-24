@@ -83,6 +83,8 @@ Every overwrite or removal keeps the previous copy on this computer for **90 day
 - **Mounts without hard links**: folder sync prefers hard links. Without them, it falls back to a checked rename; simultaneous uploads to the same file can overwrite one remote copy (both computers still keep theirs in local history).
 - **Hardware, OS, or mount faults**: sudden power loss, disk corruption, bad bytes returned by a mount, or changes created and deleted between scans.
 - **Same-computer symlink tampering**: paths reject symlinks and `..` right before use, but another local program with write access to your desk folder could swap a directory in between.
+- **The same note renamed on two computers** (known fault): if each computer gives a note a new name before they sync, both files stay in the desk folder but the note is missing from the lists. Delete or rename one of the two files in the folder to get it back.
+- **A paper's file renamed by hand** (known fault): if you rename a file in `Papers/` outside the app and the paper is then removed on another computer, its highlights and summaries go too. They stay in **Older versions**.
 - **Untested environments**: tested on Linux (local folders, and a real OneDrive folder from one computer) and on Windows 11 (local folders and a network share). OneDrive's own Windows folder and sync on a Mac have not been tested yet.
 
 ## Where files live, backup, and leaving

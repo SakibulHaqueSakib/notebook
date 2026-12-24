@@ -200,10 +200,11 @@ export interface SyncOptions {
   remote?: (target: StorageTarget) => Remote;
   oneDrive?: (target: StorageTarget) => Remote;
   googleDrive?: (target: StorageTarget) => Remote;
-  /** Test interruption hook, called after each durable mutation. */
+  /** For copies.ts: record what is about to be written, so that a stop part way can be finished. */
   beforeCopyWrite?: (rel: string, file: RemoteFile) => Promise<void>;
   afterCopyWrite?: () => Promise<void>;
   afterCopyConflict?: (rel: string, file: RemoteFile) => Promise<void>;
+  /** Test interruption hook, called after each durable mutation. */
   afterStep?: (step: string) => void | Promise<void>;
 }
 
