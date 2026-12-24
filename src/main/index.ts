@@ -139,7 +139,8 @@ if (nodeMode) {
           app.exit(1);
           return;
         }
-        const clientId = (import.meta as ImportMeta & { env: Record<string, string | undefined> }).env.MAIN_VITE_NOTEBOOK_ONEDRIVE_CLIENT_ID;
+        const env = (import.meta as ImportMeta & { env: Record<string, string | undefined> }).env;
+        const clientId = env.VITE_NOTEBOOK_ONEDRIVE_CLIENT_ID || env.MAIN_VITE_NOTEBOOK_ONEDRIVE_CLIENT_ID;
         const tokenStorage = {
           available: async () => await safeStorage.isAsyncEncryptionAvailable() &&
             (process.platform !== 'linux' || !['basic_text', 'unknown'].includes(safeStorage.getSelectedStorageBackend())),
@@ -147,7 +148,6 @@ if (nodeMode) {
           decrypt: async (bytes: Buffer) => (await safeStorage.decryptStringAsync(bytes)).result,
         };
         const oneDrive = clientId ? new OneDriveAuth(clientId, tokenStorage, url => shell.openExternal(url)) : undefined;
-        const env = (import.meta as ImportMeta & { env: Record<string, string | undefined> }).env;
         const googleId = env.MAIN_VITE_NOTEBOOK_GOOGLE_CLIENT_ID;
         const googleDrive = googleId ? new GoogleDriveAuth(googleId, env.MAIN_VITE_NOTEBOOK_GOOGLE_CLIENT_SECRET ?? '', tokenStorage, url => shell.openExternal(url)) : undefined;
         const desk = process.env.NOTEBOOK_FAKE === '1' ? createFakeDesk() : createDesk({

@@ -26,7 +26,7 @@ import type { WorkspaceIndex } from './workspace';
 import { readSettings, saveSettings } from './settings';
 import { currentLegend, readLegend, writeLegend } from './legend';
 import { downloadDesk, SyncService } from './sync';
-import type { OneDriveAuth } from './onedriveAuth';
+import type { OneDriveAccount } from './auth';
 import type { GoogleDriveAuth } from './googledriveAuth';
 import { FolderRemote } from './remotes/folder';
 import * as extras from './extras';
@@ -89,7 +89,7 @@ interface ActivityRecord extends Activity { before: string | null; after: string
 
 export function createDesk({ who, oneDrive, googleDrive, onSyncChange, trash }: {
   who: 'user' | 'agent';
-  oneDrive?: OneDriveAuth;
+  oneDrive?: OneDriveAccount;
   googleDrive?: GoogleDriveAuth;
   onSyncChange?: (active: boolean) => void;
   /** Put a folder in the system's bin. */

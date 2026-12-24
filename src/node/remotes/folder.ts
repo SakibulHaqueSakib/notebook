@@ -14,10 +14,13 @@ export interface RemoteFile {
 export interface Remote {
   /** Stable identity of this remote folder. */
   id: string;
+  /** True when hints (e.g. cloud eTags) reliably change on every write, unlike mounted filesystems. */
+  reliableHints?: boolean;
   list(): Promise<string[]>;
   recover?(): Promise<void>;
   identity?(): Promise<string>;
   hints?(names: string[], fromListing?: boolean): Promise<Record<string, string>>;
+  sizes?(names: string[]): Promise<Record<string, number>>;
   read(rel: string): Promise<RemoteFile | null>;
   confirmMissing?(rel: string): Promise<boolean>;
   /** Preserve any replaced bytes before publishing. Return false if the expected version changed. */
@@ -70,7 +73,7 @@ export function checkFileNames(names: string[]): void {
 }
 // Leave a thread free in Node's default four-thread pool for local work.
 export const FOLDER_BATCH_SIZE = 3;
-export async function listFolder(root: string, allowClashes = false, hints?: Map<string, string>, leftovers?: string[]): Promise<string[]> {
+export async function listFolder(root: string, allowClashes = false, hints?: Map<string, string>, leftovers?: string[], sizes?: Map<string, number>): Promise<string[]> {
   const rootStat = await fs.lstat(root);
   if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) throw new Error('Invalid storage folder');
   const files: string[] = [];
@@ -90,7 +93,7 @@ export async function listFolder(root: string, allowClashes = false, hints?: Map
           names.push(rel);
           if (stat.isSymbolicLink()) throw new Error('Symbolic link: ' + rel);
           if (stat.isDirectory()) dirs.push(rel);
-          else if (stat.isFile()) { files.push(rel); hints.set(rel, fileHint(stat)); }
+          else if (stat.isFile()) { files.push(rel); hints.set(rel, fileHint(stat)); sizes?.set(rel, stat.size); }
           else throw new Error('Special file: ' + rel);
         }));
       }
@@ -123,6 +126,7 @@ export class FolderRemote implements Remote {
     this.id = 'folder:' + path.resolve(root);
   }
   private listing = new Map<string, string>();
+  private fileSizes = new Map<string, number>();
   private owner: string | undefined;
 
   /** The caller holds this desk's sync lock, including across local processes. */
@@ -148,9 +152,11 @@ export class FolderRemote implements Remote {
   }
   async list(): Promise<string[]> {
     const hints = new Map<string, string>();
+    const sizes = new Map<string, number>();
     const leftovers: string[] = [];
-    const names = await listFolder(this.root, true, hints, leftovers);
+    const names = await listFolder(this.root, true, hints, leftovers, sizes);
     this.listing = hints;
+    this.fileSizes = sizes;
     // 0.2.0 staged next to the notes. After a day no writer is left, and the desk that wrote it has the words.
     if (this.owner) for (const rel of leftovers) {
       const file = await safePath(this.root, rel);
@@ -177,6 +183,9 @@ export class FolderRemote implements Remote {
       })));
     }
     return Object.fromEntries(hints);
+  }
+  async sizes(names: string[]): Promise<Record<string, number>> {
+    return Object.fromEntries(names.flatMap(rel => this.fileSizes.has(rel) ? [[rel, this.fileSizes.get(rel)!]] : []));
   }
   async read(rel: string): Promise<RemoteFile | null> { return readBytes(this.root, rel); }
 

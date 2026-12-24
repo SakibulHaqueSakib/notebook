@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { atomicWrite, stateDir } from './files';
-import type { TokenStorage } from './onedriveAuth';
+import type { TokenStorage } from './auth';
 import { GoogleDriveApi, GoogleDriveRemote } from './remotes/googledrive';
 
 type Tokens = { access_token: string; refresh_token?: string; expires_in: number; expiresAt: number };

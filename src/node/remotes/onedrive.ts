@@ -6,7 +6,17 @@ import { ignoredPath } from '../../core/syncPlan';
 import { checkFileFolder } from './folder';
 import type { Remote, RemoteFile } from './folder';
 
-type Item = { id: string; name: string; eTag?: string; folder?: object; file?: object; deleted?: object; parentReference?: { id: string } };
+type Item = {
+  id: string;
+  name: string;
+  eTag?: string;
+  size?: number;
+  folder?: object;
+  file?: object;
+  deleted?: object;
+  parentReference?: { id?: string; path?: string };
+  '@microsoft.graph.downloadUrl'?: string;
+};
 type Page = { value: Item[]; '@odata.nextLink'?: string; '@odata.deltaLink'?: string };
 type Delta = { link: string; items: Item[] };
 const conflict = '?@microsoft.graph.conflictBehavior=fail';
@@ -20,8 +30,12 @@ const changed = (error: unknown) => error instanceof GraphError && [409, 412, 40
 
 export class OneDriveRemote implements Remote {
   readonly id: string;
-  /** eTag of each file as last listed or read. */
+  readonly reliableHints = true;
+  /** eTag and byte size of each file as last listed or read. */
   private tags = new Map<string, string>();
+  private fileSizes = new Map<string, number>();
+  /** OneDrive for Business / SharePoint can reject `If-None-Match: *` with 400; `@microsoft.graph.conflictBehavior=fail` still guards creation. */
+  private noIfNoneMatch = false;
   constructor(private readonly folder: string, account: string, private readonly token: () => Promise<string>,
     private readonly graph = 'https://graph.microsoft.com/v1.0', private readonly cacheDir = stateDir()) {
     if (folder) validateRelative(folder);
@@ -34,8 +48,9 @@ export class OneDriveRemote implements Remote {
   }
   private async request(resource: string, init: RequestInit = {}, upload = false): Promise<Response> {
     const url = new URL(resource.startsWith('/') ? this.graph + resource : resource);
-    if (!upload && url.origin !== new URL(this.graph).origin) throw new Error('Invalid OneDrive link.');
-    if (upload && url.protocol !== 'https:' && url.origin !== new URL(this.graph).origin) throw new Error('Invalid upload link.');
+    const graphUrl = new URL(this.graph);
+    if (!upload && url.origin !== graphUrl.origin) throw new Error('Invalid OneDrive link.');
+    if (upload && url.protocol !== 'https:' && !(graphUrl.protocol === 'http:' && url.hostname === graphUrl.hostname)) throw new Error('Invalid upload link.');
     const headers = new Headers(init.headers);
     if (!upload) headers.set('Authorization', 'Bearer ' + await this.token());
     for (let attempt = 0; ; attempt++) {
@@ -72,6 +87,31 @@ export class OneDriveRemote implements Remote {
     }
     return names.sort();
   }
+  /** Folders in OneDrive that contain a `desk.json`, found via Graph search. */
+  async findDesks(): Promise<string[]> {
+    const found = new Set<string>();
+    let link: string | undefined = "/me/drive/root/search(q='desk.json')?$select=id,name,file,deleted,parentReference";
+    try {
+      while (link) {
+        const page: Page = await (await this.request(link)).json() as Page;
+        for (const item of page.value) {
+          if (!item.file || item.deleted || item.name !== 'desk.json') continue;
+          const match = /\/root:\/(.+)$/.exec(item.parentReference?.path ?? '');
+          if (!match) continue;
+          const folder = match[1]!.split('/').map(part => {
+            try { return decodeURIComponent(part); } catch { return part; }
+          }).join('/');
+          if (!folder || ignoredPath(folder + '/desk.json')) continue;
+          try { validateRelative(folder); found.add(folder); } catch { /* Skip unsafe folder names. */ }
+        }
+        link = page['@odata.nextLink'];
+      }
+    } catch (error) {
+      if (error instanceof GraphError && (error.status === 404 || error.status === 501)) return [];
+      throw error;
+    }
+    return [...found].sort();
+  }
   async list(): Promise<string[]> {
     const root = await this.item();
     if (!root?.folder) throw new Error('OneDrive folder is missing.');
@@ -79,7 +119,7 @@ export class OneDriveRemote implements Remote {
     let saved: Delta | undefined;
     try { saved = JSON.parse(await readFile(cache, 'utf8')) as Delta; } catch { /* Start a new listing. */ }
     const items = new Map(saved?.items.map(item => [item.id, item]));
-    const initial = '/me/drive/root/delta?$select=id,name,eTag,folder,file,deleted,parentReference';
+    const initial = '/me/drive/root/delta?$select=id,name,eTag,size,folder,file,deleted,parentReference';
     let link = saved?.link ?? initial;
     for (;;) {
       let page: Page;
@@ -98,6 +138,7 @@ export class OneDriveRemote implements Remote {
     }
     const names: string[] = [];
     this.tags.clear();
+    this.fileSizes.clear();
     for (const item of items.values()) {
       if (!item.file || item.deleted) continue;
       const parts = [item.name];
@@ -116,6 +157,7 @@ export class OneDriveRemote implements Remote {
       if (ignoredPath(rel)) continue;
       names.push(rel);
       if (item.eTag) this.tags.set(rel, item.eTag);
+      if (typeof item.size === 'number') this.fileSizes.set(rel, item.size);
     }
     for (const name of names) validateRelative(name);
     checkFileFolder(names);
@@ -126,11 +168,18 @@ export class OneDriveRemote implements Remote {
   async hints(names: string[]): Promise<Record<string, string>> {
     return Object.fromEntries(names.flatMap(rel => this.tags.has(rel) ? [[rel, this.tags.get(rel)!]] : []));
   }
+  async sizes(names: string[]): Promise<Record<string, number>> {
+    return Object.fromEntries(names.flatMap(rel => this.fileSizes.has(rel) ? [[rel, this.fileSizes.get(rel)!]] : []));
+  }
   async read(rel: string): Promise<RemoteFile | null> {
     const item = await this.item(rel);
     if (!item) return null;
     if (!item.file || !item.eTag) throw new Error('Not a OneDrive file: ' + rel);
-    const bytes = Buffer.from(await (await this.request('/me/drive/items/' + encodeURIComponent(item.id) + '/content')).arrayBuffer());
+    const downloadUrl = item['@microsoft.graph.downloadUrl'];
+    const response = downloadUrl
+      ? await this.request(downloadUrl, {}, true)
+      : await this.request('/me/drive/items/' + encodeURIComponent(item.id) + '/content');
+    const bytes = Buffer.from(await response.arrayBuffer());
     const after = await this.item(rel);
     if (after?.id !== item.id || after.eTag !== item.eTag) throw new Error('OneDrive file changed: ' + rel);
     this.tags.set(rel, item.eTag);
@@ -155,16 +204,30 @@ export class OneDriveRemote implements Remote {
       throw error;
     }
   }
+  private async createRequest(resource: string, init: RequestInit): Promise<Response> {
+    if (this.noIfNoneMatch) return this.request(resource, init);
+    const headers = new Headers(init.headers);
+    headers.set('If-None-Match', '*');
+    try {
+      return await this.request(resource, { ...init, headers });
+    } catch (error) {
+      if (error instanceof GraphError && error.status === 400) {
+        this.noIfNoneMatch = true;
+        return this.request(resource, init);
+      }
+      throw error;
+    }
+  }
   private async upload(rel: string, bytes: Buffer): Promise<void> {
     await this.ensureFolder(rel.split('/').slice(0, -1).join('/'));
     if (bytes.length <= 4 * 1024 * 1024) {
-      await this.request(this.path(rel) + '/content' + conflict, {
-        method: 'PUT', headers: { 'If-None-Match': '*' }, body: new Uint8Array(bytes),
+      await this.createRequest(this.path(rel) + '/content' + conflict, {
+        method: 'PUT', body: new Uint8Array(bytes),
       });
       return;
     }
-    const session = await (await this.request(this.path(rel) + '/createUploadSession', {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'If-None-Match': '*' },
+    const session = await (await this.createRequest(this.path(rel) + '/createUploadSession', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ item: { '@microsoft.graph.conflictBehavior': 'fail' } }),
     })).json() as { uploadUrl: string };
     const chunk = 320 * 1024 * 16;

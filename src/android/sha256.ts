@@ -1,3 +1,5 @@
+import { PhoneBuffer } from './buffer';
+
 /** SHA-256 (FIPS 180-4). The page's own (`crypto.subtle`) answers later; the service needs it at once. */
 const primes: number[] = [];
 for (let n = 2; primes.length < 64; n++) if (primes.every((p) => n % p)) primes.push(n);
@@ -5,7 +7,7 @@ const fraction = (x: number) => ((x - Math.floor(x)) * 2 ** 32) | 0;
 const K = Int32Array.from(primes, (p) => fraction(Math.cbrt(p)));
 const START = Int32Array.from(primes.slice(0, 8), (p) => fraction(Math.sqrt(p)));
 
-export function sha256(bytes: Uint8Array): string {
+export function sha256Bytes(bytes: Uint8Array): PhoneBuffer {
   const padded = new Uint8Array(((bytes.length + 72) >> 6) << 6);
   padded.set(bytes);
   padded[bytes.length] = 0x80;
@@ -31,5 +33,12 @@ export function sha256(bytes: Uint8Array): string {
     }
     [a, b, c, d, e, f, g, h].forEach((value, i) => { sums[i] = (sums[i]! + value) | 0; });
   }
-  return Array.from(sums, (n) => (n >>> 0).toString(16).padStart(8, '0')).join('');
+  const out = PhoneBuffer.alloc(32);
+  const outView = new DataView(out.buffer);
+  for (let i = 0; i < 8; i++) outView.setInt32(i * 4, sums[i]!);
+  return out;
+}
+
+export function sha256(bytes: Uint8Array): string {
+  return sha256Bytes(bytes).toString('hex');
 }

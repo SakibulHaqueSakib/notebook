@@ -3,16 +3,14 @@ import type { AccountInfo } from '@azure/msal-node';
 import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { atomicWrite, stateDir } from './files';
+import { isAdminApprovalError, type OneDriveAccount, type TokenStorage } from './auth';
 import { OneDriveRemote } from './remotes/onedrive';
 
-const scopes = ['Files.ReadWrite', 'offline_access'];
-export interface TokenStorage {
-  available(): Promise<boolean>;
-  encrypt(text: string): Promise<Buffer>;
-  decrypt(bytes: Buffer): Promise<string>;
-}
+export type { OneDriveAccount, TokenStorage } from './auth';
 
-export class OneDriveAuth {
+const scopes = ['Files.ReadWrite', 'offline_access'];
+
+export class OneDriveAuth implements OneDriveAccount {
   private client: PublicClientApplication;
   private account: AccountInfo | null = null;
   private persistent = false;
@@ -49,7 +47,7 @@ export class OneDriveAuth {
       await this.save();
       return (await this.accountName()) ?? 'Signed in';
     } catch (error) {
-      if (/AADSTS(?:65001|90094|90095)|admin.*(?:consent|approval)|consent_required/i.test(String(error))) {
+      if (isAdminApprovalError(error)) {
         throw new Error('Your university needs to approve this app. Ask your administrator.');
       }
       throw new Error('Could not sign in to OneDrive.');
@@ -79,5 +77,9 @@ export class OneDriveAuth {
   async folders(path: string): Promise<string[]> {
     await this.ready;
     return this.remote(path).folders();
+  }
+  async findDesks(): Promise<string[]> {
+    await this.ready;
+    return this.remote('').findDesks();
   }
 }

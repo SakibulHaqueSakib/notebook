@@ -4,6 +4,7 @@ import ui from './vite.web.config.mts';
 
 export default defineConfig({
   main: {
+    envPrefix: ['MAIN_VITE_', 'VITE_'],
     build: { rollupOptions: { input: { index: resolve(import.meta.dirname, 'src/main/index.ts') } } },
   },
   preload: {
