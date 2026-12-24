@@ -3,6 +3,7 @@
  * files. It gives the screens `window.desk` and `window.shell`, as the preload bridge does there.
  */
 import './globals';
+import './online';
 import { createDesk } from '../node/desk';
 import { mediaFile } from '../node/media';
 import { isPicture, mediaLimit, mediaMime, mediaReadOnly } from '../shared/media';
@@ -13,6 +14,7 @@ import { isAllowedLink } from '../shared/links';
 import type { Desk, Problem, Result, Shell } from '../shared/types';
 import { readdir, readFile, rm } from './fs';
 import { phone } from './native';
+import { PhoneOneDriveAuth } from './onedrive';
 import { fileStorage } from './storage';
 import { argb } from './theme';
 import '../ui/phone.css';
@@ -40,7 +42,23 @@ function came(): void {
 };
 came();
 
-const service = createDesk({ who: 'user' });
+const clientId = ((import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env?.VITE_NOTEBOOK_ONEDRIVE_CLIENT_ID ?? '').trim();
+const oneDrive = clientId ? new PhoneOneDriveAuth(clientId) : undefined;
+let lifecycle: { resume(): Promise<void>; leave(): Promise<void>; online(): Promise<void> } | undefined;
+
+const service = createDesk({
+  who: 'user',
+  oneDrive,
+  onLifecycle: (triggers) => { lifecycle = triggers; },
+});
+
+// Automatic sync on the phone: when the app comes back, when leaving it, and when network returns.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) setTimeout(() => void lifecycle?.leave(), 0);
+  else void lifecycle?.resume();
+});
+window.addEventListener('pagehide', () => { void lifecycle?.leave(); });
+window.addEventListener('online', () => { void lifecycle?.online(); });
 const desk: Desk = {
   ...service,
   /** Made in the app's own folder, then handed to the place the user chose. */

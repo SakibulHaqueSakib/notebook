@@ -8,8 +8,14 @@ export async function connect(): Promise<{ desk: Desk; shell: Shell }> {
   // Dropped from production builds.
   if (!import.meta.env.DEV) throw new Error('The app bridge is missing.');
   const { createFakeDesk } = await import('../main/fakeDesk');
+  const params = new URLSearchParams(location.search);
   return {
-    desk: createFakeDesk({ empty: new URLSearchParams(location.search).has('empty') }),
+    desk: createFakeDesk({
+      empty: params.has('empty'),
+      noCloud: params.has('noCloud'),
+      removals: params.has('removals'),
+      slowDownload: params.has('slowDownload'),
+    }),
     shell: {
       ...mediaReadOnly,
       mediaUrl: async () => null,

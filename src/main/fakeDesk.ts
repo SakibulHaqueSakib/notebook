@@ -293,9 +293,12 @@ function sample() {
 export interface FakeDeskOptions {
   /** A desk before first run: no folder, nothing in it. */
   empty?: boolean;
+  noCloud?: boolean;
+  removals?: boolean;
+  slowDownload?: boolean;
 }
 
-export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
+export function createFakeDesk({ empty = false, noCloud = false, removals = false, slowDownload = false }: FakeDeskOptions = {}): Desk {
   const data = sample();
   if (empty) {
     for (const value of Object.values(data)) {
@@ -314,8 +317,8 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
     legend: { yellow: 'regular', orange: 'definition', gray: 'heading', red: 'contradicting', green: 'positive', blue: 'interesting', purple: 'negative/confusing', magenta: 'positive/confusing' },
     zoteroFolder: empty ? null : '/demo/Zotero',
     storage: empty ? null : { kind: 'folder', path: '/demo/Cloud/Notebook' },
-    oneDriveAvailable: true,
-    googleDriveAvailable: true,
+    oneDriveAvailable: !noCloud,
+    googleDriveAvailable: !noCloud,
     googleDriveAccount: null,
     oneDriveAccount: null,
   };
@@ -489,14 +492,22 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
     return changed(page(card));
   };
 
+  let pendingRemovals: { runId: string; paths: string[] } | null = removals
+    ? { runId: 'demo-run', paths: ['Thoughts/Old idea.md', 'Meetings/Lab check-in.md', 'Papers/smith2024.md', 'Work/Pilot study.md', 'Thoughts/Draft outline.md', 'Meetings/Advisor notes.md'] }
+    : null;
+  let downloadProgress: SyncState['progress'];
+  let downloadCancelled = false;
+  let downloadedSoFar = 0;
+
   // ----- sync, import -----
   const syncState = (): SyncState => ({
-    status: settings.storage ? 'idle' : 'off',
+    status: downloadProgress ? 'syncing' : pendingRemovals ? 'needsApproval' : settings.storage ? 'idle' : 'off',
     lastSyncAt,
     problem: null,
-    removals: null,
+    removals: pendingRemovals,
     conflicts: conflicts.length,
     waiting: settings.syncMode === 'manual' && settings.storage ? 0 : undefined,
+    progress: downloadProgress,
   });
   const counts = (n: number): VaultCounts => ({ thoughts: n * 5, meetings: n * 4, work: n * 6, papers: n * 12, toExplore: n * 3, aiLog: n * 7, tasks: n * 30, highlights: n * 140, pictures: n * 2 });
   const problems = [{ path: 'PhD/Meetings/broken.md', message: 'The properties at the top cannot be read.' }];
@@ -539,7 +550,7 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
     openDesk: async (folder) => setSettings({ folder }),
     checkPlace: async () => ok([]),
     moveDesk: async (folder) => { setSettings({ folder }); return ok({ folder, kept: null }); },
-    previewDesk: async () => ok({ upload: 0, download: 42, differ: 0, remoteIsNew: false }),
+    previewDesk: async () => ok({ upload: 0, download: 42, differ: 0, remoteIsNew: false, notes: 18, bytes: 2_400_000 }),
     compareDesk: async () => ok([]),
     listBrokenFiles: async () => (empty ? [] : [{ path: 'Work/Old idea.md', message: 'The properties at the top cannot be read. Fix the file to edit it here.' }]),
 
@@ -849,10 +860,33 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
 
     getSyncState: async () => syncState(),
     previewStorage: async () =>
-      ok(settings.folder ? { upload: 3, download: 5, differ: 1, remoteIsNew: false } : { upload: 0, download: 42, differ: 0, remoteIsNew: false }),
+      ok(settings.folder
+        ? { upload: 3, download: 5, differ: 1, remoteIsNew: false, notes: 4, bytes: 180_000 }
+        : { upload: 0, download: 42, differ: 0, remoteIsNew: false, notes: 18, bytes: 2_400_000 }),
     openSyncedDesk: async (target, folder) => {
+      if (slowDownload) {
+        downloadCancelled = false;
+        const total = 6;
+        for (let i = downloadedSoFar; i < total; i++) {
+          downloadProgress = { completed: i, total, text: `Downloading ${i + 1} of ${total}` };
+          listeners.forEach((listener) => listener());
+          await new Promise((r) => setTimeout(r, 120));
+          if (downloadCancelled) {
+            downloadedSoFar = i;
+            downloadProgress = undefined;
+            listeners.forEach((listener) => listener());
+            return fail('invalid', 'Download paused. Choose Download to continue where it stopped.');
+          }
+        }
+        downloadedSoFar = 0;
+        downloadProgress = undefined;
+      }
       lastSyncAt = new Date().toISOString();
       return setSettings({ folder, storage: target });
+    },
+    cancelDownload: async () => {
+      downloadCancelled = true;
+      return ok(null);
     },
     connectStorage: async (target) => {
       lastSyncAt = new Date().toISOString();
@@ -876,6 +910,7 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
       return ok(null);
     },
     listOneDriveFolders: async (path) => ok(path ? [] : ['Documents', 'Notebook']),
+    findOneDriveDesks: async () => ok(['Notebook', 'Documents/Lab desk']),
     saveCopy: async () => ok(null),
     previewCopy: async () => ok({ upload: 0, download: 5, differ: 1, remoteIsNew: false }),
     bringCopy: async (_file, folder) => { if (folder) setSettings({ folder }); return ok(null); },
@@ -885,7 +920,12 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
       lastSyncAt = new Date().toISOString();
       return changed(syncState());
     },
-    approveRemovals: async () => fail('notFound', 'Nothing is waiting for approval.'),
+    approveRemovals: async (runId) => {
+      if (!pendingRemovals || pendingRemovals.runId !== runId) return fail('notFound', 'Nothing is waiting for approval.');
+      pendingRemovals = null;
+      lastSyncAt = new Date().toISOString();
+      return changed(syncState());
+    },
     listConflicts: async () => copy(conflicts),
     resolveConflict: async (id, _choice, version, copyVersion) => {
       const index = conflicts.findIndex((c) => c.id === id);

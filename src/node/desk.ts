@@ -35,7 +35,7 @@ import { bringCopy, countRestore, previewCopy, saveCopy } from './copies';
 import * as zotero from './zotero';
 import * as vaultImport from './vaultImport';
 import type { ZoteroSnapshot } from './zotero';
-import type { StorageTarget, ZoteroReading, ZoteroStatus } from '../shared/types';
+import type { StorageTarget, SyncState, ZoteroReading, ZoteroStatus } from '../shared/types';
 
 const ok = <T>(value: T): Result<T> => ({ ok: true, value });
 const fail = (code: ProblemCode, message: string): Result<never> => ({ ok: false, problem: { code, message } });
@@ -87,11 +87,13 @@ const asShown = (value: unknown) => Array.isArray(value) ? value.join(', ') : ty
 /** `linked`: `path` is inside a draft's folder outside the desk, not inside the desk. */
 interface ActivityRecord extends Activity { before: string | null; after: string | null; renamedFrom?: string; linked?: { draft: string; root: string } }
 
-export function createDesk({ who, oneDrive, googleDrive, onSyncChange, trash }: {
+export function createDesk({ who, oneDrive, googleDrive, onSyncChange, onLifecycle, trash }: {
   who: 'user' | 'agent';
   oneDrive?: OneDriveAccount;
   googleDrive?: GoogleDriveAuth;
   onSyncChange?: (active: boolean) => void;
+  /** Phone lifecycle hooks for automatic sync (resume, leave, network back). */
+  onLifecycle?: (triggers: { resume(): Promise<void>; leave(): Promise<void>; online(): Promise<void> }) => void;
   /** Put a folder in the system's bin. */
   trash?: (folder: string) => Promise<void>;
 }): Desk {
@@ -130,6 +132,8 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange, trash }: 
     }
   }
   let sync: SyncService | undefined;
+  let downloadAbort: AbortController | null = null;
+  let downloadProgress: SyncState['progress'];
   const activeSyncs = new Set<SyncService>();
   let syncKey = '';
   const syncIdentity = (ctx: FileContext | null, settings: WorkspaceSettings) =>
@@ -1120,7 +1124,10 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange, trash }: 
         r.undone = true; await atomicWrite(activityFile(ctx),Buffer.from(entries.map(e=>JSON.stringify(e)).join('\n')+'\n')); return ok(null);
       });
     },
-    async getSyncState() { return (await syncService()).getSyncState(); },
+    async getSyncState() {
+      const state = await (await syncService()).getSyncState();
+      return downloadProgress ? { ...state, status: 'syncing', progress: downloadProgress } : state;
+    },
     async previewStorage(target) { return (await syncService()).previewStorage(target); },
     async connectStorage(target) {
       if(who==='agent') return fail('notAllowed','Agents cannot connect storage.');
@@ -1147,6 +1154,11 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange, trash }: 
       return r;
     },
     async openSyncedDesk(target,folder) { return download(target,folder); },
+    async cancelDownload() {
+      if (who === 'agent') return fail('notAllowed', 'Agents cannot cancel downloads.');
+      downloadAbort?.abort();
+      return ok(null);
+    },
     async signInGoogleDrive() {
       if (!googleDrive) return unavailable();
       try { const account = await googleDrive.signIn(); notify(); return ok(account); }
@@ -1172,7 +1184,7 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange, trash }: 
     async signInOneDrive() {
       if (!oneDrive || who === 'agent') return unavailable();
       try { const account = await oneDrive.signIn(); notify(); return ok(account); }
-      catch (error) { return fail('storage', String(error)); }
+      catch (error) { return fail('storage', reason(error)); }
     },
     async signOutOneDrive() {
       if (!oneDrive || who === 'agent') return unavailable();
@@ -1182,12 +1194,17 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange, trash }: 
           if (!result.ok) return result;
         }
         await oneDrive.signOut(); notify(); return ok(null);
-      } catch (error) { return fail('storage', String(error)); }
+      } catch (error) { return fail('storage', reason(error)); }
     },
     async listOneDriveFolders(path) {
       if (!oneDrive || who === 'agent') return unavailable();
       try { return ok(await oneDrive.folders(path)); }
-      catch (error) { return fail('storage', String(error)); }
+      catch (error) { return fail('storage', reason(error)); }
+    },
+    async findOneDriveDesks() {
+      if (!oneDrive || who === 'agent') return unavailable();
+      try { return ok(await oneDrive.findDesks()); }
+      catch (error) { return fail('storage', reason(error)); }
     },
     async saveCopy(file) {
       try {
@@ -1233,12 +1250,27 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange, trash }: 
   async function download(target: StorageTarget, folder: string): Promise<Result<WorkspaceSettings>> {
     if (who==='agent') return fail('notAllowed','Agents cannot open desks.');
     if (target.kind==='onedrive' && !oneDrive || target.kind==='googledrive' && !googleDrive) return unavailable();
+    if (downloadAbort) return fail('busy', 'A download is already running.');
+    const controller = new AbortController();
+    downloadAbort = controller;
+    downloadProgress = { completed: 0, total: 0, text: 'Looking at the storage…' };
+    notify();
     try {
       const root=resolve(folder), remoteRoot=resolve(target.path);
       if(target.kind==='folder' && (root===remoteRoot || root.startsWith(remoteRoot+sep) || remoteRoot.startsWith(root+sep))) return fail('invalid','Choose separate folders.');
       const remote=target.kind==='onedrive' ? oneDrive!.remote(target.path) : target.kind==='googledrive' ? googleDrive!.remote(target.path) : new FolderRemote(remoteRoot);
       const expected = await desk.getSettings();
-      const downloaded = await downloadDesk(remote, root);
+      const downloaded = await downloadDesk(remote, root, undefined, {
+        signal: controller.signal,
+        onProgress(completed, total) {
+          downloadProgress = {
+            completed,
+            total,
+            text: total > 0 ? `Downloading ${Math.min(completed + 1, total)} of ${total}` : 'Looking at the storage…',
+          };
+          notify();
+        },
+      });
       if (!downloaded.ok) return downloaded;
       const settings = await saveSettings({ folder: downloaded.value.root, deskId: downloaded.value.deskId, storage: target }, expected);
       if (!settings) return changed();
@@ -1246,7 +1278,18 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange, trash }: 
       await syncService();
       notify();
       return ok(settings);
-    } catch(error) { return fail('storage',String(error)); }
+    } catch(error) { return fail('storage', reason(error)); }
+    finally {
+      downloadAbort = null;
+      downloadProgress = undefined;
+      notify();
+    }
+  }
+  if (onLifecycle && who === 'user') {
+    const run = async (when: 'resume' | 'leave' | 'online') => {
+      await (await syncService()).trigger(when).catch(() => undefined);
+    };
+    onLifecycle({ resume: () => run('resume'), leave: () => run('leave'), online: () => run('online') });
   }
   async function open(folder: string): Promise<Result<WorkspaceSettings>> {
     if (who === 'agent') return fail('notAllowed','Agents cannot open desks.');

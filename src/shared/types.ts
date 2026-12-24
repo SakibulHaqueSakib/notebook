@@ -698,6 +698,9 @@ export interface StoragePreview {
   differ: number;
   /** The remote folder holds no desk yet. */
   remoteIsNew: boolean;
+  /** Note count (`.md` notes) and total bytes to download, when known. */
+  notes?: number;
+  bytes?: number;
 }
 
 /** Which version stays under the original name. Whatever is removed goes to local history. */
@@ -886,6 +889,8 @@ export interface Desk extends DraftDesk {
    * local folder, keeping its desk id, then open and connect it.
    */
   openSyncedDesk(target: StorageTarget, folder: string): Promise<Result<WorkspaceSettings>>;
+  /** Pause an in-progress `openSyncedDesk` download; starting again continues where it stopped. */
+  cancelDownload(): Promise<Result>;
   /** Sign in using the system browser. Value: the account name. */
   signInOneDrive(): Promise<Result<string>>;
   signInGoogleDrive(): Promise<Result<string>>;
@@ -895,6 +900,8 @@ export interface Desk extends DraftDesk {
   signOutOneDrive(): Promise<Result>;
   /** Folder names directly under `path` (`''` = top). */
   listOneDriveFolders(path: string): Promise<Result<string[]>>;
+  /** Folders in OneDrive that already hold a `desk.json`. */
+  findOneDriveDesks(): Promise<Result<string[]>>;
   saveCopy(file: string): Promise<Result>;
   previewCopy(file: string): Promise<Result<StoragePreview>>;
   bringCopy(file: string, folder: string | null): Promise<Result>;

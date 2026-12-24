@@ -162,12 +162,25 @@ export async function keepBeside(ctx: FileContext, rel: string, file: RemoteFile
   written(await replaceFile(ctx, conflictPath(rel, 'copy', file.version), file.bytes, null));
 }
 
+export interface DownloadOptions {
+  signal?: AbortSignal;
+  onProgress?: (completed: number, total: number) => void;
+}
+
+type DownloadManifest = { identity: string; files: Record<string, { version: Version; hint?: string }> };
+
 /**
  * Download and verify a whole desk before publishing the local folder or its base. For a copy by hand
- * there is no base; `copied` gets the versions instead.
+ * there is no base; `copied` gets the versions instead. Resumes where it stopped when cancelled or interrupted.
  */
-export async function downloadDesk(remote: Remote, folder: string, copied?: Record<string, Version>): Promise<Result<FileContext>> {
+export async function downloadDesk(
+  remote: Remote,
+  folder: string,
+  copied?: Record<string, Version>,
+  options?: DownloadOptions,
+): Promise<Result<FileContext>> {
   let staging: string | undefined;
+  let keepStaging = false;
   try {
     const root = path.resolve(folder);
     await fs.mkdir(root, { recursive: true });
@@ -177,45 +190,156 @@ export async function downloadDesk(remote: Remote, folder: string, copied?: Reco
       const local = await fs.realpath(root);
       if (local === other || local.startsWith(other + path.sep) || other.startsWith(local + path.sep)) return error('Choose separate folders.', 'invalid');
     }
+    const paused = () => error('Download paused. Choose Download to continue where it stopped.', 'invalid');
+    if (options?.signal?.aborted) return paused();
     const identity = await remote.identity?.() ?? remote.id;
     const marker = await readRemote(remote, 'desk.json');
     const id = deskId(marker);
     if (!marker || !id || !/^[a-zA-Z0-9_-]+$/.test(id)) return error('Storage has no valid desk.', 'invalid');
-    staging = await fs.mkdtemp(path.join(path.dirname(root), '.notebook-tmp-download-'));
+    const tag = hashBytes(Buffer.from(id + '\0' + remote.id)).slice(0, 16);
+    const manifestFile = copied ? null : path.join(deskStateDir(id), 'download-' + tag + '.json');
+    if (copied) {
+      staging = await fs.mkdtemp(path.join(path.dirname(root), '.notebook-tmp-download-'));
+    } else {
+      staging = path.join(path.dirname(root), '.notebook-download-' + tag);
+      keepStaging = true;
+    }
     const ctx = { root: staging, deskId: id };
     return await withLock(id + '-sync', async () => {
       await remote.recover?.();
-      const names = await remote.list();
-      const files = await snapshot(names.sort(mediaLast), async rel => {
-        const file = await readRemote(remote, rel);
-        if (file) unwrap(await replaceFile(ctx, rel, file.bytes, null));
-        return file;
-      });
-      if (files.get('desk.json')?.version !== marker.version) return error('Storage desk changed.', 'changed');
+      const names = (await remote.list()).sort(mediaLast);
+      checkNames(names);
+      const hints = copied ? undefined : await remote.hints?.(names, true);
+      let manifest: DownloadManifest = { identity, files: {} };
+      let resumed = false;
+      if (manifestFile) {
+        try {
+          const saved = JSON.parse(await fs.readFile(manifestFile, 'utf8')) as DownloadManifest;
+          const stat = await fs.lstat(ctx.root).catch(() => null);
+          if (saved.identity === identity && stat?.isDirectory()) {
+            manifest = saved;
+            resumed = true;
+          }
+        } catch { /* Start fresh. */ }
+      }
+      if (!resumed) {
+        await fs.rm(ctx.root, { recursive: true, force: true });
+        await fs.mkdir(ctx.root, { recursive: true });
+      } else {
+        const wanted = new Set(names);
+        for (const existing of await listFolder(ctx.root, true).catch(() => [] as string[])) {
+          if (!wanted.has(existing)) {
+            await fs.rm(path.join(ctx.root, existing), { force: true }).catch(() => undefined);
+            delete manifest.files[existing];
+          }
+        }
+      }
+      const saveManifest = async () => {
+        if (manifestFile) await atomicWrite(manifestFile, Buffer.from(JSON.stringify(manifest)));
+      };
+      const files: Snapshot = new Map();
+      let completed = 0;
+      let dirty = 0;
+      options?.onProgress?.(0, names.length);
+      for (let i = 0; i < names.length; i += AT_ONCE) {
+        if (options?.signal?.aborted) {
+          await saveManifest();
+          return paused();
+        }
+        const slice = names.slice(i, i + AT_ONCE);
+        const batch = await Promise.all(slice.map(async rel => {
+          const saved = resumed ? manifest.files[rel] : undefined;
+          const hint = hints?.[rel];
+          if (saved && remote.reliableHints && hint !== undefined && saved.hint === hint) {
+            const onDisk = await readVersion(ctx.root, rel);
+            if (onDisk === saved.version) {
+              return [rel, { bytes: NOTHING, version: onDisk, revision: hint }, false] as const;
+            }
+          }
+          if (options?.signal?.aborted) return null;
+          const file = rel === 'desk.json' ? marker : await readRemote(remote, rel);
+          if (!file) throw new Error('File disappeared during listing: ' + rel);
+          if (hashBytes(file.bytes) !== file.version) throw new Error('File hash differs: ' + rel);
+          const onDisk = resumed ? await readVersion(ctx.root, rel) : null;
+          if (onDisk !== file.version) unwrap(await replaceFile(ctx, rel, file.bytes, onDisk));
+          const rev = file.revision ?? hint;
+          manifest.files[rel] = { version: file.version, hint: rev };
+          return [rel, { bytes: NOTHING, version: file.version, revision: rev }, true] as const;
+        }));
+        for (const entry of batch) {
+          if (!entry) {
+            await saveManifest();
+            return paused();
+          }
+          const [rel, meta, wrote] = entry;
+          files.set(rel, meta);
+          completed++;
+          if (wrote) dirty++;
+          if (wrote && (isMedia(rel) || dirty >= 10)) {
+            await saveManifest();
+            dirty = 0;
+          }
+        }
+        options?.onProgress?.(completed, names.length);
+      }
+      if (dirty > 0) await saveManifest();
+      if (options?.signal?.aborted) return paused();
+      if (files.get('desk.json')?.version !== marker.version) {
+        keepStaging = false;
+        return error('Storage desk changed.', 'changed');
+      }
       const checkedNames = await remote.list();
-      const hints = copied ? undefined : await remote.hints?.(checkedNames, true);
-      const checked = await snapshot(checkedNames, rel => readRemote(remote, rel));
-      if (checked.size !== files.size || [...files].some(([rel, file]) => checked.get(rel)?.version !== file.version) ||
-          (await remote.identity?.() ?? remote.id) !== identity ||
-          version(await readRemote(remote, 'desk.json')) !== marker.version) return error('Storage changed during download.', 'changed');
+      const checkedHints = copied ? undefined : await remote.hints?.(checkedNames, true);
+      let verified = (await remote.identity?.() ?? remote.id) === identity &&
+        version(await readRemote(remote, 'desk.json')) === marker.version &&
+        checkedNames.length === files.size;
+      if (verified && remote.reliableHints && checkedHints) {
+        verified = checkedNames.every(rel => {
+          const got = files.get(rel);
+          const rev = got?.revision ?? hints?.[rel];
+          return !!got && checkedHints[rel] !== undefined && rev === checkedHints[rel];
+        });
+      } else if (verified) {
+        const checked = await snapshot(checkedNames, rel => readRemote(remote, rel));
+        verified = checked.size === files.size && [...files].every(([rel, file]) => checked.get(rel)?.version === file.version);
+      }
+      if (!verified) {
+        keepStaging = false;
+        if (manifestFile) await fs.rm(manifestFile, { force: true }).catch(() => undefined);
+        return error('Storage changed during download.', 'changed');
+      }
       const finalCtx = { root, deskId: id };
-      const base: Base = { deskId: id, remoteId: remote.id, files: Object.fromEntries([...files].filter(([rel]) => rel !== 'desk.json').map(([rel, file]) => [rel, file.version])), lastFull: Date.now(),
-        hints: hints && Object.fromEntries([...checked].filter(([rel]) => hints[rel] !== undefined)
-          .map(([rel, file]) => [rel, { hint: hints[rel]!, version: file.version }])) };
-      if (!await emptyFolder(root)) return error('Choose an empty folder.', 'invalid');
+      const base: Base = {
+        deskId: id,
+        remoteId: remote.id,
+        files: Object.fromEntries([...files].filter(([rel]) => rel !== 'desk.json').map(([rel, file]) => [rel, file.version])),
+        lastFull: Date.now(),
+        hints: checkedHints && Object.fromEntries([...files].filter(([rel]) => checkedHints[rel] !== undefined)
+          .map(([rel, file]) => [rel, { hint: checkedHints[rel]!, version: file.version }])),
+      };
+      if (!await emptyFolder(root)) {
+        keepStaging = false;
+        return error('Choose an empty folder.', 'invalid');
+      }
       await fs.rmdir(root);
       await fs.rename(ctx.root, root);
+      keepStaging = false;
+      if (manifestFile) await fs.rm(manifestFile, { force: true }).catch(() => undefined);
       if (copied) Object.assign(copied, base.files);
       else await atomicWrite(path.join(deskStateDir(id), 'base.json'), Buffer.from(JSON.stringify(base)));
       return ok(finalCtx);
     });
   } catch (cause) { return error(message(cause)); }
-  finally { if (staging) await fs.rm(staging, { recursive: true, force: true }); }
+  finally { if (staging && !keepStaging) await fs.rm(staging, { recursive: true, force: true }); }
 }
 
 export interface SyncOptions {
   deviceName: string;
   manual?: boolean;
+  /** Periodic 10-minute timer. Off on phones, which sync on open, return, change, and leave. */
+  backgroundTimer?: boolean;
+  /** Debounce delay after a local change (ms). */
+  changeDelay?: number;
   /**
    * A copy by hand (copies.ts): the storage is only read, the base is not kept, and in a conflict this
    * desk's version keeps the name. Says, once both sides are known, which version of a file is the older one.
@@ -245,11 +369,16 @@ export class SyncService {
   private running = false;
   /** The removals the user agreed to. */
   private approval: Set<string> | null = null;
+  private started = false;
   private timer: ReturnType<typeof setInterval> | null = null;
   private pending: ReturnType<typeof setTimeout> | null = null;
   private changesDuringConnection = false;
+  private readonly backgroundTimer: boolean;
+  private readonly changeDelay: number;
   constructor(private readonly ctx: FileContext | null, private readonly options: SyncOptions) {
     this.target = options.target ?? null;
+    this.backgroundTimer = options.backgroundTimer ?? platform() !== 'android';
+    this.changeDelay = options.changeDelay ?? (platform() === 'android' ? 3000 : 1500);
     this.state = { status: this.target ? 'idle' : 'off', lastSyncAt: options.lastSyncAt ?? null, problem: null, removals: null, conflicts: 0 };
   }
   get lastSyncAt(): string | null { return this.state.lastSyncAt; }
@@ -396,9 +525,21 @@ export class SyncService {
       const marker = await readRemote(remote, 'desk.json');
       const id = deskId(marker);
       if (id && this.ctx && id !== this.ctx.deskId) return error(OTHER_DESK, 'otherDesk');
+      if (!this.ctx && !this.options.agreed) {
+        const names = await remote.list();
+        if (!marker && names.length) return error('Storage has files but no desk.json', 'invalid');
+        if (!marker) return ok({ upload: 0, download: 0, differ: 0, remoteIsNew: true, notes: 0, bytes: 0 });
+        checkNames(names);
+        checkFileNames(names);
+        const files = names.filter(rel => rel !== 'desk.json');
+        const sizes = await remote.sizes?.(files);
+        const notes = files.filter(rel => kindOf(rel) !== null).length;
+        const bytes = sizes ? files.reduce((sum, rel) => sum + (sizes[rel] ?? 0), 0) : undefined;
+        return ok({ upload: 0, download: files.length, differ: 0, remoteIsNew: false, notes, bytes });
+      }
       const data = await this.scan(remote);
       if (!marker && data.remote.size) return error('Storage has files but no desk.json', 'invalid');
-      const preview = { upload: 0, download: 0, differ: 0, remoteIsNew: !marker };
+      const preview: StoragePreview = { upload: 0, download: 0, differ: 0, remoteIsNew: !marker };
       const files = await this.options.agreed?.(data.local, data.remote) ?? {};
       for (const p of plans(data.local, data.remote, { deskId: '', remoteId: remote.id, files })) {
         const next = action(p);
@@ -807,16 +948,19 @@ export class SyncService {
     } catch (cause) { return error(message(cause)); }
   }
   start(alreadySynced = false): void {
-    if (this.options.manual || this.timer) return;
+    if (this.options.manual || this.started) return;
+    this.started = true;
     if (this.target && !alreadySynced) void this.syncNow(false);
-    this.timer = setInterval(() => { if (this.target) void this.syncNow(false, true); }, 600_000);
-    this.timer.unref();
+    if (this.backgroundTimer) {
+      this.timer = setInterval(() => { if (this.target) void this.syncNow(false, true); }, 600_000);
+      this.timer.unref();
+    }
     if (alreadySynced && this.changesDuringConnection) this.localChanged();
     this.changesDuringConnection = false;
   }
   localChanged(): void {
     if (this.options.manual) return;
-    if (!this.timer) {
+    if (!this.started) {
       if (this.running) this.changesDuringConnection = true;
       return;
     }
@@ -826,10 +970,19 @@ export class SyncService {
       this.pending = null;
       if (this.running) this.localChanged();
       else void this.syncNow(false);
-    }, 1500);
+    }, this.changeDelay);
     this.pending.unref();
   }
+  /** Automatic sync triggers for phones (app returns, user leaves, or network comes back). */
+  async trigger(when: 'resume' | 'leave' | 'online'): Promise<Result<SyncState> | null> {
+    if (this.options.manual || !this.target) return null;
+    if (when === 'online' && this.state.status !== 'offline' && !this.pending) return null;
+    if (this.pending) { clearTimeout(this.pending); this.pending = null; }
+    if (this.running) return null;
+    return this.syncNow(false, when === 'resume');
+  }
   stop(): void {
+    this.started = false;
     if (this.timer) clearInterval(this.timer);
     if (this.pending) clearTimeout(this.pending);
     this.timer = this.pending = null;
