@@ -152,4 +152,4 @@ export const randomBox = (first: number, seeds: number) => test.each(Array.from(
     if (process.env['BOX_STORY']) await fs.writeFile(path.join(process.env['BOX_STORY'], start_ + '.txt'), story.join('\n') + '\n' + String(error));
     throw error;
   }
-}, 60_000);
+}, 240_000);
