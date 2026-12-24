@@ -27,7 +27,7 @@ if ! "$adb" devices | grep -q "^$ANDROID_SERIAL"; then
     -no-snapshot -gpu swiftshader_indirect -cores 4 -memory 4096 >release/emulator.log 2>&1 &
   emulator=$!
   # Only the one started here.
-  trap 'kill $emulator 2>/dev/null; wait $emulator 2>/dev/null || true' EXIT
+  trap 'kill $emulator 2>/dev/null; wait $emulator 2>/dev/null || true; for _ in 1 2 3 4 5; do "$adb" devices | grep -q "^$ANDROID_SERIAL" || break; sleep 0.2; done' EXIT
   timeout 180 bash -c "until [ \"\$('$adb' shell getprop sys.boot_completed 2>/dev/null)\" = 1 ]; do sleep 1; done"
 fi
 "$adb" install -r "$apk" >/dev/null
