@@ -383,6 +383,8 @@ export interface PaperCard extends Twin {
   citekeys: string[];
   status: PaperStatus | null;
   tags: string[];
+  /** Its tags in Zotero: shown, never changed here. */
+  zoteroTags?: string[];
   why: string;
   added: IsoDate | null;
   hasNotes: boolean;
@@ -438,8 +440,14 @@ export interface ImportedNote {
   importedAt: IsoDateTime;
   /** Zotero tags of the paper. */
   tags: string[];
+  /** From Zotero's Related box, both directions. Older imports lack it, and `bibtex`. */
+  related?: RelatedPaper[];
+  bibtex?: string;
   annotations: ZoteroAnnotation[];
 }
+
+/** A paper that Zotero lists under Related. */
+export interface RelatedPaper { ref: ZoteroRef; title: string; authors: string[]; year: number | null }
 
 /** One line under `## To explore`. */
 export interface ReferenceToExplore {
@@ -456,6 +464,8 @@ export interface PaperPage {
   /** Version of `myNotes`, also valid while there is no file yet. */
   myNotesVersion: Version;
   imported: ImportedNote | null;
+  /** From the last look at Zotero, else from the import. `id` and `status`: when it is on the desk too. */
+  zotero?: { related: (RelatedPaper & { id: NoteId | null; status: PaperStatus | null })[]; bibtex: string };
   tasks: Task[];
   /** Includes links made from either side. */
   similar: PaperCard[];
