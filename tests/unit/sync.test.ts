@@ -579,3 +579,53 @@ test('valid legend wins over malformed JSON on either side', async () => {
     expect(await fs.readFile(path.join(remoteRoot, rel), 'utf8')).toBe(valid);
   }
 });
+
+test('a desk that already has a case or Unicode clash still syncs every other file and reports the clash', async () => {
+  await put(ctx, 'Thoughts/rig.md', 'old local');
+  await put(ctx, 'Thoughts/other.md', 'base other');
+  const sync = await setup();
+
+  // Local vs remote clash (as left by a pre-fix Linux case-only rename).
+  await del(ctx, 'Thoughts/rig.md');
+  await put(ctx, 'Thoughts/Rig.md', 'renamed local');
+  await put(ctx, 'Thoughts/other.md', 'edited local');
+  await fs.writeFile(path.join(remoteRoot, 'Thoughts/from-remote.md'), 'remote note');
+
+  const first = await sync.syncNow();
+  expect(first).toMatchObject({ ok: false, problem: { message: expect.stringContaining('Thoughts/Rig.md') as string } });
+  if (!first.ok) expect(first.problem.message).toContain('Thoughts/rig.md');
+  // Everything else synced in both directions; neither clashing file was lost.
+  expect(await text(remoteRoot, 'Thoughts/other.md')).toBe('edited local');
+  expect(await text(ctx.root, 'Thoughts/from-remote.md')).toBe('remote note');
+  expect(await text(ctx.root, 'Thoughts/Rig.md')).toBe('renamed local');
+  expect(await text(remoteRoot, 'Thoughts/rig.md')).toBe('old local');
+
+  // Both clashing files on the same side (local) still lets other edits sync.
+  await put(ctx, 'Thoughts/rig.md', 'both here');
+  await put(ctx, 'Thoughts/other.md', 'edited again');
+  const second = await sync.syncNow();
+  expect(second).toMatchObject({ ok: false, problem: { message: expect.stringContaining('Thoughts/Rig.md') as string } });
+  expect(await text(remoteRoot, 'Thoughts/other.md')).toBe('edited again');
+
+  // Once the clash is fixed, sync returns to idle and finishes cleanly.
+  await del(ctx, 'Thoughts/Rig.md');
+  await put(ctx, 'Thoughts/Rig 2.md', 'renamed local');
+  expect((await sync.syncNow()).ok).toBe(true);
+  expect((await sync.getSyncState()).status).toBe('idle');
+  await equalFolders(ctx.root, remoteRoot);
+});
+
+test('renaming capitals only on a connected desk syncs without a name clash', async () => {
+  const desk = createDesk({ who: 'user' });
+  const localDir = path.join(dir, 'case-desk');
+  const storageDir = path.join(dir, 'case-remote');
+  await fs.mkdir(storageDir);
+  expect((await desk.createDesk(localDir)).ok).toBe(true);
+  const made = await desk.addWork({ title: 'rig' });
+  if (!made.ok) throw new Error(made.problem.message);
+  expect((await desk.connectStorage({ kind: 'folder', path: storageDir })).ok).toBe(true);
+  expect((await desk.updateWork(made.value.id, { title: 'Rig' })).ok).toBe(true);
+  expect((await desk.syncNow()).ok).toBe(true);
+  expect((await desk.listWork())[0]?.title).toBe('Rig');
+  await equalFolders(localDir, storageDir);
+});

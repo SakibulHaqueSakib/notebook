@@ -73,6 +73,19 @@ it('never shows the letters that keep two file names apart', () => {
   expect(parseNote('Thoughts/Idea 12345678.md', raw, '')?.title).toBe('Idea 12345678');
 });
 
+it('uses an explicit title property on named notes and falls back to the file name', () => {
+  const cases: [string, string][] = [
+    ['Thoughts/rig.md', '---\nid: t1\ndate: 2030-01-01\ntitle: Rig\n---\n'],
+    ['Meetings/rig.md', '---\nid: m1\ndate: 2030-01-01\ntitle: Rig\n---\n'],
+    ['Work/rig.md', '---\nid: w1\nstatus: next\ntitle: Rig\n---\n'],
+    ['Drafts/rig.md', '---\nid: d1\nkind: paper\nstatus: writing\ntitle: Rig\n---\n'],
+  ];
+  for (const [path, text] of cases) {
+    expect(parseNote(path, text, '')?.title).toBe('Rig');
+    expect(parseNote(path, text.replace('title: Rig\n', ''), '')?.title).toBe('rig');
+  }
+});
+
 it('quotes what would break a list written on one line', () => {
   const n = parseNote('Meetings/Test.md', '---\nid: x\ndate: 2030-01-01\nwith: [A, B]\n---\n', 'v')!;
   for (const value of [['A, Jr', 'B'], ['see [1]', 'B'], ['A', 'B', '{x}, y'], ['C', 'B']]) {

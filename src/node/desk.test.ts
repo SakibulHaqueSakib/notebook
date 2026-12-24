@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile, rename } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile, rename } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -513,4 +513,116 @@ it('restores paper words without restoring old AI requests', async () => {
   expect((await desk.updatePaper(ref, { aiNotes: null, aiFullText: 'wanted' })).ok).toBe(true);
   expect((await desk.restoreVersion((await desk.listHistory('p1'))[0]!.id)).ok).toBe(true);
   expect(await desk.getPaper(ref)).toMatchObject({ paper: { aiNotes: null, aiFullText: 'wanted' } });
+});
+
+it('keeps the file name when only capitals or Unicode form change, for every named note kind', async () => {
+  const { desk, root } = await freshDesk();
+  const kinds = [
+    {
+      folder: 'Thoughts',
+      add: (title: string) => desk.addThought({ title, body: 'Notes' }),
+      rename: (id: string, title: string, expected?: string) => desk.updateThought(id, { title, expected }),
+      list: () => desk.listThoughts(),
+    },
+    {
+      folder: 'Meetings',
+      add: (title: string) => desk.addMeeting({ title }),
+      rename: (id: string, title: string, expected?: string) => desk.updateMeeting(id, { title, expected }),
+      list: () => desk.listMeetings(),
+    },
+    {
+      folder: 'Work',
+      add: (title: string) => desk.addWork({ title }),
+      rename: (id: string, title: string, expected?: string) => desk.updateWork(id, { title, expected }),
+      list: () => desk.listWork(),
+    },
+    {
+      folder: 'Drafts',
+      add: (title: string) => desk.addDraft({ title }),
+      rename: (id: string, title: string, expected?: string) => desk.updateDraft(id, { title, expected }),
+      list: () => desk.listDrafts(),
+    },
+  ];
+  for (const kind of kinds) {
+    const made = await kind.add('rig');
+    if (!made.ok) throw new Error(made.problem.message);
+    const id = made.value.id;
+
+    // Capitals only: keeps rig.md, updates shown title, checks expected.
+    expect(await kind.rename(id, 'Rig', 'wrong')).toMatchObject({ ok: false, problem: { code: 'changed' } });
+    expect(await kind.rename(id, 'Rig', 'rig')).toMatchObject({ ok: true, value: { title: 'Rig' } });
+    expect(await readdir(join(root, kind.folder))).toEqual(['rig.md']);
+    expect((await kind.list()).find(n => n.id === id)?.title).toBe('Rig');
+    expect((await desk.readNote(id))?.title).toBe('Rig');
+
+    // Back to file's own capitals: keeps rig.md and drops redundant title property.
+    expect(await kind.rename(id, 'rig', 'Rig')).toMatchObject({ ok: true, value: { title: 'rig' } });
+    expect(await readFile(join(root, kind.folder, 'rig.md'), 'utf8')).not.toContain('title:');
+
+    // Back to Rig, then rename to a genuinely different name: file moves and old title property is cleared.
+    expect(await kind.rename(id, 'Rig')).toMatchObject({ ok: true, value: { title: 'Rig' } });
+    expect(await kind.rename(id, 'Café')).toMatchObject({ ok: true, value: { title: 'Café' } });
+    expect(await readdir(join(root, kind.folder))).toEqual(['Café.md']);
+    expect(await readFile(join(root, kind.folder, 'Café.md'), 'utf8')).not.toContain('title:');
+
+    // Unicode form only (NFC -> NFD): keeps Café.md, updates title.
+    const nfd = 'Café'.normalize('NFD');
+    expect(await kind.rename(id, nfd)).toMatchObject({ ok: true, value: { title: nfd } });
+    expect(await readdir(join(root, kind.folder))).toEqual(['Café.md']);
+
+    // Another note cannot be renamed onto a name that differs only in capitals.
+    const other = await kind.add('other');
+    if (!other.ok) throw new Error(other.problem.message);
+    expect(await kind.rename(other.value.id, 'CAFÉ')).toMatchObject({ ok: false, problem: { code: 'exists' } });
+  }
+});
+
+it('gives the second note a suffix when names differ only in capitals or Unicode, including papers, highlights and summaries', async () => {
+  const { desk, root } = await freshDesk();
+  const t1 = await desk.addThought({ title: 'rig', body: 'first' });
+  const t2 = await desk.addThought({ title: 'Rig', body: 'second' });
+  const t3 = await desk.addThought({ title: 'Café'.normalize('NFC'), body: 'nfc' });
+  const t4 = await desk.addThought({ title: 'Café'.normalize('NFD'), body: 'nfd' });
+  if (!t1.ok || !t2.ok || !t3.ok || !t4.ok) throw new Error('addThought failed');
+  const thoughtFiles = (await readdir(join(root, 'Thoughts'))).sort();
+  expect(thoughtFiles).toHaveLength(4);
+  expect(new Set(thoughtFiles.map(f => f.normalize('NFC').toLowerCase())).size).toBe(4);
+  expect((await desk.listThoughts()).map(t => t.title).sort()).toEqual(['Café'.normalize('NFD'), 'Café'.normalize('NFC'), 'Rig', 'rig']);
+  // Changing capitals of the suffixed note keeps its own file and does not collide with rig.md.
+  expect(await desk.updateThought(t2.value.id, { title: 'RIG' })).toMatchObject({ ok: true, value: { title: 'RIG' } });
+  expect((await readdir(join(root, 'Thoughts'))).sort()).toEqual(thoughtFiles);
+
+  // Papers: a clash in Papers/, Highlights/ or Summaries/ (ignoring case) gives the new paper a suffix.
+  const folder = join(temp, 'zotero-case');
+  await mkdir(folder);
+  makeZoteroDatabase(folder).close();
+  await desk.updateSettings({ zoteroFolder: folder });
+  expect((await desk.checkZotero()).ok).toBe(true);
+  await writeFile(join(root, 'Highlights', 'MOSS2025.json'), highlightsOf('other-paper'));
+  const added = await desk.updatePaper({ zotero: { groupId: null, key: 'TEST0001' } }, { status: 'planned' });
+  if (!added.ok) throw new Error(added.problem.message);
+  const paperFiles = await readdir(join(root, 'Papers'));
+  expect(paperFiles).toHaveLength(1);
+  expect(paperFiles[0]).toMatch(/^moss2025 [a-f0-9]{8}\.md$/);
+
+  // Restoring a removed note when another took its name in different capitals also gets a suffix.
+  const removed = await desk.removeNote(t1.value.id, (await desk.readNote(t1.value.id))!.version);
+  expect(removed.ok).toBe(true);
+  const taker = await desk.addThought({ title: 'RIG', body: 'took the name' });
+  if (!taker.ok) throw new Error(taker.problem.message);
+  const old = (await desk.listHistory(t1.value.id)).find(v => v.why === 'removed')!;
+  const restored = await desk.restoreVersion(old.id);
+  expect(restored.ok).toBe(true);
+  const afterRestore = await readdir(join(root, 'Thoughts'));
+  expect(new Set(afterRestore.map(f => f.normalize('NFC').toLowerCase())).size).toBe(afterRestore.length);
+
+  // Saving a summary when Summaries/ already has another file with different capitals avoids a case clash.
+  await writeFile(join(root, 'Papers', 'Beta.md'), paperFile('p-beta'));
+  await writeFile(join(root, 'Summaries', 'beta (notes).md'), '---\nid: s-other\npaper: p-other\nof: notes\nat: "2030-01-01"\nsource: x\n---\nOther');
+  const src = await desk.getPaperNotes({ id: 'p-beta' });
+  if (!src.ok) throw new Error(src.problem.message);
+  expect((await desk.savePaperSummary({ id: 'p-beta' }, 'notes', src.value.source, 'Beta summary')).ok).toBe(true);
+  const summaryFiles = await readdir(join(root, 'Summaries'));
+  expect(summaryFiles).toHaveLength(2);
+  expect(new Set(summaryFiles.map(f => f.normalize('NFC').toLowerCase())).size).toBe(2);
 });

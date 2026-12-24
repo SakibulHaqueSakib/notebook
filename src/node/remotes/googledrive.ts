@@ -1,6 +1,6 @@
 import { hashBytes, validateRelative } from '../files';
 import { ignoredPath } from '../../core/syncPlan';
-import { checkFileNames, conflictPath, type Remote, type RemoteFile } from './folder';
+import { checkFileFolder, conflictPath, type Remote, type RemoteFile } from './folder';
 
 const folderMime = 'application/vnd.google-apps.folder';
 const fields = 'id,name,mimeType,headRevisionId,modifiedTime,md5Checksum,size,trashed,parents,createdTime';
@@ -187,7 +187,8 @@ export class GoogleDriveRemote implements Remote {
         this.aliases.set(name, item);
       }
     }
-    checkFileNames(names);
+    for (const name of names) validateRelative(name);
+    checkFileFolder(names);
     return names.sort();
   }
   async hints(names: string[]): Promise<Record<string, string>> {
