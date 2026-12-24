@@ -1,5 +1,5 @@
 import { useState, type DragEvent } from 'react';
-import type { Task, TaskLink, TaskSourceKind } from '../../shared/types';
+import type { NoteId, Task, TaskLink, TaskSourceKind } from '../../shared/types';
 import { sourceLabel } from '../../core/drafts';
 import { Button, KindIcon, type IconName } from './bits';
 import { noteRoute, sourceRouteForDraft, useApp, type Route } from './context';
@@ -48,12 +48,15 @@ export function TaskRow({
   date = 'input',
   source = true,
   staysWhenDone = false,
+  hideWork,
   extra = [],
 }: {
   task: Task;
   date?: 'input' | 'label';
   source?: boolean;
   staysWhenDone?: boolean;
+  /** Leave this work item's own link chip out (when shown on that work item's page). */
+  hideWork?: NoteId;
   /** More for the menu of this row. */
   extra?: MenuItem[];
 }) {
@@ -170,7 +173,7 @@ export function TaskRow({
         )}
         <MenuButton name={task.text} menu={menu} />
       </span>
-      {task.links && <TaskLinks links={task.links} onChange={(links) => void setLinks(links)} />}
+      {task.links && <TaskLinks links={task.links} hideWork={hideWork} onChange={(links) => void setLinks(links)} />}
       {linking && <LinkDialog onClose={() => setLinking(false)} onLink={(link) => void setLinks([...(task.links ?? []), link])} />}
       {menu.menu}
       {filing && <AddToWork item={{ task }} onClose={() => setFiling(false)} />}
