@@ -1,4 +1,4 @@
-/** Installing LaTeX and uv: a made-up archive from a server in this test. With NOTEBOOK_REAL_DOWNLOADS=1 also the real ones (about 100 MB). */
+/** Installing LaTeX and uv: a made-up archive from a server in this test. With NOTEBOOK_REAL_DOWNLOADS=1 also the real ones (about 200 MB), with =docling all of Docling (4 GB). */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs/promises';
@@ -10,7 +10,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
 import { downloadFor, type Download } from '../../src/node/download';
 import { createDesk } from '../../src/node/desk';
 import { cancelLatex, installLatex, installLatexPart, latexStatus, packageWith, removeLatex, TINYTEX } from '../../src/node/extras';
-import { fetchUv, UV } from '../../src/node/fulltext';
+import { fetchUv, fullTextStatus, installDocling, removeDocling, UV } from '../../src/node/fulltext';
 import { askSynctex, findLatex, makePdf, ownLatex, ownLatexDir, ownLatexMarker, ownLatexPlace, plainPath, sandbox } from '../../src/node/latex';
 import { missingPart } from '../../src/shared/latex';
 
@@ -272,4 +272,21 @@ describe.runIf(real)('the real ones', { timeout: 600_000 }, () => {
     expect(execFileSync(await fetchUv(), ['--version'], { encoding: 'utf8' })).toMatch(/^uv 0\.14\.0/);
     expect((await fs.readdir(path.join(state, 'uv'))).length).toBe(1);
   });
+});
+
+test.runIf(process.env['NOTEBOOK_REAL_DOWNLOADS'] === 'docling')('Docling on a computer without uv', { timeout: 1_800_000 }, async () => {
+  const kept = { HOME: process.env['HOME'], USERPROFILE: process.env['USERPROFILE'], PATH: process.env['PATH'] };
+  Object.assign(process.env, { HOME: dir, USERPROFILE: dir, PATH: windows ? path.join(process.env['SystemRoot']!, 'System32') : tools });
+  if (!windows) for (const name of ['uv', 'python3.12']) await fs.rm(path.join(tools, name), { force: true });
+  try {
+    await installDocling();
+    expect(await fullTextStatus()).toMatchObject({ installed: true, own: true });
+    expect((await fs.readdir(path.join(state, 'uv'))).sort()).toEqual(['python', windows ? 'uv.exe' : 'uv'].sort());
+    const program = path.join(state, 'docling', windows ? 'Scripts/docling.exe' : 'bin/docling');
+    expect(execFileSync(program, ['--version'], { encoding: 'utf8' })).toContain('Docling version');
+    await removeDocling();
+    expect((await fs.readdir(state)).filter(name => /uv|docling/.test(name) && name !== 'docling-cancel')).toEqual([]);
+  } finally {
+    for (const [key, value] of Object.entries(kept)) if (value === undefined) delete process.env[key]; else process.env[key] = value;
+  }
 });

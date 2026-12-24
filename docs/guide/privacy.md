@@ -24,9 +24,16 @@ Network access happens only when you use these features:
   - Sync talks to Microsoft Graph (`graph.microsoft.com`) using delegated permissions `Files.ReadWrite` and `offline_access`.
   - OneDrive's delta API reads item metadata across your drive to spot changes; only files inside your chosen folder are uploaded or downloaded.
 
-### 2. Docling installation
+### 2. Extras you install
 
-Pressing **Install Docling** in **Settings → Full paper reading** downloads Python packages and model files from their providers. Once installed, PDF reading runs offline on this computer — Notebook never uploads your PDFs.
+Only when you press an **Install** button (first run, **Settings → Extras**, or a draft):
+
+- **LaTeX** downloads TinyTeX from its makers' page on `github.com`, and then `synctex`, or a LaTeX package you asked for, from the TeX Live package server TinyTeX uses (`tlnet.yihui.org`; once TeX Live has moved on to the next year, `ftp.math.utah.edu`). It goes into the app state folder. On Windows, if the path of that folder has spaces or other than English letters, it goes into `C:\ProgramData\Notebook-latex-…`, which only you and administrators can open.
+- **Docling** downloads Python packages and model files from their providers. If you have no `uv`, that comes from its makers' page on `github.com` first, with a Python of its own.
+
+TinyTeX and `uv` are taken only if they are exactly the version Notebook knows (SHA-256). The servers see your internet address, as with any download, and nothing about your desk. **Remove** in **Settings → Extras** deletes what was installed.
+
+Once installed, PDF reading runs offline on this computer — Notebook never uploads your PDFs.
 
 ### 3. AI agents you allow
 
@@ -51,6 +58,7 @@ Pressing **Install Docling** in **Settings → Full paper reading** downloads Py
 | **App state folder** (`desks/<deskId>/`) | Local history (`history/`, `history.jsonl`, 90 days / up to 500 MB), sync base (`base.json`), vault import hashes (`import.json`), agent undo log (`activity.jsonl`), draft folder links and build output (`drafts/`), local Docling output (`fulltext/`), lock file. | No |
 | **App state folder** (`google-tokens-<clientId hash>`) | Google Drive sign-in tokens. If your OS has no secure keychain (e.g. Linux without a keyring), tokens stay in memory only until you close the app. | Yes (OS keychain via Electron `safeStorage`) |
 | **App state folder** (`onedrive-tokens-<clientId>`) | OneDrive sign-in tokens, saved only when a secure OS keychain is available. | Yes (OS keychain via Electron `safeStorage`) |
+| **App state folder** (`latex/`, `docling/`, `docling-models/`, `uv/`) | The extras you installed. | No |
 | **App window storage** (Chromium `localStorage`) | Small UI choices (list/graph view, Zotero tags switch, collapsed collections, narrow paper tab) and unsaved editor drafts until written to disk. | No |
 | **System temp folder** (briefly during Zotero checks and reading list refreshes) | Temporary copy of `zotero.sqlite` (and `-wal`), deleted as soon as the check finishes. | No |
 

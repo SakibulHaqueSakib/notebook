@@ -31,7 +31,7 @@ Notebook keeps your tasks, work, drafts, meetings, thoughts, papers, and AI logs
 
 ## 2. First run
 
-The first time you open Notebook, four short steps set up your desk, storage, Zotero, and AI agents. You can skip every step after the first and change it later in **Settings**.
+The first time you open Notebook, five short steps set up your desk, storage, Zotero, AI agents, and extras. You can skip every step after the first and change it later in **Settings**.
 
 ### Step 1: Your desk
 
@@ -113,6 +113,15 @@ Choose what AI tools may do on your desk:
 - **Can read and change**: agents can also add and update notes, tasks, papers, summaries, and draft files — never delete.
 
 Any note an agent reads can be sent to its AI provider. You can change this anytime in **Settings**, where you also find copyable setup commands (see [Connect an AI agent](../agents.md)).
+
+### Step 5: Extras (optional)
+
+![Extras](img/first-run-extras.png)
+
+Two features need other programs. What is already on your computer is found and left alone. Tick what you want and click **Install and continue**; it goes on while you start to work, and **Settings → Extras** shows how far it is.
+
+- **LaTeX** makes the PDFs of your drafts. Ticked on Windows if you have none. Skip it if you do not write in LaTeX.
+- **Docling** reads full papers for AI agents. It is large (about 8 GB), so it is never ticked for you.
 
 ### Open your desk
 

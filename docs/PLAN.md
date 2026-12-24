@@ -21,7 +21,7 @@ Users are tired and busy: plain words, few choices, readable at a glance.
 5. **Zotero is read only**, always through a temporary copy of `zotero.sqlite` (+ `-wal`). Never connect to the original.
    Zotero may be running: note size and time of both files before and after copying, copy again if either moved (3 tries), then for a full check run `quick_check` on the copy and
    check the tables and columns we use exist. Otherwise say so plainly and change nothing.
-6. **No telemetry.** The app uses the network for connected storage and user-requested Docling downloads. Zotero’s running check stays on this computer at `127.0.0.1:23119/connector/ping`.
+6. **No telemetry.** The app uses the network for connected storage and for the extras the user asks for (LaTeX, Docling). Zotero’s running check stays on this computer at `127.0.0.1:23119/connector/ping`.
 7. `src/core` is pure TypeScript: no Electron, no `fs`, no Node imports. A later phone/web version reuses it.
 8. Dependencies must earn their place. Expected runtime ones: react, react-dom, yaml, markdown-it, dompurify,
    codemirror (Markdown editing), @modelcontextprotocol/sdk, zod, @azure/msal-node. Use `node:sqlite`, not a native module.
@@ -108,7 +108,7 @@ Left bar: Today, Tasks, Papers, Work, Meetings, Thoughts, AI log; sync state and
 - **Meetings, Thoughts**: list + editor. "Make task" on a selected line.
 - **AI log**: plain list, what was done, what to check, and undo for changes made by agents.
 - **Ctrl+K**: search and commands. **Ctrl+N**: quick add.
-- **First run**: start new, open a desk on this computer or a synced one, bring in a copy or an Obsidian vault -> connect storage or skip -> find Zotero or skip -> done.
+- **First run**: start new, open a desk on this computer or a synced one, bring in a copy or an Obsidian vault -> connect storage or skip -> find Zotero or skip -> agents -> extras or skip (0.4) -> done.
 - **Where the desk is** (computers only): Settings starts with the desk folder: open it, **move** it, or **open another** desk (new, on this computer, synced); every other setting stays. A move refuses a place inside or around the desk or its storage, a folder that is not empty, and one without room. A git repository or a cloud-synced folder is allowed after a warning, also when a desk is made or opened there. A move on one disk is a rename; to another disk it is copy, compare every hash, switch, then remove the old one (to the bin). A journal in the state folder settles a move cut short, so one whole desk always opens. A desk folder that is gone says so (**Find it…**, **Try again**), never an empty desk or the first run. Storage with another desk is never merged: show what this desk has that the other lacks, then offer to open that desk here, in a folder of its own.
 - Light and dark, keyboard use everywhere, visible focus, WCAG AA contrast, reduced motion respected.
 
@@ -258,6 +258,13 @@ Decisions for the features asked for on 24 Dec 2026. Everything above still hold
   Its answer is not trusted: only a listed text file inside the linked folder is shown. For the user in the app only.
 - The user can change a file of the linked folder in the app. It is saved only on **Save**, through the same version check as an agent's edit:
   a change by another program is never overwritten. Line ends stay. Unsaved words are kept like those of notes, but never saved by themselves.
+
+## Extras
+- The app needs nothing else, but **Make PDF** needs LaTeX and reading full papers needs Docling. Not in the installers (size, no internet, not everyone wants them): a last step of the first run (computers only), and **Settings → Extras**. LaTeX is ticked on Windows if missing, Docling never.
+- What the user has always wins and is never changed. The app's own goes into its state folder: no administrator, no `PATH`, no registry. On Windows TinyTeX needs a path of plain letters without spaces; otherwise it goes into a folder of its own in ProgramData that only the user, the system and administrators can open.
+- TinyTeX-1 and `uv` (for Docling) come from their makers' GitHub releases, version and SHA-256 fixed in the source (`src/node/extras.ts`, `fulltext.ts`), checked before anything is run. A new version means new hashes. `synctex` and single missing packages come through TinyTeX's own `tlmgr`; a package's file name is checked strictly and only installed on a click.
+- A marker is written last, so half an installation never counts, and the next press clears it. On Linux the build box gets that one folder of the state folder, read only.
+- For the user only, never for agents. Not on the phone.
 
 ## Graph of the work
 - One graph of the desk (`getWorkGraph`, built by `src/core/deskGraph.ts` in one index pass; agents may read it): work items, tasks, papers, files, drafts, meetings, thoughts. Lines: belongs to a work item, a task's links, the note a task is written in, similar papers. The same file is one dot whatever line of it is linked; that is what connects two work items.
