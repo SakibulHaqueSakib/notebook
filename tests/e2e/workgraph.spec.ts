@@ -294,7 +294,7 @@ test('Add… links, live rename/delete, ticking a picked task, sync without jump
   writeFileSync(join(remote, 'Papers/p3.md'), '---\nid: p3\ntitle: Synced clay paper\n---\n');
   const remoteRig = join(remote, 'Work/Rig.md');
   const rigText = await desk(async (d) => (await d.readNote('rig'))!.body);
-  writeFileSync(remoteRig, `---\nid: rig\nstatus: now\nlinks: ["desk/p1", "desk/p3", "${join(folder, 'code')}/plot.py:1", "${join(folder, 'code')}/probe.bin", "desk/chapter"]\n---\n${rigText}`);
+  writeFileSync(remoteRig, `---\nid: rig\nstatus: now\nlinks: ["desk/p1", "desk/p3", "${join(folder, 'code').replaceAll('\\', '/')}/plot.py:1", "${join(folder, 'code').replaceAll('\\', '/')}/probe.bin", "desk/chapter"]\n---\n${rigText}`);
   await desk(async (d) => {
     const r = await d.syncNow();
     if (!r.ok) throw new Error(r.problem.message);

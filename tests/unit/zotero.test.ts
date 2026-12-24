@@ -95,7 +95,8 @@ describe('Zotero', () => {
       const { utimes, symlink } = await import('node:fs/promises');
       const profiles = join(folder, 'profiles');
       const linked = join(folder, 'linked-zotero');
-      await symlink(folder, linked);
+      // A junction: on Windows a plain user may make no other kind.
+      await symlink(folder, linked, 'junction');
       // Profile 1: relative dataDir (must be ignored).
       await mkdir(join(profiles, 'rel'), { recursive: true });
       await writeFile(join(profiles, 'rel', 'prefs.js'), 'user_pref("extensions.zotero.dataDir", "relative/zotero");');
