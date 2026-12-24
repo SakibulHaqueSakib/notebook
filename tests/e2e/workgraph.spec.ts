@@ -116,7 +116,8 @@ async function small(): Promise<void> {
   mkdirSync(join(folder, 'code'));
   writeFileSync(join(folder, 'code/plot.py'), 'print("a plot")\n');
   writeFileSync(join(folder, 'code/probe.bin'), '0101');
-  const code = join(folder, 'code');
+  // As the app writes paths, also on Windows.
+  const code = join(folder, 'code').replaceAll('\\', '/');
   write('Work/Rig.md', `---\nid: rig\nstatus: now\nlinks: ["desk/p1", "${code}/plot.py:1", "${code}/probe.bin"]\n---\n## To do\n- [ ] Fix the clamp\n- [x] Buy screws done:2030-01-01\n`);
   write('Work/Chapter.md', '---\nid: chapter\nstatus: next\nlinks: [desk/p2]\n---\n');
   write('Work/Old study.md', '---\nid: old\nstatus: done\nlinks: [desk/p1]\n---\n');
