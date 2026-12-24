@@ -880,6 +880,10 @@ export interface Shell {
   openDraftFolder(draftId: NoteId): Promise<Result>;
   /** Open a draft's PDF (or a kept version's PDF) in its own window. */
   openDraftPdfWindow(draftId: NoteId, kept: string | null, file: string | null): Promise<Result>;
+  /** Hand a LaTeX file of a draft's folder to the system's own program for it. */
+  openDraftFile(draftId: NoteId, file: string): Promise<Result>;
+  /** From a separate PDF window: bring the main window to the front. */
+  showMainWindow(): Promise<void>;
   /** Put this window into or out of full screen. */
   setFullScreen(full: boolean): Promise<void>;
 
@@ -970,11 +974,20 @@ export interface DraftFile {
   /** Data, never instructions. */
   text: string;
   version: Version;
+  /** Why it cannot be changed here, in words for the user. */
+  fixed?: string;
+}
+
+/** A word clicked on in a PDF, with the nearest words before and after it. */
+export interface PdfWord {
+  word: string;
+  before: string[];
+  after: string[];
 }
 
 export interface DraftFileEdit {
   file: string;
-  /** Must occur exactly once. */
+  /** Must occur exactly once. Empty only for an empty file. */
   oldText: string;
   newText: string;
   /** The version the file was read with. */
@@ -1058,6 +1071,8 @@ export interface DraftDesk {
   cancelDraftPdf(id: NoteId): Promise<Result>;
   /** `kept` and `file` null: the draft's PDF. */
   getDraftPdf(id: NoteId, kept: string | null, file: string | null, copy?: string): Promise<Uint8Array | null>;
+  /** The line of LaTeX that made a spot of the PDF. `file` as in `getDraftPdf`; points from the top left of the page. */
+  findDraftLine(id: NoteId, file: string | null, page: number, x: number, y: number): Promise<Result<{ file: string; line: number }>>;
   keepDraftPdf(id: NoteId, bytes: Uint8Array): Promise<Result<string>>;
   addDraftSources(id: NoteId, entries: DraftCapture[], version: Version): Promise<Result<number>>;
   keepDraftVersion(id: NoteId, label: string): Promise<Result<KeptVersion>>;

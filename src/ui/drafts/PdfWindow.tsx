@@ -1,13 +1,14 @@
 /** Standalone PDF window for a draft (or one of its kept versions): follows rebuilds live. */
 import { useCallback, useEffect, useMemo } from 'react';
 import type { Desk, NoteId, Shell } from '../../shared/types';
-import { AppContext, Empty, moment, useData, useNotice, type AppValue } from '../parts';
+import { AppContext, Empty, showInMain, moment, useApp, useData, useNotice, type AppValue } from '../parts';
 import { Pdf } from './Pdf';
 import './drafts.css';
 
 const loadSettings = (desk: Desk) => desk.getSettings();
 
 function Body({ draftId, kept, file }: { draftId: NoteId; kept: string | null; file: string | null }) {
+  const { shell } = useApp();
   const notice = useNotice();
   const { data: settings } = useData(loadSettings);
   const load = useCallback((d: Desk) => d.getDraft(draftId), [draftId]);
@@ -59,7 +60,11 @@ function Body({ draftId, kept, file }: { draftId: NoteId; kept: string | null; f
         </div>
       )}
       {hasPdf ? (
-        <Pdf id={draftId} kept={kept} file={file} version={version} draft={page.draft} standalone />
+        <Pdf id={draftId} kept={kept} file={file} version={version} draft={page.draft} standalone
+          onLatex={(place, word) => {
+            showInMain({ screen: 'drafts', id: draftId, place, word });
+            void shell.showMainWindow();
+          }} />
       ) : (
         <div className="screen-scroll">
           <Empty>{kept !== null ? 'This version has no PDF.' : 'No PDF yet.'}</Empty>

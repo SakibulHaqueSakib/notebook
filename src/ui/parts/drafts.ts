@@ -6,6 +6,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { deskIdForVersion } from '../../shared/app';
 import type { BodyEdit, Desk, Problem, Result } from '../../shared/types';
 import type { Route } from './context';
+import { notify } from './data';
 
 export interface Saved {
   text: string;
@@ -24,6 +25,8 @@ export interface DraftSpec {
   save: SaveDraft;
   load: LoadDraft;
   property?: boolean;
+  /** Saved when the user says so (`saveDraft`), never by itself: a file that other programs use. */
+  manual?: boolean;
 }
 
 export interface Draft {
@@ -44,7 +47,7 @@ const PREFIX = 'notebook:draft:';
 const PAUSE = 600;
 
 let drafts: ReadonlyMap<string, Draft> = new Map();
-type Calls = Pick<DraftSpec, 'save' | 'load' | 'property'>;
+type Calls = Pick<DraftSpec, 'save' | 'load' | 'property' | 'manual'>;
 export type DraftFinder = ((key: string) => Calls | null) & { desk: Pick<Desk, 'getSettings' | 'subscribe'> };
 const io = new Map<string, Calls>();
 let activeDesk: string | null = null;
@@ -68,12 +71,26 @@ const listen = (listener: () => void) => {
 
 function set(draft: Draft): void {
   drafts = new Map(drafts).set(draft.key, draft);
-  if (draft.text === draft.base.text && !draft.theirs) localStorage.removeItem(PREFIX + draft.key);
-  else {
-    const { title, route, text, base } = draft;
-    localStorage.setItem(PREFIX + draft.key, JSON.stringify({ title, route, text, base }));
-  }
+  // Writing a long text down at every key would make typing slow.
+  if (draft.text.length < 100_000) keep(draft.key);
+  else if (!waiting.has(draft.key)) waiting.set(draft.key, setTimeout(() => keep(draft.key), 1000));
   listeners.forEach((l) => l());
+}
+
+const waiting = new Map<string, ReturnType<typeof setTimeout>>();
+/** Into localStorage, as long as the desk does not have it. */
+function keep(key: string): void {
+  clearTimeout(waiting.get(key));
+  waiting.delete(key);
+  const draft = drafts.get(key);
+  if (!draft || (draft.text === draft.base.text && !draft.theirs)) return localStorage.removeItem(PREFIX + key);
+  const { title, route, text, base } = draft;
+  try {
+    localStorage.setItem(PREFIX + key, JSON.stringify({ title, route, text, base }));
+  } catch {
+    // It has room for about 5 million letters.
+    notify('There is no room to keep these words while they are not saved. Save them before you close the app.');
+  }
 }
 
 function patch(key: string, changes: Partial<Draft>): void {
@@ -106,18 +123,25 @@ export function typeDraft(key: string, text: string): void {
 }
 
 /** Save now. Resolves when there is nothing more that can be saved. */
-export function flushDraft(key: string): Promise<void> {
+export function flushDraft(key: string, asked = false): Promise<void> {
   key = keyFor(key);
   if (!active(key)) return Promise.resolve();
   clearTimeout(timers.get(key));
   const busy = running.get(key);
-  if (busy) return busy.then(() => flushDraft(key));
+  if (busy) return busy.then(() => flushDraft(key, asked));
   const draft = drafts.get(key);
   const calls = io.get(key);
+  if (calls?.manual && !asked) return Promise.resolve();
   if (!draft || !calls || draft.theirs || draft.problem || draft.text === draft.base.text) return Promise.resolve();
   const job = write(key, calls).finally(() => running.delete(key));
   running.set(key, job);
   return job.then(() => flushDraft(key));
+}
+
+/** The user pressed Save. */
+export function saveDraft(key: string): Promise<void> {
+  patch(keyFor(key), { problem: null });
+  return flushDraft(key, true);
 }
 
 async function write(key: string, calls: Calls, again = true): Promise<void> {
@@ -171,12 +195,13 @@ export function pendingNoteText(): string[] {
 }
 
 export async function flushAll(): Promise<void> {
+  [...waiting.keys()].forEach(key => keep(key));
   const keys = [...drafts.keys()].filter(active);
   const pending = keys.filter(key => {
     const draft = drafts.get(key)!;
-    return draft.text !== draft.base.text && !draft.problem && !draft.theirs && io.has(key);
+    return draft.text !== draft.base.text && !draft.problem && !draft.theirs && io.has(key) && !io.get(key)!.manual;
   });
-  await Promise.all(keys.map(flushDraft));
+  await Promise.all(keys.map(key => flushDraft(key)));
   // A caller may be about to remove a note. A newly failed save must stop that action.
   if (pending.some(key => {
     const draft = drafts.get(key);
@@ -272,6 +297,11 @@ export function useStuckDrafts(): Draft[] {
   });
 }
 
+/** The keys of texts with words that the desk does not have. */
+export function useUnsaved(): string[] {
+  return [...useSyncExternalStore(listen, () => drafts).values()].filter((d) => d.text !== d.base.text).map((d) => d.key);
+}
+
 /** Edit one saved text. Saves shortly after typing stops and when the screen goes away. */
 export function useDraft(spec: DraftSpec, saved: Saved): Draft {
   const { draftId, title, route } = spec;
@@ -283,7 +313,7 @@ export function useDraft(spec: DraftSpec, saved: Saved): Draft {
 
   useEffect(() => {
     if (!scopeOf(draftId)) aliases.set(draftId, key);
-    if (owner && owner === scope && belongs(key, saved)) io.set(key, { save: spec.save, load: spec.load, property: spec.property });
+    if (owner && owner === scope && belongs(key, saved)) io.set(key, { save: spec.save, load: spec.load, property: spec.property, manual: spec.manual });
   });
 
   // Order matters: the calls above are in place before anything is saved.
@@ -293,7 +323,14 @@ export function useDraft(spec: DraftSpec, saved: Saved): Draft {
     else set({ key, title, route, text: initial.text, base: initial, theirs: null, problem: null, saving: false });
     if (!spec.property && belongs(key, saved)) arrived(key, saved);
     void flushDraft(key);
-    return () => void flushDraft(key);
+    return () => {
+      void flushDraft(key);
+      if (!spec.manual) return;
+      // Out of sight and not saved: the bar above every screen tells of it from now on.
+      io.delete(key);
+      drafts = new Map(drafts);
+      listeners.forEach((l) => l());
+    };
     // Opening happens once per text; later values arrive below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);

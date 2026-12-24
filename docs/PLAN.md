@@ -61,7 +61,7 @@ Tasks.md                      loose tasks
 - A task is a `- [ ] text` line in any note, with optional `due:YYYY-MM-DD`; done is `- [x] text done:YYYY-MM-DD`. Skip fenced code.
   It may link files and notes of the desk (0.3): `link:~/code/plot.py:40` (any file of the computer, home as `~`, spaces as `%20`,
   optional line; never `\\server` or an address) or `link:desk/<note id>`. Only harmless documents are handed to the system to open;
-  code and text are shown in the app; anything else is only shown in its folder. Where a missing file was found is kept per computer.
+  code and text are shown in the app; anything else is only shown in its folder. (0.4: a draft's own LaTeX files may also go to the system's program for them.) Where a missing file was found is kept per computer.
   What belongs to a work item (0.4): a task anywhere says so in its own line, `link:desk/<work id>`; papers, notes and files are in the
   work note's `links`, a list of the same words without `link:` (`desk/<note id>`, `~/code/plot.py`). A draft's `work` counts too.
   A task is addressed by note id + line + exact text. If that line no longer has that text, refuse with `changed` and reload. Never guess.
@@ -216,7 +216,7 @@ Decisions for the features asked for on 24 Dec 2026. Everything above still hold
 - New screen **Drafts**: the user's own papers, reports, thesis chapters. `Drafts/<name>.md`: `id, kind (paper | report | thesis | slides | other), status (writing | review | submitted | done), venue, due, work`; body has
   `## Notes` and `## Edits`. An edit is a task line, optionally with a place: `- [ ] text at:chapters/intro.tex:120`. Edits also show under Tasks.
 - The LaTeX folder stays where it is. Its path, main `.tex` and `.pdf` are remembered per computer, in the state folder, not in the synced note.
-- The page shows the files, the PDF inside the app, the edits and the notes. **Make PDF** runs `latexmk` with `-norc -no-shell-escape`.
+- The page shows the files, the PDF inside the app, the edits and the notes. **Make PDF** runs `latexmk` with `-norc -no-shell-escape -synctex=1`.
 - **Keep a version**: text files (`.tex .bib .sty .cls .bst`) and the PDF are copied into `Drafts/versions/<draft id>/<time> <label>/` in the desk, so they sync and can be compared.
 - Agents: list drafts, read notes, edits and files, change a file by exact replacement, tick an edit, make the PDF. Only text files inside the linked folder; no symlinks out of it, no hidden files.
   Every change by an agent keeps the old file, shows in the activity list and can be undone.
@@ -248,3 +248,13 @@ Decisions for the features asked for on 24 Dec 2026. Everything above still hold
 - Select text in a draft PDF or file to add an edit, add a Markdown quote to Notes, or copy it. An edit keeps the user's instruction and the source quote separately. Links open the page or file and mark the quote. PDF places include the nearest bookmark when available. Existing `at:` file and line edits still work.
 - Bring in selected highlights and comments from the draft PDF or a PDF chosen from the computer. Each comment can go to Edits, Notes, or both, once per destination. A chosen PDF is read through a local copy so its links can reopen it on this computer.
 - Edits and Notes can cite a paper on the desk and quote an imported highlight. Agents read and can set edit quotes and places. PDF text and comments are quoted source data.
+
+# Version 0.4
+
+## From the PDF to its LaTeX
+- Ctrl+click (Cmd on macOS), a right click or **Show LaTeX** on selected text opens Files at the line that made that spot of the PDF, and marks the word.
+  Not for kept versions and marked-up copies. Not yet: from a line to its place in the PDF.
+- The SyncTeX data is kept beside the PDF it was made with, never beside a newer one. `synctex` runs in the same box as the build, on a copy.
+  Its answer is not trusted: only a listed text file inside the linked folder is shown. For the user in the app only.
+- The user can change a file of the linked folder in the app. It is saved only on **Save**, through the same version check as an agent's edit:
+  a change by another program is never overwritten. Line ends stay. Unsaved words are kept like those of notes, but never saved by themselves.

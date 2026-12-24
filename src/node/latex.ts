@@ -8,7 +8,7 @@ import { constants } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import { homedir, platform } from 'node:os';
 import path from 'node:path';
-import { atomicWrite, readBytes, stateDir } from './files';
+import { atomicWrite, readBytes, stateDir, withLock } from './files';
 import type { BuildProblem, DraftBuild, LatexEngine } from '../shared/types';
 
 const LIMIT = 120_000;
@@ -50,13 +50,13 @@ export function allowedToolFolder(folder: string, home: string, protectedFolders
 }
 
 /** Folders a build may see, read only. */
-async function toolFolders(latexmk: string, desk: string): Promise<string[]> {
+async function toolFolders(program: string, desk: string): Promise<string[]> {
   const home = homedir();
   const real = (file: string) => fs.realpath(file).catch(() => path.resolve(file));
   const protectedFolders = await Promise.all([stateDir(), desk, path.join(home, '.config')].flatMap(dir => [Promise.resolve(path.resolve(dir)), real(dir)]));
   const folders = ['/usr', '/bin', '/sbin', '/lib', '/lib32', '/lib64', '/opt', '/etc/alternatives', '/etc/fonts', '/etc/texmf',
     '/etc/papersize', '/etc/ld.so.cache', '/etc/perl', '/var/lib/texmf', path.join(home, 'texmf'), path.join(home, '.fonts'), path.join(home, '.local/share/fonts')];
-  for (const file of [latexmk, await fs.realpath(latexmk)]) {
+  for (const file of [program, await fs.realpath(program)]) {
     if (!file.startsWith('/usr/')) folders.push(texRoot(file, home));
   }
   const allowed = (folder: string) => allowedToolFolder(folder, home, protectedFolders);
@@ -115,7 +115,7 @@ export interface BuildRequest {
   subfolders: string[];
   /** Build folder in the state folder; the user's own build files are not touched. */
   dir: string;
-  /** Where the finished PDF goes. */
+  /** Where the finished PDF goes; its SyncTeX data goes next to it. */
   pdf: string;
   signal: AbortSignal;
   timeout?: number;
@@ -139,7 +139,7 @@ export async function makePdf({ folder, desk, main, engine, subfolders, dir, pdf
   for (const sub of ['', ...subfolders]) await fs.mkdir(path.join(out, sub), { recursive: true });
   const cwd = path.join(folder, mainDir);
   const env: Record<string, string> = { openin_any: 'p', openout_any: 'p', TEXMFOUTPUT: out, max_print_line: '10000' };
-  const args = ['-norc', '-no-shell-escape', '-interaction=nonstopmode', '-file-line-error', '-g', FLAG[engine], '-outdir=' + out, name];
+  const args = ['-norc', '-no-shell-escape', '-interaction=nonstopmode', '-file-line-error', '-synctex=1', '-g', FLAG[engine], '-outdir=' + out, name];
 
   const bwrap = await sandbox();
   let command = latexmk;
@@ -181,11 +181,22 @@ export async function makePdf({ folder, desk, main, engine, subfolders, dir, pdf
 
   const jobName = name.replace(/\.(tex|ltx)$/i, '');
   const read = (file: string) => readBytes(out, file).then(data => data?.bytes ?? null, () => null);
-  const made = await fs.lstat(path.join(out, jobName + '.pdf')).catch(() => null);
+  /** Only what this run made. */
+  const made = async (file: string) => {
+    const stat = await fs.lstat(path.join(out, file)).catch(() => null);
+    return stat?.isFile() && stat.mtimeMs >= started - 1000 ? read(file) : null;
+  };
   // After an error there is often still a PDF, and it helps to see it.
-  if (!ended.stopped && made?.isFile() && made.mtimeMs >= started - 1000) {
-    const bytes = await read(jobName + '.pdf');
-    if (bytes) await atomicWrite(pdf, bytes);
+  const bytes = ended.stopped ? null : await made(jobName + '.pdf');
+  if (bytes) {
+    const synctex = await made(jobName + '.synctex.gz');
+    const beside = pdf.replace(/\.pdf$/, '.synctex.gz');
+    // The app and an agent may finish at once. Rather no data for a moment than that of another PDF.
+    await withLock('__pdf__', async () => {
+      await fs.rm(beside, { force: true });
+      await atomicWrite(pdf, bytes);
+      if (synctex) await atomicWrite(beside, synctex);
+    });
   }
   const at = new Date().toISOString();
   if (ended.stopped) return { at, ok: false, problems: [{ file: null, line: null, message: ended.stopped }] };
@@ -194,6 +205,43 @@ export async function makePdf({ folder, desk, main, engine, subfolders, dir, pdf
   const problems = parseLog(log, mainDir);
   if (!problems.length) problems.push({ file: null, line: null, message: 'LaTeX stopped: ' + output.trim().split(/\r?\n/).slice(-3).join(' ').slice(-300) });
   return { at, ok: false, problems };
+}
+
+// ---------- From a spot in the PDF to its LaTeX ----------
+
+export interface SynctexRequest {
+  /** The SyncTeX data, and whether it is packed (`.synctex.gz`). */
+  data: Buffer;
+  packed: boolean;
+  desk: string;
+  /** The question gets a folder of its own in here, for as long as it takes. */
+  dir: string;
+  page: number;
+  /** Points from the top left. */
+  x: number;
+  y: number;
+}
+
+/** What `synctex` answers, best first and unchecked: the data may come from anyone. */
+export async function askSynctex({ data, packed, desk, dir, page, x, y }: SynctexRequest): Promise<{ file: string; line: number }[]> {
+  const synctex = await findProgram('synctex');
+  if (!synctex) throw new CannotBuild('synctex is not installed. It is a part of TeX Live and MiKTeX.');
+  await fs.mkdir(dir, { recursive: true });
+  // A copy: synctex may delete data that it takes for old. The PDF only has to be there; it is not read.
+  const own = await fs.mkdtemp(path.join(await fs.realpath(dir), 'ask-'));
+  try {
+    await fs.writeFile(path.join(own, 'page.synctex' + (packed ? '.gz' : '')), data);
+    await fs.writeFile(path.join(own, 'page.pdf'), '');
+    const args = ['edit', '-o', `${page}:${x.toFixed(2)}:${y.toFixed(2)}:page.pdf`];
+    const bwrap = await sandbox();
+    const [command, commandArgs] = bwrap
+      ? [bwrap, [...boxArgs(await toolFolders(synctex, desk)), '--ro-bind', own, own, '--chdir', own, '--clearenv', '--setenv', 'LC_ALL', 'C', synctex, ...args]]
+      : [synctex, args];
+    const output = await new Promise<string>((done, fail) => execFile(command, commandArgs,
+      { cwd: own, timeout: 10_000, killSignal: 'SIGKILL', maxBuffer: 1024 * 1024, windowsHide: true, env: { ...process.env, LC_ALL: 'C' } },
+      (error, stdout) => error?.killed ? fail(new CannotBuild('Stopped: finding the LaTeX took too long.')) : done(stdout)));
+    return [...output.matchAll(/^Input:(.+?)\r?\n(?:Output:.*\n)?Line:(\d+)/gm)].map(match => ({ file: match[1]!, line: Number(match[2]) })).filter(answer => answer.line > 0);
+  } finally { await fs.rm(own, { recursive: true, force: true }); }
 }
 
 // ---------- Stopping. Only what was started here. ----------

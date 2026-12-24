@@ -6,6 +6,10 @@ interface Actions {
   onEdit?: (source: DraftSource) => void;
   onNotes?: (source: DraftSource) => void;
 }
+interface Latex {
+  /** Show the LaTeX of where the selected text starts. */
+  onLatex?: (range: Range) => void;
+}
 export type SelectionActions = Actions;
 
 function textNodes(root: HTMLElement): Text[] {
@@ -68,11 +72,11 @@ export function selectWithKeys(event: KeyboardEvent, text: HTMLElement | null | 
   selection.modify('extend', backwards ? 'backward' : 'forward', unit);
 }
 
-export function SelectionBar({ root, sourceFor, onEdit, onNotes }: Actions & {
+export function SelectionBar({ root, sourceFor, onEdit, onNotes, onLatex }: Actions & Latex & {
   root: RefObject<HTMLElement | null>;
   sourceFor: (range: Range, selected: string) => DraftSource | undefined;
 }) {
-  const [mark, setMark] = useState<{ source: DraftSource; x: number; y: number }>();
+  const [mark, setMark] = useState<{ source: DraftSource; range: Range; x: number; y: number }>();
   const bar = useRef<HTMLDivElement>(null);
   const getSource = useRef(sourceFor);
   useEffect(() => { getSource.current = sourceFor; }, [sourceFor]);
@@ -89,7 +93,7 @@ export function SelectionBar({ root, sourceFor, onEdit, onNotes }: Actions & {
       const bounds = root.current.getBoundingClientRect();
       const rect = [...range.getClientRects()].find(rect => rect.bottom >= bounds.top && rect.top <= bounds.bottom);
       if (!rect) return setMark(undefined);
-      setMark({ source, x: Math.max(bounds.left, rect.left), y: Math.max(bounds.top, rect.top) });
+      setMark({ source, range: range.cloneRange(), x: Math.max(bounds.left, rect.left), y: Math.max(bounds.top, rect.top) });
     };
     const menu = (event: globalThis.KeyboardEvent) => {
       if ((event.key === 'F10' && event.shiftKey) && bar.current && root.current?.contains(document.activeElement)) {
@@ -123,10 +127,11 @@ export function SelectionBar({ root, sourceFor, onEdit, onNotes }: Actions & {
   };
   return (
     <div ref={bar} className="draft-selection" role="group" aria-label="Selected text"
-      style={{ left: Math.max(4, Math.min(mark.x, window.innerWidth - 272)), top: Math.max(4, Math.min(mark.y - 39, window.innerHeight - 43)) }}>
+      style={{ left: Math.max(4, Math.min(mark.x, window.innerWidth - (onLatex ? 372 : 272))), top: Math.max(4, Math.min(mark.y - 39, window.innerHeight - 43)) }}>
       {onEdit && <Button small onClick={() => use(onEdit)}>Add edit</Button>}
       {onNotes && <Button small onClick={() => use(onNotes)}>Add to notes</Button>}
       <Button small onClick={() => use(source => copyText(source.quote ?? ''))}>Copy</Button>
+      {onLatex && <Button small onClick={() => use(() => onLatex(mark.range))}>Show LaTeX</Button>}
     </div>
   );
 }

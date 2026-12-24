@@ -14,6 +14,10 @@ const EDITABLE = /\.(tex|ltx|bib|bst|sty|cls|bbx|cbx|tikz|pgf|txt|md|csv|tsv|dat
 const READABLE = /\.(py|r|m|jl|sh|lua|json|ya?ml|toml|ini|cfg|def|clo|fd)$/i;
 export const KEPT = /\.(tex|bib|sty|cls|bst)$/i;
 
+/** Handed to the system's own program: only LaTeX, which none of them runs. */
+export const LATEX = /\.(tex|ltx|bib|sty|cls|bst)$/i;
+
+export const generated = (rel: string) => LEFTOVER.test(rel);
 export const editable = (rel: string) => EDITABLE.test(rel);
 export const readable = (rel: string) => EDITABLE.test(rel) || READABLE.test(rel);
 /** Never listed, read or changed. */

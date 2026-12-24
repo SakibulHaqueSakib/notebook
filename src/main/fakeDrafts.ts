@@ -30,6 +30,7 @@ export function fakeDrafts({ empty, tasksOf, addEdit, changed, nextId }: FakeToo
   const copies = new Map<string, Uint8Array>();
   const captured = new Map<string, string>();
   const versions: KeptVersion[] = [];
+  let tex = { text: TEX, version: '1' };
   const counted = (draft: DraftNote): DraftNote => {
     const edits = tasksOf(draft.id);
     return { ...draft, openEdits: edits.filter(t => !t.done).length, doneEdits: edits.filter(t => t.done).length };
@@ -56,15 +57,20 @@ export function fakeDrafts({ empty, tasksOf, addEdit, changed, nextId }: FakeToo
       const linked = id === 'draft-0';
       const page: DraftPage = {
         draft: counted(draft), edits: tasksOf(id), folder: linked ? '/demo/Paper' : null, found: linked,
-        files: linked ? [{ file: 'main.tex', size: TEX.length, text: true }] : [], moreFiles: false, main: linked ? 'main.tex' : null,
+        files: linked ? [{ file: 'main.tex', size: tex.text.length, text: true }] : [], moreFiles: false, main: linked ? 'main.tex' : null,
         engine: 'pdflatex', pdfFile: null, pdf: null, build: null, building: false, boxed: true, versions: linked ? versions : [],
       };
       return page;
     },
     linkDraftFolder: async () => changed(null),
     setDraftFiles: async () => changed(null),
-    readDraftFile: async (_id, file) => file === 'main.tex' ? { ok: true, value: { file, text: TEX, version: '1' } } : gone(),
-    editDraftFile: async () => noTex(),
+    readDraftFile: async (_id, file) => file === 'main.tex' ? { ok: true, value: { file, ...tex } } : gone(),
+    editDraftFile: async (_id, { oldText, newText, version }) => {
+      if (version !== tex.version || oldText !== tex.text) return { ok: false, problem: { code: 'changed', message: 'The file changed. Read it again.' } };
+      tex = { text: newText, version: nextId('v') };
+      return changed({ version: tex.version });
+    },
+    findDraftLine: async () => noTex(),
     makeDraftPdf: async () => noTex(),
     cancelDraftPdf: async () => ({ ok: true, value: null }),
     getDraftPdf: async (_id, _kept, _file, copy) => copy ? copies.get(copy) ?? null : null,
