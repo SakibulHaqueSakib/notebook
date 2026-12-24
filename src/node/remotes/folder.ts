@@ -24,8 +24,12 @@ export interface Remote {
   remove(rel: string, expected: RemoteFile): Promise<boolean>;
 }
 
-export function checkNames(names: string[]): void {
+/** Paths whose folder or file name differs from another only by case or Unicode form. */
+export function nameClashes(names: string[]): { clashing: Set<string>; pairs: [string, string][] } {
   const seen = new Map<string, string>();
+  const byKey = new Map<string, string[]>();
+  const badKeys = new Set<string>();
+  const pairs: [string, string][] = [];
   for (const name of names) {
     validateRelative(name);
     const parts = name.split('/');
@@ -33,13 +37,24 @@ export function checkNames(names: string[]): void {
       const prefix = parts.slice(0, i).join('/');
       const key = prefix.normalize('NFC').toLowerCase();
       const old = seen.get(key);
-      if (old && old !== prefix) throw new Error('Names differ only by case or Unicode: ' + old + ', ' + prefix);
-      seen.set(key, prefix);
+      if (old && old !== prefix) {
+        if (!badKeys.has(key)) pairs.push([old, prefix]);
+        badKeys.add(key);
+      } else if (!old) seen.set(key, prefix);
+      const list = byKey.get(key) ?? [];
+      list.push(name);
+      byKey.set(key, list);
     }
   }
+  const clashing = new Set<string>();
+  for (const key of badKeys) for (const name of byKey.get(key) ?? []) clashing.add(name);
+  return { clashing, pairs };
 }
-export function checkFileNames(names: string[]): void {
-  checkNames(names);
+export function checkNames(names: string[]): void {
+  const { pairs } = nameClashes(names);
+  if (pairs.length) throw new Error('Names differ only by case or Unicode: ' + pairs[0]![0] + ', ' + pairs[0]![1]);
+}
+export function checkFileFolder(names: string[]): void {
   const files = new Set(names);
   for (const name of files) {
     const parts = name.split('/');
@@ -48,7 +63,11 @@ export function checkFileNames(names: string[]): void {
     }
   }
 }
-export async function listFolder(root: string): Promise<string[]> {
+export function checkFileNames(names: string[]): void {
+  checkNames(names);
+  checkFileFolder(names);
+}
+export async function listFolder(root: string, allowClashes = false): Promise<string[]> {
   const rootStat = await fs.lstat(root);
   if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) throw new Error('Invalid storage folder');
   const files: string[] = [];
@@ -69,7 +88,8 @@ export async function listFolder(root: string): Promise<string[]> {
       }
     }));
   }
-  checkNames(names);
+  if (allowClashes) for (const name of names) validateRelative(name);
+  else checkNames(names);
   return files.sort();
 }
 
@@ -80,7 +100,7 @@ export class FolderRemote implements Remote {
   constructor(readonly root: string, private readonly afterStep?: (step: string) => void | Promise<void>) {
     this.id = 'folder:' + path.resolve(root);
   }
-  async list(): Promise<string[]> { return listFolder(this.root); }
+  async list(): Promise<string[]> { return listFolder(this.root, true); }
   async identity(): Promise<string> {
     const stat = await fs.lstat(this.root);
     if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error('Invalid storage folder');

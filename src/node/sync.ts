@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { platform } from 'node:os';
 import { atomicWrite, deskStateDir, emptyFolder, hashBytes, isMissing, readBytes, replaceFile, removeFile, withLock } from './files';
 import type { FileContext } from './files';
-import { checkFileNames, checkNames, conflictPath, FolderRemote, listFolder } from './remotes/folder';
+import { checkFileFolder, checkFileNames, checkNames, conflictPath, FolderRemote, listFolder, nameClashes } from './remotes/folder';
 import type { Remote, RemoteFile } from './remotes/folder';
 import { closeFence, kindOf, parseNote, setProperty } from '../core/notes';
 import { removalLimit, syncPlan } from '../core/syncPlan';
@@ -73,19 +73,23 @@ function deskId(file: RemoteFile | null): string | null {
 const version = (file: RemoteFile | null) => file?.version ?? null;
 const action = (p: Plan) => syncPlan(p.rel, p.base, version(p.local), version(p.remote));
 const removes = (p: Plan) => ['removeLocal', 'removeRemote'].includes(action(p));
-function plans(local: Snapshot, remote: Snapshot, base: Base): Plan[] {
+const clashMessage = (pairs: [string, string][]) => 'Names differ only by case or Unicode: ' + pairs.map(([a, b]) => a + ', ' + b).join('; ');
+function plans(local: Snapshot, remote: Snapshot, base: Base, clashing: Set<string> = new Set()): Plan[] {
   // A paper removed on one side and edited on the other is kept, so its highlights are too: they
   // are planned as never agreed. Dropped from the base itself, so a stopped run plans the same.
   for (const [rel, agreed] of Object.entries(base.files)) {
+    if (clashing.has(rel)) continue;
     const paper = /^Papers\/([^/]+)\.md$/.exec(rel)?.[1];
     const here = local.get(rel)?.version, there = remote.get(rel)?.version;
     if (paper && !here !== !there && (here ?? there) !== agreed) {
-      delete base.files['Highlights/' + paper + '.json'];
-      for (const suffix of ['notes', 'full text']) delete base.files['Summaries/' + paper + ' (' + suffix + ').md'];
+      for (const side of ['Highlights/' + paper + '.json', 'Summaries/' + paper + ' (notes).md', 'Summaries/' + paper + ' (full text).md']) {
+        if (!clashing.has(side)) delete base.files[side];
+      }
     }
   }
-  const names = [...new Set([...local.keys(), ...remote.keys(), ...Object.keys(base.files)])].sort();
-  checkFileNames(names);
+  const live = [...new Set([...local.keys(), ...remote.keys()])].filter(rel => !clashing.has(rel)).sort();
+  checkFileNames(live);
+  const names = [...new Set([...live, ...Object.keys(base.files).filter(rel => !clashing.has(rel))])].sort();
   return names.filter(rel => rel !== 'desk.json').map(rel => ({
     rel, local: local.get(rel) ?? null, remote: remote.get(rel) ?? null, base: Object.hasOwn(base.files, rel) ? base.files[rel] ?? null : null,
   }));
@@ -275,15 +279,24 @@ export class SyncService {
     if (this.state.status === 'syncing') this.update({ progress: { completed, total, text: (phase === 'scan' ? 'Checking ' : 'Syncing ') + completed + ' of ' + total + ' files' } });
     this.options.onProgress?.(completed, total, phase);
   }
-  private async scan(remote: Remote, base?: Base, force = true): Promise<{ local: Snapshot; remote: Snapshot }> {
+  private async scan(remote: Remote, base?: Base, force = true, allowClashes = false): Promise<{ local: Snapshot; remote: Snapshot; clashing: Set<string>; clashes: [string, string][] }> {
     await this.verifySeparate(remote);
     const ctx = this.ctx;
     const names = await remote.list();
-    const hints = await remote.hints?.(names);
+    const localNames = ctx ? await listFolder(ctx.root, allowClashes) : [];
+    const live = [...new Set([...localNames, ...names])].sort();
+    const { clashing, pairs } = allowClashes ? nameClashes(live) : { clashing: new Set<string>(), pairs: [] as [string, string][] };
+    if (!allowClashes) checkNames(names);
+    else {
+      if (clashing.has('desk.json')) checkNames(live);
+      checkFileFolder(live);
+    }
+    const readableRemote = names.filter(rel => !clashing.has(rel));
+    const readableLocal = localNames.filter(rel => !clashing.has(rel));
+    const hints = await remote.hints?.(readableRemote);
     const full = force || !base?.lastFull || Date.now() - base.lastFull >= 86_400_000;
-    checkNames(names);
-    const local = ctx ? await snapshot(await listFolder(ctx.root), rel => readBytes(ctx.root, rel)) : new Map<string, RemoteFile>();
-    const entries = await parallel(names, async rel => {
+    const local = ctx ? await snapshot(readableLocal, rel => readBytes(ctx.root, rel)) : new Map<string, RemoteFile>();
+    const entries = await parallel(readableRemote, async rel => {
       const cached = base?.hints?.[rel];
       // Cached hashes are used only for planning. Changed paths are read before applying.
       if (!full && rel !== 'desk.json' && hints && cached && hints[rel] !== undefined && cached.hint === hints[rel] &&
@@ -295,12 +308,12 @@ export class SyncService {
       return [rel, { ...file, bytes: NOTHING }] as const;
     }, (done, total) => this.progress(done, total, 'scan'));
     const remoteFiles = new Map<string, RemoteFile>(entries);
-    checkFileNames([...local.keys(), ...remoteFiles.keys()]);
+    if (!allowClashes) checkFileNames([...local.keys(), ...remoteFiles.keys()]);
     if (base) {
       base.hints = hints && Object.fromEntries(entries.map(([rel, file]) => [rel, { hint: hints[rel]!, version: file.version }]));
       if (full) base.lastFull = Date.now();
     }
-    return { local, remote: remoteFiles };
+    return { local, remote: remoteFiles, clashing, clashes: pairs };
   }
   async getSyncState(): Promise<SyncState> {
     if (this.options.manual && this.target && this.ctx && this.state.status !== 'syncing') {
@@ -393,9 +406,9 @@ export class SyncService {
     await this.verifySeparate(remote);
     await remote.recover?.();
     const base = await this.loadBase(remote);
-    const data = await this.scan(remote, base, force);
+    const data = await this.scan(remote, base, force, true);
     if (this.options.agreed) Object.assign(base.files, await this.options.agreed(data.local, data.remote));
-    const list = plans(data.local, data.remote, base).filter(p => !this.options.agreed || !['upload', 'removeRemote'].includes(action(p)));
+    const list = plans(data.local, data.remote, base, data.clashing).filter(p => !this.options.agreed || !['upload', 'removeRemote'].includes(action(p)));
     // A listing omission must never be interpreted as a deletion.
     await parallel(list.filter(p => p.base && !p.remote), async p => {
       if (await readRemote(remote, p.rel)) throw new Error('Storage listing missed ' + p.rel);
@@ -471,7 +484,13 @@ export class SyncService {
       this.progress(index, list.length, 'apply');
     }
     await withLock(ctx.deskId, () => this.saveBase(base));
-    this.update({ progress: undefined, status: 'idle', lastSyncAt: new Date().toISOString(), conflicts: (await this.listConflicts()).length });
+    const conflicts = (await this.listConflicts()).length;
+    if (data.clashes.length) {
+      const problem = { code: 'storage' as const, message: clashMessage(data.clashes) };
+      this.update({ progress: undefined, status: 'error', lastSyncAt: new Date().toISOString(), problem, conflicts });
+      return { ok: false, problem };
+    }
+    this.update({ progress: undefined, status: 'idle', lastSyncAt: new Date().toISOString(), conflicts });
     return ok(await this.getSyncState());
   }
   async approveRemovals(runId: string): Promise<Result<SyncState>> {
@@ -480,8 +499,8 @@ export class SyncService {
     try {
       const remote = this.remote(this.target);
       const base = await this.loadBase(remote);
-      const data = await this.scan(remote);
-      const removalPlans = plans(data.local, data.remote, base).filter(removes);
+      const data = await this.scan(remote, undefined, true, true);
+      const removalPlans = plans(data.local, data.remote, base, data.clashing).filter(removes);
       // The original signature is saved when the approval is requested.
       if (!this.pendingSignature || this.pendingSignature !== JSON.stringify(removalPlans.map(p => [p.rel, action(p), p.base, version(p.local), version(p.remote)]))) {
         return await this.syncNow();
@@ -575,7 +594,7 @@ export class SyncService {
     if (!this.ctx) return [];
     const root = this.ctx.root;
     const conflicts: SyncConflict[] = [];
-    for (const copyPath of await listFolder(root)) {
+    for (const copyPath of await listFolder(root, true)) {
       const info = conflictInfo(copyPath);
       if (!info) continue;
       const [original, copy] = await Promise.all([readBytes(root, info.path), readBytes(root, copyPath)]);

@@ -16,8 +16,8 @@ export const phoneModules: Record<string, string> = {
     ['crypto', 'os', 'util', 'timers/promises', 'child_process', 'zlib', 'net'].map((name) => [`node:${name}`, here('src/android/node.ts')]),
   ),
 };
-/** Parts of the desk service that are not in the app: Zotero, docling, LaTeX, the vault import. */
-const computerOnly = /^\.\/(zotero|fulltext|latex|vaultImport)$/;
+/** Parts of the desk service that are not in the app: Zotero, docling, LaTeX, the vault import, the setup text for agents. */
+const computerOnly = /^(\.\/(zotero|fulltext|latex|vaultImport)|\.\.\/agent\/setup)$/;
 
 const phone: Plugin = {
   name: 'phone',

@@ -33,12 +33,18 @@ function valid(kind: NoteKind, p: Properties): boolean {
     default: return true;
   }
 }
+/** The title derived from a note's file name, without any id suffix used to separate equal names. */
+export function fileTitle(path: string, id: string): string {
+  const stem = path.split('/').at(-1)!.slice(0, -3);
+  const suffix = id.length >= 8 ? ' ' + id.slice(0, 8) : '';
+  return suffix && stem.length > suffix.length && stem.endsWith(suffix) ? stem.slice(0, -suffix.length) : stem;
+}
 export function parseNote(path: string, raw: string, version: string): ParsedNote | null {
   const kind = kindOf(path);
   if (!kind) return null;
-  const title = path.split('/').at(-1)!.slice(0, -3);
+  const stem = path.split('/').at(-1)!.slice(0, -3);
   const bom = raw.startsWith('\uFEFF') ? 1 : 0;
-  if (kind === 'tasks') return { id: LOOSE_TASKS_ID, title, kind, path, raw, body: raw.slice(bom), version, properties: {}, bodyStart: bom, yamlStart: 0, yamlEnd: 0 };
+  if (kind === 'tasks') return { id: LOOSE_TASKS_ID, title: stem, kind, path, raw, body: raw.slice(bom), version, properties: {}, bodyStart: bom, yamlStart: 0, yamlEnd: 0 };
   const match = /^\uFEFF?---\r?\n([\s\S]*?)^---[ \t]*(?:\r?\n|$)/m.exec(raw);
   if (!match || match.index !== 0) return null;
   const yamlStart = raw.indexOf('\n') + 1;
@@ -49,10 +55,14 @@ export function parseNote(path: string, raw: string, version: string): ParsedNot
   try { properties = doc.toJS() as Properties; } catch { return null; }
   if (!valid(kind, properties)) return null;
   const id = properties['id'] as string;
-  // Two notes with one name: the file of the second ends in the start of its id. Never shown.
-  const suffix = id.length >= 8 ? ' ' + id.slice(0, 8) : '';
-  const shown = suffix && title.length > suffix.length && title.endsWith(suffix) ? title.slice(0, -suffix.length) : title;
-  return { id, title: kind === 'paper' ? properties['title'] as string : shown, kind, path, raw, version, properties, bodyStart: match[0].length, yamlStart, yamlEnd, body: raw.slice(match[0].length) };
+  const shown = fileTitle(path, id);
+  const named = kind === 'thought' || kind === 'meeting' || kind === 'work' || kind === 'draft';
+  const title = kind === 'paper'
+    ? properties['title'] as string
+    : named && typeof properties['title'] === 'string' && properties['title']
+      ? properties['title']
+      : shown;
+  return { id, title, kind, path, raw, version, properties, bodyStart: match[0].length, yamlStart, yamlEnd, body: raw.slice(match[0].length) };
 }
 export function createNote(properties: Properties, body: string): string {
   return '---\n' + stringify(properties) + '---\n' + body;

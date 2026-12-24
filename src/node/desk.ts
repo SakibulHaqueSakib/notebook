@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { appendFile, mkdir, readFile, readdir } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
-import { appendPaperSection, appendSection, createNote, lines, newline, originalPath, paperSection, paperSectionText, parseNote, setBody, setProperty, unsetProperty } from '../core/notes';
+import { appendPaperSection, appendSection, createNote, fileTitle, lines, newline, originalPath, paperSection, paperSectionText, parseNote, setBody, setProperty, unsetProperty } from '../core/notes';
 import type { ParsedNote, Properties } from '../core/notes';
 import { changeLine, changeTask, tasksIn } from '../core/tasks';
 import { mergePapers, parseZoteroKey, zoteroKey, zoteroLink } from '../core/papers';
@@ -54,6 +54,17 @@ const thought = (n: ParsedNote): Thought => ({ id: n.id, title: n.title, date: s
 const meeting = (n: ParsedNote): Meeting => ({ ...thought(n), with: arr(n, 'with') });
 const ai = (n: ParsedNote): AiLogEntry => ({ id: n.id, when: str(n, 'when'), done: str(n, 'done'), check: str(n, 'check'), project: str(n, 'project') });
 const name = (title: string) => title.replace(/[<>:"/\\|?*]/g, ' ').replace(/\s/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 150) || 'Untitled';
+const fold = (value: string) => value.normalize('NFC').toLowerCase();
+/** Existing entry in the same folder matching `rel` regardless of capitals or Unicode form. */
+async function matchInFolder(root: string, rel: string): Promise<string | null> {
+  const slash = rel.lastIndexOf('/');
+  const dir = slash < 0 ? '' : rel.slice(0, slash);
+  const wanted = fold(slash < 0 ? rel : rel.slice(slash + 1));
+  const folder = dir ? await safePath(root, dir) : root;
+  const entries = await readdir(folder).catch(error => { if (isMissing(error)) return []; throw error; });
+  const hit = entries.find(entry => fold(entry) === wanted);
+  return hit ? (dir ? dir + '/' + hit : hit) : null;
+}
 const byNewest = <T>(items: T[], date: (item: T) => string) => items.sort((a,b) => date(b).localeCompare(date(a)));
 /** A property as the one-line field on a screen shows it. */
 const asShown = (value: unknown) => Array.isArray(value) ? value.join(', ') : typeof value === 'string' ? value : '';
@@ -179,11 +190,14 @@ export function createDesk({ who, oneDrive, googleDrive }: { who: 'user' | 'agen
     await activity(ctx, path, note.id, old?.version ?? null, result.value);
     return ok(note);
   }
+  async function existsCaseInsensitive(ctx: FileContext, path: string): Promise<boolean> {
+    return !!(await matchInFolder(ctx.root, path) || await readBytes(ctx.root, path));
+  }
   async function add(ctx: FileContext, folder: string, title: string, props: Properties, body: string): Promise<Result<ParsedNote>> {
     const id = randomUUID();
     let path = folder + '/' + name(title) + '.md';
     // A paper called "legend" would get the colour meanings' file as its highlights.
-    if (await readBytes(ctx.root, path) || (folder === 'Papers' && (name(title).toLowerCase() === 'legend' || await readBytes(ctx.root, highlightsPath(path)) || (await Promise.all(summaryKinds.map(of => readBytes(ctx.root, summaryPath(path, of))))).some(Boolean)))) path = folder + '/' + name(title) + ' ' + id.slice(0, 8) + '.md';
+    if (await existsCaseInsensitive(ctx, path) || (folder === 'Papers' && (fold(name(title)) === 'legend' || await existsCaseInsensitive(ctx, highlightsPath(path)) || (await Promise.all(summaryKinds.map(of => existsCaseInsensitive(ctx, summaryPath(path, of))))).some(Boolean)))) path = folder + '/' + name(title) + ' ' + id.slice(0, 8) + '.md';
     return write(ctx, path, createNote({ id, ...props }, body), null);
   }
   async function patch(ctx: FileContext, n: ParsedNote, p: Properties, body?: BodyEdit, title?: string): Promise<Result<ParsedNote>> {
@@ -195,11 +209,32 @@ export function createDesk({ who, oneDrive, googleDrive }: { who: 'user' | 'agen
       if (!parsed) return fail('invalid', 'Invalid note properties.');
       current = parsed;
     }
+    let path = n.path;
+    if (title !== undefined && title !== n.title) {
+      const clean = name(title);
+      const wanted = n.path.slice(0, n.path.lastIndexOf('/') + 1) + clean + '.md';
+      const base = fileTitle(n.path, n.id);
+      if (fold(wanted) === fold(n.path) || fold(clean) === fold(base)) {
+        // Only capitals or Unicode form differ: keep the file name so macOS/Windows and sync never clash.
+        const next = clean === base
+          ? (typeof current.properties['title'] === 'string' ? unsetProperty(current, 'title') : current.raw)
+          : setProperty(current, 'title', clean);
+        const parsed = parseNote(n.path, next, n.version);
+        if (!parsed) return fail('invalid', 'Invalid note properties.');
+        current = parsed;
+      } else {
+        if (current.kind !== 'paper' && typeof current.properties['title'] === 'string') {
+          const parsed = parseNote(n.path, unsetProperty(current, 'title'), n.version);
+          if (!parsed) return fail('invalid', 'Invalid note properties.');
+          current = parsed;
+        }
+        path = wanted;
+      }
+    }
     const raw = body ? setBody(current, body.text) : current.raw;
-    const path = title === undefined || title === n.title ? n.path : n.path.slice(0, n.path.lastIndexOf('/') + 1) + name(title) + '.md';
     if (!parseNote(path, raw, n.version)) return fail('invalid', 'Choose a valid note name.');
     if (path === n.path) return write(ctx, path, raw, n);
-    if (await readBytes(ctx.root, path)) return fail('exists', 'A note already has that name.');
+    if (await existsCaseInsensitive(ctx, path)) return fail('exists', 'A note already has that name.');
     const version = await replaceFile(ctx, path, Buffer.from(raw), null);
     if (!version.ok) return version;
     // A rename is a change of this note, not a removal.
@@ -281,8 +316,9 @@ export function createDesk({ who, oneDrive, googleDrive }: { who: 'user' | 'agen
   /** Under the paper's own file name, or wherever a renamed file left them. */
   async function ownedHighlights(ctx: FileContext, n: ParsedNote) {
     const preferred = highlightsPath(n.path);
-    const first = await readBytes(ctx.root, preferred).catch(() => null);
-    if (first && importedData(first.bytes, n.id)) return { ...first, path: preferred };
+    const matched = await matchInFolder(ctx.root, preferred).catch(() => null) ?? preferred;
+    const first = await readBytes(ctx.root, matched).catch(() => null);
+    if (first && importedData(first.bytes, n.id)) return { ...first, path: matched };
     const path = (await highlightOwners(ctx).catch(() => null))?.get(n.id);
     const data = path ? await readBytes(ctx.root, path).catch(() => null) : null;
     return path && data && importedData(data.bytes, n.id) ? { ...data, path } : null;
@@ -401,17 +437,24 @@ export function createDesk({ who, oneDrive, googleDrive }: { who: 'user' | 'agen
     for (const entry of entries.filter(e => /^Highlights\/[^/]+\.json$/.test(e.path)).reverse()) {
       const bytes = await readHistory(ctx, entry.version);
       if (!bytes || !importedData(bytes, note.id)) continue;
-      if (!await readBytes(ctx.root, highlightsPath(to))) await replaceFile(ctx, highlightsPath(to), bytes, null);
+      if (!await existsCaseInsensitive(ctx, highlightsPath(to))) await replaceFile(ctx, highlightsPath(to), bytes, null);
       return;
     }
   }
   /** Is this file name in use, by a note or by another paper's highlights? */
   async function taken(ctx: FileContext, note: ParsedNote, path: string) {
-    if (await readBytes(ctx.root, path)) return true;
-    const data = note.kind === 'paper' ? await readBytes(ctx.root, highlightsPath(path)) : null;
+    if (await existsCaseInsensitive(ctx, path)) return true;
+    if (note.kind !== 'paper') return false;
+    if (fold(path.split('/').at(-1)!.slice(0, -3)) === 'legend') return true;
+    const hPath = highlightsPath(path);
+    const hHit = await matchInFolder(ctx.root, hPath);
+    if (hHit && hHit !== hPath) return true;
+    const data = await readBytes(ctx.root, hPath);
     if (data && !importedData(data.bytes, note.id)) return true;
-    if (note.kind === 'paper') for (const of of summaryKinds) {
+    for (const of of summaryKinds) {
       const pathOfSummary = summaryPath(path, of);
+      const sHit = await matchInFolder(ctx.root, pathOfSummary);
+      if (sHit && sHit !== pathOfSummary) return true;
       const saved = await readBytes(ctx.root, pathOfSummary);
       if (saved && parseNote(pathOfSummary, saved.bytes.toString(), saved.version)?.properties['paper'] !== note.id) return true;
     }
@@ -441,17 +484,20 @@ export function createDesk({ who, oneDrive, googleDrive }: { who: 'user' | 'agen
       const ensured = await ensurePaper(ctx,idx,ref); if (!ensured.ok) return ensured;
       const n = ensured.value;
       const owned = await ownedHighlights(ctx, n);
-      const path = owned?.path ?? highlightsPath(n.path);
-      const old = owned ?? await readBytes(ctx.root,path);
+      let path = owned?.path ?? highlightsPath(n.path);
+      const clash = owned ? null : await matchInFolder(ctx.root, path);
+      if (!owned && !clash && fold(n.path.split('/').at(-1)!.slice(0, -3)) === 'legend') path = highlightsPath(n.path.replace(/\.md$/, ' ' + n.id.slice(0, 8) + '.md'));
+      const old = owned ?? await readBytes(ctx.root, clash ?? path);
       const previous = old ? importedData(old.bytes, n.id) : null;
       if (old && !previous) return fail('invalid', 'Highlights belong to another paper or cannot be read.');
       const prepared = await zotero.preparePaperNotes(source,(await card(ctx,n)).zoteroKeys,n.id,previous);
       if (await stale()) return changed();
       for (const picture of prepared.pictures) {
         const path = 'Highlights/pictures/'+picture.name;
-        const old = await readBytes(ctx.root,path);
+        const picClash = await matchInFolder(ctx.root, path);
+        const old = await readBytes(ctx.root, picClash ?? path);
         if (old) {
-          if (!old.bytes.equals(picture.bytes)) return fail('exists', 'A picture with this name already exists.');
+          if ((picClash && picClash !== path) || !old.bytes.equals(picture.bytes)) return fail('exists', 'A picture with this name already exists.');
           continue;
         }
         const result = await replaceFile(ctx,path,picture.bytes,null);
@@ -535,7 +581,7 @@ export function createDesk({ who, oneDrive, googleDrive }: { who: 'user' | 'agen
           await restoreHighlights(ctx, entries, old, path);
           for (const of of summaryKinds) {
             const destination = summaryPath(path, of);
-            if (paperSummary(idx, old, of) || await readBytes(ctx.root, destination)) continue;
+            if (paperSummary(idx, old, of) || await existsCaseInsensitive(ctx, destination)) continue;
             for (const e of entries.filter(e => e.path.startsWith('Summaries/')).reverse()) {
               const bytes = await readHistory(ctx, e.version);
               const summary = bytes && parseNote(originalPath(e.path), bytes.toString(), e.version);
@@ -690,8 +736,15 @@ export function createDesk({ who, oneDrive, googleDrive }: { who: 'user' | 'agen
       return mutate(async (ctx, idx) => {
         const n = paperNote(idx, ref); if (!n) return missing();
         const old = paperSummary(idx, n, of);
-        const path = old?.path ?? summaryPath(n.path, of);
-        if (!old && await readBytes(ctx.root, path)) return fail('brokenFile', 'Cannot read the existing summary.');
+        let path = old?.path ?? summaryPath(n.path, of);
+        if (!old) {
+          const clash = await matchInFolder(ctx.root, path);
+          if (clash === path || (!clash && await readBytes(ctx.root, path))) return fail('brokenFile', 'Cannot read the existing summary.');
+          if (clash) {
+            path = summaryPath(n.path.replace(/\.md$/, ' ' + n.id.slice(0, 8) + '.md'), of);
+            if (await existsCaseInsensitive(ctx, path)) return fail('brokenFile', 'Cannot read the existing summary.');
+          }
+        }
         if (of === 'fullText' && source === (await notesSource(ctx, n)).source) return fail('invalid', 'That source is from get_paper_notes. For a full paper summary use the source that get_paper_text returned.');
         // Before anything is written: a Zotero that cannot be read is its own problem, not a changed paper.
         const fullMatches = of === 'fullText' && await fullSourceMatches(ctx, n, source);
@@ -816,7 +869,7 @@ export function createDesk({ who, oneDrive, googleDrive }: { who: 'user' | 'agen
       const ctx = await context(); if (!ctx) return [];
       return Promise.all((await records(ctx)).reverse().map(async r => {
         const place = await placeOf(ctx, r);
-        const canUndo = !!place && !r.undone && (!r.before || await readHistory(ctx,r.before) !== null) && ((await readBytes(place.root,r.path).catch(() => null))?.version ?? null) === r.after && (!r.renamedFrom || !await readBytes(ctx.root,r.renamedFrom));
+        const canUndo = !!place && !r.undone && (!r.before || await readHistory(ctx,r.before) !== null) && ((await readBytes(place.root,r.path).catch(() => null))?.version ?? null) === r.after && (!r.renamedFrom || !await existsCaseInsensitive(ctx,r.renamedFrom));
         return { id:r.id, at:r.at, summary:r.summary,path:r.path,noteId:r.noteId,undone:r.undone,canUndo };
       }));
     },
@@ -834,7 +887,7 @@ export function createDesk({ who, oneDrive, googleDrive }: { who: 'user' | 'agen
         }
         if (((await readBytes(ctx.root,r.path))?.version ?? null) !== r.after || !r.after) return changed();
         if (r.renamedFrom) {
-          if(await readBytes(ctx.root,r.renamedFrom)) return changed();
+          if(await existsCaseInsensitive(ctx,r.renamedFrom)) return changed();
           const bytes=r.before && await readHistory(ctx,r.before); if(!bytes) return missing();
           const restored=await replaceFile(ctx,r.renamedFrom,bytes,null); if(!restored.ok) return restored;
           const removed=await removeFile(ctx,r.path,r.after); if(!removed.ok) { await removeFile(ctx,r.renamedFrom,restored.value); return removed; }

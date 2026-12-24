@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { atomicWrite, hashBytes, stateDir, validateRelative } from '../files';
 import { ignoredPath } from '../../core/syncPlan';
-import { checkFileNames } from './folder';
+import { checkFileFolder } from './folder';
 import type { Remote, RemoteFile } from './folder';
 
 type Item = { id: string; name: string; eTag?: string; folder?: object; file?: object; deleted?: object; parentReference?: { id: string } };
@@ -117,7 +117,8 @@ export class OneDriveRemote implements Remote {
       names.push(rel);
       if (item.eTag) this.tags.set(rel, item.eTag);
     }
-    checkFileNames(names);
+    for (const name of names) validateRelative(name);
+    checkFileFolder(names);
     await atomicWrite(cache, Buffer.from(JSON.stringify({ link, items: [...items.values()] })));
     return names.sort();
   }

@@ -1,8 +1,9 @@
 /**
- * Stands in for zotero.ts, fulltext.ts, latex.ts and vaultImport.ts: Zotero's database, docling, LaTeX
- * and the import of a vault stay on the computer, so none of their code is in the app
+ * Stands in for zotero.ts, fulltext.ts, latex.ts and vaultImport.ts and of agent/setup.ts: Zotero's database,
+ * docling, LaTeX, agents and the import of a vault stay on the computer, so none of their code is in the app
  * (vite.android.config.mts sends the imports here). The screens hide what would call them.
  */
+import type * as Setup from '../agent/setup';
 import type * as Fulltext from '../node/fulltext';
 import type * as Latex from '../node/latex';
 import type * as VaultImport from '../node/vaultImport';
@@ -22,6 +23,7 @@ export const fullTextStatus: typeof Fulltext.fullTextStatus = async () => ({ ins
 export const installDocling: typeof Fulltext.installDocling = no;
 export const cancelFullText: typeof Fulltext.cancelFullText = no;
 export const pdfSource: typeof Fulltext.pdfSource = no;
+export const removeDocling: typeof Fulltext.removeDocling = no;
 export const paperText: typeof Fulltext.paperText = no;
 
 export const sandbox: typeof Latex.sandbox = async () => null;
@@ -30,3 +32,6 @@ export class CannotBuild extends Error {}
 
 export const previewVaultImport: typeof VaultImport.previewVaultImport = no;
 export const runVaultImport: typeof VaultImport.runVaultImport = no;
+
+/** Settings reads it, but does not show it on a phone. */
+export const mcpSetup: typeof Setup.mcpSetup = () => ({ command: '', args: [], claudeCode: '', antigravity: '', claudeDesktop: '', codex: '' });
