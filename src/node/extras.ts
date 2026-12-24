@@ -8,7 +8,7 @@ import { platform } from 'node:os';
 import path from 'node:path';
 import { CANCELLED, checkRoom, download, downloadFor, Plain, plainReason, unpack, type Download } from './download';
 import { withLock } from './files';
-import { findLatex, findProgram, latexBin, ownLatex, ownLatexDir, ownLatexEnv, ownLatexMarker, ownLatexPlace, plainPath, runProgram } from './latex';
+import { findLatex, findProgram, isOwnLatexPlace, latexBin, ownLatex, ownLatexDir, ownLatexEnv, ownLatexInUse, ownLatexMarker, ownLatexPlace, ownLatexTree, plainPath, runProgram, sharedLatexPrefix } from './latex';
 import { LATEX_PART } from '../shared/latex';
 import type { LatexStatus } from '../shared/types';
 
@@ -40,34 +40,34 @@ const canInstall = async () => !!source() && (platform() !== 'linux' || !!await 
 export async function latexStatus(): Promise<LatexStatus> {
   const [{ latexmk, own, missing, near }, synctex, installed, can] = await Promise.all([findLatex(), findProgram('synctex'), exists(ownLatexPlace()), canInstall()]);
   const from = source();
+  const lacks = [...missing, ...(synctex ? [] : ['synctex'])];
+  if (latexmk && !lacks.length && !installed) problem = null;
   return {
-    ready: !!latexmk, folder: near && (own ? near : path.dirname(near)), own, installed, missing: [...missing, ...(synctex ? [] : ['synctex'])],
+    ready: !!latexmk, folder: near && (own ? near : path.dirname(near)), own, installed, missing: lacks,
     canInstall: can, download: from?.bytes ?? 0, disk: from?.disk ?? 0,
     installing: !!job, progress: job?.progress ?? '',
     problem: job ? null : problem ?? (installed && !await ownLatex() ? 'The last installation was not finished.' : null),
   };
 }
 
-/** TinyTeX does not like spaces and other letters in its path on Windows. Its own installer then goes to ProgramData too. */
-const shared = () => path.join(process.env.ProgramData ?? 'C:\\ProgramData', 'Notebook-latex-');
-const insideTree = () => path.join(ownLatexDir(), 'tree');
 /** All of an installation, whole or half. The marker goes first, so that what is left does not count. */
 async function clear(): Promise<void> {
   await remove(ownLatexMarker());
   const place = await fs.readFile(ownLatexPlace(), 'utf8').catch(() => '');
-  if (place === insideTree() || (place.startsWith(shared()) && /^[0-9a-f]{12}$/.test(place.slice(shared().length)))) await remove(place);
+  if (isOwnLatexPlace(place)) await remove(place);
   await remove(ownLatexDir());
 }
 async function newPlace(signal: AbortSignal): Promise<string> {
-  const apart = platform() === 'win32' && !plainPath(insideTree());
-  const place = apart ? shared() + randomBytes(6).toString('hex') : insideTree();
+  const apart = platform() === 'win32' && !plainPath(ownLatexTree());
+  const place = apart ? sharedLatexPrefix() + randomBytes(6).toString('hex') : ownLatexTree();
   await fs.mkdir(ownLatexDir(), { recursive: true });
   await fs.writeFile(ownLatexPlace(), place);
   await fs.mkdir(place);
   // There, other users of the computer could add files. Its owner, the system and administrators only.
   if (apart) {
-    const { code } = await runProgram(path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'icacls.exe'), [place, '/inheritance:r', '/grant:r', '*S-1-3-4:(OI)(CI)F', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F'],
+    const { code, stopped } = await runProgram(path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'icacls.exe'), [place, '/inheritance:r', '/grant:r', '*S-1-3-4:(OI)(CI)F', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F'],
       { cwd: place, env: process.env, timeout: 60_000, signal });
+    if (stopped === 'cancelled') throw new Plain(CANCELLED);
     if (code !== 0) throw new Plain('No safe place for LaTeX was found on this computer.');
   }
   return place;
@@ -128,7 +128,7 @@ export async function installLatex(from = source()): Promise<void> {
       // Fonts for xelatex, as TinyTeX's own installer does. Then Ctrl+click in the PDF. Without either, PDFs can be made.
       await tlmgr(own, ['postaction', 'install', 'script', 'xetex'], signal);
       await addPackage(own, 'synctex', signal);
-      const works = await runProgram(path.join(own.bin, platform() === 'win32' ? 'pdflatex.exe' : 'pdflatex'), ['--version'], { cwd: root, env: process.env, timeout: 60_000, signal });
+      const works = await runProgram(path.join(own.bin, platform() === 'win32' ? 'pdflatex.exe' : 'pdflatex'), ['--version'], { cwd: root, env: { ...process.env, ...ownLatexEnv() }, timeout: 60_000, signal });
       if (signal.aborted) throw new Plain(CANCELLED);
       if (works.code !== 0) throw new Plain('LaTeX was unpacked but does not start on this computer.');
       await fs.writeFile(ownLatexMarker(), root);
@@ -172,6 +172,12 @@ export function cancelLatex(): void { job?.stop.abort(); }
 
 export async function removeLatex(): Promise<void> {
   if (job) throw new Error('LaTeX is being installed. Cancel that first.');
+  if (ownLatexInUse()) throw new Error('A PDF is being made right now. Wait for it to finish, or cancel it, then remove LaTeX.');
   problem = null;
-  try { await withLock('__latex__', clear); } catch (error) { throw new Error(plainReason(error)); }
+  try {
+    await withLock('__latex__', async () => {
+      if (ownLatexInUse()) throw new Plain('A PDF is being made right now. Wait for it to finish, or cancel it, then remove LaTeX.');
+      await clear();
+    });
+  } catch (error) { throw new Error(plainReason(error)); }
 }

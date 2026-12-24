@@ -7,8 +7,8 @@ All notable changes to Notebook are listed here.
 ### Added
 
 - **ARM builds** for Windows and Linux. The download guide helps you choose the right file for Intel, AMD, Snapdragon or Raspberry Pi.
-- **Extras**, a last step of the first run and a part of Settings: Notebook installs **LaTeX** (TinyTeX) and **Docling** for you if you want them, and leaves alone what is already there. It goes on while you work, needs no administrator rights, and does not change the LaTeX or the `PATH` you have. **Remove** takes away only what Notebook installed.
-- A draft on a computer without LaTeX has an **Install LaTeX** button. If a PDF fails because a LaTeX package is missing, **Install** beside the problem adds it to the LaTeX that Notebook installed.
+- **Extras**, a last step of the first run (with **Back** and **Skip**) and a part of Settings: Notebook installs **LaTeX** (TinyTeX) and **Docling** for you if you want them, shows how large and how long each is, and leaves alone what is already there. It goes on while you work, needs no administrator rights, and does not change the LaTeX or the `PATH` you have. **Remove** takes away only what Notebook installed, and waits while a PDF is being made.
+- A draft on a computer without LaTeX has an **Install LaTeX** button, and a paper ticked for full reading without Docling links straight to **Settings → Extras**. If a PDF fails because a LaTeX package is missing, **Install** beside the problem adds it to the LaTeX that Notebook installed.
 - **Install Docling** no longer needs `uv` to be installed first.
 - **What belongs to a work item**: put tasks, papers, drafts, meetings, thoughts, other work items and files into it, with **Add…** on its page or **Add to work…** in their menus. They show the work’s title as a label, and its task counts include them. AI agents can do the same with `link_to_work`.
 - **Papers** on computers has **All of Zotero** across libraries. Sort by **Recently opened in Zotero** or filter by **Open in Zotero** in any list, including **My papers**. Agents with read access can use `get_zotero_reading`.

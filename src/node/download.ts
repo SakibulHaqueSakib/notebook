@@ -18,18 +18,28 @@ export const CANCELLED = 'Cancelled. Nothing was installed.';
 /** What went wrong, for people. */
 export function plainReason(error: unknown): string {
   if (error instanceof Plain) return error.message;
+  if (!error || typeof error !== 'object') return String(error);
   const { code, cause, message } = error as NodeJS.ErrnoException & { cause?: NodeJS.ErrnoException };
   if (code === 'ENOSPC') return 'The disk is full. Make room and try again.';
   if (['EPERM', 'EACCES', 'EBUSY', 'ETXTBSY', 'ENOTEMPTY'].includes(code ?? '')) return 'Another program, often the virus scanner, holds a file. Wait a minute and try again.';
-  if (cause || /fetch failed|terminated/.test(message)) return 'The download did not work. Check the internet connection and try again.';
-  return message || String(error);
+  if (cause || /fetch failed|terminated/.test(message ?? '') || /^(ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|EHOSTUNREACH|ENETUNREACH|UND_ERR_)/.test(code ?? '')) {
+    return 'The download did not work. Check the internet connection and try again.';
+  }
+  return message || (error instanceof Error ? error.name : 'Something went wrong.');
 }
 
 /** Before anything is fetched. `folder` has to be there. */
 export async function checkRoom(folder: string, need: number): Promise<void> {
   const { bavail, bsize } = await fs.statfs(folder);
-  const gb = (bytes: number) => (bytes / 1e9).toFixed(1) + ' GB';
-  if (bavail * bsize < need) throw new Plain(`There is not enough room on the disk: ${gb(need)} is needed, ${gb(bavail * bsize)} is free.`);
+  const free = bavail * bsize;
+  if (free >= need) return;
+  const size = (bytes: number, up: boolean) => bytes < 1e9
+    ? (up ? Math.ceil(bytes / 1e6) : Math.floor(bytes / 1e6)) + ' MB'
+    : ((up ? Math.ceil(bytes / 1e8) : Math.floor(bytes / 1e8)) / 10).toFixed(1) + ' GB';
+  let needText = size(need, true);
+  const freeText = size(free, false);
+  if (needText === freeText) needText = (Math.ceil(need / 1e6)) + ' MB';
+  throw new Plain(`There is not enough room on the disk: ${needText} is needed, ${freeText} is free.`);
 }
 
 const STALLED = 60_000;
@@ -50,7 +60,10 @@ export async function download({ url, sha256, bytes }: Download, file: string, s
         clearTimeout(timer);
         timer = setTimeout(() => stalled.abort(), STALLED);
         got += chunk.length;
-        if (got > bytes) break;
+        if (got > bytes) {
+          void answer.body.cancel().catch(() => undefined);
+          break;
+        }
         hash.update(chunk);
         await handle.writeFile(chunk);
         onProgress(`Downloading: ${mb(got)} of ${mb(bytes)} MB`);
@@ -72,5 +85,8 @@ export async function unpack(file: string, into: string, signal: AbortSignal): P
   if (!tar) throw new Plain('The program tar is missing on this computer.');
   const { code, stopped, output } = await runProgram(tar, ['-xf', file, '-C', into], { cwd: into, env: process.env, timeout: 600_000, signal });
   if (stopped === 'cancelled') throw new Plain(CANCELLED);
-  if (code !== 0) throw new Plain('The download could not be unpacked. ' + output.trim().slice(-200));
+  if (code !== 0) {
+    if (/No space left on device|ENOSPC/i.test(output)) throw new Plain('The disk is full. Make room and try again.');
+    throw new Plain('The download could not be unpacked. ' + output.trim().slice(-200));
+  }
 }

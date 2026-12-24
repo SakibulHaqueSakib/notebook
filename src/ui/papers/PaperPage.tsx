@@ -191,7 +191,15 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
   const [filing, setFiling] = useState(false);
   const wantsFullText = !onPhone && data?.page?.paper.aiFullText === 'wanted';
   useEffect(() => {
-    if (wantsFullText) void desk.doclingStatus().then((status) => setNoDocling(!status.installed));
+    if (!wantsFullText) return;
+    let alive = true;
+    const refresh = () => void desk.doclingStatus().then((status) => alive && setNoDocling(!status.installed));
+    refresh();
+    const stop = desk.subscribe(refresh);
+    return () => {
+      alive = false;
+      stop();
+    };
   }, [desk, wantsFullText]);
   const back = route.fromGraph ? (
     <Button variant="ghost" small icon="back" onClick={goBack}>
@@ -278,7 +286,12 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
             return <div key={of} className="ai-summary">
               <label><input type="checkbox" checked={waiting} onChange={e => void desk.updatePaper(paperRef, { [key]: e.target.checked ? 'wanted' : null, expected: waiting ? 'wanted' : '' }).then(report)} /> {of === 'notes' ? 'Summarise my notes' : 'Read and summarise the full paper'}</label>
               {waiting && <Tag accent>Waiting</Tag>}
-              {waiting && of === 'fullText' && noDocling && <p className="section-meta">Docling is not installed. Press Install Docling in Settings.</p>}
+              {waiting && of === 'fullText' && noDocling && (
+                <p className="section-meta">
+                  Docling is not installed. Press Install Docling in Settings, under Extras.{' '}
+                  <button type="button" className="link" onClick={() => go({ screen: 'settings' })}>Open Settings</button>
+                </p>
+              )}
               {summary && <><p className="section-meta">Done {new Date(summary.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}{summary.outOfDate && (of === 'notes' ? ' · Your notes changed since' : ' · Full paper changed since')}</p><NoteText text={summary.text} /></>}
             </div>;
           })}

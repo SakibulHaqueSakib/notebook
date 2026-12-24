@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { basename, delimiter, dirname, join, resolve } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { promisify } from 'node:util';
-import { checkRoom, download, downloadFor, plainReason, unpack, type Download } from './download';
+import { CANCELLED, checkRoom, download, downloadFor, Plain, plainReason, unpack, type Download } from './download';
 import { deskStateDir, hashBytes, rename, stateDir, withLock } from './files';
 
 const cancelPath = () => join(stateDir(), 'docling-cancel');
@@ -43,13 +43,17 @@ let conversion: { key: string; done: Promise<unknown> } | undefined;
 function stop(proc: ReturnType<typeof spawn> | undefined) {
   if (!proc?.pid || proc.exitCode !== null) return;
   if (process.platform === 'win32') execFile('taskkill', ['/pid', String(proc.pid), '/t', '/f'], { windowsHide: true }, () => proc.kill());
-  else proc.kill();
+  else {
+    try { process.kill(-proc.pid, 'SIGKILL'); } catch { proc.kill(); }
+  }
 }
 process.once('exit', () => stop(child));
 
 async function run(command: string, args: string[], timeout: number, offline = false) {
+  if (await exists(cancelPath())) throw new Plain(CANCELLED);
   await new Promise<void>((resolve, reject) => {
     const proc = spawn(command, args, {
+      detached: process.platform !== 'win32',
       windowsHide: true,
       env: { ...process.env, PYTHONUTF8: '1', HF_HUB_DISABLE_TELEMETRY: '1', HF_HUB_DISABLE_SYMLINKS_WARNING: '1', ...(command === ownUv() ? { UV_CACHE_DIR: join(uvDir(), 'cache'), UV_PYTHON_INSTALL_DIR: join(uvDir(), 'python'), UV_PYTHON_INSTALL_REGISTRY: '0', UV_PYTHON_INSTALL_BIN: '0' } : {}), ...(offline ? { HF_HUB_OFFLINE: '1', TRANSFORMERS_OFFLINE: '1', USE_HUB_KERNELS: 'NO' } : {}) },
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -69,7 +73,7 @@ async function run(command: string, args: string[], timeout: number, offline = f
       clearInterval(poll);
       child = undefined;
       if (code === 0) resolve();
-      else reject(new Error('Full paper reading failed or was cancelled. ' + progress.slice(-500)));
+      else void exists(cancelPath()).then(cancelled => reject(cancelled ? new Plain(CANCELLED) : new Error('Full paper reading failed or was cancelled. ' + progress.slice(-500))));
     });
   });
 }
@@ -137,6 +141,7 @@ export async function fetchUv(from = downloadFor(UV)): Promise<string> {
   } finally {
     fetching = undefined;
     await rm(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(() => undefined);
+    if (!await exists(ownUv())) await rm(uvDir(), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(() => undefined);
   }
 }
 export async function installDocling() {
@@ -158,7 +163,8 @@ export async function installDocling() {
       if (uv === ownUv()) await rm(join(uvDir(), 'cache'), { recursive: true, force: true }).catch(() => undefined);
     });
   } catch (error) {
-    throw new Error('Could not install Docling. ' + plainReason(error));
+    const why = plainReason(error);
+    throw new Error(why === CANCELLED ? CANCELLED : 'Could not install Docling. ' + why);
   } finally { installing = false; }
 }
 export async function removeDocling() {

@@ -27,18 +27,35 @@ const exe = (name: string) => platform() === 'win32' ? name + '.exe' : name;
 // The LaTeX that the app installed (extras.ts), in its state folder. `place` names the folder it is unpacked in and is
 // written first; `installed` names the LaTeX in it and is written last, so a half one is never taken for one.
 export const ownLatexDir = () => path.join(stateDir(), 'latex');
+export const ownLatexTree = () => path.join(ownLatexDir(), 'tree');
 export const ownLatexPlace = () => path.join(ownLatexDir(), 'place');
 export const ownLatexMarker = () => path.join(ownLatexDir(), 'installed');
+/** TinyTeX does not like spaces and other letters in its path on Windows. Its own installer then goes to ProgramData too. */
+export const sharedLatexPrefix = () => path.join(process.env.ProgramData ?? 'C:\\ProgramData', 'Notebook-latex-');
+/** Only a folder the app itself could have created for its own LaTeX. */
+export function isOwnLatexPlace(place: string): boolean {
+  if (place === ownLatexTree()) return true;
+  const prefix = sharedLatexPrefix();
+  return platform() === 'win32' && place.startsWith(prefix) && /^[0-9a-f]{12}$/.test(place.slice(prefix.length));
+}
 export async function latexBin(root: string): Promise<string> {
   const [system] = await fs.readdir(path.join(root, 'bin'));
-  return path.join(root, 'bin', system ?? '');
+  if (!system) throw new Error('No bin folder');
+  return path.join(root, 'bin', system);
 }
 export async function ownLatex(): Promise<{ root: string; bin: string } | null> {
   const root = await fs.readFile(ownLatexMarker(), 'utf8').catch(() => null);
-  return root ? latexBin(root).then(bin => ({ root, bin }), () => null) : null;
+  if (!root || !isOwnLatexPlace(path.dirname(root)) || !/^\.?TinyTeX$/.test(path.basename(root))) return null;
+  const bin = await latexBin(root).catch(() => null);
+  if (!bin) return null;
+  const ready = await Promise.all(['latexmk', 'pdflatex'].map(name => fs.access(path.join(bin, exe(name)), constants.X_OK).then(() => true, () => false)));
+  return ready.every(Boolean) ? { root, bin } : null;
 }
 /** Its caches and settings, which would otherwise go to the user's home folder. */
 export const ownLatexEnv = () => ({ TEXMFVAR: path.join(ownLatexDir(), 'var'), TEXMFCONFIG: path.join(ownLatexDir(), 'config') });
+let ownUsers = 0;
+/** True while a PDF build or SyncTeX lookup is using the app's own LaTeX. */
+export const ownLatexInUse = () => ownUsers > 0;
 
 /** The user's own programs first; `own`: then those of the LaTeX the app installed. */
 export async function findProgram(name: string, own = true): Promise<string | null> {
@@ -70,7 +87,9 @@ export async function findLatex(engine: LatexEngine = 'pdflatex'): Promise<{ lat
   if (platform() === 'win32' && latexmk && /miktex/i.test(latexmk) && !await findProgram('perl', false)) missing.push('Perl');
   if (!missing.length) return { latexmk, own: false, missing, near: latexmk };
   const own = await ownLatex();
-  if (own) return { latexmk: path.join(own.bin, exe('latexmk')), own: true, missing: [], near: own.root };
+  if (own && await fs.access(path.join(own.bin, exe(engine)), constants.X_OK).then(() => true, () => false)) {
+    return { latexmk: path.join(own.bin, exe('latexmk')), own: true, missing: [], near: own.root };
+  }
   return { latexmk: null, own: false, missing, near: latexmk ?? program };
 }
 
@@ -171,6 +190,7 @@ export class CannotBuild extends Error {}
 
 /** Run a program to its end, or stop it with everything it started. */
 export async function runProgram(command: string, args: string[], { cwd, env, timeout, signal }: { cwd: string; env: NodeJS.ProcessEnv; timeout: number; signal: AbortSignal }) {
+  if (signal.aborted) return { code: null, stopped: 'cancelled' as const, output: '' };
   let output = '';
   const ended = await new Promise<{ code: number | null; stopped: 'late' | 'cancelled' | null }>((done, fail) => {
     let stopped: 'late' | 'cancelled' | null = null;
@@ -235,7 +255,10 @@ export async function makePdf({ folder, desk, main, engine, subfolders, dir, pdf
   }
 
   const started = Date.now();
-  const ended = await runProgram(command, commandArgs, { cwd, env: spawnEnv, timeout, signal });
+  if (own) ownUsers++;
+  let ended: Awaited<ReturnType<typeof runProgram>>;
+  try { ended = await runProgram(command, commandArgs, { cwd, env: spawnEnv, timeout, signal }); }
+  finally { if (own) ownUsers--; }
 
   const jobName = name.replace(/\.(tex|ltx)$/i, '');
   const read = (file: string) => readBytes(out, file).then(data => data?.bytes ?? null, () => null);
@@ -293,20 +316,26 @@ export async function askSynctex({ data, packed, desk, dir, page, x, y }: Syncte
   if (!synctex) throw new CannotBuild('Your LaTeX has no synctex, which finds the place. Add it, or look in Settings, under Extras.');
   await fs.mkdir(dir, { recursive: true });
   // A copy: synctex may delete data that it takes for old. The PDF only has to be there; it is not read.
-  const own = await fs.mkdtemp(path.join(await realpath(dir), 'ask-'));
+  const ownDir = await fs.mkdtemp(path.join(await realpath(dir), 'ask-'));
   try {
-    await fs.writeFile(path.join(own, 'page.synctex' + (packed ? '.gz' : '')), data);
-    await fs.writeFile(path.join(own, 'page.pdf'), '');
+    await fs.writeFile(path.join(ownDir, 'page.synctex' + (packed ? '.gz' : '')), data);
+    await fs.writeFile(path.join(ownDir, 'page.pdf'), '');
     const args = ['edit', '-o', `${page}:${x.toFixed(2)}:${y.toFixed(2)}:page.pdf`];
     const bwrap = await sandbox();
     const [command, commandArgs] = bwrap
-      ? [bwrap, [...boxArgs(await toolFolders(synctex, desk)), '--ro-bind', own, own, '--chdir', own, '--clearenv', '--setenv', 'LC_ALL', 'C', synctex, ...args]]
+      ? [bwrap, [...boxArgs(await toolFolders(synctex, desk)), '--ro-bind', ownDir, ownDir, '--chdir', ownDir, '--clearenv', '--setenv', 'LC_ALL', 'C', synctex, ...args]]
       : [synctex, args];
-    const output = await new Promise<string>((done, fail) => execFile(command, commandArgs,
-      { cwd: own, timeout: 10_000, killSignal: 'SIGKILL', maxBuffer: 1024 * 1024, windowsHide: true, env: { ...process.env, LC_ALL: 'C' } },
-      (error, stdout) => error?.killed ? fail(new CannotBuild('Stopped: finding the LaTeX took too long.')) : done(stdout)));
+    const own = await ownLatex();
+    const usesOwn = !!own && within(own.root, synctex);
+    if (usesOwn) ownUsers++;
+    let output: string;
+    try {
+      output = await new Promise<string>((done, fail) => execFile(command, commandArgs,
+        { cwd: ownDir, timeout: 10_000, killSignal: 'SIGKILL', maxBuffer: 1024 * 1024, windowsHide: true, env: { ...process.env, LC_ALL: 'C' } },
+        (error, stdout) => error?.killed ? fail(new CannotBuild('Stopped: finding the LaTeX took too long.')) : done(stdout)));
+    } finally { if (usesOwn) ownUsers--; }
     return [...output.matchAll(/^Input:(.+?)\r?\n(?:Output:.*\n)?Line:(\d+)/gm)].map(match => ({ file: match[1]!, line: Number(match[2]) })).filter(answer => answer.line > 0);
-  } finally { await fs.rm(own, { recursive: true, force: true }); }
+  } finally { await fs.rm(ownDir, { recursive: true, force: true }); }
 }
 
 // ---------- Stopping. Only what was started here. ----------

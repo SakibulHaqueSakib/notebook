@@ -11,7 +11,7 @@ function Remove({ name, frees, onRemove, onClose }: { name: string; frees: strin
         <h2 className="modal-title">Remove {name}?</h2>
       </div>
       <div className="modal-body">
-        <p>Only what this app installed goes. It frees about {frees}. You can install it again.</p>
+        <p>Only what this app installed goes.{frees ? ` It frees about ${frees}.` : ''} You can install it again.</p>
       </div>
       <div className="modal-footer">
         <span />
@@ -36,6 +36,7 @@ function Latex() {
   const { status, working, install, add, cancel, remove } = useLatex();
   const [asking, setAsking] = useState(false);
   const partOnly = !!status?.ready && status.missing.length > 0;
+  const offerInstall = !!status && !working && status.canInstall && (!status.ready || (partOnly && !status.installed));
   return (
     <>
       <Row
@@ -43,19 +44,19 @@ function Latex() {
         help={
           status && (
             <>
-              Makes the PDF of a draft. {working ? status.progress : latexWords(status)}
-              {!working && status.canInstall && !status.ready && <> {latexSize(status)}</>}
+              Makes the PDF of a draft. {working ? (status.progress || 'Working…') : latexWords(status)}
+              {offerInstall && <> {latexSize(status)}</>}
             </>
           )
         }
       >
-        {status && !working && status.canInstall && (!status.ready || (partOnly && !status.own)) && <Button onClick={() => void install()}>Install LaTeX</Button>}
-        {status && !working && partOnly && status.own && <Button onClick={() => void add('synctex')}>Add synctex</Button>}
+        {offerInstall && <Button onClick={() => void install()}>Install LaTeX</Button>}
+        {status && !working && partOnly && status.installed && <Button onClick={() => void add('synctex')}>Add synctex</Button>}
         {status?.installing && <Button aria-label="Cancel installing LaTeX" onClick={cancel}>Cancel</Button>}
         {status?.installed && !working && <Button onClick={() => setAsking(true)}>Remove LaTeX</Button>}
       </Row>
       {!working && status?.problem && <ErrorLine>{status.problem}</ErrorLine>}
-      {asking && <Remove name="LaTeX" frees={`${Math.round(status!.disk / 1e6)} MB`} onRemove={() => void remove()} onClose={() => setAsking(false)} />}
+      {asking && <Remove name="LaTeX" frees={status?.disk ? `${Math.round(status.disk / 1e6)} MB` : ''} onRemove={() => void remove()} onClose={() => setAsking(false)} />}
     </>
   );
 }
@@ -77,6 +78,7 @@ export function Extras({ settings }: { settings: WorkspaceSettings }) {
         {status?.own && !installing && !reading && <Button onClick={() => setAsking(true)}>Remove Docling</Button>}
       </Row>
       {(installing || reading) && <pre className="section-meta" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{status?.progress}</pre>}
+      {!installing && !reading && !own && status && !status.installed && status.own && <ErrorLine>The last installation was not finished.</ErrorLine>}
       <Row label="Your own Docling" help={own ? <span className="mono">{own}</span> : 'Optional. Use a Docling you installed yourself.'}>
         <Button onClick={() => void shell.pickProgram().then(async file => { if (file) report(await desk.updateSettings({ doclingPath: file })); })}>Choose program</Button>
         {own && <Button onClick={() => void desk.updateSettings({ doclingPath: null }).then(report)}>Stop using it</Button>}
@@ -107,7 +109,7 @@ function Extra({ name, about, ticked, onTick }: { name: string; about: string; t
   );
 }
 
-export function ExtrasStep({ onNext }: { onNext: () => void }) {
+export function ExtrasStep({ onBack, onNext }: { onBack?: () => void; onNext: () => void }) {
   const latex = useLatex();
   const docling = useDocling();
   // Linux and Mac users who write LaTeX mostly have one.
@@ -133,7 +135,7 @@ export function ExtrasStep({ onNext }: { onNext: () => void }) {
           <legend className="sr-only">Extras to install</legend>
           <Extra
             name="LaTeX"
-            about={`Makes PDFs of the papers you write. ${latex.working ? 'Being installed.' : latexWords(l)}${canLatex ? ' ' + latexSize(l) : ''}`}
+            about={`Makes PDFs of the papers you write. ${latex.working ? (l.progress || 'Being installed.') : latexWords(l)}${canLatex ? ' ' + latexSize(l) : ''}`}
             ticked={wantLatex}
             onTick={canLatex ? setWantLatex : undefined}
           />
@@ -148,10 +150,13 @@ export function ExtrasStep({ onNext }: { onNext: () => void }) {
         <Loading />
       )}
       <div className="firstrun-foot">
-        {some ? <Button onClick={onNext}>Skip</Button> : <span />}
-        <Button variant="primary" disabled={!l || !d} onClick={go}>
-          {some ? 'Install and continue' : 'Continue'}
-        </Button>
+        {onBack ? <Button onClick={onBack}>Back</Button> : <span />}
+        <span className="empty-actions">
+          {some && <Button onClick={onNext}>Skip</Button>}
+          <Button variant="primary" disabled={!l || !d} onClick={go}>
+            {some ? 'Install and continue' : 'Continue'}
+          </Button>
+        </span>
       </div>
     </>
   );

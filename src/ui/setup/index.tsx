@@ -204,7 +204,7 @@ function Steps({ settings, zoteroFolder }: { settings: WorkspaceSettings; zotero
             about="Your papers and highlights come from Zotero. It is only read. To choose it yourself, pick Zotero’s data folder, the one with zotero.sqlite in it, not the program."
             foot={
               <>
-                <span />
+                <Button onClick={() => setStep(1)}>Back</Button>
                 {skip(zoteroFolder ? 'Continue' : 'Skip')}
               </>
             }
@@ -242,7 +242,7 @@ function Steps({ settings, zoteroFolder }: { settings: WorkspaceSettings; zotero
             about="You can change this later in Settings."
             foot={
               <>
-                <span />
+                <Button onClick={() => setStep(2)}>Back</Button>
                 <Button
                   variant="primary"
                   onClick={() => void desk.updateSettings({ agentAccess: access }).then((r) => report(r) && next())}
@@ -255,14 +255,14 @@ function Steps({ settings, zoteroFolder }: { settings: WorkspaceSettings; zotero
             <Choices label="Agent access" choices={AGENT_CHOICES} value={access} onChange={setAccess} />
           </Step>
         )}
-        {step === 4 && <ExtrasStep onNext={next} />}
+        {step === 4 && <ExtrasStep onBack={() => setStep(3)} onNext={next} />}
         {step === STEPS.length && (
           <Step
             title="Your desk is ready"
             about={`${MOD}N adds something. ${MOD}K searches.`}
             foot={
               <>
-                <span />
+                <Button onClick={() => setStep(4)}>Back</Button>
                 <Button variant="primary" onClick={() => void desk.updateSettings({ setupDone: true }).then(report)}>
                   Open my desk
                 </Button>
