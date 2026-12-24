@@ -58,16 +58,27 @@ test('a full paper summary has its own place, and the paper leads to it and to t
     await expect(open.getByText('How much rain is lost?')).toBeVisible();
     if (process.env['SHOTS']) await page.screenshot({ path: join(process.env['SHOTS'], 'summaries.png') });
 
-    // The paper: the short one in place, the long one behind a button.
+    // The paper: both folded until clicked, each with a button to its own place.
     await page.getByRole('button', { name: 'Open paper' }).click();
     const ai = page.getByRole('region', { name: 'For AI' });
-    await expect(ai.getByText('Short words on my notes.')).toBeVisible();
-    await expect(ai.getByText('How much rain is lost?')).toHaveCount(0);
+    const short = ai.getByText('Short words on my notes.'), long = ai.getByText('How much rain is lost?');
+    await expect(ai.getByText('Summary of my notes')).toBeVisible();
+    await expect(short).toBeHidden();
+    await expect(long).toBeHidden();
+    if (process.env['SHOTS']) await page.screenshot({ path: join(process.env['SHOTS'], 'closed.png') });
+    await ai.getByText('Summary of my notes').click();
+    await expect(short).toBeVisible();
+    await expect(long).toBeHidden();
+    await ai.getByText('Summary of the full paper').press('Enter');
+    await expect(long).toBeVisible();
     if (process.env['SHOTS']) await page.screenshot({ path: join(process.env['SHOTS'], 'paper.png') });
     await ai.getByRole('button', { name: 'Open paper text' }).click();
     await ai.getByRole('button', { name: 'Show in folder' }).click();
     await expect.poll(() => app.evaluate(() => (globalThis as unknown as { calls: string[] }).calls)).toEqual(['open ' + text, 'show ' + text]);
-    await ai.getByRole('button', { name: 'Open summary' }).click();
+    await ai.getByRole('button', { name: 'Open summary' }).first().click();
+    await expect(open).toContainText('Short words on my notes.');
+    await page.getByRole('button', { name: 'Open paper' }).click();
+    await ai.getByRole('button', { name: 'Open summary' }).nth(1).click();
     await expect(open.getByText('How much rain is lost?')).toBeVisible();
 
     // Search leads to the summary itself; the other paper has no text here.

@@ -11,7 +11,7 @@ All notable changes to Notebook are listed here.
 
 ### Changed
 
-- The summary of a full paper no longer stands between the notes of the paper. **Open summary** opens it on its own.
+- Summaries on a paper are folded away until you click them, and **Open summary** opens each one on its own.
 
 ## 0.5.0 — 2026-12-25
 

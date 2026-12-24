@@ -293,14 +293,21 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
                   <button type="button" className="link" onClick={() => go({ screen: 'settings' })}>Open Settings</button>
                 </p>
               )}
-              {summary && <p className="section-meta">Done {shortDate(summary.at.slice(0, 10))}{summary.outOfDate && (of === 'notes' ? ' · Your notes changed since' : ' · Full paper changed since')}</p>}
-              {summary && of === 'notes' && <NoteText text={summary.text} />}
-              {of === 'fullText' && (summary || data.textFile) && (
+              {(summary || (of === 'fullText' && data.textFile)) && (
                 <div className="ai-summary-actions">
                   {summary && <Button small onClick={() => go({ screen: 'summaries', id: summary.id })}>Open summary</Button>}
-                  {data.textFile && <Button small variant="ghost" icon="external" title="The whole paper as Markdown, made by Docling" onClick={() => void shell.openPaperText(paperRef, 'file').then(report)}>Open paper text</Button>}
-                  {data.textFile && <Button small variant="ghost" onClick={() => void shell.openPaperText(paperRef, 'folder').then(report)}>Show in folder</Button>}
+                  {of === 'fullText' && data.textFile && <Button small variant="ghost" icon="external" title="The whole paper as Markdown, made by Docling" onClick={() => void shell.openPaperText(paperRef, 'file').then(report)}>Open paper text</Button>}
+                  {of === 'fullText' && data.textFile && <Button small variant="ghost" onClick={() => void shell.openPaperText(paperRef, 'folder').then(report)}>Show in folder</Button>}
                 </div>
+              )}
+              {summary && (
+                <details>
+                  <summary>
+                    {of === 'notes' ? 'Summary of my notes' : 'Summary of the full paper'}
+                    <span className="section-meta">Done {shortDate(summary.at.slice(0, 10))}{summary.outOfDate && (of === 'notes' ? ' · Your notes changed since' : ' · Full paper changed since')}</span>
+                  </summary>
+                  <NoteText text={summary.text} />
+                </details>
               )}
             </div>;
           })}
