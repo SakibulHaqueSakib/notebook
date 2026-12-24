@@ -105,7 +105,7 @@ A work item can gather things that live elsewhere: tasks, papers, drafts, meetin
 
 **Graph** on a work item (also in its **⋯** on the board) puts it in the middle. Around it are its tasks, papers, files, drafts and notes, and behind those what they are linked to: above all the other work items that use the same paper or file.
 
-- **Click** anything (on a phone, tap) to read its links at the side. Each link is a button. **Open** opens the thing itself; a second click on the dot does the same. A file opens by the same rules as a file linked to a task.
+- **Click** anything (on a phone, tap) to read its links at the side. Each link is a button. **Open** opens the thing itself (with **Back to graph** to return to the same dot in the middle); a second click on the dot does the same. A file opens by the same rules as a file linked to a task.
 - **Show its links** puts that thing in the middle, so you can go from a paper to the next work item. **Back** returns to where you were.
 - **Work → Graph** in the top bar shows all work items and what connects them. What hangs on one work item only is quieter; papers and notes that belong to no work are left out.
 - Show only **Tasks**, **Papers**, **Files**, **Drafts** or **Notes** beside the work items. **Done tasks** and **Finished work** are off at first.
