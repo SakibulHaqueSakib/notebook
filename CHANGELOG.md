@@ -14,6 +14,9 @@ All notable changes to Notebook are listed here.
 
 ### Fixed
 
+- **LaTeX files** keep their UTF-8 marker and mixed line endings when edited. A file changed elsewhere or in a newly linked folder needs a fresh read before saving. Selected text is readable in dark mode.
+- **Draft PDFs** fit pages of different widths and follow words on rotated pages. If a rebuild replaces the page you clicked, Notebook asks you to try again.
+
 - Words can be selected where they are on PDF pages that lie on their side.
 - Dark mode: the grey words on the search result under the mouse are easier to read.
 - macOS: `Shift+F10` opens the menu of the focused row, as on Windows and Linux.
