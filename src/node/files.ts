@@ -128,9 +128,9 @@ export async function rename(from: string, to: string, guard?: () => Promise<boo
     }
   }
 }
-export async function atomicWrite(file: string, bytes: Buffer, guard?: () => Promise<boolean>, createOnly = false): Promise<void> {
+export async function atomicWrite(file: string, bytes: Buffer, guard?: () => Promise<boolean>, createOnly = false,
+  temp = path.join(path.dirname(file), '.notebook-tmp-' + randomUUID())): Promise<void> {
   await fs.mkdir(path.dirname(file), { recursive: true });
-  const temp = path.join(path.dirname(file), '.notebook-tmp-' + randomUUID());
   try {
     const handle = await fs.open(temp, 'wx');
     try { await handle.writeFile(bytes); await handle.sync(); }

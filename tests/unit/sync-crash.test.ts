@@ -27,7 +27,9 @@ test('real process kills after each durable sync step converge and retain each v
     await fs.rm(peerState, { recursive: true, force: true });
     await fs.cp(ctx.root, peer.root, { recursive: true });
     await fs.mkdir(path.join(peerState, 'desks'), { recursive: true });
-    await fs.cp(deskStateDir(ctx.deskId), path.join(peerState, 'desks', ctx.deskId), { recursive: true });
+    const peerDeskState = path.join(peerState, 'desks', ctx.deskId);
+    await fs.mkdir(peerDeskState);
+    await fs.copyFile(path.join(deskStateDir(ctx.deskId), 'base.json'), path.join(peerDeskState, 'base.json'));
     await put(ctx, 'a.md', 'local edit');
     await fs.writeFile(path.join(remoteRoot, 'a.md'), 'remote edit');
     await del(ctx, 'b.md');
@@ -95,8 +97,7 @@ test('real process kills after each durable sync step converge and retain each v
     for (const rel of ['b.md', 'e.md']) expect(await readBytes(ctx.root, rel)).toBeNull();
     const trash = path.join(remoteRoot, '.notebook-trash');
     for (const name of await fs.readdir(trash)) {
-      // A kill during a write leaves its temp file; those are ignored everywhere.
-      if (name.startsWith('.notebook-tmp-')) continue;
+      expect(name).not.toMatch(/^\.notebook-tmp-/);
       if (name.startsWith('replace-')) {
         expect(await readBytes(trash, name + '/data')).toBeNull();
         continue;

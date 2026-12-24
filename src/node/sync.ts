@@ -374,6 +374,7 @@ export class SyncService {
         if (!this.options.agreed) unwrap(await this.previewStorage(target));
         const marker = await readBytes(ctx.root, 'desk.json');
         if (deskId(marker) !== ctx.deskId || !marker) throw new Error('Invalid local desk.json');
+        if (remote instanceof FolderRemote) await remote.useOwner(ctx.deskId);
         const remoteMarker = await readRemote(remote, 'desk.json');
         if (remoteMarker && deskId(remoteMarker) !== ctx.deskId) throw new Error('Storage holds a different desk');
         if (!remoteMarker && !await remote.replace('desk.json', marker.bytes, null)) throw new Error('Storage changed');
@@ -415,6 +416,7 @@ export class SyncService {
     if (!marker || deskId(marker) !== ctx.deskId) throw new Error('Storage is missing or holds a different desk');
     if (deskId(await readBytes(ctx.root, 'desk.json')) !== ctx.deskId) throw new Error('Local desk is missing');
     await this.verifySeparate(remote);
+    if (remote instanceof FolderRemote) await remote.useOwner(ctx.deskId);
     await remote.recover?.();
     const base = await this.loadBase(remote);
     const data = await this.scan(remote, base, force || (scheduled && Date.now() - (base.lastFull ?? 0) >= WEEK), !this.options.agreed, marker);

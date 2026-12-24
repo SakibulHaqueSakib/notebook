@@ -331,6 +331,30 @@ test('an agent with OneDrive storage gets an app-only sync response', async () =
   expect(await desk.syncNow()).toMatchObject({ ok: false, problem: { message: 'Sync OneDrive in the app.' } });
 });
 
+test('recovery clears abandoned files owned by this desk and keeps other writers’ temp files', async () => {
+  await put(ctx, 'a.md', 'before');
+  await setup();
+  await put(ctx, 'a.md', 'after');
+  const remote = new FolderRemote(remoteRoot, step => {
+    if (step === 'remote trash prepare') throw new Error('stopped');
+  });
+  expect((await service({ target: target(), remote: () => remote }).syncNow()).ok).toBe(false);
+  const trash = path.join(remoteRoot, '.notebook-trash');
+  const pending = (await fs.readdir(trash)).find(name => name.startsWith('replace-'));
+  expect(pending).toBeDefined();
+  const other = '.notebook-tmp-0123456789abcdef0123456789abcdef-invented';
+  await fs.writeFile(path.join(trash, other), 'another writer');
+  const legacy = path.join(trash, 'pending-legacy');
+  await fs.mkdir(legacy);
+  await fs.writeFile(path.join(legacy, 'move.json'), JSON.stringify({ rel: 'a.md', expected: hashBytes(bytes('before')) }));
+  await fs.utimes(legacy, new Date(0), new Date(0));
+  expect((await service({ target: target() }).syncNow()).ok).toBe(true);
+  const remaining = await fs.readdir(trash);
+  expect(remaining).toEqual(expect.arrayContaining([other, hashBytes(bytes('before'))]));
+  expect(remaining).not.toContain(pending);
+  expect(remaining).not.toContain('pending-legacy');
+});
+
 test('another computer can sync first after a replacement stops with the original name missing', async () => {
   await put(ctx, 'a.md', 'before');
   await setup();

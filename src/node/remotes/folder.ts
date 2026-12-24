@@ -1,7 +1,7 @@
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { atomicWrite, hashBytes, isMissing, readBytes, rename, safePath, validateRelative, publishTemp, writeStagingFile } from '../files';
+import { atomicWrite, deskStateDir, hashBytes, isMissing, readBytes, rename, safePath, validateRelative, publishTemp, writeStagingFile } from '../files';
 import { ignoredPath } from '../../core/syncPlan';
 import type { Version } from '../../shared/types';
 
@@ -123,6 +123,29 @@ export class FolderRemote implements Remote {
     this.id = 'folder:' + path.resolve(root);
   }
   private listing = new Map<string, string>();
+  private owner: string | undefined;
+
+  /** The caller holds this desk's sync lock, including across local processes. */
+  async useOwner(deskId: string): Promise<void> {
+    const file = path.join(deskStateDir(deskId), 'folder-owner');
+    this.owner = await fs.readFile(file, 'utf8').catch(async error => {
+      if (!isMissing(error)) throw error;
+      const owner = randomUUID().replaceAll('-', '');
+      await atomicWrite(file, Buffer.from(owner));
+      return owner;
+    });
+    if (!/^[a-f0-9]{32}$/.test(this.owner)) throw new Error('Invalid folder sync owner');
+  }
+  private token(): string { return (this.owner ? this.owner + '-' : '') + randomUUID(); }
+  private async stagingFile(destination: string): Promise<string> {
+    return this.owner
+      ? safePath(this.root, '.notebook-trash/.notebook-tmp-' + this.token())
+      : path.join(path.dirname(destination), '.notebook-tmp-' + this.token());
+  }
+  private async writeCopy(destination: string, bytes: Buffer, guard: () => Promise<boolean>): Promise<void> {
+    const temp = await this.stagingFile(destination);
+    await atomicWrite(destination, bytes, guard, true, temp);
+  }
   async list(): Promise<string[]> {
     const hints = new Map<string, string>();
     const names = await listFolder(this.root, true, hints);
@@ -183,7 +206,7 @@ export class FolderRemote implements Remote {
     } else {
       const existing = await readBytes(this.root, trashRel);
       if (existing && existing.version !== moved.version) throw new Error('Damaged storage history: ' + trashRel);
-      if (!existing) await atomicWrite(trash, moved.bytes, async () => !await readBytes(this.root, trashRel), true).catch(async error => {
+      if (!existing) await this.writeCopy(trash, moved.bytes, async () => !await readBytes(this.root, trashRel)).catch(async error => {
         if ((await readBytes(this.root, trashRel))?.version !== moved.version) throw error;
       });
     }
@@ -198,7 +221,7 @@ export class FolderRemote implements Remote {
       }
       if (!existing) {
         const destination = await safePath(this.root, conflict);
-        await atomicWrite(destination, moved.bytes, async () => !await this.read(conflict), true);
+        await this.writeCopy(destination, moved.bytes, async () => !await this.read(conflict));
       }
       await this.afterStep?.('remote conflict');
     }
@@ -228,7 +251,7 @@ export class FolderRemote implements Remote {
     if (!moved) return true; // Treat absence during the move as unsettled.
     if (!await this.read(meta.rel)) {
       const destination = await safePath(this.root, meta.rel);
-      await atomicWrite(destination, moved.bytes, async () => !await this.read(meta.rel), true).catch(async error => {
+      await this.writeCopy(destination, moved.bytes, async () => !await this.read(meta.rel)).catch(async error => {
         if (!await this.read(meta.rel)) throw error;
       });
     }
@@ -249,9 +272,45 @@ export class FolderRemote implements Remote {
   async recover(): Promise<void> {
     for (const entry of await this.trashEntries()) {
       const staging = '.notebook-trash/' + entry;
-      if (entry.startsWith('pending-')) await this.finishTrash(staging);
-      if (entry.startsWith('replace-')) await this.restoreReplacement(staging);
+      const own = this.owner && entry.includes('-' + this.owner + '-');
+      if (entry.startsWith('.notebook-tmp-') && own) {
+        await fs.rm(await safePath(this.root, staging), { force: true });
+      }
+      if (entry.startsWith('replace-')) {
+        await this.restoreReplacement(staging);
+        if (own) await this.clearIfEmpty(staging);
+      }
+      if (entry.startsWith('pending-')) {
+        await this.finishTrash(staging);
+        if (own) await this.clearIfEmpty(staging);
+        else await this.cleanLegacyPending(staging);
+      }
     }
+  }
+  private async clearIfEmpty(staging: string): Promise<void> {
+    const data = await safePath(this.root, staging + '/data');
+    const present = await fs.lstat(data).catch(error => {
+      if (isMissing(error)) return null;
+      throw error;
+    });
+    if (!present) await this.clearPending(staging);
+  }
+  private async cleanLegacyPending(staging: string): Promise<void> {
+    if (!this.owner || /^pending-(?:recovery-)?[a-f0-9]{32}-/.test(path.basename(staging)) ||
+        /^pending-[a-f0-9]{64}-[a-f0-9]{32}-/.test(path.basename(staging))) return;
+    const pending = await safePath(this.root, staging);
+    const stat = await fs.lstat(pending).catch(error => {
+      if (isMissing(error)) return null;
+      throw error;
+    });
+    if (!stat?.isDirectory() || Date.now() - stat.mtimeMs < 86_400_000) return;
+    // Rename the whole directory first. A legacy writer can no longer move
+    // into the old path, and any data moved there first travels with it.
+    const claimed = '.notebook-trash/pending-recovery-' + this.token();
+    try { await rename(pending, await safePath(this.root, claimed)); }
+    catch (error) { if (isMissing(error)) return; throw error; }
+    await this.finishTrash(claimed);
+    await this.clearIfEmpty(claimed);
   }
   private async moveToTrash(rel: string, expected: RemoteFile, staging: string, keepPending = false): Promise<boolean> {
     const stagePath = await safePath(this.root, staging + '/data');
@@ -272,14 +331,15 @@ export class FolderRemote implements Remote {
   async replace(rel: string, bytes: Buffer, expected: RemoteFile | null): Promise<boolean> {
     const destination = await safePath(this.root, rel);
     const hash = hashBytes(bytes);
-    const temp = path.join(path.dirname(destination), '.notebook-tmp-' + randomUUID());
+    const temp = await this.stagingFile(destination);
     try {
       await writeStagingFile(temp, bytes);
       await this.afterStep?.('remote temp');
       const current = await this.read(rel);
       if (current?.version === hash) return true;
       if ((current?.version ?? null) !== (expected?.version ?? null)) return false;
-      const staging = expected ? '.notebook-trash/replace-' + randomUUID() : null;
+      if (!expected && this.owner && rel.includes('/')) await fs.mkdir(path.dirname(destination), { recursive: true });
+      const staging = expected ? '.notebook-trash/replace-' + this.token() : null;
       if (staging && !await this.moveToTrash(rel, expected!, staging, true)) {
         await this.restoreReplacement(staging);
         return false;
@@ -297,7 +357,7 @@ export class FolderRemote implements Remote {
   async remove(rel: string, expected: RemoteFile): Promise<boolean> {
     const current = await this.read(rel);
     if (current?.version !== expected.version) return false;
-    const staging = '.notebook-trash/pending-' + expected.version + '-' + randomUUID();
+    const staging = '.notebook-trash/pending-' + expected.version + '-' + this.token();
     return await this.moveToTrash(rel, expected, staging) && !await this.read(rel);
   }
 }
