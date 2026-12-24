@@ -167,6 +167,18 @@ async function readState<T extends object>(deskId: string, name: string, empty: 
   catch (error) { if (isMissing(error)) return empty; throw error; }
 }
 const saveState = (deskId: string, name: string, state: object) => atomicWrite(join(folderOf(deskId), name), Buffer.from(JSON.stringify(state)));
+/**
+ * A stamp whose content was read. A cloud can show the new stamp while it still gives the old content, so
+ * a stamp counts only if it is the same after the reading, and is `sure` when it was read again later.
+ */
+interface Seen { stamp: string; since: number; sure: boolean }
+type SeenStamps = Partial<Record<BoxPart, Seen>>;
+const PATIENCE = 60_000;
+/** The absolute value: a clock that was set back must not make a wait last for ever. */
+const isSeen = (seen: Seen | undefined, stamp: string | null | undefined, patience: number) =>
+  !!seen && seen.stamp === stamp && (seen.sure || Math.abs(Date.now() - seen.since) < patience);
+const seenNow = (before: Seen | undefined, stamp: string, after: string | null | undefined): Seen | undefined =>
+  stamp === after ? { stamp, since: Date.now(), sure: before?.stamp === stamp } : undefined;
 const offline = () => Object.assign(new Error('The files of phone sync cannot be reached.'), { code: 'ENETDOWN' });
 const otherDesk = () => new Error('The files of phone sync belong to another desk.');
 
@@ -180,7 +192,7 @@ interface PhoneState {
   me: string;
   /** The notes file that was brought in last; `tags`: all that were seen with this number. */
   seen: { number: number; tags: string[]; taken: number } | null;
-  stamps: Partial<Record<BoxPart, string>>;
+  stamps: SeenStamps;
   /** What the computers have not taken in yet. */
   out: Record<string, Sent>;
   /**
@@ -210,7 +222,7 @@ class BoxRemote implements Remote {
   private wanted = new Map<string, Version>();
   /** The third file is not what we last wrote. */
   private lost = false;
-  constructor(private readonly files: Record<BoxPart, BoxFile>, private readonly ctx: FileContext | null, private readonly device: string) {}
+  constructor(private readonly files: Record<BoxPart, BoxFile>, private readonly ctx: FileContext | null, private readonly device: string, private readonly patience: number) {}
 
   private get desk(): string { return this.notes.index.desk; }
   private at(name: string): string { return join(folderOf(this.desk), name); }
@@ -221,7 +233,7 @@ class BoxRemote implements Remote {
     const stamp = await this.files.notes.stamp();
     if (stamp === null) throw offline();
     let desk = this.ctx?.deskId, state = desk ? await readState(desk, PHONE, emptyPhone()) : null;
-    if (!state?.seen || state.stamps.notes !== stamp) {
+    if (!state?.seen || !isSeen(state.stamps.notes, stamp, this.patience)) {
       const temp = join(stateDir(), 'box-' + randomUUID() + '.zip');
       try {
         await fs.mkdir(stateDir(), { recursive: true });
@@ -243,7 +255,8 @@ class BoxRemote implements Remote {
             await fs.rename(temp, join(folderOf(desk), 'notes.zip'));
             state!.seen = { number: index.number, tags: [...tie ? seen.tags : [], index.tag], taken: Math.max(index.taken!, seen?.taken ?? 0) };
           }
-          state!.stamps.notes = stamp;
+          // Not when it was an old one: the new one is still to come.
+          state!.stamps.notes = state!.seen!.tags.at(-1) === index.tag ? seenNow(state!.stamps.notes, stamp, await this.files.notes.stamp()) : undefined;
           await saveState(desk, PHONE, state!);
         }
       } finally { await fs.rm(temp, { force: true }); }
@@ -266,7 +279,7 @@ class BoxRemote implements Remote {
       if (notes.has(version) || held[rel] === version || this.ctx && await readVersion(this.ctx.root, rel).catch(() => null) === version) this.theirs.set(rel, version);
       else this.wanted.set(rel, version);
     }
-    if (this.wanted.size && await this.files.pictures.stamp() !== this.state.stamps.pictures) await this.openPictures();
+    if (this.wanted.size && !isSeen(this.state.stamps.pictures, await this.files.pictures.stamp(), this.patience)) await this.openPictures();
     for (const [rel, version] of this.wanted) {
       // Not to be had yet: for now it is as it was.
       const now = this.pictures?.has(version) ? version : held[rel];
@@ -301,7 +314,7 @@ class BoxRemote implements Remote {
   async recover(): Promise<void> {
     await this.load();
     const stamp = await this.files.phone.stamp();
-    if (stamp !== null && stamp === this.state.stamps.phone) return;
+    if (isSeen(this.state.stamps.phone, stamp, this.patience)) return;
     const file = this.at('phone.zip');
     let box: Box | null = null;
     if (stamp !== null) {
@@ -321,7 +334,7 @@ class BoxRemote implements Remote {
     }
     this.lost = writer !== this.state.me || number < this.state.written;
     this.state.number = Math.max(this.state.number, number);
-    this.state.stamps.phone = stamp!;
+    this.state.stamps.phone = seenNow(this.state.stamps.phone, stamp!, await this.files.phone.stamp());
     await this.save();
   }
   /** Connected anew: this phone takes the third file over, and sends again what is not in yet. */
@@ -400,7 +413,9 @@ class BoxRemote implements Remote {
     if (this.wanted.size) {
       // Not to be read again before it changes, once all that was in there is on this phone.
       const held = await this.held();
-      if (this.picturesStamp && [...this.wanted].every(([rel, version]) => held[rel] === version || this.pictures && !this.pictures.has(version))) state.stamps.pictures = this.picturesStamp;
+      if (this.picturesStamp && [...this.wanted].every(([rel, version]) => held[rel] === version || this.pictures && !this.pictures.has(version))) {
+        state.stamps.pictures = seenNow(state.stamps.pictures, this.picturesStamp, await this.files.pictures.stamp());
+      }
     }
     await fs.rm(this.at('pictures.zip'), { force: true });
     this.pictures = null;
@@ -424,7 +439,7 @@ class BoxRemote implements Remote {
     await this.files.phone.store(file);
     state.written = number;
     const stamp = await this.files.phone.stamp();
-    if (stamp) state.stamps.phone = stamp;
+    if (stamp) state.stamps.phone = { stamp, since: Date.now(), sure: true };
     this.lost = false;
     await this.save();
     await fs.rm(file, { force: true });
@@ -433,9 +448,9 @@ class BoxRemote implements Remote {
 
 /** The phone's side. `first`: the desk into an empty folder. `run`: bring in what is new, then write what this phone changed. */
 export class PhoneBox {
-  constructor(private readonly files: Record<BoxPart, BoxFile>) {}
+  constructor(private readonly files: Record<BoxPart, BoxFile>, private readonly patience = PATIENCE) {}
   /** The files as the storage of a desk (null: of none yet), for one run. */
-  remote(ctx: FileContext | null, device = 'phone'): Remote { return new BoxRemote(this.files, ctx, device); }
+  remote(ctx: FileContext | null, device = 'phone'): Remote { return new BoxRemote(this.files, ctx, device, this.patience); }
   async first(folder: string, options?: DownloadOptions): Promise<Result<string>> {
     const done = await downloadDesk(this.remote(null), folder, undefined, options);
     return done.ok ? { ok: true, value: done.value.root } : done;
@@ -457,10 +472,10 @@ interface ComputerState {
   folder: string | null;
   /** The highest notes file known: our own, or a later one of another computer. */
   last: { number: number; tag: string };
-  notes: { stamp: string; number: number; tag: string; key: string; taken: number } | null;
+  notes: { number: number; tag: string; key: string; taken: number } | null;
+  read: SeenStamps;
   /** `size`: of what was written while the storage still showed the old size and time. */
   pictures: { stamp: string; size?: string; versions: Version[] } | null;
-  phoneStamp?: string;
   /** The phone whose changes are on this desk, up to this number. */
   phone: string;
   taken: number;
@@ -472,7 +487,7 @@ interface ComputerState {
   storing: BoxPart | null;
 }
 const COMPUTER = 'computer.json';
-const emptyComputer = (): ComputerState => ({ on: false, folder: null, last: { number: 0, tag: '' }, notes: null, pictures: null, phone: '', taken: 0, takenAt: null, sent: {}, odd: {}, storing: null });
+const emptyComputer = (): ComputerState => ({ on: false, folder: null, last: { number: 0, tag: '' }, notes: null, read: {}, pictures: null, phone: '', taken: 0, takenAt: null, sent: {}, odd: {}, storing: null });
 const keyOf = (files: Files) => hashBytes(Buffer.from(JSON.stringify(Object.entries(files).filter(([rel]) => rel !== 'desk.json').sort(([a], [b]) => a < b ? -1 : 1))));
 /** What goes in the second file: as good as all of a desk's size, and it seldom changes. */
 const isLarge = (rel: string, size: number) => size > 256 * 1024 || PACKED.test(rel) || rel.startsWith('Media/');
@@ -516,6 +531,7 @@ export class ComputerBox {
     afterStep?: (step: string) => void | Promise<void>;
   } = {}) {}
 
+  private get patience(): number { return this.options.patience ?? PATIENCE; }
   private file(name: string): string { return join(folderOf(this.ctx.deskId), name); }
   private state(): Promise<ComputerState> { return readState(this.ctx.deskId, COMPUTER, emptyComputer()); }
   private async save(state: ComputerState, step?: string): Promise<void> {
@@ -542,8 +558,7 @@ export class ComputerBox {
     if (state.storing === part) return false;
     const odd = state.odd[part], now = Date.now();
     if (odd?.stamp !== stamp) state.odd[part] = { stamp, since: now };
-    // A clock that was set back must not make this last for ever.
-    return Math.abs(now - state.odd[part]!.since) < (this.options.patience ?? 60_000);
+    return Math.abs(now - state.odd[part]!.since) < this.patience;
   }
 
   /** The folder with a third file that is empty, so that a phone can choose all three at once. */
@@ -597,7 +612,7 @@ export class ComputerBox {
   /** What the computers last wrote, perhaps another one. */
   private async notes(beside: Beside, state: ComputerState, stamps: Map<string, string>, files: Files, saying: (text: string) => void): Promise<BoxStep | null> {
     const stamp = stamps.get(BOX_NAMES.notes);
-    if (stamp && stamp === state.notes?.stamp) return null;
+    if (state.notes && isSeen(state.read.notes, stamp, this.patience)) return null;
     if (stamp) saying('Looking at the files of phone sync…');
     const index = stamp ? (await this.look(beside, 'notes'))?.index : undefined;
     if (!index || index.number < state.last.number) {
@@ -607,7 +622,8 @@ export class ComputerBox {
       return waits ? 'done' : null;
     }
     const fresh = index.tag !== state.last.tag;
-    state.notes = { stamp: stamp!, number: index.number, tag: index.tag, key: keyOf(index.files), taken: index.taken! };
+    state.read.notes = seenNow(state.read.notes, stamp!, (await beside.stamps())?.get(BOX_NAMES.notes));
+    state.notes = { number: index.number, tag: index.tag, key: keyOf(index.files), taken: index.taken! };
     // Of two with one number, ours stays the last: this one is then written over.
     if (index.number > state.last.number) state.last = { number: index.number, tag: index.tag };
     state.sent = index.taken! > state.taken ? joinSent(state.sent, index.sent ?? {}) : joinSent(index.sent ?? {}, state.sent);
@@ -627,11 +643,11 @@ export class ComputerBox {
       else await this.emptyPhone(beside, state);
       return null;
     }
-    if (stamp === state.phoneStamp) return null;
+    if (isSeen(state.read.phone, stamp, this.patience)) return null;
     const box = await this.look(beside, 'phone');
     // Half written: the phone, or a later run, sees to it.
     if (!box) return null;
-    const { index } = box;
+    const { index } = box, read = seenNow(state.read.phone, stamp, (await beside.stamps())?.get(BOX_NAMES.phone));
     // The phone has seen a later notes file than any that is known here.
     if ((index.notes ?? 0) > state.last.number) state.last = { number: index.notes!, tag: '' };
     if (index.number > state.taken) {
@@ -644,11 +660,11 @@ export class ComputerBox {
         const further = from.filter((v, i): v is Version => v !== null && (i > 0 || all.includes(v)));
         state.sent[rel] = { all: joined(all.filter(v => v !== version), version ? [...further, version] : further), past: joined(past, further).filter(v => v !== version) };
       }
-      state.phoneStamp = stamp;
+      state.read.phone = read;
       await this.save(state, 'box taken');
       return 'again';
     }
-    state.phoneStamp = stamp;
+    state.read.phone = read;
     delete state.odd.phone;
     await this.save(state);
     return null;
@@ -761,7 +777,8 @@ export class ComputerBox {
         state.last = { number, tag };
         const { stamp } = await store('notes', { v: 1, part: 'notes', desk: ctx.deskId, number, tag, files: { ...all }, phone: state.phone, taken: state.taken, takenAt: state.takenAt, sent: state.sent },
           ['desk.json', ...Object.keys(files).filter(rel => !large.has(rel))]);
-        state.notes = { stamp, number, tag, key, taken: state.taken };
+        state.read.notes = { stamp, since: Date.now(), sure: true };
+        state.notes = { number, tag, key, taken: state.taken };
         await this.save(state, 'box noted');
       }
       if (large.size || !stamps.has(BOX_NAMES.pictures)) {

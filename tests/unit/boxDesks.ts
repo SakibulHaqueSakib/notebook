@@ -98,7 +98,7 @@ export function device(name: Device['name'], patience = 0): Device {
     name, ctx, use, box: new ComputerBox(ctx, { patience, afterStep: step }),
     async sync(ask) {
       use();
-      const files = new PhoneBox(phoneFiles(name));
+      const files = new PhoneBox(phoneFiles(name), patience);
       service = new SyncService({ ...ctx, why: 'sync' }, {
         deviceName: name.replace(' ', '-'), manual: true, afterStep: step,
         target: phone ? { kind: 'box' } : { kind: 'folder', path: storage() },

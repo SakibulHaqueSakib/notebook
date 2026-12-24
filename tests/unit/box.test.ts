@@ -330,3 +330,18 @@ test('words of the phone that it did not write further stay beside the note', as
   expect(desk['Thoughts/both.md']).toBe(note('both', 'from a, and more'));
   expect((await conflicts(a)).map(([, words]) => words)).toEqual([note('both', 'from the phone')]);
 });
+
+test('old content under the new time stamp: the new one is still brought in', async () => {
+  await start(three);
+  await fs.copyFile(place('notes'), path.join(dir, 'before.zip'));
+  await type(a, 'Thoughts/here.md', note('here', 'newer'));
+  await a.sync();
+  // The stamp is asked for first: it is the new one, and the content is not.
+  let asked = 0;
+  trouble.old = (part, who) => part === 'notes' && who === 'phone' && ++asked === 2 ? path.join(dir, 'before.zip') : undefined;
+  await phone.sync();
+  expect(asked).toBeGreaterThan(1);
+  expect(await text(phone, 'Thoughts/here.md')).toBe(note('here', 'first'));
+  await phone.sync();
+  expect(await text(phone, 'Thoughts/here.md')).toBe(note('here', 'newer'));
+});
