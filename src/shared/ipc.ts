@@ -211,6 +211,9 @@ export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
   getAgentSetup: nothing,
   undoActivity: z.tuple([id]),
 
+  setUpPhone: nothing,
+  phoneStatus: nothing,
+  removePhone: nothing,
   getSyncState: nothing,
   previewStorage: z.tuple([storageTarget]),
   connectStorage: z.tuple([storageTarget]),

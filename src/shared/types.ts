@@ -618,7 +618,7 @@ export type Theme = 'system' | 'light' | 'dark';
 export type AgentAccess = 'off' | 'read' | 'write';
 
 /** Where the desk syncs to. `path` is a local folder, or a folder inside OneDrive. */
-export type StorageTarget = { kind: 'folder'; path: string } | { kind: 'onedrive'; path: string } | { kind: 'googledrive'; path: string };
+export type StorageTarget = { kind: 'folder'; path: string } | { kind: 'onedrive'; path: string } | { kind: 'googledrive'; path: string } | { kind: 'box'; path?: never };
 
 /** Settings of this computer. Not synced. */
 export interface WorkspaceSettings {
@@ -875,6 +875,9 @@ export interface Desk extends DraftDesk {
   undoActivity(id: string): Promise<Result>;
 
   // Sync
+  setUpPhone(): Promise<Result<{ folder: string }>>;
+  phoneStatus(): Promise<{ on: boolean; folder: string | null; lastFromPhone: string | null }>;
+  removePhone(): Promise<Result>;
   getSyncState(): Promise<SyncState>;
   /**
    * Count what connecting would do; changes nothing. Also works with no desk open.

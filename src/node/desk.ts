@@ -28,6 +28,7 @@ import { currentLegend, readLegend, writeLegend } from './legend';
 import { downloadDesk, SyncService } from './sync';
 import type { OneDriveAccount } from './auth';
 import type { GoogleDriveAuth } from './googledriveAuth';
+import type { PhoneBox } from './box';
 import { FolderRemote } from './remotes/folder';
 import * as extras from './extras';
 import * as fulltext from './fulltext';
@@ -87,10 +88,11 @@ const asShown = (value: unknown) => Array.isArray(value) ? value.join(', ') : ty
 /** `linked`: `path` is inside a draft's folder outside the desk, not inside the desk. */
 interface ActivityRecord extends Activity { before: string | null; after: string | null; renamedFrom?: string; linked?: { draft: string; root: string } }
 
-export function createDesk({ who, oneDrive, googleDrive, onSyncChange, onLifecycle, trash }: {
+export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange, onLifecycle, trash }: {
   who: 'user' | 'agent';
   oneDrive?: OneDriveAccount;
   googleDrive?: GoogleDriveAuth;
+  phoneBox?: PhoneBox;
   onSyncChange?: (active: boolean) => void;
   /** Phone lifecycle hooks for automatic sync (resume, leave, network back). */
   onLifecycle?: (triggers: { resume(): Promise<void>; leave(): Promise<void>; online(): Promise<void> }) => void;
@@ -150,6 +152,7 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange, onLifecyc
       sync?.stop();
       syncKey = key;
       const service = new SyncService(ctx && { ...ctx, why: 'sync' }, {
+        phoneFiles: phoneBox && (() => phoneBox.remote(ctx, settings.deviceName)),
         deviceName: settings.deviceName, manual: settings.syncMode === 'manual', target: settings.storage, lastSyncAt,
         onChange: state => {
           if (state.status === 'syncing') activeSyncs.add(service);
@@ -1124,6 +1127,9 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange, onLifecyc
         r.undone = true; await atomicWrite(activityFile(ctx),Buffer.from(entries.map(e=>JSON.stringify(e)).join('\n')+'\n')); return ok(null);
       });
     },
+    async setUpPhone() { return unavailable(); },
+    async phoneStatus() { return { on: false, folder: null, lastFromPhone: null }; },
+    async removePhone() { return unavailable(); },
     async getSyncState() {
       const state = await (await syncService()).getSyncState();
       return downloadProgress ? { ...state, status: 'syncing', progress: downloadProgress } : state;
@@ -1256,9 +1262,9 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange, onLifecyc
     downloadProgress = { completed: 0, total: 0, text: 'Looking at the storage…' };
     notify();
     try {
-      const root=resolve(folder), remoteRoot=resolve(target.path);
+      const root=resolve(folder), remoteRoot=resolve(target.path ?? folder);
       if(target.kind==='folder' && (root===remoteRoot || root.startsWith(remoteRoot+sep) || remoteRoot.startsWith(root+sep))) return fail('invalid','Choose separate folders.');
-      const remote=target.kind==='onedrive' ? oneDrive!.remote(target.path) : target.kind==='googledrive' ? googleDrive!.remote(target.path) : new FolderRemote(remoteRoot);
+      const remote=target.kind==='box' ? phoneBox!.remote(null) : target.kind==='onedrive' ? oneDrive!.remote(target.path) : target.kind==='googledrive' ? googleDrive!.remote(target.path) : new FolderRemote(remoteRoot);
       const expected = await desk.getSettings();
       const downloaded = await downloadDesk(remote, root, undefined, {
         signal: controller.signal,

@@ -345,6 +345,7 @@ export interface SyncOptions {
    * desk's version keeps the name. Says, once both sides are known, which version of a file is the older one.
    */
   agreed?: (local: Snapshot, remote: Snapshot) => Promise<Record<string, Version>>;
+  phoneFiles?: () => Remote;
   target?: StorageTarget | null;
   /** From the service before this one, when only a setting changed. */
   lastSyncAt?: string | null;
@@ -353,8 +354,8 @@ export interface SyncOptions {
   onProgress?: (completed: number, total: number, phase: 'scan' | 'apply') => void;
   /** Optional provider factory for OneDrive or tests. */
   remote?: (target: StorageTarget) => Remote;
-  oneDrive?: (target: StorageTarget) => Remote;
-  googleDrive?: (target: StorageTarget) => Remote;
+  oneDrive?: (target: Exclude<StorageTarget, { kind: 'box' }>) => Remote;
+  googleDrive?: (target: Exclude<StorageTarget, { kind: 'box' }>) => Remote;
   /** For copies.ts: record what is about to be written, so that a stop part way can be finished. */
   beforeCopyWrite?: (rel: string, file: RemoteFile) => Promise<void>;
   afterCopyWrite?: () => Promise<void>;
@@ -387,6 +388,10 @@ export class SyncService {
     this.options.onChange?.(this.state);
   }
   private remote(target: StorageTarget): Remote {
+    if (target.kind === 'box') {
+      if (!this.options.phoneFiles) throw new Error('Choose the three files again.');
+      return this.options.phoneFiles();
+    }
     if (this.options.remote) return this.options.remote(target);
     if (target.kind === 'googledrive') {
       if (!this.options.googleDrive) throw new Error('Google Drive is not available');

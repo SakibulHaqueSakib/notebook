@@ -500,6 +500,7 @@ export function createFakeDesk({ empty = false, noCloud = false, removals = fals
   let downloadedSoFar = 0;
 
   // ----- sync, import -----
+  let phoneFolder: string | null = null;
   const syncState = (): SyncState => ({
     status: downloadProgress ? 'syncing' : pendingRemovals ? 'needsApproval' : settings.storage ? 'idle' : 'off',
     lastSyncAt,
@@ -858,6 +859,13 @@ export function createFakeDesk({ empty = false, noCloud = false, removals = fals
       return changed(null);
     },
 
+    setUpPhone: async () => {
+      if (!settings.storage) return fail('notAllowed', 'Connect storage first.');
+      phoneFolder = 'Notebook phone';
+      return changed({ folder: phoneFolder });
+    },
+    phoneStatus: async () => ({ on: phoneFolder !== null, folder: phoneFolder, lastFromPhone: phoneFolder && lastSyncAt }),
+    removePhone: async () => { phoneFolder = null; return changed(null); },
     getSyncState: async () => syncState(),
     previewStorage: async () =>
       ok(settings.folder
