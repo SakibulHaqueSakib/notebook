@@ -485,6 +485,11 @@ li:last-child > .draft-row {
   flex: 1;
   flex-direction: column;
   min-height: 0;
+  /* In a small window a message above the text must not push the text away. */
+  overflow: auto;
+}
+.draft-file-edit > * {
+  flex-shrink: 0;
 }
 .draft-file-edit > .conflict-box,
 .draft-file-edit > [role='alert'] {
@@ -498,9 +503,10 @@ li:last-child > .draft-row {
   border-bottom: 1px solid var(--border-subtle);
 }
 /* The ring needs room of its own: the text and its scroll bar would cover it. */
-.draft-file-text {
-  flex: 1;
-  min-height: 0;
+.draft-file-edit > .draft-file-text {
+  flex: 1 0 0;
+  height: 0;
+  min-height: 140px;
   padding: 2px;
 }
 .draft-file-text:focus-within {

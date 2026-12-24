@@ -282,7 +282,11 @@ test('change a file in the app: nothing typed is lost, and nothing of another pr
     expect(readFileSync(file, 'utf8')).toBe(theirs);
     await expect(editor).toContainText('New words.');
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(900, 600));
-    await expect(editor).toBeInViewport();
+    // On macOS the letters are larger and there is less room: it may have to be scrolled to, but it is there.
+    const text = page.locator('.draft-file-text');
+    await text.scrollIntoViewIfNeeded();
+    await expect(text).toBeInViewport();
+    expect((await text.boundingBox())!.height).toBeGreaterThan(100);
     for (const theme of ['light', 'dark'] as const) {
       await page.evaluate((t) => window.desk!.updateSettings({ theme: t }), theme);
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);

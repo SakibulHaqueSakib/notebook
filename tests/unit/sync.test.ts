@@ -591,6 +591,7 @@ test('a change made elsewhere while a slower file still travels is seen by the n
   remote.replace = async (rel, contents, expected) => {
     if (rel !== 'b.md') return replace(rel, contents, expected);
     // Long after a.md has arrived, the other computer changes it.
+    await vi.waitFor(async () => expect(await fs.readFile(path.join(remoteRoot, 'a.md'), 'utf8')).toBe('two'), 20_000);
     await new Promise(resolve => setTimeout(resolve, 100));
     await fs.writeFile(path.join(remoteRoot, 'a.md'), 'from the other computer');
     return replace(rel, contents, expected);
