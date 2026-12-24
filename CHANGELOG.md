@@ -10,7 +10,12 @@ All notable changes to Notebook are listed here.
 - **OneDrive sync on Android** (when built with `VITE_NOTEBOOK_ONEDRIVE_CLIENT_ID`): PKCE sign-in without MSAL (survives Android stopping the app while the browser is open), working with both university/work (OneDrive for Business) and personal accounts using `Files.ReadWrite` only.
 - **Phone first run → Open your synced desk**: automatically finds OneDrive folders holding a `desk.json` and offers them first, previews note count and total size before downloading, and downloads with progress, cancel, and resume from where it stopped.
 - **Phone Settings → Sync**: sync state, **Sync now**, **Automatic** or **Only when I press Sync**, **Sign out**, and **Check every file**. Automatic mode syncs when you open or return to the app, shortly after changes, and when you leave it (never on a background timer; quiet when offline and retries when back online). A phone with an existing desk from a copy connects cleanly when the desk ID matches and never mixes two different desks.
+- **Phone sync without a sign-in**: for universities that allow no app of ours in OneDrive. A computer keeps three files beside your desk's storage, the phone reads and writes them through the cloud's own app. Changes, renames and removals go both ways, with any number of computers and one phone. Works with a synced folder, OneDrive and Google Drive.
 - **Thumb-friendly conflicts and removal approvals** on narrow screens, in light, dark, and all three looks.
+
+### Fixed
+
+- If Notebook was stopped in the middle of a sync and you wrote on in a note that had just been sent, the next sync no longer makes a conflict of your own words.
 
 ### Changed
 

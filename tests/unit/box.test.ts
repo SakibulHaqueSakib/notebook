@@ -285,3 +285,18 @@ test('one conflict copy of the same words is enough, and none of the words that 
   await same();
   expect((await conflicts(phone)).map(([rel]) => rel)).toEqual([copy('a', 'aaaaaa')]);
 });
+
+test('a file with a part of another writing in its middle is not brought in', async () => {
+  await start(three);
+  await type(a, 'Thoughts/here.md', note('here', 'newer'));
+  await a.sync();
+  const whole = await fs.readFile(place('notes')), mixed = Buffer.from(whole);
+  const at = mixed.indexOf('desk/Thoughts/here.md') + 'desk/Thoughts/here.md'.length;
+  mixed[at + 20]! ^= 255;
+  await fs.writeFile(place('notes'), mixed);
+  await phone.sync();
+  expect(await text(phone, 'Thoughts/here.md')).toBe(note('here', 'first'));
+  await fs.writeFile(place('notes'), whole);
+  await phone.sync();
+  expect(await text(phone, 'Thoughts/here.md')).toBe(note('here', 'newer'));
+});
