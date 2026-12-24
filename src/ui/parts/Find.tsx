@@ -269,7 +269,7 @@ export function reveal({ startContainer, startOffset, endContainer, endOffset }:
  * `null` when there is none. `gap`: the nodes are lines of their own. `from`: where to start when
  * nothing was picked.
  */
-export function useFindShown(find: Finder, root: RefObject<HTMLElement | null>, text: unknown, { gap = '', from }: { gap?: string; from?: () => Node | null | undefined } = {}): Matches {
+export function useFindShown(find: Finder, root: RefObject<HTMLElement | null>, text: string | null, { gap = '', from }: { gap?: string; from?: () => Node | null | undefined } = {}): Matches {
   const [found, setFound] = useState<{ ranges: StaticRange[]; at: number }>({ ranges: [], at: -1 });
   const sought = useRef(find.seek);
   const begin = useRef(from);

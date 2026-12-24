@@ -179,8 +179,9 @@
   --find-bg: #ffe28f;
   --find-now-bg: #f08c28;
   --find-now-text: #1c1a17;
-  --find-bg-paper: #ffc42e73;
-  --find-now-bg-paper: #f06a0099;
+  --find-bg-paper: #ffc42e4d;
+  --find-now-bg-paper: #f060001f;
+  --find-now-line-paper: #c24a00;
 }
 
 /* Dark Theme — Warm Charcoal & Lamp-Lit Ink */

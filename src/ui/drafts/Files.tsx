@@ -66,7 +66,7 @@ export function Files({
 
   const root = useRef<HTMLDivElement>(null);
   const find = useFind(root, { on: !!text });
-  const matches = useFindShown(find, list, text && !open ? text : null, { gap: '\n', from: () => list.current?.children[lineInView(list.current) - 1] });
+  const matches = useFindShown(find, list, text && !open ? `${file}\n${text.text}` : null, { gap: '\n', from: () => list.current?.children[lineInView(list.current) - 1] });
   const textFiles = useMemo(() => (kept === null ? page.files.filter((f) => f.text).map((f) => f.file) : files), [kept, page.files, files]);
   const all = useAllFiles({ id, files: textFiles, kept, find, onOpen });
 

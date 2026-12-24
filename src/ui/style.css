@@ -638,6 +638,7 @@ a:hover {
   flex: 1;
   overflow-y: auto;
   padding: var(--space-5) var(--space-6) var(--space-8);
+  --find-top: calc(-1 * var(--space-5));
 }
 
 .content-wrap {
@@ -2215,6 +2216,7 @@ html:not(.phone) .paper-row-actions > .btn:first-of-type {
   flex: 1;
   overflow-y: auto;
   padding: var(--space-5) var(--space-6) var(--space-8);
+  --find-top: calc(-1 * var(--space-5));
 }
 
 .editor-inner {
@@ -2867,6 +2869,7 @@ dialog.modal-dialog::backdrop {
 
   .screen-scroll {
     padding: var(--space-4) var(--space-4) var(--space-6);
+    --find-top: calc(-1 * var(--space-4));
   }
 
   .today-grid {
@@ -2909,6 +2912,7 @@ dialog.modal-dialog::backdrop {
 
   .editor-pane {
     padding: var(--space-4);
+    --find-top: calc(-1 * var(--space-4));
   }
 
   .board-wrap {
@@ -3997,8 +4001,9 @@ html[data-resizing='row'] * {
   padding-block: 2px;
 }
 .find-row .input {
-  flex: 0 1 240px;
+  flex: 1 1 110px;
   min-width: 110px;
+  max-width: 280px;
   height: 28px;
 }
 .find-count {
@@ -4067,14 +4072,16 @@ html[data-resizing='row'] * {
 .editor-box > .find-bar {
   position: sticky;
   z-index: 5;
-  top: 0;
+  top: var(--find-top, 0);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
 }
 .editor-read:focus {
   outline: none;
 }
+/* `--find-top`: over the empty edge of what scrolls. */
 .cm-editor .cm-panels-top {
+  top: var(--find-top, 0) !important;
   border: 0;
   background: none;
 }
@@ -4086,6 +4093,7 @@ html[data-resizing='row'] * {
 ::highlight(find-now) {
   background-color: var(--find-now-bg);
   color: var(--find-now-text);
+  text-decoration: underline 3px var(--find-now-line, transparent);
 }
 .cm-editor .cm-searchMatch {
   background: var(--find-bg) !important;

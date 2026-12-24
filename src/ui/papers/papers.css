@@ -157,6 +157,7 @@ button.side-row-title:hover { color: var(--accent); text-decoration: underline; 
 }
 .paper-notes-section:has(> .splitter) .paper-notes-body .editor-box {
   display: flex;
+  --find-top: 0;
   flex: 1;
   flex-direction: column;
   min-height: 0;

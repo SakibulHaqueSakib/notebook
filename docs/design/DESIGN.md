@@ -75,6 +75,8 @@ Every screen and action is reachable without a pointer.
 | Shortcut | Scope | Action |
 |---|---|---|
 | `Ctrl+K` (`Cmd+K`) | Global | Open Search & Commands palette (`<dialog>`) |
+| `Ctrl+F` (`Cmd+F`) | File, PDF, note | Open the find bar; again, or where there is no text to find in: Search & Commands |
+| `Enter`, `F3` · `Shift+Enter`, `Shift+F3` · `Esc` | Find bar | Next match · previous match · close, the cursor stays at the match |
 | `Ctrl+N` (`Cmd+N`) | Global | Open Quick add (`<dialog>`) |
 | `Ctrl+1` … `Ctrl+7` | Global | Switch screen: Today, Tasks, Papers, Work, Meetings, Thoughts, AI log |
 | `Ctrl+,` | Global | Open Settings |
