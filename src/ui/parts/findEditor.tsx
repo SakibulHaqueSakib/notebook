@@ -1,5 +1,5 @@
 /** The find bar in a CodeMirror editor: our bar, its search. */
-import { closeSearchPanel, findNext, findPrevious, getSearchQuery, openSearchPanel, replaceAll, replaceNext, search, searchPanelOpen, SearchQuery, setSearchQuery } from '@codemirror/search';
+import { closeSearchPanel, getSearchQuery, openSearchPanel, replaceAll, search, searchPanelOpen, SearchQuery, setSearchQuery } from '@codemirror/search';
 import type { EditorState } from '@codemirror/state';
 import { EditorView, ViewPlugin } from '@codemirror/view';
 import { whole } from '../../core/find';
@@ -34,8 +34,19 @@ function makeSearch(find: Finder, setMatches: (matches: Matches) => void) {
     setMatches({ count: looked.from.length, at: at >= 0 && looked.to[at] === main.to ? at : -1 });
   };
 
+  // CodeMirror's backwards command includes overlaps. Follow the same cursor as Replace all.
+  const move = (by: 1 | -1, initial = false) => {
+    if (!view || !looked?.from.length) return;
+    const { from, to } = looked;
+    const main = view.state.selection.main;
+    const next = by > 0 ? from.findIndex((pos) => pos >= (initial ? main.from : main.to)) : to.findLastIndex((pos) => pos <= main.from);
+    const at = next >= 0 ? next : by > 0 ? 0 : from.length - 1;
+    const anchor = from[at]!;
+    view.dispatch({ selection: { anchor, head: to[at]! }, effects: EditorView.scrollIntoView(anchor, MARGIN), userEvent: 'select.search' });
+  };
+
   const surface = {
-    step: (by: 1 | -1) => void (view && (by > 0 ? findNext : findPrevious)(view)),
+    step: (by: 1 | -1) => move(by),
     home: () => view?.focus(),
   };
 
@@ -55,13 +66,7 @@ function makeSearch(find: Finder, setMatches: (matches: Matches) => void) {
     if (!old.test || old.search !== words || old.caseSensitive !== capitals || old.replace !== now.instead) view.dispatch({ effects: setSearchQuery.of(query) });
     if (sought !== now.seek) {
       sought = now.seek;
-      // The first one from the cursor on, else from the top.
-      let next = query.valid ? query.getCursor(view.state, view.state.selection.main.from).next() : null;
-      if (next?.done) next = query.getCursor(view.state).next();
-      if (next && !next.done) {
-        const { from: anchor, to: head } = next.value;
-        view.dispatch({ selection: { anchor, head }, effects: EditorView.scrollIntoView(anchor, MARGIN), userEvent: 'select.search' });
-      }
+      move(1, true);
     }
     now.focus();
   };
@@ -89,7 +94,15 @@ function makeSearch(find: Finder, setMatches: (matches: Matches) => void) {
       tell();
     },
     replace: {
-      one: () => void (view && replaceNext(view)),
+      one: () => {
+        if (!view || !looked || view.state.readOnly) return;
+        const { from, to } = view.state.selection.main;
+        const at = looked.from.indexOf(from);
+        if (at >= 0 && looked.to[at] === to) {
+          view.dispatch({ changes: { from, to, insert: now.instead }, selection: { anchor: from + now.instead.length }, userEvent: 'input.replace' });
+        }
+        move(1);
+      },
       all: () => {
         const before = looked?.from.length ?? 0;
         if (!view || !replaceAll(view)) return;

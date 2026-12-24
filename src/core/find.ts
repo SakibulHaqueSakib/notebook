@@ -53,13 +53,24 @@ function placesIn({ text, from, to }: Folded, words: string): Found[] {
  * CodeMirror's Replace leaves those, so they are neither counted nor marked.
  */
 export const whole = (match: string, after: string, words: string, capitals: boolean): boolean =>
-  !/^\p{M}/u.test(after) && plain(match, capitals) === plain(words, capitals);
+  !/^\p{M}/u.test(match) && !/^\p{M}/u.test(after) && plain(match, capitals) === plain(words, capitals);
 
 /** In order, none over another. */
 export function findAll(text: string, words: string, capitals: boolean): Found[] {
   const folded = fold(text, capitals);
-  const found = placesIn(folded, plain(words, capitals));
-  return folded.from ? found.filter(({ from, to }) => whole(text.slice(from, to), text.slice(to, to + 2), words, capitals)) : found;
+  const wanted = plain(words, capitals);
+  if (!folded.from || !folded.to || !wanted) return placesIn(folded, wanted);
+  const found: Found[] = [];
+  for (let at = 0; (at = folded.text.indexOf(wanted, at)) >= 0;) {
+    const from = folded.from[at]!;
+    const to = folded.to[at + wanted.length - 1]!;
+    // A rejected part of a ligature must not consume the next whole match.
+    if (whole(text.slice(from, to), text.slice(to, to + 2), words, capitals)) {
+      found.push({ from, to });
+      at += wanted.length;
+    } else at++;
+  }
+  return found;
 }
 
 /** A piece of a line, as pdf.js gives it. */

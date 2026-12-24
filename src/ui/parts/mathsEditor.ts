@@ -35,10 +35,16 @@ const spansIn = (state: EditorState) =>
 
 function value(state: EditorState, spans: Maths[], focused: boolean, finding = false): Value {
   const { doc, selection } = state;
-  const lines = foundLines(state);
+  const lines = spans.length ? foundLines(state) : new Set<number>();
+  const hasMatch = (from: number, to: number) => {
+    if (!lines.size) return false;
+    const end = doc.lineAt(to).number;
+    for (let n = doc.lineAt(from).number; n <= end; n++) if (lines.has(n)) return true;
+    return false;
+  };
   const editing = ({ from, to }: Maths) =>
     ((focused || finding) && selection.ranges.some((r) => r.from <= doc.lineAt(to).to && r.to >= doc.lineAt(from).from)) ||
-    [...lines].some((n) => n >= doc.lineAt(from).number && n <= doc.lineAt(to).number);
+    hasMatch(from, to);
   const found: Range<Decoration>[] = spans
     .filter((m) => !editing(m))
     .map((m) => Decoration.replace({ widget: new Drawn(m) }).range(m.from, m.to));
@@ -71,7 +77,8 @@ export function foundLines(state: EditorState, from = 0, to = state.doc.length):
   if (!searchPanelOpen(state) || !query.valid) return lines;
   const cursor = query.getCursor(state, from, to);
   for (let next = cursor.next(); !next.done; next = cursor.next()) {
-    for (let n = state.doc.lineAt(next.value.from).number; n <= state.doc.lineAt(next.value.to).number; n++) lines.add(n);
+    // The bar takes only a single line.
+    lines.add(state.doc.lineAt(next.value.from).number);
   }
   return lines;
 }

@@ -23,6 +23,8 @@ test('only whole letters: no part of é or ﬁ, as Replace changes only those', 
   expect(words('café cafe\u0301 cafe', 'cafe')).toEqual(['cafe']);
   expect(words('ﬁt fit', 'f')).toEqual(['f']);
   expect(words('İstanbul istanbul', 'i')).toEqual(['i']);
+  expect(words('cafe\u0301', '\u0301')).toEqual([]);
+  expect(words('ﬁii', 'ii')).toEqual(['ii']);
   expect(words('中文的中文', '中文')).toEqual(['中文', '中文']);
   expect(whole('ﬁ', '', 'FI', false)).toBe(true);
   expect(whole('e', '\u0301', 'e', false)).toBe(false);

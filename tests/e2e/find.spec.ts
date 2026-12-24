@@ -240,6 +240,23 @@ test('Replace changes only what is marked: signs, capitals, accents, line ends, 
   await says('Not found');
   expect((await lines())[3]).toBe('Café, cafe\u0301 and tea; ﬁt.');
 
+  // Going backwards must select the same non-overlapping matches as Replace all.
+  await words().fill('中文');
+  await says(/of 2$/);
+  await instead.fill('aaaaa');
+  await all.click();
+  await words().fill('aaa');
+  await says('1 of 2');
+  await words().press('Shift+Enter');
+  await says('2 of 2');
+  await instead.fill('!');
+  await instead.press('Enter');
+  expect((await lines())[4]).toBe('aaaaa的!aa');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('ControlOrMeta+z');
+  await page.keyboard.press('ControlOrMeta+z');
+  await page.keyboard.press('ControlOrMeta+f');
+
   // Without capitals, with the word in what replaces it; back in one step.
   await words().fill('sample');
   await says(/^5 found|of 5$/);
@@ -345,7 +362,6 @@ test('a PDF of 200 pages, full screen and in its own window', async () => {
   await expect.poll(() => marked('find-now')).toEqual(['long measure-ment of']);
   await inSight('.pdf-pages');
   await shots('pdf');
-
   await words().fill('marker');
   await says('4 of 4');
   await page.keyboard.press('Enter');
@@ -404,7 +420,7 @@ test('a note: writing and reading', async () => {
   await shots('note');
   await bar().getByRole('textbox', { name: 'Replace with' }).fill('last probe');
   await bar().getByRole('button', { name: 'Replace all' }).click();
-  await expect.poll(() => page.evaluate(async () => (await window.desk!.listMeetings())[0]?.body)).toContain('The last probe.');
+  await expect.poll(() => page.evaluate(async () => (await window.desk!.listMeetings()).find((m) => m.title === 'Lab hour')?.body)).toContain('The last probe.');
 
   await page.getByRole('button', { name: 'Read', exact: true }).click();
   await words().fill('sensor');
@@ -455,4 +471,21 @@ test('where there is nothing to find in, it is the search of the app', async () 
   await page.keyboard.press('Enter');
   await expect(page.locator('.draft-lines')).toContainText('An introduction.');
   await expect(page.getByRole('combobox', { name: 'File', exact: true })).toHaveValue('chapters/intro.tex');
+});
+
+test('typing in a large note with thousands of matches and formulae', async () => {
+  await page.evaluate((body) => window.desk!.addMeeting({ title: 'Large example', body }), BIG + '$glass$.\n\n'.repeat(100));
+  await goTo('Meetings');
+  await page.getByRole('button', { name: /^Large example/ }).click();
+  await page.locator('.cm-content').focus();
+  await page.keyboard.press('ControlOrMeta+Home');
+  await page.keyboard.press('ControlOrMeta+f');
+  const start = Date.now();
+  await words().fill('glass');
+  await says('1 of 21,100');
+  const found = Date.now();
+  await page.locator('.cm-content').focus();
+  await page.keyboard.type('x');
+  await says('21,099 found');
+  console.log('Large note, find and type (ms)', found - start, Date.now() - found);
 });
