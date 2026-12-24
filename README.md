@@ -1,30 +1,35 @@
 # Notebook
 
-Tasks, work, meetings, thoughts, papers and AI activity for researchers, on one calm screen.
-Not for sale; it may become open source later.
+Tasks, work, meetings, thoughts, papers and drafts for researchers, on one calm screen. Your notes are plain
+Markdown files in a folder of your own; everything works offline.
 
-How to use it: `docs/guide/`. AI agents: `docs/agents.md`. Decisions: `docs/PLAN.md`.
+![Today: what to do now, papers, work and what AI did](docs/guide/img/today.png)
 
-## Install (Linux)
+- **Papers**: highlights, comments and pictures from your Zotero, next to your own notes. Planned, Reading or Read in one click, and a graph of papers and tags.
+- **Tasks** from every note in one list, with links to the files and code they are about.
+- **Drafts**: your LaTeX files and PDF, with edits and notes taken straight from the text or from comments in the PDF.
+- **Pictures, clips and files** pasted into any note.
+- **Sync** through a folder you already have (OneDrive, Dropbox, Nextcloud, a network drive), or by hand with one ZIP file. When two computers change the same note, both versions are kept.
+- **AI agents** (Claude, Codex, Gemini and others) can read or help with your desk, only if you allow it. It is off at first.
 
-**Ubuntu and Debian: use the `.deb`.**
+**Status:** an early version (0.x), as it is. Keep a backup: **Settings → Save a copy**.
 
-```sh
-sudo apt install ./notebook-<version>-amd64.deb
-```
+[Getting started](docs/guide/start.md) · [Daily use](docs/guide/daily-use.md) · [Sync and safety](docs/guide/sync-and-safety.md) · [Privacy](docs/guide/privacy.md) · [AI agents](docs/agents.md) · [What changed](CHANGELOG.md)
 
-Installing a newer version over an older one keeps your notes and settings. So does removing the app.
+## Install
 
-The **AppImage** is for systems that let ordinary programs build a sandbox. Ubuntu 23.10 and later
-do not: there the AppImage says so and stops. It never switches the sandbox off to get by.
-`notebook-….AppImage mcp` and `--help` still work.
+Download from [Releases](https://github.com/SakibulHaqueSakib/notebook/releases). The installers are not signed with a
+paid certificate, so Windows and macOS warn the first time; the release page says what to click.
 
-**Windows**: build the installer on Windows (`npm run dist`). It is tested in a virtual machine
-(`scripts/windows-vm.sh start`, then `scripts/windows-vm.sh test`; needs docker and `/dev/kvm`).
+| | File | |
+|---|---|---|
+| **Windows** (tested on 11) | `notebook-<version>-x64.exe` | For your account only, no administrator needed. |
+| **Ubuntu, Debian** | `notebook-<version>-amd64.deb` | `sudo apt install ./notebook-<version>-amd64.deb` |
+| **Other Linux** | `notebook-<version>-x86_64.AppImage` | Needs a system that lets ordinary programs build a sandbox. Ubuntu 23.10 and later do not: use the `.deb`. |
+| **macOS** | `-arm64.dmg` (Apple chip), `-x64.dmg` (Intel) | |
+| **Android** 11 or later | `notebook-<version>.apk` | Shows and edits your desk. Does not sync by itself yet: carry changes with **Save a copy**. |
 
-**macOS**: built and tested on GitHub's Macs: push to the branch `mac`.
-
-Neither is signed with a developer certificate.
+Installing a newer version keeps your notes and settings. So does removing the app.
 
 ## Set up Zotero
 
@@ -44,9 +49,9 @@ Worth knowing:
 - **Full papers for AI** use Docling, not Zotero: **Settings → Full paper reading** installs it.
 - Obsidian and its Zotero plugins are not needed. Notes they made come in with **Bring in an Obsidian vault**.
 
-## Build
+## Build it yourself
 
-Node 22.12 or later.
+Node 22.12 or later. How the project works: `AGENTS.md`; its decisions: `docs/PLAN.md`.
 
 ```sh
 npm ci
@@ -54,6 +59,8 @@ npm ci
 npm run e2e         # the app itself, under xvfb
 npm run dist        # licence file, then installers in release/
 npm run test:deb    # after dist, needs docker: install, run, upgrade, remove on Ubuntu 24.04
+npm run android:test                # the phone app in an emulator (android/README.md)
+scripts/windows-vm.sh start, test   # Windows in a virtual machine; needs docker and /dev/kvm
 ```
 
 ## Change the name
@@ -77,7 +84,7 @@ The source is `build/icon.svg`. After changing it, `npm run icons` redraws every
 
 ## Licences
 
-`LICENSE`: all rights reserved. `THIRD-PARTY-LICENSES.txt` is written by `npm run licenses` and
+`LICENSE`: all rights reserved, for now: you can read the code here, but not reuse it. `THIRD-PARTY-LICENSES.txt` is written by `npm run licenses` and
 installed with the app, next to Chromium's own `LICENSES.chromium.html`.
 
 ## Before a release
