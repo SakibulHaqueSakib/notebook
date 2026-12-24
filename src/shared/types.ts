@@ -618,7 +618,9 @@ export type Theme = 'system' | 'light' | 'dark';
 export type AgentAccess = 'off' | 'read' | 'write';
 
 /** Where the desk syncs to. `path` is a local folder, or a folder inside OneDrive. */
-export type StorageTarget = { kind: 'folder'; path: string } | { kind: 'onedrive'; path: string } | { kind: 'googledrive'; path: string };
+export type StorageTarget = { kind: 'folder'; path: string } | { kind: 'onedrive'; path: string } | { kind: 'googledrive'; path: string }
+  /** On a phone: three files, chosen once, in the cloud folder that a computer made (box.ts). */
+  | { kind: 'box' };
 
 /** Settings of this computer. Not synced. */
 export interface WorkspaceSettings {
@@ -907,6 +909,12 @@ export interface Desk extends DraftDesk {
   bringCopy(file: string, folder: string | null): Promise<Result>;
   syncNow(): Promise<Result<SyncState>>;
   checkEveryFile(): Promise<Result<SyncState>>;
+  /** On a computer: make the folder with the three files for a phone, beside the desk's storage. */
+  setUpPhone(): Promise<Result<{ folder: string }>>;
+  /** `lastFromPhone`: when a computer last took in what the phone changed. */
+  phoneStatus(): Promise<{ on: boolean; folder: string | null; lastFromPhone: IsoDateTime | null }>;
+  /** Remove those files from the storage. The desks stay as they are. */
+  removePhone(): Promise<Result>;
   /** Go ahead with the removals a run stopped on. */
   approveRemovals(runId: string): Promise<Result<SyncState>>;
   listConflicts(): Promise<SyncConflict[]>;

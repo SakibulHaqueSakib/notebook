@@ -190,7 +190,7 @@ function Steps({ settings, zoteroFolder }: { settings: WorkspaceSettings; zotero
             <div className="firstrun-or-actions">
               {settings.storage ? (
                 <p>
-                  Connected: <span className="mono">{settings.storage.path}</span>
+                  Connected: <span className="mono">{'path' in settings.storage ? settings.storage.path : 'three files'}</span>
                 </p>
               ) : (
                 <StoragePicker settings={settings} mode="connect" onDone={next} />

@@ -439,7 +439,7 @@ export function StoragePicker({
   return (
     <div className="storage-picker">
       {problem && <ErrorLine>{problem}</ErrorLine>}
-      {other && <OtherDesk key={other.path} target={other} onDone={() => { setOther(null); setProblem(''); onDone?.(); }} />}
+      {other && <OtherDesk key={'path' in other ? other.path : other.kind} target={other} onDone={() => { setOther(null); setProblem(''); onDone?.(); }} />}
       {found ? (
         <div className="import-preview">
           <strong className={found.target.kind === 'folder' ? 'mono storage-preview-name' : 'storage-preview-name'}>

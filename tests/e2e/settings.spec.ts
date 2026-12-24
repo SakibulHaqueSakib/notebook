@@ -105,7 +105,7 @@ test('storage shows counts first; vault import shows a preview, then a report', 
   await expect(page.getByText('3 files to send, 5 to get, 1 different')).toBeVisible();
   expect((await settings()).storage).toBeNull();
   await button('Connect').click();
-  await expect.poll(async () => (await settings()).storage?.path).toBe(join(folder, 'picked'));
+  await expect.poll(async () => (await settings()).storage).toEqual({ kind: 'folder', path: join(folder, 'picked') });
 
   await button('Choose the vault folder').click();
   await expect(page.getByText('Will be brought in')).toBeVisible();

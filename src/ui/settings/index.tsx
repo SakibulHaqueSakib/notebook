@@ -50,7 +50,7 @@ function Storage({ settings, sync }: { settings: WorkspaceSettings; sync: SyncSt
   const syncMode = settings.syncMode ?? 'automatic';
   const cloudAvailable = !!(settings.oneDriveAvailable || settings.googleDriveAvailable);
   const phoneSync = !onPhone || cloudAvailable || !!storage;
-  const storageLabel = storage?.kind === 'folder' ? 'Synced folder' : storage?.kind === 'googledrive' ? 'Google Drive' : 'OneDrive';
+  const storageLabel = storage?.kind === 'folder' ? 'Synced folder' : storage?.kind === 'googledrive' ? 'Google Drive' : storage?.kind === 'box' ? 'Phone sync' : 'OneDrive';
   return (
     <Section
       icon="refresh"
@@ -62,7 +62,7 @@ function Storage({ settings, sync }: { settings: WorkspaceSettings; sync: SyncSt
           label={storageLabel}
           help={
             <>
-              <span className="mono">{storage.path}</span> · {syncWords(sync)}
+              <span className="mono">{'path' in storage ? storage.path : 'Three files'}</span> · {syncWords(sync)}
             </>
           }
         >
