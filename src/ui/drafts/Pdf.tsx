@@ -37,10 +37,14 @@ export function Pdf({
   const latex = useRef(onLatex);
   useEffect(() => { latex.current = onLatex; });
   const find = useCallback(async ({ page, x, y, word }: PdfSpot) => {
-    const found = await desk.findDraftLine(id, file, page, x, y);
+    // A build can finish while the old pages are still on screen.
+    if (!loaded?.data) return false;
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', loaded.data.slice()));
+    const displayed = Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('');
+    const found = await desk.findDraftLine(id, file, page, x, y, displayed);
     if (report(found)) latex.current?.(found.value, word);
     return found.ok;
-  }, [desk, id, file]);
+  }, [desk, id, file, loaded]);
 
   useEffect(() => {
     let alive = true;

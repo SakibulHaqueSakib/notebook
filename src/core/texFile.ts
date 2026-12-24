@@ -59,7 +59,8 @@ export function findWord(lines: string[], line: number, { word, before, after }:
     if (away > 2 || !(half ? token.text.startsWith(wanted) : token.text === wanted)) continue;
     // Commands stand between the words, so a neighbour may be a few further.
     const near = (words: string[], from: number, to: number) => words.filter(w => tokens.slice(Math.max(0, from), to).some(t => t.text === plain(w))).length;
-    const rank = 10 * (near(before, at - 5, at) + near(after, at + 1, at + 6)) - away;
+    const adjacent = Number(!!before.length && tokens[at - 1]?.text === before.at(-1)) + Number(!!after.length && tokens[at + 1]?.text === after[0]);
+    const rank = 10 * (near(before, at - 5, at) + near(after, at + 1, at + 6)) + 3 * adjacent - away;
     if (!best || rank > best.rank) best = { token, rank };
   }
   return best ? { line: best.token.line, from: best.token.from, to: best.token.to } : null;

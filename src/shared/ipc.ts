@@ -251,7 +251,7 @@ export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
   makeDraftPdf: z.tuple([id]),
   cancelDraftPdf: z.tuple([id]),
   getDraftPdf: z.tuple([id, id.nullable(), id.nullable(), pdfCopy.optional()]),
-  findDraftLine: z.tuple([id, id.nullable(), z.int().positive().max(1e6), z.number().min(0).max(1e5), z.number().min(0).max(1e5)]),
+  findDraftLine: z.tuple([id, id.nullable(), z.int().positive().max(1e6), z.number().min(0).max(1e5), z.number().min(0).max(1e5), pdfCopy.optional()]),
   keepDraftPdf: z.tuple([id, z.instanceof(Uint8Array)]),
   addDraftSources: z.tuple([id, z.array(draftCapture).max(2000), str]),
   keepDraftVersion: z.tuple([id, str]),

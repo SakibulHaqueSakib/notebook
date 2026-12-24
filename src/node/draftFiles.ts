@@ -85,6 +85,8 @@ export async function findMain(root: string, files: DraftFileEntry[]): Promise<s
 
 export interface Link {
   folder: string;
+  /** After relinking, keep the old project's PDF and build files separate. */
+  buildKey?: string;
   main?: string;
   pdf?: string | null;
   engine?: LatexEngine;

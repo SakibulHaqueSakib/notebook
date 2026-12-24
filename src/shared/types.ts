@@ -1072,7 +1072,7 @@ export interface DraftDesk {
   /** `kept` and `file` null: the draft's PDF. */
   getDraftPdf(id: NoteId, kept: string | null, file: string | null, copy?: string): Promise<Uint8Array | null>;
   /** The line of LaTeX that made a spot of the PDF. `file` as in `getDraftPdf`; points from the top left of the page. */
-  findDraftLine(id: NoteId, file: string | null, page: number, x: number, y: number): Promise<Result<{ file: string; line: number }>>;
+  findDraftLine(id: NoteId, file: string | null, page: number, x: number, y: number, displayed?: string): Promise<Result<{ file: string; line: number }>>;
   keepDraftPdf(id: NoteId, bytes: Uint8Array): Promise<Result<string>>;
   addDraftSources(id: NoteId, entries: DraftCapture[], version: Version): Promise<Result<number>>;
   keepDraftVersion(id: NoteId, label: string): Promise<Result<KeptVersion>>;

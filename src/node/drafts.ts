@@ -103,7 +103,7 @@ export function draftService(deps: DraftDeps) {
     const chosen = link?.pdf ?? (main ? main.replace(/\.(tex|ltx)$/i, '.pdf') : null);
     const theirs = folder && chosen && !hiddenPath(chosen) && /\.pdf$/i.test(chosen)
       ? await safePath(folder, chosen).then(async full => ({ file: chosen, full, ...await stamp(full) }), () => null) : null;
-    const madeFile = path.join(buildDir(ctx.deskId, ownId(id)), 'draft.pdf');
+    const madeFile = path.join(buildDir(ctx.deskId, link?.buildKey ?? ownId(id)), 'draft.pdf');
     const made = await stamp(madeFile);
     if (theirs?.version && (link?.pdf || !made || theirs.time! > made.time)) return { root: folder!, rel: theirs.file, at: theirs.at!, version: theirs.version, made: false };
     return made ? { root: path.dirname(madeFile), rel: 'draft.pdf', at: made.at, version: made.version, made: true } : null;
@@ -120,8 +120,8 @@ export function draftService(deps: DraftDeps) {
     // ponytail: XeTeX writes the PDF some time after its data, so up to 2 minutes older is taken for the same run.
     return found.filter(f => f !== null).filter(f => f.time >= pdf.mtimeMs - 120_000).sort((a, b) => b.time - a.time)[0] ?? null;
   }
-  async function lastBuild(ctx: FileContext, id: NoteId): Promise<DraftBuild | null> {
-    try { return JSON.parse(await fs.readFile(path.join(buildDir(ctx.deskId, ownId(id)), 'result.json'), 'utf8')) as DraftBuild; }
+  async function lastBuild(ctx: FileContext, id: NoteId, link: Link | undefined): Promise<DraftBuild | null> {
+    try { return JSON.parse(await fs.readFile(path.join(buildDir(ctx.deskId, link?.buildKey ?? ownId(id)), 'result.json'), 'utf8')) as DraftBuild; }
     catch { return null; }
   }
   async function manifest(ctx: FileContext, id: NoteId, name: string): Promise<KeptVersion | null> {
@@ -174,7 +174,7 @@ export function draftService(deps: DraftDeps) {
       return {
         draft: draftNote(n), edits: tasksIn(n), folder: link?.folder ?? null, found: !!listed, files: listed?.files ?? [], moreFiles: !!listed?.more,
         main, engine: link?.engine ?? 'pdflatex', pdfFile: link?.pdf ?? null, pdf: pdf && { version: pdf.version, at: pdf.at, made: pdf.made },
-        build: await lastBuild(ctx, id), building: building.has(ownId(id)), boxed: !!await sandbox(), versions: await versions(ctx, id),
+        build: await lastBuild(ctx, id, link), building: building.has(ownId(id)), boxed: !!await sandbox(), versions: await versions(ctx, id),
       };
     },
     async linkDraftFolder(id, chosen) {
@@ -193,7 +193,11 @@ export function draftService(deps: DraftDeps) {
         }
         const links = await readLinks(ctx.deskId);
         const own = ownId(id);
-        if (links[own]?.folder !== folder) links[own] = { folder, engine: links[own]?.engine };
+        const previous = links[own];
+        if (previous?.folder !== folder) {
+          const buildKey = previous && hashBytes(Buffer.from(JSON.stringify([own, folder])));
+          links[own] = { folder, engine: previous?.engine, buildKey };
+        }
         await writeLinks(ctx.deskId, links);
         return ok(null);
       });
@@ -271,7 +275,7 @@ export function draftService(deps: DraftDeps) {
         if (!main) return fail('notFound', 'No main .tex file: none has a \\documentclass line.');
         const prefix = path.posix.dirname(main) === '.' ? '' : path.posix.dirname(main) + '/';
         const subfolders = [...new Set(files.filter(f => f.file.startsWith(prefix)).map(f => path.posix.dirname(f.file.slice(prefix.length))).filter(d => d !== '.'))];
-        const dir = buildDir(ctx.deskId, ownId(id));
+        const dir = buildDir(ctx.deskId, link?.buildKey ?? ownId(id));
         notify();
         // The app and an agent may build at once, so each has its own working folder.
         const build = await makePdf({ folder, desk: ctx.root, main, engine: link.engine ?? 'pdflatex', subfolders, dir: path.join(dir, who), pdf: path.join(dir, 'draft.pdf'), signal: controller.signal });
@@ -333,7 +337,7 @@ export function draftService(deps: DraftDeps) {
         return (await readBytes(from.root, from.rel))?.bytes ?? null;
       } catch { return null; }
     },
-    async findDraftLine(id, file, page, x, y) {
+    async findDraftLine(id, file, page, x, y, displayed) {
       if (who === 'agent') return userOnly();
       const found = await open(id);
       if (!found) return gone();
@@ -347,9 +351,13 @@ export function draftService(deps: DraftDeps) {
           : /\.pdf$/i.test(file) && !hiddenPath(file) ? { root: folder, rel: file, made: false } : null;
         const beside = pdf && await synctexOf(pdf);
         const data = beside && (await readBytes(beside.root, beside.rel))?.bytes;
-        if (!data) return fail('notFound', file === null && !link?.pdf ? 'This PDF does not know its LaTeX yet. Make the PDF once more, then try again.'
+        if (!pdf || !beside || !data) return fail('notFound', file === null && !link?.pdf ? 'This PDF does not know its LaTeX yet. Make the PDF once more, then try again.'
           : 'There is no up-to-date SyncTeX file next to this PDF, so its LaTeX cannot be found.');
-        const answers = await askSynctex({ data, packed: beside.rel.endsWith('.gz'), desk: ctx.root, dir: buildDir(ctx.deskId, ownId(id)), page, x, y });
+        // Read the data first. A build removes the old data before replacing the PDF.
+        if (displayed && (await readBytes(pdf.root, pdf.rel))?.version !== displayed) {
+          return fail('changed', 'The PDF changed. Try again on the new page.');
+        }
+        const answers = await askSynctex({ data, packed: beside.rel.endsWith('.gz'), desk: ctx.root, dir: buildDir(ctx.deskId, link?.buildKey ?? ownId(id)), page, x, y });
 
         const root = await fs.realpath(folder);
         // A PDF from elsewhere may name its files from where it, or its main file, is.

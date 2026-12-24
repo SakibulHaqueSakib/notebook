@@ -30,6 +30,7 @@ test('the clicked word is found in its line or one near it, by the words around 
   expect(at(3, 'the', ['soil', 'and'], ['other'])).toEqual([3, 'the', 36]);
   expect(at(3, 'coefficient')).toEqual([4, 'coeﬃcient', 8]);
   expect(at(3, 'gla-')).toEqual([3, 'glass', 59]);
+  expect(findWord(['a probe next to a probe in water.'], 1, { word: 'probe', before: ['a'], after: ['in'] })?.from).toBe(18);
   // Whole words only, and not from far away.
   expect(at(3, 'prob')).toBeNull();
   expect(at(4, 'We')).toEqual([3, 'We', 0]);

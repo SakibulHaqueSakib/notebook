@@ -8,9 +8,10 @@ import { launch, pick } from './launch';
 import type {} from '../../src/ui/window';
 
 const MAIN = [
-  '\\documentclass[twocolumn]{article}', '\\hyphenpenalty=10000 \\sloppy \\pdfpagewidth=612bp \\pdfpageheight=792bp', '\\begin{document}', '\\section{Beginnings}', 'Opening words.', '', '\\input{chapters/first part}',
+  '\\documentclass[twocolumn]{article}', '\\hyphenpenalty=10000 \\sloppy \\pdfpagewidth=612bp \\pdfpageheight=792bp', '\\begin{document}', '\\section{Beginnings}', 'Opening words.', '', 'A note\\footnote{Footprobe in the margin.}', '',
+  '\\begin{figure}[t]', '\\centering Floatingprobe', '\\caption{Captionprobe}', '\\end{figure}', '', '\\input{chapters/first part}',
   // The third page is turned, and not all of its paper is shown.
-  '\\newpage\\onecolumn\\pdfpageattr{/Rotate 90 /CropBox [40 60 572 732]}', 'Turned words stand here.', '\\end{document}', '',
+  '\\newpage\\onecolumn\\pdfpageattr{/Rotate 90 /CropBox [40 80 572 782]}', 'Turned words stand here.', '', 'A second line.', '', 'A third line.', '', 'The last line.', '\\include{chapters/end}', '\\end{document}', '',
 ].join('\n');
 const chapter = Array.from({ length: 80 }, (_, i) => `The probe marker${i + 1}x was put beside another probe, and the probe number${i + 1}x under glass.\r\n\r\n`).join('');
 
@@ -72,7 +73,7 @@ async function start(files: Record<string, string>): Promise<{ app: ElectronAppl
 
 test('Ctrl+click a word of the PDF: its file, line and word', async () => {
   test.skip(spawnSync('latexmk', ['-v']).status !== 0 || spawnSync('synctex', ['help']).error !== undefined, 'LaTeX is not installed');
-  const { app, page, end } = await start({ 'main.tex': MAIN, 'chapters/first part.tex': chapter });
+  const { app, page, end } = await start({ 'main.tex': MAIN, 'chapters/first part.tex': chapter, 'chapters/end.tex': 'Pair/Target.\n' });
   try {
     await page.getByRole('button', { name: 'Make PDF' }).click();
     await expect(page.locator('.pdf-page-box canvas').first()).toBeVisible({ timeout: 40_000 });
@@ -109,6 +110,11 @@ test('Ctrl+click a word of the PDF: its file, line and word', async () => {
       await page.screenshot({ path: `/tmp/notebook-latex-files-${theme}.png` });
     }
 
+    for (const word of ['Footprobe', 'Floatingprobe', 'Captionprobe']) {
+      await tab(page, 'PDF').click();
+      await click(page, word);
+      await expect(shown(page)).toContainText(word);
+    }
     // The other file; and a page that is turned and cut.
     await tab(page, 'PDF').click();
     await click(page, 'Opening');
@@ -116,9 +122,21 @@ test('Ctrl+click a word of the PDF: its file, line and word', async () => {
     await tab(page, 'PDF').click();
     await page.getByRole('textbox', { name: 'Page number' }).fill('3');
     await page.keyboard.press('Enter');
+    await placeOf(page, 'last');
+    await expect.poll(() => pages.evaluate(box => box.scrollWidth - box.clientWidth)).toBeLessThanOrEqual(1);
+    await click(page, 'last');
+    await expect(shown(page)).toContainText('The last line.');
+    await tab(page, 'PDF').click();
     await click(page, 'stand');
     await expect(shown(page)).toContainText('Turned words stand here.');
     expect(await marked(page)).toEqual(['stand']);
+
+    await tab(page, 'PDF').click();
+    await page.getByRole('textbox', { name: 'Page number' }).fill('4');
+    await page.keyboard.press('Enter');
+    await click(page, 'Target');
+    await expect(shown(page)).toContainText('Pair/Target.');
+    expect(await marked(page)).toEqual(['Target']);
 
     // By the menu, and from the keyboard with selected words.
     await tab(page, 'PDF').click();
@@ -180,6 +198,23 @@ test('Ctrl+click a word of the PDF: its file, line and word', async () => {
     await click(page, 'marker5x', { button: 'right' });
     await expect(page.getByRole('menuitem')).toHaveCount(0);
     await expect(pages).toBeVisible();
+    await tab(page, 'Versions (1)').click();
+    await page.getByRole('button', { name: 'Files of Kept' }).click();
+    await expect(page.locator('.draft-lines')).toBeVisible();
+    await page.locator('.draft-lines').press('Enter');
+    await expect(page.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
+    await expect(page.locator('.draft-file-text')).toHaveCount(0);
+
+    // A separate PDF closes with the main window.
+    await page.getByRole('button', { name: 'Back to now' }).click();
+    await tab(page, 'PDF').click();
+    const separate = app.waitForEvent('window');
+    await page.getByRole('button', { name: 'New window' }).click();
+    const pdf = await separate;
+    await placeOf(pdf, 'marker3x');
+    const closed = pdf.waitForEvent('close');
+    await page.close();
+    await closed;
   } finally {
     await end();
   }
@@ -235,6 +270,8 @@ test('change a file in the app: nothing typed is lost, and nothing of another pr
     await page.waitForTimeout(300);
     expect(readFileSync(file, 'utf8')).toBe(theirs);
     await expect(editor).toContainText('New words.');
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(900, 600));
+    await expect(editor).toBeInViewport();
     for (const theme of ['light', 'dark'] as const) {
       await page.evaluate((t) => window.desk!.updateSettings({ theme: t }), theme);
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
@@ -245,12 +282,15 @@ test('change a file in the app: nothing typed is lost, and nothing of another pr
     expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toContain('New words. The probe marker31x');
     await page.getByRole('button', { name: 'Load the file again' }).click();
     await page.getByRole('button', { name: 'Yes, drop my words' }).click();
+    await editor.press('ControlOrMeta+Home');
     await expect(editor).toContainText('elsewhere1x');
     await expect(state).toHaveText('Saved');
     await editor.focus();
     await page.keyboard.press('ControlOrMeta+z');
+    await editor.press('ControlOrMeta+Home');
     await expect(editor).toContainText('elsewhere1x');
     await expect(state).toHaveText('Saved');
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1280, 820));
 
     // Save: only that line differs, with its line ends as they were.
     await editor.focus();
@@ -314,6 +354,47 @@ test('change a file in the app: nothing typed is lost, and nothing of another pr
     await page.keyboard.press('ControlOrMeta+s');
     await expect(state).toHaveText('Saved');
     expect(readFileSync(join(paper, 'big.tex'), 'utf8')).toBe('Twenty letters here.' + big);
+
+    // An external save before typing, including a change to just line endings.
+    await choose.selectOption('main.tex');
+    await expect(page.locator('.draft-lines')).toBeVisible();
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    const main = page.getByRole('textbox', { name: 'Edit main.tex' });
+    await expect(main).toBeFocused();
+    const source = join(paper, 'main.tex');
+    const external = MAIN.replace(/\n/g, '\r\n');
+    writeFileSync(source, external);
+    await page.keyboard.type('Mine');
+    await page.keyboard.press('ControlOrMeta+s');
+    await expect(page.getByRole('button', { name: 'Copy my text' })).toBeVisible();
+    expect(readFileSync(source, 'utf8')).toBe(external);
+    await page.getByRole('button', { name: 'Load the file again' }).click();
+    await page.getByRole('button', { name: 'Yes, drop my words' }).click();
+    await main.focus();
+    await page.keyboard.press('ControlOrMeta+Home');
+    await page.keyboard.type('A');
+    await page.keyboard.press('ControlOrMeta+s');
+    await page.keyboard.type('B');
+    await page.keyboard.press('ControlOrMeta+s');
+    await expect.poll(() => readFileSync(source, 'utf8')).toBe('AB' + external);
+    await expect(state).toHaveText('Saved');
+
+    // An identical name and original in a second project cannot inherit a pending save.
+    await main.focus();
+    await page.keyboard.type('Unsaved');
+    const other = join(paper, '..', 'Other');
+    mkdirSync(other);
+    writeFileSync(join(other, 'main.tex'), 'AB' + external);
+    await pick(app, page, other);
+    await page.evaluate(async path => {
+      const [first] = await window.desk!.listDrafts();
+      await window.desk!.linkDraftFolder(first!.id, path);
+    }, other);
+    await expect(page.getByRole('button', { name: 'Copy my text' })).toBeVisible();
+    await expect(main).toContainText('ABUnsaved');
+    await main.press('ControlOrMeta+s');
+    expect(readFileSync(join(other, 'main.tex'), 'utf8')).toBe('AB' + external);
+    expect(readFileSync(source, 'utf8')).toBe('AB' + external);
   } finally {
     await end();
   }

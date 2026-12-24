@@ -28,7 +28,7 @@ function wordAt(layer: Element | null, x: number, y: number): { x: number; y: nu
   const text = spans[best.at]!.firstChild as Text;
   const range = new Range();
   let near: { box: DOMRect; from: number; to: number; far: number } | undefined;
-  for (const match of text.data.matchAll(/\S+/g)) {
+  for (const match of text.data.matchAll(WORDS)) {
     range.setStart(text, match.index);
     range.setEnd(text, match.index + match[0].length);
     const box = range.getBoundingClientRect();
@@ -38,16 +38,15 @@ function wordAt(layer: Element | null, x: number, y: number): { x: number; y: nu
   if (!near) return { x, y };
   const middle = { x: (near.box.left + near.box.right) / 2, y: (near.box.top + near.box.bottom) / 2 };
   const words = (part: string) => part.match(WORDS) ?? [];
-  const [first, ...rest] = words(text.data.slice(near.from, near.to));
-  if (!first) return middle;
+  const first = text.data.slice(near.from, near.to);
   const line = (at: number) => spans[at]?.textContent ?? '';
-  const half = !rest.length && near.to === text.data.trimEnd().length && /[-\u00ad\u2010]$/.test(text.data.trimEnd());
+  const half = /^[-\u00ad\u2010]\s*$/.test(text.data.slice(near.to));
   return {
     ...middle,
     word: {
       word: half ? first + '-' : first,
       before: words(line(best.at - 1) + ' ' + text.data.slice(0, near.from)).slice(-3),
-      after: [...rest, ...words(text.data.slice(near.to) + ' ' + line(best.at + 1))].slice(0, 3),
+      after: words(text.data.slice(near.to) + ' ' + line(best.at + 1)).slice(0, 3),
     },
   };
 }
@@ -60,8 +59,10 @@ export async function spotOn(pdf: PDFDocumentProxy, box: HTMLElement, clientX: n
   const page = await pdf.getPage(number);
   const viewport = page.getViewport({ scale: 1 });
   const [left, up] = viewport.convertToPdfPoint(((x - edge.left) / edge.width) * viewport.width, ((y - edge.top) / edge.height) * viewport.height) as [number, number];
-  // ponytail: TeX counts from the top of the paper, which starts at 0,0. pdf.js tells only what is shown of it,
-  // so a page cut to a crop box is taken to be cut as much above as below.
-  const top = page.view[1]! + page.view[3]!;
+  // TeX counts from the top of the unrotated sheet. pdf.js exposes the crop only.
+  // For a cropped page use the full sheet of the first page when it contains this one.
+  const first = await pdf.getPage(1);
+  const top = page.view[1] && !first.view[1] && first.view[3]! >= page.view[3]!
+    ? first.view[3]! : page.view[1]! + page.view[3]!;
   return { page: number, x: Math.max(0, left), y: Math.max(0, top - up), word };
 }

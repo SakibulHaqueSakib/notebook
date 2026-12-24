@@ -436,6 +436,8 @@ describe.skipIf(!latex || !await findProgram('synctex'))('from a place in the PD
     for (const n of [2, 40, 60, 89]) expect(value(await find(`marker${n}x`)), String(n)).toEqual({ file: 'chapters/first part.tex', line: 2 * n - 1 });
     expect(value(await find('Closing'))).toEqual({ file: 'main.tex', line: 9 });
     expect(await agent.findDraftLine(draft, null, 1, 100, 100)).toMatchObject({ ok: false, problem: { code: 'notAllowed' } });
+    // A click from a page still on screen after another PDF took its place.
+    expect(await user.findDraftLine(draft, null, ...await spot('Opening'), '0'.repeat(64))).toMatchObject({ ok: false, problem: { code: 'changed' } });
     // What LaTeX writes itself has no line of the user's.
     expect(await find('Entirely')).toMatchObject({ ok: false, problem: { message: expect.stringContaining('.bib') as string } });
     expect(await user.findDraftLine(draft, null, 99, 100, 100)).toMatchObject({ ok: false, problem: { message: expect.stringContaining('No LaTeX was found') as string } });
@@ -461,6 +463,29 @@ describe.skipIf(!latex || !await findProgram('synctex'))('from a place in the PD
     value(await user.makeDraftPdf(draft));
     expect(value(await user.findDraftLine(draft, null, ...place))).toEqual({ file: 'main.tex', line: 5 });
   }, 120_000);
+
+  test('a build with SyncTeX switched off cannot inherit the previous map', async () => {
+    const source = path.join(own, 'main.tex');
+    const original = await fs.readFile(source, 'utf8');
+    const place = await spot('Opening');
+    await put('main.tex', '\\synctex=0\n' + original);
+    try {
+      expect(value(await user.makeDraftPdf(draft)).ok).toBe(true);
+      expect(await user.findDraftLine(draft, null, ...place)).toMatchObject({ ok: false });
+    } finally { await put('main.tex', original); }
+  }, 120_000);
+
+  test('a relink cannot open the old PDF at a line of an unrelated project', async () => {
+    const other = path.join(dir, 'Different project');
+    await fs.mkdir(other);
+    await fs.writeFile(path.join(other, 'main.tex'), MAIN);
+    const place = await spot('Opening');
+    value(await user.linkDraftFolder(draft, other));
+    try {
+      expect(await user.getDraftPdf(draft, null, null)).toBeNull();
+      expect(await user.findDraftLine(draft, null, ...place)).toMatchObject({ ok: false });
+    } finally { value(await user.linkDraftFolder(draft, own)); }
+  });
 
   test('a PDF of the user’s own, with its data packed or not, and none from outside the folder', async () => {
     await run('pdflatex', ['-interaction=batchmode', '-synctex=-1', '-jobname=mine', 'main.tex']).catch(() => undefined);
