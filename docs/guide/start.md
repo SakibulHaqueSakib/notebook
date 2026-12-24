@@ -99,6 +99,7 @@ Click **Find Zotero** to look where Zotero’s own settings say its data is, and
 
 - Highlights from another PDF program: open the PDF in Zotero, then **File → Import Annotations…**. Zotero takes them out of the PDF, so keep a copy if you need them there.
 - Picture highlights come in once Zotero has drawn them: scroll past them in its reader.
+- Highlights you make in the Zotero app on a phone or tablet reach your computer through your Zotero account; then click **Update notes**. Notebook on Android shows them, but does not read Zotero itself.
 - Citation keys are optional: Notebook shows those in Zotero's **Citation Key** field. The add-on Better BibTeX can make them.
 
 ### Step 4: AI agents (optional)
