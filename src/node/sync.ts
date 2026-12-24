@@ -499,18 +499,17 @@ export class SyncService {
   async approveRemovals(runId: string): Promise<Result<SyncState>> {
     if (this.state.removals?.runId !== runId || !this.target) return error('Removal list changed. Sync again.', 'changed');
     if (this.running) return error('Sync is running', 'busy');
+    this.running = true;
     try {
       const remote = this.remote(this.target);
-      const base = await this.loadBase(remote);
-      const data = await this.scan(remote, undefined, true, true);
-      const removalPlans = plans(data.local, data.remote, base, data.clashing).filter(removes);
-      // The original signature is saved when the approval is requested.
-      if (!this.pendingSignature || this.pendingSignature !== JSON.stringify(removalPlans.map(p => [p.rel, action(p), p.base, version(p.local), version(p.remote)]))) {
-        return await this.syncNow();
-      }
+      // run() checks the exact signature against a fresh scan before any removal.
       this.approval = this.pendingSignature;
-      return await this.syncNow();
+      return await withLock(this.context().deskId + '-sync', () => this.run(remote));
     } catch (cause) { return this.fail(cause); }
+    finally {
+      this.approval = null;
+      this.running = false;
+    }
   }
   private pendingSignature: string | null = null;
   private async apply(remote: Remote, p: Plan, data: { local: Snapshot; remote: Snapshot }, base: Base, sent: Map<string, string>): Promise<Version | null> {
