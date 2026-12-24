@@ -14,7 +14,12 @@ export function makeZoteroDatabase(folder: string): DatabaseSync {
     CREATE TABLE itemData(itemID INTEGER, fieldID INTEGER, valueID INTEGER);
     CREATE TABLE itemDataValues(valueID INTEGER, value TEXT);
     CREATE TABLE fields(fieldID INTEGER, fieldName TEXT);
-    CREATE TABLE itemCreators(itemID INTEGER, creatorID INTEGER, orderIndex INTEGER);
+    CREATE TABLE itemCreators(itemID INTEGER, creatorID INTEGER, orderIndex INTEGER, creatorTypeID INTEGER DEFAULT 1);
+    CREATE TABLE creatorTypes(creatorTypeID INTEGER, creatorType TEXT);
+    INSERT INTO creatorTypes VALUES (1,'author'),(2,'editor');
+    CREATE TABLE itemRelations(itemID INTEGER, predicateID INTEGER, object TEXT);
+    CREATE TABLE relationPredicates(predicateID INTEGER, predicate TEXT);
+    INSERT INTO relationPredicates VALUES (1,'dc:relation'),(2,'owl:sameAs'),(3,'dc:replaces');
     CREATE TABLE creators(creatorID INTEGER, firstName TEXT, lastName TEXT);
     CREATE TABLE itemTags(itemID INTEGER, tagID INTEGER);
     CREATE TABLE tags(tagID INTEGER, name TEXT);
@@ -40,7 +45,7 @@ export function makeZoteroDatabase(folder: string): DatabaseSync {
     INSERT INTO itemData VALUES (1,1,1),(1,2,2),(1,3,3),(1,4,5),(1,5,6),
       (2,1,7),(2,2,2),(2,3,3),(3,1,1),(3,2,2),(3,3,4),(4,1,7),(4,2,2);
     INSERT INTO creators VALUES (1,'Aster','Example');
-    INSERT INTO itemCreators VALUES (1,1,0);
+    INSERT INTO itemCreators(itemID,creatorID,orderIndex) VALUES (1,1,0);
     INSERT INTO tags VALUES (1,'botany'),(2,'question');
     INSERT INTO itemTags VALUES (1,1),(7,2);
     INSERT INTO collections VALUES (1,'Plants',NULL,1,'COLL0001'),

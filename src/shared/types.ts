@@ -505,6 +505,7 @@ export interface ZoteroCollection {
 
 /** An item as Zotero has it, joined with what the desk knows about it. */
 export interface ZoteroPaper {
+  zoteroTags?: string[];
   /** First copy across libraries, for matching the reading list. */
   readingRef?: ZoteroRef;
   ref: ZoteroRef;

@@ -3,12 +3,15 @@ import { copyFile, mkdtemp, open, readdir, readFile, realpath, rm, stat } from '
 import { homedir, platform, tmpdir } from 'node:os';
 import { isAbsolute, join, posix, resolve, sep, win32 } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { toBibtex, type BibItem } from '../core/bibtex.ts';
 import { annotationChanges, annotationIdentity, annotationLink, carryImportedPictures, highlightColor, zoteroKey, zoteroLink } from '../core/highlights.ts';
 import { readBytes, replaceFile, type FileContext } from './files.ts';
-import type { AnnotationType, ImportedNote, Result, Version, ZoteroAnnotation, ZoteroCollection, ZoteroPaper, ZoteroReading, ZoteroRef } from '../shared/types';
+import type { AnnotationType, ImportedNote, RelatedPaper, Result, Version, ZoteroAnnotation, ZoteroCollection, ZoteroPaper, ZoteroReading, ZoteroRef } from '../shared/types';
 
 export interface ZoteroRecord extends ZoteroPaper {
   tags: string[];
+  bib: BibItem;
+  related: RelatedPaper[];
   modifiedAt: string;
 }
 
@@ -114,7 +117,10 @@ const schema: Record<string, string[]> = {
   itemData: ['itemID', 'fieldID', 'valueID'],
   itemDataValues: ['valueID', 'value'],
   fields: ['fieldID', 'fieldName'],
-  itemCreators: ['itemID', 'creatorID', 'orderIndex'],
+  itemCreators: ['itemID', 'creatorID', 'orderIndex', 'creatorTypeID'],
+  creatorTypes: ['creatorTypeID', 'creatorType'],
+  itemRelations: ['itemID', 'predicateID', 'object'],
+  relationPredicates: ['predicateID', 'predicate'],
   creators: ['creatorID', 'firstName', 'lastName'],
   itemTags: ['itemID', 'tagID'],
   tags: ['tagID', 'name'],
@@ -177,36 +183,36 @@ function readPapers(db: DatabaseSync, identityOnly: boolean) {
     zoteroKey(result);
     return result;
   };
-  const items = rows(`SELECT i.itemID, i.libraryID, i.key, i.dateModified FROM items i
+  const items = rows(`SELECT i.itemID, i.libraryID, i.key, t.typeName FROM items i
     JOIN itemTypes t ON t.itemTypeID=i.itemTypeID
     WHERE t.typeName NOT IN ('attachment','note','annotation')
     AND NOT EXISTS (SELECT 1 FROM deletedItems d WHERE d.itemID=i.itemID)
     ORDER BY i.itemID`);
   const records = new Map<number, ZoteroRecord>();
-  const fields = new Map<number, Record<string, string>>();
   for (const row of items) {
     if (!libraries.has(Number(row.libraryID))) continue;
     const itemRef = ref(row);
     records.set(Number(row.itemID), {
       ref: itemRef, title: '', authors: [], year: null, venue: '', doi: '', citekey: null,
       paperId: null, status: null, hasNotes: false, newNotes: false, annotationCount: 0,
-      link: zoteroLink(itemRef, 'items'), tags: [], modifiedAt: String(row.dateModified),
+      link: zoteroLink(itemRef, 'items'), tags: [], modifiedAt: '',
+      bib: { type: String(row.typeName), fields: {}, creators: [], citekey: null }, related: [],
     });
-    fields.set(Number(row.itemID), {});
   }
   for (const row of rows(`SELECT d.itemID, f.fieldName, v.value FROM itemData d
     JOIN fields f ON f.fieldID=d.fieldID JOIN itemDataValues v ON v.valueID=d.valueID
     ${identityOnly ? "WHERE f.fieldName IN ('title','date','DOI')" : ''}`)) {
-    const data = fields.get(Number(row.itemID));
+    const data = records.get(Number(row.itemID))?.bib.fields;
     if (data) data[String(row.fieldName)] = String(row.value ?? '');
   }
-  for (const [id, paper] of records) {
-    const data = fields.get(id)!;
+  for (const paper of records.values()) {
+    const data = paper.bib.fields;
     paper.title = data.title || '';
     paper.year = Number(data.date?.match(/\b\d{4}\b/)?.[0]) || null;
     paper.venue = data.publicationTitle || data.proceedingsTitle || data.bookTitle || data.websiteTitle || data.university || data.publisher || '';
     paper.doi = data.DOI || '';
     paper.citekey = data.citationKey || data.extra?.match(/^Citation Key:\s*(.+)$/im)?.[1]?.trim() || null;
+    paper.bib.citekey = paper.citekey;
   }
   return { records, libraries, ref };
 }
@@ -215,10 +221,14 @@ function readSnapshot(db: DatabaseSync, folder: string): ZoteroSnapshot {
   validate(db);
   const rows = (sql: string) => db.prepare(sql).all();
   const { records, libraries, ref } = readPapers(db, false);
-  for (const row of rows(`SELECT ic.itemID, c.firstName, c.lastName FROM itemCreators ic
-    JOIN creators c ON c.creatorID=ic.creatorID ORDER BY ic.itemID, ic.orderIndex`)) {
+  for (const row of rows(`SELECT ic.itemID, c.firstName, c.lastName, t.creatorType FROM itemCreators ic
+    JOIN creators c ON c.creatorID=ic.creatorID JOIN creatorTypes t ON t.creatorTypeID=ic.creatorTypeID
+    ORDER BY ic.itemID, ic.orderIndex`)) {
+    const paper = records.get(Number(row.itemID));
+    if (!paper) continue;
     const name = [row.firstName, row.lastName].filter(Boolean).join(' ');
-    if (name) records.get(Number(row.itemID))?.authors.push(name);
+    if (name) paper.authors.push(name);
+    paper.bib.creators.push({ first: String(row.firstName ?? ''), last: String(row.lastName ?? ''), role: String(row.creatorType) });
   }
   const tags = new Map<number, string[]>();
   for (const row of rows(`SELECT it.itemID, t.name FROM itemTags it JOIN tags t ON t.tagID=it.tagID ORDER BY t.name`)) {
@@ -227,7 +237,7 @@ function readSnapshot(db: DatabaseSync, folder: string): ZoteroSnapshot {
     list.push(String(row.name));
     tags.set(id, list);
   }
-  for (const [id, paper] of records) paper.tags = tags.get(id) ?? [];
+  for (const [id, paper] of records) paper.tags = (tags.get(id) ?? []).sort();
   // Zotero writes UTC without saying so; unsaid, it would be read as local time.
   const utc = (time: string) => /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(time) ? time.replace(' ', 'T') + 'Z' : time;
 
@@ -257,6 +267,7 @@ function readSnapshot(db: DatabaseSync, folder: string): ZoteroSnapshot {
     paper.annotationCount++;
     const corner = position.rects?.[0];
     if (corner) corners[annotationIdentity(annotations[key].at(-1)!)] = [corner[0]!, corner[1]!];
+    // Editing a citation or a relation also changes the parent item's date.
     if (String(row.dateModified) > paper.modifiedAt) paper.modifiedAt = String(row.dateModified);
   }
 
@@ -280,6 +291,20 @@ function readSnapshot(db: DatabaseSync, folder: string): ZoteroSnapshot {
   const merged = mergeZoteroPapers(papers);
   const copiesByKey = new Map<string, ZoteroRecord[]>();
   for (const group of merged) for (const paper of group) copiesByKey.set(zoteroKey(paper.ref), group);
+  // Resolve only item URIs in this copy. A personal library may still have a local user id.
+  const itemUri = /^https?:\/\/zotero\.org\/(?:users\/(?:\d+|local\/[^/]+)|groups\/([1-9]\d*))\/items\/([A-Z0-9]{8})$/;
+  for (const row of rows(`SELECT r.itemID, r.object FROM itemRelations r
+    JOIN relationPredicates p ON p.predicateID=r.predicateID WHERE p.predicate='dc:relation'`)) {
+    const source = records.get(Number(row.itemID));
+    const match = itemUri.exec(String(row.object));
+    if (!source || !match) continue;
+    const targetKey = match[1] ? `${match[1]}/${match[2]}` : match[2]!;
+    const target = copiesByKey.get(targetKey)?.[0];
+    const lead = copiesByKey.get(zoteroKey(source.ref))![0]!;
+    if (!target || target === lead) continue;
+    source.related.push(relatedPaper(target));
+    target.related.push(relatedPaper(lead));
+  }
   const copyGroup = new Map(merged.flatMap((group, index) => group.map((paper) => [zoteroKey(paper.ref), index] as const)));
   const members: Record<string, string[]> = {};
   for (const row of rows('SELECT collectionID, itemID FROM collectionItems')) {
@@ -478,19 +503,41 @@ export function listZoteroCollections(snapshot: ZoteroSnapshot): ZoteroCollectio
   return snapshot.collections;
 }
 
-export function listZoteroPapers(snapshot: ZoteroSnapshot, collection: ZoteroRef | null): ZoteroRecord[] {
+function relatedPaper({ ref, title, authors, year }: ZoteroRecord): RelatedPaper {
+  return { ref, title, authors, year };
+}
+
+export function paperTags(copies: ZoteroRecord[]) {
+  return copies.length === 1 ? copies[0]!.tags : [...new Set(copies.flatMap(p => p.tags))].sort();
+}
+
+export function paperDetails(copies: ZoteroRecord[]) {
+  const own = new Set(copies.map(p => zoteroKey(p.ref)));
+  const related = new Map<string, RelatedPaper>();
+  for (const copy of copies) for (const paper of copy.related) {
+    const key = zoteroKey(paper.ref);
+    if (!own.has(key)) related.set(key, paper);
+  }
+  const chosen = copies.find(p => p.citekey) ?? copies[0]!;
+  return { tags: paperTags(copies), related: [...related.values()], bibtex: toBibtex(chosen.bib) };
+}
+
+export function listZoteroPapers(snapshot: ZoteroSnapshot, collection: ZoteroRef | null): ZoteroPaper[] {
   const members = collection && new Set(snapshot.members[zoteroKey(collection)] ?? []);
   return snapshot.merged.flatMap((group) => {
     const paper = members ? group.find((copy) => members.has(zoteroKey(copy.ref))) : group[0];
-    return paper ? [{ ...paper, readingRef: group[0]!.ref, annotationCount: group.reduce((sum, copy) => sum + copy.annotationCount, 0) }] : [];
+    if (!paper) return [];
+    const { ref, title, authors, year, venue, doi, citekey, paperId, status, hasNotes, newNotes, link } = paper;
+    return [{ ref, title, authors, year, venue, doi, citekey, paperId, status, hasNotes, newNotes, link,
+      zoteroTags: paperTags(group), readingRef: group[0]!.ref, annotationCount: group.reduce((sum, copy) => sum + copy.annotationCount, 0) }];
   });
 }
 
 /** Prepare an import for Desk. Desk writes pictures first and JSON last through files.ts. */
 export async function preparePaperNotes(snapshot: ZoteroSnapshot, refs: ZoteroRef[], paperId: string, previous: ImportedNote | null) {
   if (previous && previous.paperId !== paperId) throw new Error('Highlights belong to another paper.');
-  const keys = new Set(refs.map(zoteroKey));
-  const copies = snapshot.merged.filter((group) => group.some((paper) => keys.has(zoteroKey(paper.ref)))).flat();
+  const groups = new Set(refs.map(ref => snapshot.copiesByKey.get(zoteroKey(ref))));
+  const copies = [...groups].flatMap(group => group ?? []);
   if (!copies.length) throw new Error('Paper was not found in Zotero.');
   const pictures: { name: string; bytes: Buffer }[] = [];
   const missingPictures: string[] = [];
@@ -516,7 +563,7 @@ export async function preparePaperNotes(snapshot: ZoteroSnapshot, refs: ZoteroRe
   }
   const { annotations, replaced } = carryImportedPictures(previous?.annotations ?? [], current, snapshot.corners);
   annotations.sort((a, b) => a.sortIndex.localeCompare(b.sortIndex));
-  const imported: ImportedNote = { paperId, importedAt: snapshot.checkedAt, tags: [...new Set(copies.flatMap((paper) => paper.tags))].sort(), annotations };
+  const imported: ImportedNote = { paperId, importedAt: snapshot.checkedAt, ...paperDetails(copies), annotations };
   // An imported picture that found its annotation counts as changed, not as removed and added.
   const before = (previous?.annotations ?? []).map((a) => ({ ...a, key: replaced.get(annotationIdentity(a)) ?? a.key }));
   return { imported, pictures, missingPictures, ...annotationChanges(before, annotations) };

@@ -43,6 +43,25 @@ test.afterEach(async () => {
   else process.env['NOTEBOOK_FAKE'] = fake;
 });
 
+test('filter papers by Zotero tag on the desk and before importing', async () => {
+  const cards = await desk(d => d.listPapers({}));
+  const papers = await desk(d => d.listZoteroPapers(null));
+  await app.evaluate(({ ipcMain }, { cards, papers, first, unread }) => {
+    ipcMain.removeHandler('desk:listPapers');
+    ipcMain.handle('desk:listPapers', () => cards.map(c => c.title === first ? { ...c, zoteroTags: ['Fen survey'] } : c));
+    ipcMain.removeHandler('desk:listZoteroPapers');
+    ipcMain.handle('desk:listZoteroPapers', () => papers.map(p => p.title === unread ? { ...p, zoteroTags: ['Fen survey'] } : p));
+  }, { cards, papers, first: FIRST, unread: UNREAD });
+  await nav(/^Tasks/);
+  await nav(/^Papers/);
+  const filter = page.getByRole('searchbox', { name: 'Filter papers' });
+  await filter.fill('fen survey');
+  await expect(page.locator('.paper-row-title')).toHaveText([FIRST]);
+  await tree().getByRole('button', { name: 'All of Zotero' }).click();
+  await filter.fill('fen survey');
+  await expect(page.locator('.paper-row-title')).toHaveText([FIRST, UNREAD]);
+});
+
 test('Zotero reading order and saved tabs work across lists and visits', async () => {
   const sort = page.getByRole('combobox', { name: 'Sort' });
   const tabs = page.locator('.papers-toolbar').getByRole('button', { name: 'Open in Zotero', exact: true });
