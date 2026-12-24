@@ -272,6 +272,7 @@ html.phone {
     .storage-picker .empty-actions { flex-direction: column; align-items: stretch; }
     .storage-picker .empty-actions .btn { width: 100%; justify-content: center; }
     .storage-provider-head { align-items: center; }
+    .storage-provider-head .link { padding-inline: 0; }
     .other-desk { align-items: stretch; }
     .other-desk .btn { width: 100%; justify-content: center; }
   }
