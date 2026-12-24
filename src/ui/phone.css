@@ -57,8 +57,10 @@ html.phone {
 
   /* Nothing to point with: what shows on hover shows always. */
   .date-btn.is-empty:not(.date-btn--form) { opacity: 1; }
-  .link-chip { min-height: var(--touch); }
+  .link-chip { min-height: var(--touch); gap: 8px; padding: 0 12px 0 10px; }
   .task-links { grid-column: 2; padding-bottom: 8px; }
+  .work-choice { min-height: var(--touch); }
+  .work-choice .task-check { margin-left: 0; flex: none; }
   .row-menu, .nav-add { opacity: 1; }
   .rail .nav-row.has-add .nav-count { margin-right: var(--touch); }
   /* In the corner of a task, beside its words, so that it takes no line of its own. */
@@ -204,6 +206,8 @@ html.phone {
     .split-editor[data-show='list'] > .editor-pane, .split-editor[data-show='note'] > .note-list-pane { display: none; }
     .note-list-pane { border-right: 0; background: var(--bg-surface); }
     .note-list-item { min-height: 64px; justify-content: center; border-bottom: 1px solid var(--border-subtle); border-radius: 0; }
+    .note-list-pane li:has(.work-tags) { border-bottom: 1px solid var(--border-subtle); padding-bottom: var(--space-2); }
+    .note-list-pane li:has(.work-tags) > .note-list-item { border-bottom: 0; }
 
     /* Today */
     .today-grid button.list-row > .list-row-main { display: block; }
@@ -215,7 +219,7 @@ html.phone {
     .papers-split { grid-template-columns: minmax(0, 1fr); }
     .papers-search { width: 100%; }
     .paper-row { contain-intrinsic-size: auto 150px; }
-    .paper-controls-row { gap: 0 var(--space-3); }
+    .paper-controls-row { gap: var(--space-2) var(--space-3); }
     .paper-ai { margin-inline: var(--space-4); }
     .paper-tabs .segmented { width: 100%; }
     .paper-tabs .seg-btn { flex: 1; justify-content: center; }

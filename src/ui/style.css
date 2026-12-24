@@ -926,12 +926,20 @@ a:hover {
 }
 
 /* With chips, the line under the row runs under them too. */
+.today-row:has(.work-tags) {
+  padding-bottom: var(--space-1);
+}
+
 .today-row:has(.work-tags):not(:last-child) {
   border-bottom: 1px solid var(--border-subtle);
 }
 
 .today-row:has(.work-tags) > .list-row {
   border-bottom: 0;
+}
+
+.today-row > .work-tags {
+  padding-inline: 6px;
 }
 
 .work-chips {
