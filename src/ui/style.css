@@ -3041,7 +3041,7 @@ button.link:hover {
 }
 
 .cm-editor .cm-selectionBackground {
-  background: color-mix(in srgb, var(--accent) 35%, transparent) !important;
+  background: color-mix(in srgb, var(--accent) 32%, var(--bg-surface)) !important;
 }
 
 .editor-box .cm-editor.cm-focused {

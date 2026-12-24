@@ -7,7 +7,7 @@ import { atomicWrite, deskStateDir, isMissing, readBytes, validateRelative } fro
 import type { DraftFileEntry, LatexEngine, NoteId, Version } from '../shared/types';
 
 export const MAX_FILES = 2000;
-const MAX_TEXT = 1024 * 1024;
+export const MAX_TEXT = 1024 * 1024;
 const LEFTOVER = /\.(aux|log|out|toc|lof|lot|fls|fdb_latexmk|synctex(\.gz)?|bbl|blg|bcf|nav|snm|vrb|xdv|idx|ind|ilg|glo|gls|glg|acn|acr|alg|ist|dvi|brf|maf|mtc\d*|ptc|thm|run\.xml)$/i;
 /** What may be changed: nothing another program would run by itself (no `latexmkrc`, scripts or Lua). */
 const EDITABLE = /\.(tex|ltx|bib|bst|sty|cls|bbx|cbx|tikz|pgf|txt|md|csv|tsv|dat)$/i;
@@ -85,6 +85,8 @@ export async function findMain(root: string, files: DraftFileEntry[]): Promise<s
 
 export interface Link {
   folder: string;
+  /** After relinking, keep the old project's PDF and build files separate. */
+  buildKey?: string;
   main?: string;
   pdf?: string | null;
   engine?: LatexEngine;

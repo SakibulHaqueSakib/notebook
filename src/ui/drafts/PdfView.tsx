@@ -83,7 +83,7 @@ export function PdfView({
   save?: (entries: DraftCapture[]) => Promise<boolean>;
 }) {
   const { shell } = useApp();
-  const [doc, setDoc] = useState<{ pdf: PDFDocumentProxy; width: number; height: number }>();
+  const [doc, setDoc] = useState<{ pdf: PDFDocumentProxy; data: Uint8Array; width: number; height: number }>();
   const [failed, setFailed] = useState(false);
   const [comments, setComments] = useState(!!takeComments);
   const [headings, setHeadings] = useState<{ page: number; y: number; text: string }[]>([]);
@@ -123,7 +123,7 @@ export function PdfView({
       .then(async (pdf) => {
         const first = (await pdf.getPage(1)).getViewport({ scale: 96 / 72 });
         if (alive) {
-          setDoc({ pdf, width: first.width, height: first.height });
+          setDoc({ pdf, data, width: first.width, height: first.height });
           setFailed(false);
           setHeadings([]);
           void pdfHeadings(pdf).then(items => { if (alive) setHeadings(items); }).catch(() => undefined);
@@ -144,15 +144,7 @@ export function PdfView({
     return () => measure.disconnect();
   }, []);
 
-  // "Fit width" never blows a narrow page up past its own size by much.
-  const scale =
-    typeof zoom === 'number'
-      ? zoom
-      : !doc || !boxSize.w
-        ? 1
-        : zoom === 'page' && boxSize.h
-          ? Math.min(2, Math.max(0.2, Math.min((boxSize.w - 24) / doc.width, (boxSize.h - 24) / doc.height)))
-          : Math.min(2, Math.max(0.3, (boxSize.w - 24) / doc.width));
+  const scale = scaleFor(zoom, boxSize, doc);
 
   const pageBoxes = () => [...(scroller.current?.querySelectorAll<HTMLElement>('[data-page]') ?? [])];
 
@@ -288,7 +280,7 @@ export function PdfView({
       const edge = p.getBoundingClientRect();
       return y <= edge.bottom && x >= edge.left && x <= edge.right && y >= edge.top;
     });
-    if (doc && box && onLatex && (await onLatex(await spotOn(doc.pdf, box, x, y))) && fullRef.current) setFullMode(false);
+    if (doc && doc.data === data && box && onLatex && (await onLatex(await spotOn(doc.pdf, box, x, y))) && fullRef.current) setFullMode(false);
   };
   const pressed = useRef({ x: 0, y: 0 });
   const menu = useMenu('Page', onLatex ? [{ label: 'Show LaTeX', run: () => void showLatex(pressed.current.x, pressed.current.y) }] : [], 'drafts');
@@ -455,7 +447,7 @@ export function PdfView({
         onKeyDown={event => selectWithKeys(event, scroller.current?.querySelector(`[data-page="${page}"] .textLayer`))}>
         {doc &&
           Array.from({ length: doc.pdf.numPages }, (_, i) => (
-            <Page key={i} pdf={doc.pdf} number={i + 1} scale={scale} drawn={drawn ?? scale} width={doc.width} height={doc.height} show={show} />
+            <Page key={i} pdf={doc.pdf} number={i + 1} zoom={zoom} area={boxSize} heldScale={drawn} width={doc.width} height={doc.height} show={show} />
           ))}
       </div>
       {menu.menu}
@@ -473,9 +465,19 @@ export function PdfView({
   );
 }
 
+// A rotated or cropped page can be wider than the first one.
+function scaleFor(zoom: ZoomMode, box: { w: number; h: number }, sheet?: { width: number; height: number }) {
+  if (typeof zoom === 'number') return zoom;
+  if (!sheet || !box.w) return 1;
+  const width = (box.w - 24) / sheet.width;
+  if (zoom === 'page' && box.h) return Math.min(2, Math.max(0.2, Math.min(width, (box.h - 24) / sheet.height)));
+  return Math.min(2, Math.max(0.3, width));
+}
+
 /** One page: an empty box of the right size until it is near, and empty again when it is far. */
-function Page({ pdf, number, scale, drawn, width, height, show }: {
-  pdf: PDFDocumentProxy; number: number; scale: number; drawn: number; width: number; height: number;
+function Page({ pdf, number, zoom, area, heldScale, width, height, show }: {
+  pdf: PDFDocumentProxy; number: number; zoom: ZoomMode; area: { w: number; h: number }; heldScale: number | null;
+  width: number; height: number;
   show?: { at: PdfPlace; quote?: string };
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -483,6 +485,8 @@ function Page({ pdf, number, scale, drawn, width, height, show }: {
   const followed = useRef<typeof show>(undefined);
   const [near, setNear] = useState(false);
   const [size, setSize] = useState({ width, height });
+  const scale = scaleFor(zoom, area, size);
+  const drawn = heldScale ?? scale;
 
   useEffect(() => {
     const watch = new IntersectionObserver((entries) => setNear(entries.at(-1)!.isIntersecting), {
@@ -500,9 +504,13 @@ function Page({ pdf, number, scale, drawn, width, height, show }: {
     const holder = box.current!;
     void (async () => {
       const page = await pdf.getPage(number);
-      const viewport = page.getViewport({ scale: drawn * (96 / 72) });
       if (!alive) return;
-      setSize({ width: viewport.width / drawn, height: viewport.height / drawn });
+      const actual = page.getViewport({ scale: 96 / 72 });
+      if (size.width !== actual.width || size.height !== actual.height) {
+        setSize({ width: actual.width, height: actual.height });
+        return;
+      }
+      const viewport = page.getViewport({ scale: drawn * (96 / 72) });
       const ratio = Math.min(window.devicePixelRatio || 1, Math.sqrt(DOTS / (viewport.width * viewport.height)));
       const canvas = document.createElement('canvas');
       canvas.width = Math.floor(viewport.width * ratio);
@@ -525,7 +533,7 @@ function Page({ pdf, number, scale, drawn, width, height, show }: {
       alive = false;
       cancel();
     };
-  }, [pdf, number, drawn, near]);
+  }, [pdf, number, drawn, near, size]);
 
   useEffect(() => {
     if (!near) box.current!.replaceChildren();

@@ -72,7 +72,8 @@ const listen = (listener: () => void) => {
 function set(draft: Draft): void {
   drafts = new Map(drafts).set(draft.key, draft);
   // Writing a long text down at every key would make typing slow.
-  if (draft.text.length < 100_000) keep(draft.key);
+  // On Save remove the earlier copy at once, even for a long file.
+  if (draft.text === draft.base.text || draft.text.length < 100_000) keep(draft.key);
   else if (!waiting.has(draft.key)) waiting.set(draft.key, setTimeout(() => keep(draft.key), 1000));
   listeners.forEach((l) => l());
 }
@@ -180,7 +181,7 @@ async function write(key: string, calls: Calls, again = true): Promise<void> {
     }
     if (theirs.text === text) return patch(key, { saving: false, base: theirs });
     // Only something else in the note moved (its date, say): save on top of it.
-    if (theirs.text === base.text && again) {
+    if (!calls.manual && theirs.text === base.text && again) {
       patch(key, { base: theirs });
       return await write(key, calls, false);
     }
@@ -214,12 +215,15 @@ function arrived(key: string, saved: Saved): void {
   const draft = drafts.get(key);
   if (!draft || draft.saving) return;
   const { text, base, theirs } = draft;
-  if (saved.version === base.version && saved.text === base.text) return;
+  if (saved.version === base.version && saved.text === base.text) {
+    if (theirs && io.get(key)?.manual) patch(key, { theirs: null });
+    return;
+  }
   // Both sides ended up with the same words: nothing left to choose.
   if (saved.text === text) return patch(key, { base: saved, theirs: null });
   if (theirs) return patch(key, { theirs: saved });
   if (text === base.text) return patch(key, { base: saved, text: saved.text });
-  if (saved.text === base.text) return patch(key, { base: saved });
+  if (!io.get(key)?.manual && saved.text === base.text) return patch(key, { base: saved });
   clearTimeout(timers.get(key));
   patch(key, { theirs: saved });
 }

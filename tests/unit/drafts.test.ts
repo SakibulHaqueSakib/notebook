@@ -131,6 +131,8 @@ test('the whole of a file is saved over the version that was read, and nothing e
   // An empty old text is for an empty file only.
   const { version } = value(await user.readDraftFile(id, 'whole.tex', null));
   expect(await user.editDraftFile(id, { file: 'whole.tex', oldText: '', newText: 'x', version })).toMatchObject({ ok: false });
+  expect(await save('é'.repeat(524_289))).toMatchObject({ ok: false });
+  expect(await read('whole.tex')).toBe('Same.\r\nSame.\n');
   value(await save(''));
   expect(await read('whole.tex')).toBe('');
   // The user's own change is not something an agent did.
@@ -142,6 +144,25 @@ test('the whole of a file is saved over the version that was read, and nothing e
   expect(value(await user.readDraftFile(id, 'plot.py', null)).fixed).toContain('Only LaTeX');
   expect(value(await user.readDraftFile(id, 'main.tex', null)).fixed).toBeUndefined();
   for (const file of ['whole.tex', 'plot.py']) await fs.rm(path.join(paper, file));
+});
+
+test('a save belongs to the linked folder, even if the new file has identical bytes', async () => {
+  const draft = value(await user.addDraft({ title: 'Another paper' })).id;
+  const other = path.join(dir, 'Another folder');
+  await fs.mkdir(other);
+  await fs.writeFile(path.join(other, 'main.tex'), MAIN);
+  value(await user.linkDraftFolder(draft, paper));
+  const first = value(await user.readDraftFile(draft, 'main.tex', null));
+  value(await user.linkDraftFolder(draft, other));
+  const save = () => user.editDraftFile(draft, { file: first.file, version: first.version, oldText: first.text, newText: 'Elsewhere' });
+  expect(await save()).toMatchObject({ ok: false, problem: { code: 'changed' } });
+  expect(await fs.readFile(path.join(other, 'main.tex'), 'utf8')).toBe(MAIN);
+  value(await user.linkDraftFolder(draft, paper));
+  const moved = path.join(dir, 'Moved');
+  await fs.rename(paper, moved);
+  try {
+    expect(await save()).toMatchObject({ ok: false });
+  } finally { await fs.rename(moved, paper); }
 });
 
 test('a chosen PDF and its captured sources can be reopened with the real desk', async () => {
@@ -272,18 +293,13 @@ describe.skipIf(!latex)('with a real latexmk', () => {
     expect((await user.getDraft(id))!.pdf).toMatchObject({ made: true });
 
     await write('chapters/intro.tex', 'One.\n\\nosuchthing\n');
-    if (await sandbox()) {
-      const build = value(await agent.makeDraftPdf(id));
-      expect(build.ok).toBe(false);
-      expect(build.problems).toContainEqual({ file: 'chapters/intro.tex', line: 2, message: 'Undefined control sequence.' });
-      expect((await user.getDraft(id))!.build).toEqual(build);
-    } else {
-      expect(await agent.makeDraftPdf(id)).toMatchObject({ ok: false, problem: { code: 'notAllowed' } });
-      const build = value(await user.makeDraftPdf(id));
-      expect(build.ok).toBe(false);
-      expect(build.problems).toContainEqual({ file: 'chapters/intro.tex', line: 2, message: 'Undefined control sequence.' });
-      expect((await user.getDraft(id))!.build).toEqual(build);
-    }
+    const boxed = !!await sandbox();
+    const attempt = await agent.makeDraftPdf(id);
+    if (!boxed) expect(attempt).toMatchObject({ ok: false, problem: { code: 'notAllowed' } });
+    const build = value(boxed ? attempt : await user.makeDraftPdf(id));
+    expect(build.ok).toBe(false);
+    expect(build.problems).toContainEqual({ file: 'chapters/intro.tex', line: 2, message: 'Undefined control sequence.' });
+    expect((await user.getDraft(id))!.build).toEqual(build);
   }, 120_000);
 
   test('a hostile file and latexmkrc cannot run a program or read outside the folder', async () => {
@@ -424,6 +440,8 @@ describe.skipIf(!latex || !await findProgram('synctex'))('from a place in the PD
     for (const n of [2, 40, 60, 89]) expect(value(await find(`marker${n}x`)), String(n)).toEqual({ file: 'chapters/first part.tex', line: 2 * n - 1 });
     expect(value(await find('Closing'))).toEqual({ file: 'main.tex', line: 9 });
     expect(await agent.findDraftLine(draft, null, 1, 100, 100)).toMatchObject({ ok: false, problem: { code: 'notAllowed' } });
+    // A click from a page still on screen after another PDF took its place.
+    expect(await user.findDraftLine(draft, null, ...await spot('Opening'), '0'.repeat(64))).toMatchObject({ ok: false, problem: { code: 'changed' } });
     // What LaTeX writes itself has no line of the user's.
     expect(await find('Entirely')).toMatchObject({ ok: false, problem: { message: expect.stringContaining('.bib') as string } });
     expect(await user.findDraftLine(draft, null, 99, 100, 100)).toMatchObject({ ok: false, problem: { message: expect.stringContaining('No LaTeX was found') as string } });
@@ -449,6 +467,29 @@ describe.skipIf(!latex || !await findProgram('synctex'))('from a place in the PD
     value(await user.makeDraftPdf(draft));
     expect(value(await user.findDraftLine(draft, null, ...place))).toEqual({ file: 'main.tex', line: 5 });
   }, 120_000);
+
+  test('a build with SyncTeX switched off cannot inherit the previous map', async () => {
+    const source = path.join(own, 'main.tex');
+    const original = await fs.readFile(source, 'utf8');
+    const place = await spot('Opening');
+    await put('main.tex', '\\synctex=0\n' + original);
+    try {
+      expect(value(await user.makeDraftPdf(draft)).ok).toBe(true);
+      expect(await user.findDraftLine(draft, null, ...place)).toMatchObject({ ok: false });
+    } finally { await put('main.tex', original); }
+  }, 120_000);
+
+  test('a relink cannot open the old PDF at a line of an unrelated project', async () => {
+    const other = path.join(dir, 'Different project');
+    await fs.mkdir(other);
+    await fs.writeFile(path.join(other, 'main.tex'), MAIN);
+    const place = await spot('Opening');
+    value(await user.linkDraftFolder(draft, other));
+    try {
+      expect(await user.getDraftPdf(draft, null, null)).toBeNull();
+      expect(await user.findDraftLine(draft, null, ...place)).toMatchObject({ ok: false });
+    } finally { value(await user.linkDraftFolder(draft, own)); }
+  });
 
   test('a PDF of the user’s own, with its data packed or not, and none from outside the folder', async () => {
     await run('pdflatex', ['-interaction=batchmode', '-synctex=-1', '-jobname=mine', 'main.tex']).catch(() => undefined);

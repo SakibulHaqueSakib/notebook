@@ -523,9 +523,6 @@ li:last-child > .draft-row {
 .draft-file-text .cm-content {
   caret-color: var(--text-primary);
 }
-.draft-file-text .cm-cursor {
-  border-left-color: var(--text-primary);
-}
 .draft-file-text .cm-gutters {
   background: var(--bg-surface);
   border-right: 1px solid var(--border-subtle);
@@ -753,6 +750,9 @@ li:last-child > .draft-row {
   line-height: 1;
   forced-color-adjust: none;
   transform-origin: 0 0;
+  /* pdf.js needs both to size the text layer before turning it. */
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
   --min-font-size: 1;
   --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
   --min-font-size-inv: calc(1 / var(--min-font-size));

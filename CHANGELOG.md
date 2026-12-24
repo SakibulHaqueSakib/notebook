@@ -2,7 +2,7 @@
 
 All notable changes to Notebook are listed here.
 
-## 0.4.0 — unreleased
+## 0.4.0 — 2026-12-24
 
 ### Added
 
@@ -14,6 +14,7 @@ All notable changes to Notebook are listed here.
 - **The graph of a work item**: **Graph** on its page, or in **⋯** on the board. Its tasks, papers, files, drafts and notes stand around it, and behind them the other work items they lead to. Choose anything to read its links in words, open it (with **Back to graph** straight back to the same dot), or put it in the middle and go on from there.
 - **Work → Board | Graph**: all work items and what connects them. What hangs on one work item only is quieter. Filter by tasks, papers, files, drafts or notes; done tasks and finished work show when you ask for them. **As a list** has the same links for the keyboard and screen readers.
 - AI agents can see what belongs to a work item and where it is linked (`get_work_links`).
+- **Draft PDFs** fit pages of different widths.
 
 ### Fixed
 
