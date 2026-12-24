@@ -417,6 +417,7 @@ test('change a file in the app: nothing typed is lost, and nothing of another pr
 
     // An identical name and original in a second project cannot inherit a pending save.
     await main.focus();
+    await page.keyboard.press('ControlOrMeta+Home');
     await page.keyboard.type('Unsaved');
     const other = join(paper, '..', 'Other');
     mkdirSync(other);
@@ -427,7 +428,7 @@ test('change a file in the app: nothing typed is lost, and nothing of another pr
       await window.desk!.linkDraftFolder(first!.id, path);
     }, other);
     await expect(page.getByRole('button', { name: 'Copy my text' })).toBeVisible();
-    await expect(main).toContainText('ABUnsaved');
+    await expect(main).toContainText('UnsavedAB');
     await main.press('ControlOrMeta+s');
     expect(readFileSync(join(other, 'main.tex'), 'utf8')).toBe(saved);
     expect(readFileSync(source, 'utf8')).toBe(saved);
@@ -454,7 +455,7 @@ test('change a file in the app: nothing typed is lost, and nothing of another pr
     await page.getByRole('button', { name: 'All drafts' }).click();
     await page.getByRole('button', { name: /^Probe paper/ }).click();
     await tab(page, 'Files').click();
-    await expect(main).toContainText('ABUnsaved');
+    await expect(main).toContainText('UnsavedAB');
   } finally {
     await end();
   }
