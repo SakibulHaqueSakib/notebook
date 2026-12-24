@@ -183,9 +183,10 @@ export function App({ desk, shell }: { desk: Desk; shell: Shell }) {
   const [way, setWay] = useState<Route[]>([START]);
   const route = way.at(-1)!;
   const go = useCallback((to: Route) => setWay((now) => step(now, to)), []);
+  const back = useCallback(() => setWay((now) => (now.length > 1 ? now.slice(0, -1) : now)), []);
   const [adding, setAdding] = useState<{ kind?: QuickKind } | null>(null);
   const [quickAdd] = useState(() => (kind?: QuickKind) => setAdding({ kind }));
-  const value = useMemo<AppValue>(() => ({ desk, shell, route, go, quickAdd }), [desk, shell, route, go, quickAdd]);
+  const value = useMemo<AppValue>(() => ({ desk, shell, route, go, back, quickAdd }), [desk, shell, route, go, back, quickAdd]);
 
   useEffect(() => {
     connectDrafts(noteDraftFor(desk));

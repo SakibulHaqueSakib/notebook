@@ -70,6 +70,11 @@ export function deskGraph(notes: NoteLinks[], tasks: Task[], home: string): Desk
     }
   }
   for (const { id, similar } of notes) for (const other of similar ?? []) draw(ownId(id), ownId(other), 'similar');
+  // Two files of one name also say their folder.
+  const files = [...dots.values()].filter((d) => d.kind === 'file');
+  const names = new Map<string, number>();
+  for (const { label } of files) names.set(label, (names.get(label) ?? 0) + 1);
+  for (const dot of files) if (names.get(dot.label)! > 1) dot.label = dot.file!.split('/').slice(-2).join('/');
   return { dots: [...dots.values()], lines: [...lines.values()] };
 }
 

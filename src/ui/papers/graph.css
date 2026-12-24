@@ -32,3 +32,31 @@
 .graph-picked-name { flex: 1; min-width: 0; max-height: 4.2em; margin: 0; overflow-y: auto; font-size: var(--text-base); font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
 .graph-picked-links { display: flex; gap: var(--space-2); margin-top: var(--space-2); overflow-x: auto; scrollbar-width: none; }
 .graph-picked-links .btn { flex: none; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- The graph of the work ---------- */
+.graph-body { position: relative; display: flex; flex: 1; min-height: 0; }
+.graph-left { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+.graph-hint { margin: 0; padding: var(--space-3) var(--space-5); border-bottom: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-secondary); }
+.graph-shape { flex: none; width: 15px; height: 15px; fill: var(--bg-surface); stroke: var(--kind); stroke-width: .28; }
+.graph-shape[data-shape='work'] { fill: var(--kind); }
+.graph-key-line { width: 16px; border-top: 1px solid var(--border-strong); }
+.graph-key-line--loose { border-top-style: dashed; }
+
+.graph-picked-name:focus:not(:focus-visible) { outline: none; }
+.graph-picked-label { margin: var(--space-3) 0 0; font-size: var(--text-xs); font-weight: var(--weight-semibold); color: var(--text-muted); }
+.graph-picked-about { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 4px 0 0; font-size: var(--text-sm); color: var(--text-secondary); }
+.graph-path { flex-basis: 100%; font-family: var(--font-mono); font-size: var(--text-xs); overflow-wrap: anywhere; }
+.graph-picked-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
+
+/* Beside the graph where there is room, and always there: nothing moves under the pointer when a dot is picked. */
+@media (min-width: 900px) {
+  .graph-side { position: static; flex: 0 0 290px; max-height: none; padding: var(--space-4); border-top: 0; border-left: 1px solid var(--border-subtle); overflow-y: auto; }
+  .graph-main:has(.graph-side) .graph-zoom { display: flex; }
+  .graph-side .graph-row-head { align-items: flex-start; }
+  .graph-side .graph-picked-name { max-height: none; }
+  .graph-side .graph-picked-links { flex-direction: column; align-items: stretch; gap: 0; margin-top: 2px; }
+  .graph-side .graph-picked-links .btn { display: block; height: auto; min-height: 28px; max-width: none; padding: 4px 6px; border-color: transparent; background: transparent; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+  .graph-side .graph-picked-links .btn:hover { background: var(--bg-hover); }
+}
+.graph-side-hint { margin: 0; background: var(--bg-surface); color: var(--text-muted); font-size: var(--text-sm); }
+@media (max-width: 899px) { .graph-side-hint { display: none; } }

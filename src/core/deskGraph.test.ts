@@ -50,6 +50,11 @@ test('a note in two files is one dot; tasks with the same words are two', () => 
   expect(twice.lines.every((l) => l.to === 'A')).toBe(true);
 });
 
+test('two files of one name also say their folder', () => {
+  const two = deskGraph([], [task('Both link:~/a/main.tex link:~/b/main.tex link:~/b/fig.py')], '');
+  expect(two.dots.filter((d) => d.kind === 'file').map((d) => d.label)).toEqual(['a/main.tex', 'b/main.tex', 'fig.py']);
+});
+
 test('done tasks and finished work only when wanted, but never the one in the middle', () => {
   const has = (show: { tasks: boolean; work: boolean }, keep?: string) => hideDone(desk, show, keep).dots.filter((d) => d.done).map((d) => d.id);
   expect(has({ tasks: false, work: false })).toEqual([]);

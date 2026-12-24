@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
 import type { Desk, WorkItem, WorkStatus } from '../../shared/types';
 import {
   Button,
@@ -13,6 +13,7 @@ import {
   onPhone,
   report,
   Screen,
+  Segmented,
   shortDate,
   StageGlyph,
   Tag,
@@ -25,7 +26,15 @@ import {
 import { choices, useNewArea, useRowMenu } from './actions';
 import { NoteEditor, NoteMenu, NoteTasks } from './NoteParts';
 
+const WorkGraph = lazy(() => import('./WorkGraph'));
+
 const load = (desk: Desk) => desk.listWork();
+
+const SHOW = 'notebook:work:show';
+const SHOWS = [
+  ['board', 'Board'],
+  ['graph', 'Graph'],
+] as const;
 
 const COLUMNS: [WorkStatus, string][] = [
   ['now', 'Now'],
@@ -82,7 +91,9 @@ function Card({
   moveTo: (item: WorkItem, status: WorkStatus) => void;
 }) {
   const { go } = useApp();
-  const { menu, dialog } = useRowMenu('work', item, { extra: choices('Status', COLUMNS, item.status, (next) => moveTo(item, next)) });
+  const { menu, dialog } = useRowMenu('work', item, {
+    extra: [{ label: 'Graph', run: () => go({ screen: 'work', graph: item.id }) }, ...choices('Status', COLUMNS, item.status, (next) => moveTo(item, next))],
+  });
   return (
     <li
       className={dragging ? 'work-slip has-menu has-menu--corner is-dragging' : 'work-slip has-menu has-menu--corner'}
@@ -259,6 +270,30 @@ function Detail({ item }: { item: WorkItem }) {
 }
 
 export function Work() {
+  const { route, go } = useApp();
+  const show = localStorage.getItem(SHOW) === 'graph' ? 'graph' : 'board';
+  const switcher = (
+    <Segmented
+      as="tabs"
+      label="View"
+      options={SHOWS}
+      value={show}
+      onChange={(next) => {
+        localStorage.setItem(SHOW, next);
+        go({ screen: 'work' });
+      }}
+    />
+  );
+  if (!route.graph && (route.id || show === 'board')) return <WorkBoard switcher={switcher} back={`Back to ${show}`} />;
+  return (
+    <Suspense fallback={<Loading />}>
+      {/* Another one in the middle is another graph: nothing chosen or searched goes along. */}
+      <WorkGraph key={route.graph ?? ''} centre={route.graph} switcher={switcher} />
+    </Suspense>
+  );
+}
+
+function WorkBoard({ switcher, back }: { switcher: ReactNode; back: string }) {
   const { route, go, quickAdd } = useApp();
   const { data, failed } = useData(load);
   const open = data?.find((i) => i.id === route.id);
@@ -270,10 +305,15 @@ export function Work() {
       subtitle={!onPhone && !route.id && `${data ? `${data.length} items · ` : ''}drag, or use ← → on one to move it`}
       actions={
         <>
-          {route.id && (
-            <Button icon="back" onClick={() => go({ screen: 'work' })}>
-              Back to board
-            </Button>
+          {route.id ? (
+            <>
+              <Button icon="back" onClick={() => go({ screen: 'work' })}>
+                {back}
+              </Button>
+              {open && <Button onClick={() => go({ screen: 'work', graph: open.id })}>Graph</Button>}
+            </>
+          ) : (
+            switcher
           )}
           <Button variant="primary" icon="plus" onClick={() => quickAdd('work')}>
             New work
