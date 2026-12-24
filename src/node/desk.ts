@@ -303,7 +303,13 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange, trash }: 
   const summaryPath = (path: string, of: SummaryKind) => 'Summaries/' + path.split('/').at(-1)!.replace(/\.md$/, of === 'notes' ? ' (notes).md' : ' (full text).md');
   const latexJob = async (act: () => unknown): Promise<Result> => {
     if (who === 'agent') return fail('notAllowed', 'Only the user can install or remove LaTeX, in the app.');
-    try { await act(); return ok(null); } catch (error) { return fail('storage', reason(error)); }
+    try {
+      const pending = act();
+      notify();
+      await pending;
+      return ok(null);
+    } catch (error) { return fail('storage', reason(error)); }
+    finally { notify(); }
   };
   const summaryKinds = ['notes', 'fullText'] as const;
   const requestKey = (of: SummaryKind) => of === 'notes' ? 'aiNotes' : 'aiFullText';
@@ -864,13 +870,16 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange, trash }: 
     async doclingStatus() { return fulltext.fullTextStatus((await readSettings()).doclingPath); },
     async installDocling() {
       if (who === 'agent') return fail('notAllowed', 'Only the user can install Docling.');
-      try { await fulltext.installDocling(); return ok(null); } catch (error) { return fail('storage', reason(error)); }
+      try { const pending = fulltext.installDocling(); notify(); await pending; return ok(null); }
+      catch (error) { return fail('storage', reason(error)); }
+      finally { notify(); }
     },
     async removeDocling() {
       if (who === 'agent') return fail('notAllowed', 'Only the user can remove Docling.');
       try { await fulltext.removeDocling(); return ok(null); } catch (error) { return fail('storage', reason(error)); }
+      finally { notify(); }
     },
-    async cancelDocling() { if (who === 'agent') return fail('notAllowed', 'Only the user can cancel.'); await fulltext.cancelFullText(); return ok(null); },
+    async cancelDocling() { if (who === 'agent') return fail('notAllowed', 'Only the user can cancel.'); await fulltext.cancelFullText(); notify(); return ok(null); },
     latexStatus: () => extras.latexStatus(),
     installLatex: () => latexJob(() => extras.installLatex()),
     installLatexPart: part => latexJob(() => extras.installLatexPart(part)),
