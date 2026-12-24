@@ -50,6 +50,7 @@ function Storage({ settings, sync }: { settings: WorkspaceSettings; sync: SyncSt
   const storageLabel = storage?.kind === 'folder' ? 'Synced folder' : storage?.kind === 'googledrive' ? 'Google Drive' : 'OneDrive';
   return (
     <Section
+      icon="refresh"
       title={onPhone ? 'Your desk on the computer' : 'Sync'}
       about={onPhone ? 'This version cannot sync a phone yet. Carry changes over as one .zip file: save a copy here and bring it in there, or the other way round. A saved copy is also your backup.' : 'Your desk works offline. Sync copies changes to and from your storage.'}
     >
@@ -135,7 +136,7 @@ function MediaSettings() {
   }
   const help = !data ? 'Checking…' : !data.ok ? data.problem.message : !data.value.count ? 'No unused files.' :
     `${plural(data.value.count, 'file')} · ${data.value.bytes < MiB ? Math.ceil(data.value.bytes / 1024) + ' KB' : (data.value.bytes / MiB).toFixed(1) + ' MB'}`;
-  return <Section title="Pictures and files">
+  return <Section title="Pictures and files" icon="link">
     <Row label="Unused files" help={help}>
       <Button disabled={busy || !data?.ok || !data.value.count} onClick={() => void trash()}>Move unused files to bin</Button>
     </Row>
@@ -149,7 +150,7 @@ function Agents({ settings, setup }: { settings: WorkspaceSettings; setup: Agent
   const [, name, help] = CLIENTS.find(([key]) => key === client)!;
   const text = setup[client === 'other' ? 'claudeDesktop' : client];
   return (
-    <Section title="AI agents">
+    <Section title="AI agents" icon="ailog">
       <Row label="Agent access" help={chosen[2]}>
         <Segmented
           label="Agent access"
@@ -194,7 +195,7 @@ function FullPaperReading({ settings }: { settings: WorkspaceSettings }) {
   const own = settings.doclingPath;
   const state = !status ? '' : running ? 'Installing…' : reading ? 'Reading a paper…'
     : status.installed ? `Installed${status.version ? ', version ' + status.version : ''}.` : own ? 'Not found.' : 'Not installed. Install it once to read full papers.';
-  return <Section title="Full paper reading" about="Docling reads PDFs locally. Downloads about 4 GB and uses about 8 GB.">
+  return <Section title="Full paper reading" icon="papers" about="Docling reads PDFs locally. Downloads about 4 GB and uses about 8 GB.">
     <Row label="Docling" help={state}>
       {status && !own && !status.installed && <Button disabled={running || reading} onClick={() => void install()}>Install Docling</Button>}
       {(running || reading) && <Button onClick={() => void desk.cancelDocling().then(report)}>Cancel</Button>}
@@ -231,7 +232,7 @@ export default function Settings() {
     if (zoteroFolder) report(await desk.updateSettings({ zoteroFolder }));
   };
   return (
-    <Screen title="Settings">
+    <Screen title="Settings" subtitle={!onPhone && settings?.folder && `Desk: ${settings.folder.split(/[\\/]/).pop()}`}>
       {!data && !failed && <Loading />}
       {failed && <ErrorLine>The settings could not be read.</ErrorLine>}
       {data && settings && (
@@ -240,7 +241,7 @@ export default function Settings() {
           <Storage settings={settings} sync={data.sync} />
           {!onPhone && <Agents settings={settings} setup={data.setup} />}
           {!onPhone && <FullPaperReading settings={settings} />}
-          <Section title={onPhone ? 'Highlight colours' : 'Zotero and highlight colours'} about={onPhone ? undefined : 'Zotero is only read, never changed.'}>
+          <Section icon="papers" title={onPhone ? 'Highlight colours' : 'Zotero and highlight colours'} about={onPhone ? undefined : 'Zotero is only read, never changed.'}>
             {data.zotero.problem && <ErrorLine>{data.zotero.problem.message}</ErrorLine>}
             {!onPhone && <Row
               label="Zotero folder"
@@ -258,12 +259,12 @@ export default function Settings() {
             <Meanings legend={settings.legend} />
           </Section>
           {!onPhone && <MediaSettings />}
-          <Section title="Older versions">
+          <Section title="Older versions" icon="back">
             <Row label="Changed and removed notes" help={`Kept for 90 days on ${THIS_DEVICE}.`}>
               <Button onClick={() => go({ screen: 'settings', section: 'history' })}>Older versions</Button>
             </Row>
           </Section>
-          <Section title="Look">
+          <Section title="Look" icon="sidebar">
             <Row label="Theme">
               <Segmented
                 label="Theme"
@@ -273,10 +274,10 @@ export default function Settings() {
               />
             </Row>
           </Section>
-          {!onPhone && <Section title="Import from an Obsidian vault" about="The vault is only read. You see what would come in first.">
+          {!onPhone && <Section title="Import from an Obsidian vault" icon="folder" about="The vault is only read. You see what would come in first.">
             <VaultImport />
           </Section>}
-          <Section title="About">
+          <Section title="About" icon="desk">
             <Row label={APP_NAME} help={`Version ${data.version}. No tracking. ${onPhone ? 'It never uses the network.' : 'Storage sync and Docling downloads use the network when enabled.'}`} />
           </Section>
         </div>

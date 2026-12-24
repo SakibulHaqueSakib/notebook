@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { APP_NAME } from '../../shared/app';
 import type { Desk, SyncState } from '../../shared/types';
-import { ago, Button, Icon, MOD, onPhone, plural, report, useApp, useData, type IconName, type ScreenName } from '../parts';
+import { ago, Button, Icon, KindIcon, MOD, onPhone, plural, report, useApp, useData, type IconName, type ScreenName } from '../parts';
 
 const loadCounts = async (desk: Desk) => {
   const [overview, tasks, papers, sync] = await Promise.all([
@@ -57,11 +57,12 @@ export function Rail({
     <button
       type="button"
       className="nav-item"
+      data-kind={screen}
       aria-current={route.screen === screen ? 'page' : undefined}
       title={folded ? (count ? `${text} (${count})` : dot ? `${text} · ${dot}` : text) : undefined}
       onClick={() => go({ screen })}
     >
-      <Icon name={icon} />
+      <KindIcon name={icon} />
       <span className="nav-label">{text}</span>
       {!!count && <span className="nav-count">{count}</span>}
       {dot && (

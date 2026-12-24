@@ -13,6 +13,7 @@ import {
   report,
   Screen,
   shortDate,
+  StageGlyph,
   Tag,
   today,
   TwinMark,
@@ -118,8 +119,9 @@ function Board({ items }: { items: WorkItem[] }) {
               onDrop={(e) => drop(e, status)}
             >
               <div className="board-col-head">
+                <StageGlyph stage={status} />
                 <h2 className="board-col-title">{label}</h2>
-                <span className="section-meta">{cards.length}</span>
+                <span className="section-count num">{cards.length}</span>
               </div>
               <List>
                 {cards.map((item) => (
@@ -228,7 +230,7 @@ export function Work() {
     <Screen
       title="Work"
       bare
-      subtitle={!onPhone && !route.id && 'Drag, or use ← → on an item to move it'}
+      subtitle={!onPhone && !route.id && `${data ? `${data.length} items · ` : ''}drag, or use ← → on one to move it`}
       actions={
         <>
           {route.id && (

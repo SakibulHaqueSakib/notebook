@@ -123,8 +123,8 @@ export function NoteTasks({ noteId }: { noteId: NoteId }) {
   );
   const tasks = useData(load).data ?? [];
   return (
-    <div className="task-section">
-      <SectionHead title="Tasks in this note">{tasks.filter((t) => !t.done).length} open</SectionHead>
+    <div className="task-section" data-kind="tasks">
+      <SectionHead title="Tasks in this note" icon="tasks" count={`${tasks.filter((t) => !t.done).length} open`} />
       <List>
         {tasks.map((task) => (
           <li key={`${task.ref.line}:${task.text}`}>

@@ -19,6 +19,7 @@ export default function Papers() {
   const show = localStorage.getItem(SHOW) === 'graph' ? 'graph' : 'list';
   const switcher = (
     <Segmented
+      as="tabs"
       label="View"
       options={SHOWS}
       value={show}

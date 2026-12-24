@@ -2,7 +2,9 @@ import { useState, type ReactNode } from 'react';
 import type { Desk, PaperCard, Task, WorkItem } from '../../shared/types';
 import {
   Button,
+  GroupHead,
   Icon,
+  KindIcon,
   List,
   Loading,
   longDate,
@@ -14,12 +16,14 @@ import {
   SectionHead,
   shortDate,
   Splitter,
+  StageGlyph,
   TaskRow,
   today,
   twinWords,
   useApp,
   useData,
   usePane,
+  type IconName,
   type Route,
 } from '../parts';
 
@@ -37,12 +41,13 @@ const load = async (desk: Desk) => {
   return { overview, broken, undated, anyPapers: papers.length > 0, nothingYet: shown.every((list) => !list.length) };
 };
 
-function Row({ title, sub, right, to }: { title: string; sub?: ReactNode; right?: ReactNode; to: Route }) {
+function Row({ title, sub, right, to, icon }: { icon?: IconName; title: string; sub?: ReactNode; right?: ReactNode; to: Route }) {
   const { go } = useApp();
   return (
     <li>
       <button type="button" className="list-row" data-row title={title} onClick={() => go(to)}>
         <span className="list-row-main">
+          {icon && <KindIcon name={icon} />}
           <span className="list-row-title">{title}</span>
           {sub && <span className="list-row-sub">{sub}</span>}
         </span>
@@ -64,10 +69,12 @@ function useShort<T>(items: T[], limit: number, what: string): [T[], ReactNode] 
   return [all ? items : items.slice(0, limit), more];
 }
 
-function Section({ title, meta, empty, children }: { title: string; meta?: ReactNode; empty?: ReactNode; children: ReactNode }) {
+function Section({ title, icon, count, meta, empty, children }: { title: string; icon: IconName; count?: number; meta?: ReactNode; empty?: ReactNode; children: ReactNode }) {
   return (
-    <section aria-label={title}>
-      <SectionHead title={title}>{meta}</SectionHead>
+    <section className="sheet" data-kind={icon} aria-label={title}>
+      <SectionHead title={title} icon={icon} count={count || undefined}>
+        {meta}
+      </SectionHead>
       {empty ? <p className="empty-line">{empty}</p> : children}
     </section>
   );
@@ -91,6 +98,8 @@ function DoNow({ tasks, undated }: { tasks: Task[]; undated: Task[] }) {
   return (
     <Section
       title="Do now"
+      icon="tasks"
+      count={tasks.length}
       meta={
         <>
           Overdue & next 7 days{more && <> · {more}</>}
@@ -101,10 +110,9 @@ function DoNow({ tasks, undated }: { tasks: Task[]; undated: Task[] }) {
       {undated.length > 0 && (
         // Laid out like the groups under Papers.
         <div className="paper-group">
-          <div className="paper-group-head">
-            <h3>No date yet</h3>
+          <GroupHead title="No date yet" mark={<Icon name="calendar" small />} count={undated.length}>
             {moreRest}
-          </div>
+          </GroupHead>
           <Tasks tasks={rest} />
         </div>
       )}
@@ -115,7 +123,7 @@ function DoNow({ tasks, undated }: { tasks: Task[]; undated: Task[] }) {
 function Work({ title, items, limit, empty, sub }: { title: string; items: WorkItem[]; limit: number; empty: string; sub: (item: WorkItem) => string }) {
   const [shown, more] = useShort(items, limit, `work, ${title.toLowerCase()}`);
   return (
-    <Section title={title} meta={more} empty={!items.length && empty}>
+    <Section title={title} icon="work" count={items.length} meta={more} empty={!items.length && empty}>
       <List>
         {shown.map((item) => (
           <Row
@@ -131,15 +139,14 @@ function Work({ title, items, limit, empty, sub }: { title: string; items: WorkI
   );
 }
 
-function PaperGroup<T>({ title, items, row }: { title: string; items: T[]; row: (item: T) => ReactNode }) {
+function PaperGroup<T>({ title, mark, items, row }: { title: string; mark: ReactNode; items: T[]; row: (item: T) => ReactNode }) {
   const [shown, more] = useShort(items, 3, `papers, ${title.toLowerCase()}`);
   if (!items.length) return null;
   return (
     <div className="paper-group">
-      <div className="paper-group-head">
-        <h3>{title}</h3>
+      <GroupHead title={title} mark={mark} count={items.length}>
         {more}
-      </div>
+      </GroupHead>
       <List>{shown.map(row)}</List>
     </div>
   );
@@ -270,6 +277,8 @@ export function Today() {
             <div className="today-col today-col--side">
               <Section
                 title="Papers"
+                icon="papers"
+                count={overview.reading.length + overview.planned.length + overview.toExplore.length}
                 empty={
                   !overview.reading.length &&
                   !overview.planned.length &&
@@ -286,10 +295,11 @@ export function Today() {
                   ))
                 }
               >
-                <PaperGroup title="Reading" items={overview.reading} row={paperRow} />
-                <PaperGroup title="Planned" items={overview.planned} row={paperRow} />
+                <PaperGroup title="Reading" mark={<StageGlyph stage="reading" />} items={overview.reading} row={paperRow} />
+                <PaperGroup title="Planned" mark={<StageGlyph stage="planned" />} items={overview.planned} row={paperRow} />
                 <PaperGroup
                   title="To explore"
+                  mark={<Icon name="search" small />}
                   items={overview.toExplore}
                   row={(ref) => (
                     <Row
@@ -304,6 +314,8 @@ export function Today() {
 
               <Section
                 title="AI did this"
+                icon="ailog"
+                count={overview.aiDid.length}
                 meta={
                   <button type="button" className="link" onClick={() => go({ screen: 'ailog' })}>
                     View log
@@ -325,16 +337,18 @@ export function Today() {
 
               <Section
                 title="Latest meetings & thoughts"
+                icon="meetings"
                 empty={!overview.meetings.length && !overview.thoughts.length && 'Nothing written yet.'}
               >
                 <List>
                   {[
                     ...overview.meetings.map((m) => ({
                       ...m,
+                      icon: 'meetings' as const,
                       to: noteRoute('meeting', m.id),
                       sub: m.with.length ? `Meeting · with ${m.with.join(', ')}` : 'Meeting',
                     })),
-                    ...overview.thoughts.map((t) => ({ ...t, to: noteRoute('thought', t.id), sub: 'Thought' })),
+                    ...overview.thoughts.map((t) => ({ ...t, icon: 'thoughts' as const, to: noteRoute('thought', t.id), sub: 'Thought' })),
                   ]
                     .sort((a, b) => b.date.localeCompare(a.date))
                     .slice(0, 3)
@@ -342,6 +356,7 @@ export function Today() {
                       <Row
                         key={note.id}
                         to={note.to}
+                        icon={note.icon}
                         title={note.title}
                         sub={[note.sub, twinWords(note)].filter(Boolean).join(' · ')}
                         right={note.date === today() ? 'Today' : shortDate(note.date)}

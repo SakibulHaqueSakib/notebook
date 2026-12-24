@@ -11,6 +11,7 @@ import {
   ErrorLine,
   Loading,
   Icon,
+  KindIcon,
   onPhone,
   plural,
   report,
@@ -42,7 +43,7 @@ function Tags({ page, paperRef }: { page: Page; paperRef: PaperRef }) {
   return (
     <>
       {tags.map((tag) => (
-        <Tag key={tag}>
+        <Tag key={tag} hash>
           {tag}
           <button
             type="button"
@@ -134,8 +135,8 @@ function Similar({ page, paperRef }: { page: Page; paperRef: PaperRef }) {
   const linked = new Set([page.paper.id, ...page.similar.map((p) => p.id)]);
   const choices = (all ?? []).filter((p) => p.id && !linked.has(p.id));
   return (
-    <section aria-label="Similar papers">
-      <SectionHead title="Similar papers">Linked on both sides</SectionHead>
+    <section className="sheet" aria-label="Similar papers">
+      <SectionHead title="Similar papers" icon="link" count={page.similar.length || undefined}>Linked on both sides</SectionHead>
       <ul className="rows">
         {page.similar.map((p) => (
           <li key={p.id} className="side-row">
@@ -218,8 +219,9 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
     <section className="screen" aria-label="Paper">
       <header className="screen-topbar paper-topbar">
         <div className="screen-title-group">
+          <KindIcon name="papers" />
           {back}
-          <span className="mono section-meta">{paper.citekeys[0]}</span>
+          <span className="mono citekey section-meta">{paper.citekeys[0]}</span>
         </div>
         <div className="topbar-actions">
           {imported && <span className="section-meta">Updated {ago(imported.importedAt)}</span>}
@@ -242,7 +244,7 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
           <div className="paper-bib-line">
             {paper.authors.length > 0 && <span>{paper.authors.join(', ')}</span>}
             {paper.year && <span className="num">{paper.year}</span>}
-            {paper.venue && <span>{paper.venue}</span>}
+            {paper.venue && <span className="venue">{paper.venue}</span>}
             {paper.doi && <span className="mono">doi:{paper.doi}</span>}
           </div>
           {paper.why && <p className="paper-why">{paper.why}</p>}
@@ -251,8 +253,8 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
             <Tags page={page} paperRef={paperRef} />
           </div>
         </div>
-        <section className="paper-header" aria-label="For AI">
-          <SectionHead title="For AI" />
+        <section className="sheet paper-ai" data-kind="ailog" aria-label="For AI">
+          <SectionHead title="For AI" icon="ailog" />
           {(['notes', 'fullText'] as const).map(of => {
             const key = of === 'notes' ? 'aiNotes' : 'aiFullText';
             const summary = page.summaries?.[of];
@@ -267,6 +269,7 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
         </section>
         <div className="paper-tabs">
           <Segmented
+            as="tabs"
             label="Part of the paper"
             options={TABS}
             value={tab}
@@ -277,10 +280,8 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
           />
         </div>
         <div className="paper-body-grid" data-tab={tab} style={cols.varStyle('--paper-split')}>
-          <section aria-label="Imported notes">
-            <SectionHead title="Imported notes">
-              {imported && plural(imported.annotations.length, 'highlight')}
-            </SectionHead>
+          <section className="sheet" aria-label="Imported notes">
+            <SectionHead title="Imported notes" icon="papers" count={imported && plural(imported.annotations.length, 'highlight')} />
             {imported ? (
               <>
                 <p className="readonly-strip">
@@ -298,8 +299,8 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
           </section>
           <Splitter pane={cols} orientation="vertical" label="Resize imported notes and My notes" />
           <div className="paper-side-col">
-            <section className="paper-notes-section" aria-label="My notes" style={notesHeight.varStyle('--paper-notes-h')}>
-              <SectionHead title="My notes" />
+            <section className="sheet paper-notes-section" aria-label="My notes" style={notesHeight.varStyle('--paper-notes-h')}>
+              <SectionHead title="My notes" icon="more" />
               <div className="paper-notes-body">
                 <Editor
                   key={draftId}
@@ -320,8 +321,8 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
               </div>
               <Splitter pane={notesHeight} orientation="horizontal" label="Resize My notes" />
             </section>
-            <section aria-label="To do">
-              <SectionHead title="To do">{page.tasks.filter((t) => !t.done).length || null}</SectionHead>
+            <section className="sheet" data-kind="tasks" aria-label="To do">
+              <SectionHead title="To do" icon="tasks" count={page.tasks.filter((t) => !t.done).length || undefined} />
               {/* The arrow keys move between the tick boxes inside. */}
               {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
               <ul className="rows" data-list onKeyDown={arrowList}>
@@ -334,8 +335,8 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
               <AddLine label="Add a task" add={(text) => desk.addTask({ text, paper: paperRef })} />
             </section>
             <Similar page={page} paperRef={paperRef} />
-            <section aria-label="References to explore">
-              <SectionHead title="References to explore">{page.toExplore.length || null}</SectionHead>
+            <section className="sheet" aria-label="References to explore">
+              <SectionHead title="References to explore" icon="search" count={page.toExplore.length || undefined} />
               <ul className="rows">
                 {page.toExplore.map((item) => (
                   <li key={`${item.ref.line}:${item.ref.text}`} className="side-row">

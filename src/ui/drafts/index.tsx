@@ -1,6 +1,6 @@
 /** The user's own papers and reports: a list by status, and a page for each. */
 import type { Desk, DraftNote } from '../../shared/types';
-import { Button, DueLabel, ErrorLine, List, Loading, plural, report, Screen, Tag, TwinMark, useApp, useData } from '../parts';
+import { Button, DueLabel, ErrorLine, List, Loading, plural, report, Screen, SectionHead, StageGlyph, Tag, TwinMark, useApp, useData } from '../parts';
 import { DraftPageView } from './DraftPage';
 import './drafts.css';
 import { KINDS, STATUSES } from './words';
@@ -44,11 +44,8 @@ function DraftList() {
         const drafts = data?.filter((d) => d.status === status);
         if (!drafts?.length) return null;
         return (
-          <section key={status} className="task-group" aria-label={label}>
-            <div className="task-group-head">
-              <h2 className="task-group-title">{label}</h2>
-              <span className="section-meta">{drafts.length}</span>
-            </div>
+          <section key={status} className="sheet" data-kind={status === 'done' ? 'none' : 'drafts'} aria-label={label}>
+            <SectionHead title={label} mark={<StageGlyph stage={status} />} count={drafts.length} />
             <List>
               {drafts.map((draft) => (
                 <li key={draft.id}>

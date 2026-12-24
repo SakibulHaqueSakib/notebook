@@ -48,7 +48,7 @@ html.phone {
   .ai-check-item .task-check { margin-left: 0; flex: none; }
   .source-link { background: none; padding-left: 0; }
   /* 48 px to press, without making a heading that high. */
-  :is(.section-head, .paper-group-head, .paper-bib-line) button.link { margin-block: -14px; }
+  :is(.section-head, .group-head, .paper-bib-line) button.link { margin-block: -14px; }
   .quick-capture-bar { padding-block: 0; }
   .editor-box .cm-tick { width: 22px; height: 22px; vertical-align: -5px; }
 
@@ -195,7 +195,7 @@ html.phone {
     .today-grid button.list-row > .list-row-main { display: block; }
     .today-grid button.list-row .list-row-title { white-space: normal; }
     .today-grid button.list-row .list-row-sub { display: block; }
-    .paper-group-head { align-items: center; }
+    .group-head { align-items: center; }
 
     /* Papers */
     .papers-split { grid-template-columns: minmax(0, 1fr); }

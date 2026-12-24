@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Desk, Task, TaskSourceKind } from '../../shared/types';
-import { arrowList, Button, Empty, ErrorLine, Loading, Screen, Segmented, SOURCE_LABEL, TaskRow, today, useApp, useData } from '../parts';
+import { arrowList, Button, Empty, ErrorLine, KindIcon, Loading, Screen, SectionHead, Segmented, SOURCE_ICON, SOURCE_LABEL, StageGlyph, TaskRow, today, useApp, useData, type IconName } from '../parts';
 
 const load = (desk: Desk) => desk.listTasks({ includeDone: true });
 
@@ -15,6 +15,10 @@ const FILTERS: [Filter, string][] = [
   ['draft', 'Drafts'],
   ['loose', SOURCE_LABEL.loose],
 ];
+
+const OPTIONS = FILTERS.map(([key, text]) => (key === 'all' || key === 'loose' ? ([key, text] as const) : ([key, text, <KindIcon key="i" name={SOURCE_ICON[key]} />] as const)));
+/** What is late is red, what is near has the hue of tasks, the rest is quiet. */
+const NEAR: Record<string, [kind: string, icon: IconName]> = { Overdue: ['late', 'alert'], Today: ['tasks', 'today'], 'Next 7 days': ['tasks', 'calendar'] };
 
 function groups(tasks: Task[]): [title: string, tasks: Task[]][] {
   const now = today();
@@ -52,7 +56,7 @@ export function Tasks() {
       }
     >
       <div className="filter-strip">
-        <Segmented label="Show tasks from" options={FILTERS} value={filter} onChange={setFilter} />
+        <Segmented as="filters" label="Show tasks from" options={OPTIONS} value={filter} onChange={setFilter} />
         <label className="ai-check-item">
           <input type="checkbox" className="task-check" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} />
           Show completed ({mine.length - open})
@@ -64,13 +68,8 @@ export function Tasks() {
           {!data && (failed ? <ErrorLine>The tasks could not be read.</ErrorLine> : <Loading />)}
           {data && !shown.length && <Empty>No tasks here.</Empty>}
           {shown.map(([title, tasks]) => (
-            <div key={title} className="task-group">
-              <div className="task-group-head">
-                <h2 className={title === 'Overdue' ? 'task-group-title task-group-title--overdue' : 'task-group-title'}>
-                  {title}
-                </h2>
-                <span className="section-meta">{tasks.length}</span>
-              </div>
+            <div key={title} className="sheet" data-kind={NEAR[title]?.[0] ?? 'none'}>
+              <SectionHead title={title} icon={NEAR[title]?.[1] ?? (title === 'Done' ? undefined : 'calendar')} mark={title === 'Done' && <StageGlyph stage="done" />} count={tasks.length} />
               <ul className="rows">
                 {tasks.map((task) => (
                   <li key={`${task.ref.noteId}:${task.ref.line}:${task.text}`}>

@@ -15,6 +15,7 @@ import {
   noteDraft,
   notify,
   onPhone,
+  plural,
   report,
   Screen,
   SectionHead,
@@ -99,6 +100,7 @@ export function DraftPageView({ id }: { id: NoteId }) {
   return (
     <Screen
       title="Drafts"
+      subtitle={page && plural(page.draft.openEdits, 'open edit')}
       bare
       actions={
         <Button icon="back" onClick={() => go({ screen: 'drafts' })}>
@@ -119,12 +121,12 @@ export function DraftPageView({ id }: { id: NoteId }) {
               <Head page={page} work={work ?? []} />
               <div className="draft-left-panes" style={leftSplit.varStyle('--draft-edits')}>
                 {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
-                <section className="draft-edits-pane" aria-label="Edits" tabIndex={0}>
+                <section className="sheet draft-edits-pane" data-kind="tasks" aria-label="Edits" tabIndex={0}>
                   <Edits page={page} source={source} setSource={setSource} input={editBox} onReference={() => setReference('edit')} />
                 </section>
                 <Splitter pane={leftSplit} orientation="horizontal" label="Resize edits and notes" />
                 {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
-                <section className="draft-notes-pane" aria-label="Notes" tabIndex={0}>
+                <section className="sheet draft-notes-pane" aria-label="Notes" tabIndex={0}>
                   <Notes page={page} onReference={() => setReference('notes')} />
                 </section>
               </div>
@@ -133,7 +135,7 @@ export function DraftPageView({ id }: { id: NoteId }) {
             {onPhone ? (
               // The LaTeX folder, its files and Make PDF are on the computer.
               <section className="draft-kept" aria-label="Kept versions">
-                <SectionHead title="Kept versions" />
+                <SectionHead title="Kept versions" icon="drafts" />
                 <Versions page={page} onShow={(name, tab) => setView({ tab, kept: name, place: null })} />
               </section>
             ) : (
@@ -254,7 +256,7 @@ function Edits({
 
   return (
     <div className="task-section">
-      <SectionHead title="Edits">{open.length} open <Button small onClick={onReference}>Add reference</Button></SectionHead>
+      <SectionHead title="Edits" icon="tasks" count={`${open.length} open`}><Button small onClick={onReference}>Add reference</Button></SectionHead>
       <form className="edit-form" onSubmit={add}>
         <input ref={input} className="input edit-text" aria-label="What to change" placeholder="What to change" value={text} onChange={(e) => setText(e.target.value)} />
         {preview && at && (
@@ -309,7 +311,7 @@ function Notes({ page, onReference }: { page: DraftPage; onReference: () => void
   const spec = noteDraft(desk, 'draft', draft.id, draft.title);
   return (
     <div className="draft-notes">
-      <SectionHead title="Notes"><Button small onClick={onReference}>Add reference</Button></SectionHead>
+      <SectionHead title="Notes" icon="more"><Button small onClick={onReference}>Add reference</Button></SectionHead>
       <Editor {...spec} key={spec.draftId} label="Notes" saved={{ text: draft.body, version: draft.version }} />
     </div>
   );
@@ -373,6 +375,7 @@ function Right({ page, view, setView, onEdit, onNotes }: { page: DraftPage; view
       )}
       <div className="draft-tabs">
         <Segmented
+          as="tabs"
           label="Show"
           options={[
             ['pdf', 'PDF'],

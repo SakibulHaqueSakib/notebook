@@ -23,6 +23,12 @@ button.tree-twist { cursor: pointer; }
 
 /* The status glyphs, without the pill around them. */
 .status-picker .status-pill { all: unset; display: inline-flex; align-items: center; gap: 5px; }
+.status-picker .seg-btn[aria-pressed='true']:has(.status-pill--planned) { background: var(--status-planned-bg); color: var(--status-planned-text); box-shadow: inset 0 0 0 1px var(--status-planned-border); }
+.status-picker .seg-btn[aria-pressed='true']:has(.status-pill--reading) { background: var(--status-reading-bg); color: var(--status-reading-text); box-shadow: inset 0 0 0 1px var(--status-reading-border); }
+.status-picker .seg-btn[aria-pressed='true']:has(.status-pill--read) { background: var(--status-read-bg); color: var(--status-read-text); box-shadow: inset 0 0 0 1px var(--status-read-border); }
+
+.paper-ai { margin: var(--space-4) var(--space-6) 0; }
+.paper-ai > .ai-summary:not(:has(.note-text)) { display: inline-block; margin: 0 var(--space-6) 0 0; }
 
 .screen-scroll.paper-scroll { padding: 0; }
 /* Many actions: on a narrow window they go to a second line, and Back stays. */
@@ -68,14 +74,14 @@ button.side-row-title:hover { color: var(--accent); text-decoration: underline; 
     gap: 0;
     align-items: stretch;
   }
-  .paper-body-grid:has(> .splitter) > section { padding-right: var(--space-6); }
-  .paper-body-grid:has(> .splitter) > .paper-side-col { padding-left: var(--space-6); border-left: 0; }
+  .paper-body-grid:has(> .splitter) > section { margin-right: var(--space-2); }
+  .paper-body-grid:has(> .splitter) > .paper-side-col { padding-left: var(--space-2); }
 }
 @media (max-width: 1199px) {
   .paper-tabs { display: flex; padding: var(--space-3) var(--space-4) 0; }
   .paper-body-grid[data-tab] { grid-template-columns: minmax(0, 1fr); padding: var(--space-4); }
   .paper-body-grid > .splitter { display: none; }
-  .paper-body-grid[data-tab] > .paper-side-col { padding-left: 0; border-left: 0; }
+  .paper-body-grid[data-tab] > .paper-side-col { padding-left: 0; }
   .paper-body-grid[data-tab='highlights'] > .paper-side-col,
   .paper-body-grid[data-tab='notes'] > section { display: none; }
 }

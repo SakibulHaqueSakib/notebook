@@ -1,10 +1,11 @@
 /** Pieces that Settings and the first run share. */
 import type { ReactNode } from 'react';
+import { SectionHead, type IconName } from '../parts';
 
-export function Section({ title, about, children }: { title: string; about?: string; children: ReactNode }) {
+export function Section({ title, icon, about, children }: { title: string; icon: IconName; about?: string; children: ReactNode }) {
   return (
-    <section className="settings-section" aria-label={title}>
-      <h2 className="settings-heading">{title}</h2>
+    <section className="sheet" data-kind={icon} aria-label={title}>
+      <SectionHead title={title} icon={icon} />
       {about && <p className="settings-desc">{about}</p>}
       {children}
     </section>

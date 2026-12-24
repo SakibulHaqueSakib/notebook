@@ -1,7 +1,7 @@
 import { useState, type DragEvent } from 'react';
 import type { Task, TaskLink, TaskSourceKind } from '../../shared/types';
 import { sourceLabel } from '../../core/drafts';
-import { Icon } from './bits';
+import { Icon, KindIcon, type IconName } from './bits';
 import { noteRoute, sourceRouteForDraft, useApp, type Route } from './context';
 import { report } from './data';
 import { DateInput } from './DateInput';
@@ -20,6 +20,9 @@ export const SOURCE_LABEL: Record<TaskSourceKind, string> = {
   ai: 'AI check',
   draft: 'Draft',
 };
+
+/** Its icon, and with it its hue. */
+export const SOURCE_ICON = { loose: 'tasks', thought: 'thoughts', meeting: 'meetings', work: 'work', paper: 'papers', ai: 'ailog', draft: 'drafts' } satisfies Record<TaskSourceKind, IconName>;
 
 export function sourceRoute({ kind, noteId }: Task['source']): Route | null {
   if (kind === 'loose') return null;
@@ -123,7 +126,8 @@ export function TaskRow({
           </button>
         )}
         {source && route && (
-          <button type="button" className="source-link" title={`Open ${task.source.title}`} onClick={() => go(route)}>
+          <button type="button" className="source-link" data-kind={SOURCE_ICON[task.source.kind]} title={`Open ${task.source.title}`} onClick={() => go(route)}>
+            <KindIcon name={SOURCE_ICON[task.source.kind]} />
             <span className="source-name">{date === 'input' ? task.source.title : SOURCE_LABEL[task.source.kind]}</span> ↗
           </button>
         )}

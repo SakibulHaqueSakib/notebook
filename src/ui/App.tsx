@@ -131,7 +131,7 @@ function Frame() {
     <div className={rail.folded ? 'app-shell is-rail-folded' : 'app-shell'} style={rail.varStyle('--rail-width')}>
       <Rail onSearch={() => setPalette(true)} folded={rail.folded} onToggleFold={rail.toggleFold} />
       <Splitter pane={rail} orientation="vertical" label="Resize sidebar" />
-      <main className="workspace-area">
+      <main className="workspace-area" data-kind={route.screen}>
         <Banners />
         <Guard key={route.screen}>
           <Suspense fallback={<Loading />}>

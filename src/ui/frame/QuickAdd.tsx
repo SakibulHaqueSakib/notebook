@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Desk, NoteKind, Result, TaskLink } from '../../shared/types';
-import { Button, DateInput, Dialog, ErrorLine, LinkDialog, MOD, noteRoute, notify, Segmented, TaskLinks, today, useApp, useData, type QuickKind } from '../parts';
+import { Button, DateInput, Dialog, ErrorLine, KindIcon, LinkDialog, MOD, noteRoute, notify, Segmented, TaskLinks, today, useApp, useData, type QuickKind } from '../parts';
 
 const KEY = 'notebook:quickadd';
 const BLANK = { kind: 'task' as QuickKind, text: '', due: '', where: '', links: [] as TaskLink[] };
@@ -73,10 +73,10 @@ export function QuickAdd({ kind, onClose }: { kind?: QuickKind; onClose: () => v
           <Segmented
             label="What to add"
             options={[
-              ['task', 'Task'],
-              ['thought', 'Thought'],
-              ['meeting', 'Meeting'],
-              ['work', 'Work'],
+              ['task', 'Task', <KindIcon key="i" name="tasks" />],
+              ['thought', 'Thought', <KindIcon key="i" name="thoughts" />],
+              ['meeting', 'Meeting', <KindIcon key="i" name="meetings" />],
+              ['work', 'Work', <KindIcon key="i" name="work" />],
             ]}
             value={form.kind}
             onChange={(next) => change({ kind: next })}

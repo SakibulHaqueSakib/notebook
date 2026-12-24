@@ -170,7 +170,7 @@ export function GraphScreen({ switcher }: { switcher: ReactNode }) {
         <div className="graph-main">
           <div className="papers-toolbar graph-toolbar">
             <div className="graph-filters">
-              <Segmented label="Show by status" options={FILTERS} value={status} onChange={setStatus} />
+              <Segmented as="filters" label="Show by status" options={FILTERS} value={status} onChange={setStatus} />
               {chosen !== null && (
                 <Button small onClick={() => setTag(null)} aria-label={`Show all tags, not only ${chosen}`}>
                   Tag: {chosen} ×
