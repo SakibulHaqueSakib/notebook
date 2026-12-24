@@ -17,13 +17,16 @@ export interface ParsedNote extends Note {
   bodyStart: number;
   yamlStart: number;
   yamlEnd: number;
+  /** Of two files with the same words, one goes with the next sync: nothing to choose. */
+  settling?: boolean;
 }
 export const newline = (text: string) => text.includes('\r\n') ? '\r\n' : '\n';
 const string = (v: unknown) => typeof v === 'string';
 const strings = (v: unknown) => Array.isArray(v) && v.every(string);
 const date = (v: unknown) => string(v) && /^\d{4}-\d{2}-\d{2}$/.test(v);
 function valid(kind: NoteKind, p: Properties): boolean {
-  if (!string(p['id']) || !p['id']) return false;
+  // The id of Tasks.md would make a note the first file of the task list.
+  if (!string(p['id']) || !p['id'] || p['id'] === LOOSE_TASKS_ID) return false;
   const optional = (key: string, predicate: (v: unknown) => boolean) => p[key] == null || predicate(p[key]);
   switch (kind) {
     case 'thought': return date(p['date']);

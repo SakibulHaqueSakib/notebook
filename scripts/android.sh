@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# android.sh build: the installable debug app, in release/notebook-debug.apk
-# android.sh test:  (npm run android:test builds it first) installs that in an emulator without a window and drives it. Never touches a real phone.
+# android.sh build:   the installable debug app, in release/notebook-debug.apk
+# android.sh release: the release APK, signed if ANDROID_KEYSTORE_* are set, in release/notebook-<version>.apk
+# android.sh test:    (npm run android:test builds it first) installs that in an emulator without a window and drives it. Never touches a real phone.
 # Needs Java 17 or later and the Android SDK (android/README.md says how to get it).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -8,13 +9,33 @@ export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
 export ANDROID_AVD_HOME="${ANDROID_AVD_HOME:-$ANDROID_HOME/avd}"
 apk=release/notebook-debug.apk
 
-if [ "$1" = build ]; then
+prepare_web() {
   npx vite build --config vite.android.config.mts --logLevel warn
   mkdir -p release
   cp LICENSE THIRD-PARTY-LICENSES.txt out/android/web/
+}
+
+if [ "$1" = build ]; then
+  prepare_web
   (cd android && ./gradlew --quiet assembleDebug)
   cp android/build/outputs/apk/debug/*.apk "$apk"
   ls -l "$apk"
+  exit
+fi
+
+if [ "$1" = release ]; then
+  trap 'rm -f android/build/tmp/release-signing.jks' EXIT
+  prepare_web
+  (cd android && ./gradlew --quiet assembleRelease)
+  version=$(node -p "JSON.parse(require('node:fs').readFileSync('package.json','utf8')).version")
+  if [ -f android/build/outputs/apk/release/notebook-release.apk ]; then
+    out="release/notebook-${version}.apk"
+    cp android/build/outputs/apk/release/notebook-release.apk "$out"
+  else
+    out="release/notebook-${version}-unsigned.apk"
+    cp android/build/outputs/apk/release/*-unsigned.apk "$out"
+  fi
+  ls -l "$out"
   exit
 fi
 

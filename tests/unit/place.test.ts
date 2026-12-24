@@ -7,6 +7,8 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { createDesk } from '../../src/node/desk';
 import { readLinks, writeLinks } from '../../src/node/draftFiles';
 import { deskStateDir, withLock } from '../../src/node/files';
+import { checkLinked, rememberFound } from '../../src/node/linkedFiles';
+import { clearUploads } from '../../src/node/media';
 import { finishMove, moveDesk, placeWarnings, refuseMove } from '../../src/node/place';
 import { readSettings, saveSettings } from '../../src/node/settings';
 import { newWorkspace, openWorkspace } from '../../src/node/workspace';
@@ -84,14 +86,14 @@ test.each([['rename', false], ['copy', true]])('a stop after any step of a move 
     expect(await files(folder), 'step ' + stop).toEqual(before);
     expect(await exists(folder === to ? ctx.root : to), 'the other one, step ' + stop).toBe(false);
     expect(await exists(at('state', 'move.json'))).toBe(false);
-    expect((await fs.readdir(at('new')).catch(() => [])).filter(name => name.startsWith('.notebook-tmp-'))).toEqual([]);
+    for (const parent of [at(), at('new')]) expect((await fs.readdir(parent).catch(() => [])).filter(name => name.startsWith('.notebook-tmp-'))).toEqual([]);
     const links = await readLinks(ctx.deskId);
     expect(links.d1!.folder).toBe(path.join(folder, 'latex'));
     expect(links.d2!.folder).toBe(at('elsewhere'));
     return steps;
   }
   const steps = await run(Infinity);
-  expect(steps).toBeGreaterThanOrEqual(copy ? 7 : 5);
+  expect(steps).toBeGreaterThanOrEqual(copy ? 8 : 6);
   for (let step = 1; step <= steps; step++) await run(step);
 }, 120_000);
 
@@ -107,6 +109,72 @@ test('the old folder goes to the bin, or stays when it holds something the new o
   const late = await moveDesk(ctx, at('two'), { copy: true, afterStep: async step => { if (step === 'switch') await write(at('one', 'late.md'), 'written by another program'); } });
   expect(late).toEqual({ folder: at('two'), kept: at('one') });
   expect(await fs.readFile(at('one', 'late.md'), 'utf8')).toBe('written by another program');
+});
+
+test('a save that comes during the last comparison is never deleted with the old folder', async () => {
+  const ctx = await desk();
+  // Large enough that the comparison goes on after the save below.
+  for (let i = 0; i < 12; i++) await fs.writeFile(at('desk', 'latex', `clip${i}.mp4`), Buffer.alloc(8 * 1024 * 1024, i));
+  let saving: Promise<string> | undefined;
+  const moved = await moveDesk(ctx, at('moved'), { copy: true, afterStep: step => {
+    // An editor that saves the file it has open: it cannot, or its words stay.
+    if (step === 'switch') saving = new Promise(done => { setTimeout(() => {
+      void fs.writeFile(at('desk', 'Tasks.md'), 'typed late').then(() => done('saved'), (error: NodeJS.ErrnoException) => done(error.code!));
+    }, 40); });
+  } });
+  const result = await saving;
+  if (result === 'saved') {
+    expect(moved.kept).toBe(ctx.root);
+    expect(await fs.readFile(at('desk', 'Tasks.md'), 'utf8')).toBe('typed late');
+  } else {
+    expect(result).toBe('ENOENT');
+    expect(moved.kept).toBeNull();
+  }
+});
+test('an old folder that cannot go to the bin stays, and that is said', async () => {
+  const ctx = await desk();
+  const before = await files(ctx.root);
+  const moved = await moveDesk(ctx, at('moved'), { copy: true, trash: async () => { throw new Error('no bin here'); } });
+  expect(moved).toEqual({ folder: at('moved'), kept: ctx.root });
+  expect(await files(ctx.root)).toEqual(before);
+});
+test('a desk does not go into the folder of a draft, but may go away from one inside it', async () => {
+  const ctx = await desk();
+  await write(at('elsewhere', 'main.tex'), 'x');
+  for (const to of [at('elsewhere', 'Notebook'), at('elsewhere', 'deep', 'Notebook')]) expect(await refuseMove(ctx.root, to), to).toMatch(/LaTeX folder/);
+  await expect(moveDesk(ctx, at('elsewhere', 'Notebook'))).rejects.toThrow(/LaTeX folder/);
+  expect(await refuseMove(ctx.root, at('latex'))).toBeNull();
+});
+test('links to files in the desk go on after it moved, also there and back', async () => {
+  const ctx = await desk();
+  await write(at('desk', 'Media', 'data.pdf'), '%PDF-');
+  await write(at('desk', 'Media', 'found.pdf'), '%PDF-');
+  const link = at('desk', 'Media', 'data.pdf'), other = at('gone', 'found.pdf');
+  await rememberFound(other, at('desk', 'Media', 'found.pdf'));
+  let now = ctx;
+  for (const name of ['two', 'three', 'desk']) {
+    now = { ...now, root: (await moveDesk(now, at(name))).folder };
+    expect((await checkLinked(link)).path).toBe(at(name, 'Media', 'data.pdf'));
+    expect((await checkLinked(other)).path).toBe(at(name, 'Media', 'found.pdf'));
+  }
+  // Found again after it was moved by hand.
+  const user = createDesk({ who: 'user' });
+  await user.getSettings();
+  await fs.rename(at('desk'), at('hidden'));
+  expect((await user.openDesk(at('hidden'))).ok).toBe(true);
+  expect((await checkLinked(link)).path).toBe(at('hidden', 'Media', 'data.pdf'));
+});
+test('what a stopped upload left goes after a day, when the desk opens', async () => {
+  const user = createDesk({ who: 'user' });
+  await user.createDesk(at('desk'));
+  const old = at('desk', 'Media', '.notebook-tmp-media-old'), fresh = at('desk', 'Media', '.notebook-tmp-media-new'), file = at('desk', 'Media', 'a.png');
+  for (const name of [old, fresh, file]) await write(name, 'part');
+  const before = new Date(Date.now() - 2 * 86_400_000);
+  for (const name of [old, file]) await fs.utimes(name, before, before);
+  const stop = user.subscribe(() => undefined);
+  try { await vi.waitFor(async () => { expect(await exists(old)).toBe(false); }); } finally { stop(); }
+  expect([await exists(fresh), await exists(file)]).toEqual([true, true]);
+  await clearUploads(at('nowhere'));
 });
 
 test('a move waits for a sync that is running', async () => {
@@ -219,4 +287,28 @@ test('another desk in storage: what this one has that it lacks, without ids', as
   expect((await user.openSyncedDesk(target, at('theirs here'))).ok).toBe(true);
   expect(await user.getSettings()).toMatchObject({ folder: at('theirs here'), storage: target });
   expect(await fs.readFile(at('mine', 'Thoughts', 'Only mine.md'), 'utf8')).toContain('mine');
+});
+
+test('the comparison names files, conflict copies and kept versions too, and no more than differs', async () => {
+  const note = '---\nid: b-1\ndate: 2026-01-01\n---\nalike\n';
+  const highlights = (when: string) => JSON.stringify({ paperId: 'p', importedAt: when, annotations: [] }, null, 2);
+  const clip = 'Media/clip 2030-01-01T00-00-00-000Z-0123456789abcdef.mp4';
+  const user = createDesk({ who: 'user' });
+  await user.createDesk(at('theirs'));
+  await fs.mkdir(at('storage'));
+  const target = { kind: 'folder' as const, path: at('storage') };
+  for (const root of ['theirs', 'mine']) {
+    if (root === 'mine') { await user.connectStorage(target); await user.createDesk(at('mine')); }
+    await write(at(root, 'Thoughts/Same.md'), note);
+    await write(at(root, 'Highlights/p.json'), highlights(root === 'mine' ? '2026-01-01T00:00:00Z' : '2026-02-02T00:00:00Z'));
+    await write(at(root, 'Media/same.png'), 'same');
+    await write(at(root, 'Media/edited.png'), root);
+  }
+  expect(await user.compareDesk(target)).toEqual({ ok: true, value: ['Media/edited.png'] });
+  await write(at('mine', clip), 'only here');
+  await write(at('mine', 'Thoughts/Same (conflict a 2030-01-01 0000 abcdef).md'), note + 'other words');
+  for (const file of ['main.tex', 'refs.bib', 'version.json']) await write(at('mine', 'Drafts/versions/d1/2030-01-01 One', file), 'kept');
+  expect(await user.compareDesk(target)).toEqual({ ok: true, value: [
+    'Drafts/versions/d1/2030-01-01 One', clip, 'Media/edited.png', 'Thoughts/Same (conflict a 2030-01-01 0000 abcdef).md',
+  ] });
 });

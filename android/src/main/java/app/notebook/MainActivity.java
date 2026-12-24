@@ -51,6 +51,7 @@ public final class MainActivity extends Activity {
     bottom = new View(this);
     frame.addView(bottom, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 0, Gravity.BOTTOM));
     setContentView(frame);
+    getWindow().setDecorFitsSystemWindows(false);
     // Bars, cut-outs and the keyboard take their room from the page, so it never lies under them.
     frame.setOnApplyWindowInsetsListener((view, insets) -> {
       Insets room = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
@@ -125,6 +126,8 @@ public final class MainActivity extends Activity {
     settings.setAllowFileAccess(false);
     settings.setAllowContentAccess(false);
     settings.setGeolocationEnabled(false);
+    // Our CSS handles dark mode; keep WebView from darkening our light theme when the phone is dark.
+    if (Build.VERSION.SDK_INT >= 33) settings.setAlgorithmicDarkeningAllowed(false);
     web.setWebViewClient(new WebViewClient() {
       @Override
       public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) { return true; }
@@ -167,17 +170,24 @@ public final class MainActivity extends Activity {
     bottom.setBackgroundColor(below);
     if (web != null) web.setBackgroundColor(top);
     int light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-    getWindow().getInsetsController().setSystemBarsAppearance(dark ? 0 : light, light);
+    WindowInsetsController bars = getWindow().getInsetsController();
+    if (bars != null) bars.setSystemBarsAppearance(dark ? 0 : light, light);
     getWindow().setNavigationBarContrastEnforced(false);
+    if (Build.VERSION.SDK_INT < 35) clearBarColours();
+  }
+
+  /** Android 11 to 14; 15+ draws behind the bars with transparent colours by default. */
+  @SuppressWarnings("deprecation")
+  private void clearBarColours() {
     getWindow().setStatusBarColor(Color.TRANSPARENT);
     getWindow().setNavigationBarColor(Color.TRANSPARENT);
   }
 
-  /** Light or dark: the page reads it from this window's theme, which does not follow by itself. */
+  /** Light or dark: rebase the window's theme first so WebView reads the new isLightTheme. */
   @Override
   public void onConfigurationChanged(Configuration now) {
-    super.onConfigurationChanged(now);
     getTheme().rebase();
+    super.onConfigurationChanged(now);
   }
 
   /** The page goes one step back, or says it has nowhere to go: then the app steps aside. */

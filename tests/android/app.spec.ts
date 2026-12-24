@@ -13,7 +13,7 @@ type AppWindow = typeof globalThis & { desk: Desk; shell: Shell; goBack: () => b
 const serial = process.env['ANDROID_SERIAL']!;
 const adb = (command: string) =>
   execFileSync(`${process.env['ANDROID_HOME']}/platform-tools/adb`, ['-s', serial, 'shell', command], { encoding: 'utf8' });
-const files = (...command: string[]) => execFileSync(`${process.env['ANDROID_HOME']}/platform-tools/adb`, ['-s', serial, ...command]);
+const files = (...command: string[]) => execFileSync(`${process.env['ANDROID_HOME']}/platform-tools/adb`, ['-s', serial, ...command], { maxBuffer: 32 * 1024 * 1024 });
 const inApp = (command: string) => adb(`run-as ${APP_ID} sh -c '${command}'`);
 
 let device: AndroidDevice | undefined;
@@ -122,7 +122,7 @@ test('a desk on the phone keeps everything, also when the app is killed', async 
       const open = async (url: string) => (await shell.openLink(url)).ok;
       const native = (window as unknown as { phone: { open(url: string): boolean; read(path: string, from: number, length: number): string } }).phone;
       return {
-        links: [await open('http://example.com'), await open('file:///sdcard/x'), await open('javascript:1'), native.open('http://example.com'), native.open('intent:#Intent;end')],
+        links: [await open('ftp://example.com'), await open('file:///sdcard/x'), await open('javascript:1'), native.open('ftp://example.com'), native.open('intent:#Intent;end')],
         outside: native.read('/../../shared_prefs/x', 0, 10).slice(0, 1),
         network: await fetch('https://example.com').then((r) => r.ok, () => false),
       };
@@ -178,6 +178,85 @@ test('overlay, font weight and theme changes keep the page, screen and words', a
     await expect.poll(() => inApp('cat files/notebook/desk/*/*After*')).toContain('Still on the same page.');
   } finally {
     adb(`cmd overlay disable ${overlay} >/dev/null 2>&1; settings put secure font_weight_adjustment 0; cmd uimode night no`);
+  }
+});
+
+/** RGB hex (`#rrggbb`) of one pixel on the emulator screen, via raw `screencap`. */
+function screenPixel(x: number, y: number): string {
+  const raw = files('exec-out', 'screencap');
+  const width = raw.readUInt32LE(0);
+  const height = raw.readUInt32LE(4);
+  const header = raw.length - width * height * 4;
+  const py = y < 0 ? height + y : y;
+  const offset = header + (py * width + x) * 4;
+  return '#' + raw.subarray(offset, offset + 3).toString('hex');
+}
+
+test('dark mode follows the phone and Settings (System, Light, Dark) with matching system bars', async () => {
+  adb(`pm clear ${APP_ID}`);
+  adb('cmd uimode night no');
+  try {
+    await start();
+    // Playwright overrides prefers-color-scheme to "light" by default; clear it to test the real WebView.
+    await page.emulateMedia({ colorScheme: null });
+    await page.getByRole('button', { name: 'Start a new desk' }).click();
+    await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
+    const state = () => page.evaluate(() => ({
+      prefersDark: matchMedia('(prefers-color-scheme: dark)').matches,
+      scheme: getComputedStyle(document.documentElement).colorScheme,
+    }));
+    const bars = () => ({ top: screenPixel(20, 12), bottom: screenPixel(20, -12) });
+    const shots = process.env['ANDROID_SHOTS'];
+    const snap = (name: string) => { if (shots) writeFileSync(join(shots, `${name}.png`), files('exec-out', 'screencap', '-p')); };
+
+    // System light + Theme = Same as system
+    await expect.poll(state).toEqual({ prefersDark: false, scheme: 'light' });
+    await expect.poll(bars).toEqual({ top: '#ffffff', bottom: '#efece5' });
+    snap('today-light');
+
+    // Live toggle to system dark: WebView sees prefers-color-scheme: dark and bars turn dark.
+    adb('cmd uimode night yes');
+    await expect.poll(state).toEqual({ prefersDark: true, scheme: 'dark' });
+    await expect.poll(bars).toEqual({ top: '#1c1b18', bottom: '#10100e' });
+    snap('today-dark');
+
+    // Settings -> Light while system is dark, including after a cold restart (regression check for #fff).
+    await menu('Settings');
+    const group = page.getByRole('group', { name: 'Theme' });
+    await group.getByRole('button', { name: 'Light', exact: true }).click();
+    await expect.poll(state).toEqual({ prefersDark: true, scheme: 'light' });
+    await expect.poll(bars).toEqual({ top: '#ffffff', bottom: '#efece5' });
+    snap('settings-light-under-sysdark');
+
+    adb(`am force-stop ${APP_ID}`);
+    await start();
+    await page.emulateMedia({ colorScheme: null });
+    await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
+    await expect.poll(state).toEqual({ prefersDark: true, scheme: 'light' });
+    await expect.poll(bars).toEqual({ top: '#ffffff', bottom: '#efece5' });
+
+    // System light + Settings -> Dark
+    adb('cmd uimode night no');
+    await menu('Settings');
+    await page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'Dark', exact: true }).click();
+    await expect.poll(state).toEqual({ prefersDark: false, scheme: 'dark' });
+    await expect.poll(bars).toEqual({ top: '#1c1b18', bottom: '#10100e' });
+    snap('settings-dark-under-syslight');
+
+    // Back to Same as system (light), then cold start in system dark.
+    await page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'Same as system', exact: true }).click();
+    await expect.poll(state).toEqual({ prefersDark: false, scheme: 'light' });
+    await expect.poll(bars).toEqual({ top: '#ffffff', bottom: '#efece5' });
+
+    adb('cmd uimode night yes');
+    adb(`am force-stop ${APP_ID}`);
+    await start();
+    await page.emulateMedia({ colorScheme: null });
+    await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
+    await expect.poll(state).toEqual({ prefersDark: true, scheme: 'dark' });
+    await expect.poll(bars).toEqual({ top: '#1c1b18', bottom: '#10100e' });
+  } finally {
+    adb('cmd uimode night no');
   }
 });
 

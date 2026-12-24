@@ -4,7 +4,7 @@ import { mkdir, open, rm, type FileHandle } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import { protocol, shell } from 'electron';
 import { publishStagedFile, readVersion, safePath, withLock } from '../node/files';
-import { mediaDestination, mediaFile, unusedMedia } from '../node/media';
+import { mediaDestination, mediaFile, unusedMedia, UPLOAD } from '../node/media';
 import { openWorkspace } from '../node/workspace';
 import { isMediaPath, mediaLimit, mediaMime } from '../shared/media';
 import type { Desk, Problem, Result, Shell } from '../shared/types';
@@ -70,6 +70,9 @@ export function mediaShell(desk: Desk): Pick<Shell, 'startMedia' | 'writeMedia' 
   const discard = async (upload: Upload) => {
     await upload.handle.close();
     await rm(upload.file, { force: true });
+    // The desk may have moved meanwhile, and the unfinished file with it.
+    const now = await context();
+    if (now?.deskId === upload.ctx.deskId && now.root !== upload.ctx.root) await rm(await safePath(now.root, upload.staging), { force: true });
   };
 
   return {
@@ -82,7 +85,7 @@ export function mediaShell(desk: Desk): Pick<Shell, 'startMedia' | 'writeMedia' 
         const ctx = await context();
         if (!ctx) return fail('Open a desk first.', 'notFound');
         await mkdir(await safePath(ctx.root, 'Media'), { recursive: true });
-        const staging = 'Media/.notebook-tmp-media-' + id;
+        const staging = 'Media/' + UPLOAD + id;
         const file = await safePath(ctx.root, staging);
         const handle = await open(file, 'wx', 0o600);
         uploads.set(id, { ctx, name, size, file, staging, hash: createHash('sha256'), handle, written: 0, busy: false });

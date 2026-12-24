@@ -12,6 +12,7 @@ import * as fs from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { join, resolve, sep } from 'node:path';
 import { crc32, deflateRawSync, inflateRawSync } from 'node:zlib';
+import { mediaUsed } from '../core/media';
 import { originalPath, parseNote } from '../core/notes';
 import { ignoredPath } from '../core/syncPlan';
 import { atomicWrite, deskStateDir, hashBytes, historyEntries, isMissing, readBytes, removeFile, replaceFile, withLock, type FileContext } from './files';
@@ -440,6 +441,17 @@ function joining(ctx: FileContext | null, copy: Copy, records: Records, renames:
       for (const rel of parts) {
         const paper = ofPaper(rel, (await copy.read(rel))?.bytes);
         if (coming.some(p => samePaper(p, paper)) && !here.some(p => samePaper(p, paper)) && kept.delete(rel)) delete base[rel];
+      }
+      // A file that was put in the bin here as unused comes back with a note that uses it.
+      const media = [...remote.keys()].filter(rel => rel.startsWith('Media/') && !local.has(rel) && kept.has(rel));
+      if (media.length) {
+        const used = new Set<string>();
+        const look = async (names: Iterable<string>, read: (rel: string) => Promise<{ bytes: Buffer } | null>) => {
+          for (const rel of names) if (rel.endsWith('.md')) for (const path of mediaUsed((await read(rel))?.bytes.toString('utf8') ?? '', rel)) used.add(path);
+        };
+        await look(local.keys(), rel => readBytes(ctx.root, rel));
+        await look([...remote.keys()].filter(rel => !kept.has(rel) && local.get(rel)?.version !== remote.get(rel)!.version), rel => copy.read(rel));
+        for (const rel of media) if (used.has(rel) && kept.delete(rel)) delete base[rel];
       }
       if (persist) await withLock(ctx.deskId, () => saveRecords(ctx.deskId, records));
       return base;

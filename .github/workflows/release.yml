@@ -46,6 +46,7 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       release: true
+    secrets: inherit
     permissions:
       # Ceiling for ci.yml's mac job (writes ci-results-mac); linux and windows stay contents: read.
       contents: write

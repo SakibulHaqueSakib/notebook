@@ -3,10 +3,11 @@
   <!-- bg-surface and accent of src/ui/tokens.css -->
   <color name="surface">#ffffff</color>
   <color name="icon">#195b65</color>
-  <style name="App" parent="android:Theme.DeviceDefault.DayNight">
-    <item name="android:windowNoTitle">true</item>
-    <item name="android:windowActionBar">false</item>
+  <style name="App" parent="android:Theme.DeviceDefault.Light.NoActionBar">
     <item name="android:windowBackground">@color/surface</item>
+    <item name="android:isLightTheme">true</item>
+    <item name="android:windowLightStatusBar">true</item>
+    <item name="android:windowLightNavigationBar">true</item>
   </style>
   <string name="bring_in">Bring into Notebook</string>
   <string name="old_webview">Please update “Android System WebView” in the Play Store, then open the app again. Your notes stay as they are.</string>

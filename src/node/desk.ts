@@ -1,4 +1,5 @@
 import { mediaInNote } from '../core/media';
+import { clearUploads } from './media';
 import { createHash, randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { appendFile, mkdir, readFile, readdir, rm } from 'node:fs/promises';
@@ -47,6 +48,8 @@ const day = (offset = 0) => {
 const str = (n: ParsedNote, key: string): string => { const value = n.properties[key]; return typeof value === 'string' ? value : ''; };
 const arr = (n: ParsedNote, key: string) => (n.properties[key] ?? []) as string[];
 const nullable = (n: ParsedNote, key: string) => str(n, key) || null;
+/** Two files that become one by themselves are not marked. */
+const shownTwin = (n: ParsedNote) => n.settling ? undefined : n.twin;
 const noteView = ({ id, twin, kind, title, path, body, version, properties }: ParsedNote): Note => ({
   id, twin, kind, title, path, body, version, ...(kind === 'summary' ? { paperId: String(properties['paper']) } : {}),
 });
@@ -90,7 +93,7 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange, trash }: 
     const version = versionOf(ctx, n);
     observed.set(version, n);
     if (observed.size > 4096) observed.delete(observed.keys().next().value!);
-    return { ...n, version };
+    return { ...n, twin: shownTwin(n), version };
   }
   const matches = (ctx: FileContext, n: ParsedNote, version: string) => version === versionOf(ctx, n) || version === n.version;
   let watchedRoot: string | null = null;
@@ -158,6 +161,7 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange, trash }: 
     if (ctx?.root === watchedRoot && stopWatch) return;
     stopWatch?.();
     watchedRoot = listeners.size ? ctx?.root ?? null : null;
+    if (ctx) await clearUploads(ctx.root);
     const stopDesk = ctx && listeners.size ? watchWorkspace(ctx, () => { notify(); sync?.localChanged(); }) : undefined;
     // Changes in a linked LaTeX folder are not desk changes: nothing to sync.
     const stopDrafts = stopDesk && drafts.watch(notify);
@@ -252,6 +256,7 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange, trash }: 
     const raw = body ? setBody(current, body.text) : current.raw;
     if (!parseNote(path, raw, n.version)) return fail('invalid', 'Choose a valid note name.');
     if (path === n.path) return write(ctx, path, raw, n);
+    if (n.settling) return fail('invalid', 'A sync is still renaming this note. Sync once more, then try again.');
     if (n.twin) return fail('invalid', 'This note is in two files. First choose which one to keep, in Settings → Sync conflicts.');
     if (await existsCaseInsensitive(ctx, path)) return fail('exists', 'A note already has that name.');
     const version = await replaceFile(ctx, path, Buffer.from(raw), null);
@@ -353,7 +358,7 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange, trash }: 
     const importedNote = await imported(ctx,n);
     const group = snapshot?.merged.find(group => group.some(p => keys.some(k => zoteroKey(k) === zoteroKey(p.ref))));
     const allKeys = [...new Map([...keys,...(group?.map(p=>p.ref) ?? [])].map(k=>[zoteroKey(k),k])).values()];
-    return { aiNotes: nullable(n, 'aiNotes') as PaperCard['aiNotes'], aiFullText: nullable(n, 'aiFullText') as PaperCard['aiFullText'], id: n.id, twin: n.twin, title: n.title, authors: arr(n, 'authors'), year: n.properties['year'] as number | null ?? null, venue: str(n, 'venue'), doi: str(n, 'doi'), zoteroKeys: allKeys, citekeys: arr(n, 'citekeys'), status: nullable(n, 'status') as PaperCard['status'], tags: arr(n, 'tags'), why: str(n, 'why'), added: nullable(n, 'added'), hasNotes: !!importedNote, newNotes: !!group?.some(p => p.annotationCount > 0 && (!importedNote || Date.parse(p.modifiedAt) > Date.parse(importedNote.importedAt))), zoteroLink: keys[0] ? zoteroLink(keys[0]) : null };
+    return { aiNotes: nullable(n, 'aiNotes') as PaperCard['aiNotes'], aiFullText: nullable(n, 'aiFullText') as PaperCard['aiFullText'], id: n.id, twin: shownTwin(n), title: n.title, authors: arr(n, 'authors'), year: n.properties['year'] as number | null ?? null, venue: str(n, 'venue'), doi: str(n, 'doi'), zoteroKeys: allKeys, citekeys: arr(n, 'citekeys'), status: nullable(n, 'status') as PaperCard['status'], tags: arr(n, 'tags'), why: str(n, 'why'), added: nullable(n, 'added'), hasNotes: !!importedNote, newNotes: !!group?.some(p => p.annotationCount > 0 && (!importedNote || Date.parse(p.modifiedAt) > Date.parse(importedNote.importedAt))), zoteroLink: keys[0] ? zoteroLink(keys[0]) : null };
   }
   function copies(ref: PaperRef) {
     return 'zotero' in ref ? snapshot?.merged.find(group => group.some(p => zoteroKey(p.ref) === zoteroKey(ref.zotero))) : undefined;
@@ -712,7 +717,8 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange, trash }: 
       const { notes: all } = await index();
       const notes = all.filter(n => !filter.noteId || n.id === filter.noteId);
       // The same task in the second file of a note is not a second task.
-      const first = new Map(notes.filter(n => n.twin && n.id === ownId(n.id)).map(n => [n.id, new Set(tasksIn(n).map(t => t.text))]));
+      const seconds = new Set(notes.filter(n => n.id !== ownId(n.id)).map(n => ownId(n.id)));
+      const first = new Map(notes.filter(n => seconds.has(n.id)).map(n => [n.id, new Set(tasksIn(n).map(t => t.text))]));
       return notes.flatMap(n => n.id === ownId(n.id) ? tasksIn(n) : tasksIn(n).filter(t => !first.get(ownId(n.id))?.has(t.text))).filter(t => (filter.includeDone || !t.done) && (!filter.sources || filter.sources.includes(t.source.kind)));
     },
     async addTask(task) {

@@ -2,6 +2,7 @@
  * The files and notes a task points at, written in its own line: `link:~/code/plot.py:40`, or
  * `link:desk/<note id>`. Spaces in a path are written as `%20`, as in `at:`.
  */
+import { ownId } from './notes';
 import type { TaskLink } from '../shared/types';
 
 const TOKEN = /(?:^|\s)link:(\S+)/g;
@@ -23,7 +24,8 @@ function parse(token: string): TaskLink | null {
 }
 
 export function writeLink(link: TaskLink): string {
-  if ('note' in link) return 'link:desk/' + encode(link.note);
+  // The id in the file: the one a second file of a note has on the screens goes when the user has chosen.
+  if ('note' in link) return 'link:desk/' + encode(ownId(link.note));
   // A name that ends like a line number keeps its colon.
   const file = encode(link.file).replace(/:(?=\d+$)/, '%3A');
   return 'link:' + file + (link.line ? ':' + link.line : '');

@@ -2,7 +2,7 @@
 
 All notable changes to Notebook are listed here.
 
-## 0.3.0 — unreleased
+## 0.3.0 — 2026-12-24
 
 ### Added
 
@@ -19,6 +19,7 @@ All notable changes to Notebook are listed here.
 - **Settings → Your desk**: where the desk folder is, **Open folder**, **Move desk…** and **Open another desk…** (new, on this computer, or synced). Your other settings stay.
 - Moving or making a desk inside a git repository or a cloud-synced folder is said first.
 - Turn selected text in a draft PDF or source file into an edit or a note with a link back to the words. Bring in highlights and comments from a marked-up PDF, or cite a paper and its highlights from your desk.
+- Android release signing: builds a signed `.apk` when the four `ANDROID_KEYSTORE_*` secrets are set, attaches it in GitHub releases (skipping quietly without them), and lists it in release notes. See [Android release signing](docs/android-signing.md).
 
 ### Changed
 
@@ -28,7 +29,7 @@ All notable changes to Notebook are listed here.
 - **Remove** is now called **Delete**.
 - Deleting the open note opens the one next to it.
 - A desk folder that was moved by hand, or is on a disk that is not connected, is said at start, with **Find it…** and **Try again**.
-- “Storage holds a different desk” now says what it means, shows which notes the other desk lacks, and offers **Open that desk here**.
+- “Storage holds a different desk” now says what it means, shows which notes and files the other desk lacks, and offers **Open that desk here**.
 - The folder suggested for a new desk is always a free one (**Notebook**, **Notebook 2**, …).
 - **A note renamed on one computer and changed on another** no longer disappears from the lists. Both files are shown, marked **In two files**, and **Sync conflicts** lets you keep one or both. Versions before 0.3 still hide both until you have chosen.
 - The conflict screen shows a note as its words and its properties by name, not as the text of the file.
@@ -38,8 +39,10 @@ All notable changes to Notebook are listed here.
 
 - A paper whose file was renamed keeps its highlights and summaries when another computer removes the paper, in sync and in copies by hand.
 - Renaming many notes at once no longer asks you to approve removals.
+- A note you type in while a sync runs is sent with its newest words. If a sync has to leave something for the next run, removals wait for that run too, so a renamed note or the highlights of a paper cannot go missing in between.
 - **Keep both** gives the second note a title of its own, also when its title is not its file name.
 - The time of the last sync stays when you change **When to sync**.
+- Android dark mode: **Same as system**, **Light**, and **Dark** in Settings work reliably with matching status and navigation bar colours (including Light mode when the phone is in dark mode).
 
 ## 0.2.1 — 2026-12-24
 
