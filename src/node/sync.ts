@@ -2,11 +2,11 @@ import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { platform } from 'node:os';
-import { atomicWrite, deskStateDir, emptyFolder, hashBytes, isMissing, readBytes, readVersion, replaceFile, removeFile, withLock } from './files';
+import { atomicWrite, deskStateDir, emptyFolder, hashBytes, historyEntries, isMissing, readBytes, readVersion, replaceFile, removeFile, withLock } from './files';
 import type { FileContext } from './files';
 import { checkFileFolder, checkFileNames, checkNames, conflictPath, FOLDER_BATCH_SIZE, FolderRemote, listFolder, nameClashes } from './remotes/folder';
 import type { Remote, RemoteFile } from './remotes/folder';
-import { closeFence, kindOf, parseNote } from '../core/notes';
+import { closeFence, kindOf, originalPath, parseNote } from '../core/notes';
 import { removalLimit, syncPlan } from '../core/syncPlan';
 import type { ConflictChoice, Result, StoragePreview, StorageTarget, SyncConflict, SyncState, Version } from '../shared/types';
 import { mediaUsed } from '../core/media';
@@ -17,7 +17,9 @@ import type { ComputerBox } from './box';
 export type { Remote, RemoteFile } from './remotes/folder';
 type Base = { deskId: string; remoteId: string; files: Record<string, Version>; hints?: Record<string, { hint: string; version: Version }>; lastFull?: number;
   /** What the last run left for the next one. */
-  left?: string[] };
+  left?: string[];
+  /** What was about to go to the other side (`true`: come from there) when this was written. */
+  moving?: Record<string, { version: Version; here: boolean }> };
 /** Which version is where. Without the content: a whole desk of pictures does not fit in a phone's memory. */
 export type Snapshot = Map<string, RemoteFile>;
 const WEEK = 7 * 86_400_000;
@@ -155,6 +157,11 @@ export function conflictInfo(copyPath: string): { path: string; device: string; 
   return { path: match[1] + (match[6] ?? ''), device: match[2]!, at: match[3] + 'T' + match[4] + ':' + match[5] + ':00Z' };
 }
 
+/** Was this once the content of that file here, or a conflict copy of it? */
+export async function history(ctx: FileContext): Promise<(rel: string, version: Version) => boolean> {
+  const seen = new Set((await historyEntries(ctx)).map(e => originalPath(e.path) + '\n' + e.version));
+  return (rel, version) => seen.has(originalPath(rel) + '\n' + version);
+}
 /** The copy's version of a note, as a conflict of the one here. Once: a copy may be brought in again. */
 export async function keepBeside(ctx: FileContext, rel: string, file: RemoteFile, as = conflictPath(rel, 'copy', file.version)): Promise<void> {
   for (const name of await listFolder(ctx.root)) {
@@ -444,6 +451,7 @@ export class SyncService {
       empty.hints = raw.hints;
       empty.lastFull = raw.lastFull;
       empty.left = raw.left;
+      empty.moving = raw.moving;
       return empty;
     } catch (cause) { if (isMissing(cause)) return empty; throw cause; }
   }
@@ -696,6 +704,15 @@ export class SyncService {
     const base = await this.loadBase(remote);
     const data = await this.scan(remote, base, force || (scheduled && Date.now() - (base.lastFull ?? 0) >= WEEK), !this.options.agreed || !!this.options.fromPhone, marker);
     if (this.options.agreed) Object.assign(base.files, await this.options.agreed(data.local, data.remote));
+    if (base.moving) {
+      // Stopped between a change and the note of it: what arrived is agreed, also where more was typed since.
+      const old = await history(ctx);
+      for (const [rel, { version: moved, here }] of Object.entries(base.moving)) {
+        if (version(data.remote.get(rel) ?? null) === moved && (!here || old(rel, moved) && version(data.local.get(rel) ?? null) !== base.files[rel])) base.files[rel] = moved;
+      }
+      delete base.moving;
+      await withLock(ctx.deskId, () => this.saveBase(base));
+    }
     const read: ReadSide = async (p, side) => (side === 'local' || version(p.local) === version(p.remote) ? await readBytes(ctx.root, p.rel) : await readRemote(remote, p.rel))?.bytes ?? null;
     const wanted = this.options.agreed && !this.options.fromPhone ? [] : await stillWanted(plans(data.local, data.remote, base, data.clashing), read);
     // Dropped from the base itself and saved, so that a stopped run plans the same.
@@ -753,6 +770,16 @@ export class SyncService {
         // Recheck large files without holding the desk's write lock while reading.
         const readLocal = () => Promise.all(batch.map(p => readBytes(ctx.root, p.rel)));
         const localFiles = isMedia(batch[0]!.rel) ? await readLocal() : await withLock(ctx.deskId, readLocal);
+        const moving = batch.flatMap((p, i) => {
+          const next = action(p), coming = next === 'download';
+          const to = coming ? version(p.remote) : next === 'upload' ? version(localFiles[i]!) : null;
+          return to ? [[p.rel, { version: to, here: coming }] as const] : [];
+        });
+        if (moving.length && !this.options.agreed) {
+          base.moving = Object.fromEntries(moving);
+          await withLock(ctx.deskId, () => this.saveBase(base));
+          delete base.moving;
+        }
         // Hints of our own uploads, asked at once: after the whole group they could name what another computer wrote meanwhile.
         const sent = new Map<string, string>();
         const results = await Promise.allSettled(batch.map(async (p, i) => {
@@ -773,7 +800,7 @@ export class SyncService {
           });
         }));
         await withLock(ctx.deskId, async () => {
-          let baseChanged = false;
+          let baseChanged = !!moving.length && !this.options.agreed;
           for (const [i, result] of results.entries()) {
             if (result.status !== 'fulfilled') continue;
             const p = batch[i]!;

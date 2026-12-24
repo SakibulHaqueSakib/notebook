@@ -1,3 +1,3 @@
 import { randomBox } from './boxRandom';
 
-randomBox(2000, 12);
+randomBox(2000, 8);

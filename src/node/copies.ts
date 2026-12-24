@@ -13,9 +13,9 @@ import { randomUUID } from 'node:crypto';
 import { join, resolve, sep } from 'node:path';
 import { mediaUsed } from '../core/media';
 import { originalPath, parseNote } from '../core/notes';
-import { atomicWrite, deskStateDir, hashBytes, historyEntries, isMissing, readBytes, removeFile, replaceFile, withLock, type FileContext } from './files';
+import { atomicWrite, deskStateDir, hashBytes, isMissing, readBytes, removeFile, replaceFile, withLock, type FileContext } from './files';
 import { checkFileNames, listFolder, type Remote, type RemoteFile } from './remotes/folder';
-import { conflictInfo, downloadDesk, keepBeside, SyncService, type Snapshot } from './sync';
+import { conflictInfo, downloadDesk, history, keepBeside, SyncService, type Snapshot } from './sync';
 import { isPaper, isPart, ofPaper, samePaper } from './sameNote';
 import { refuseNewer } from './workspace';
 import { BOX_INDEX, COUNT_LIMIT, damaged, FILE_LIMIT, LIMIT, writeZip, Zip } from './zip';
@@ -86,11 +86,6 @@ function merged(a: Clock = {}, b: Clock = {}): Clock {
   return Object.fromEntries(Object.keys({ ...a, ...b }).map(who => [who, Math.max(a[who] ?? 0, b[who] ?? 0)]));
 }
 const counted = (clock: Clock | undefined, me: string): Clock => ({ ...clock, [me]: (clock?.[me] ?? 0) + 1 });
-/** Was this once the content of that file here, or a conflict copy of it? */
-export async function history(ctx: FileContext): Promise<(rel: string, version: Version) => boolean> {
-  const seen = new Set((await historyEntries(ctx)).map(e => originalPath(e.path) + '\n' + e.version));
-  return (rel, version) => seen.has(originalPath(rel) + '\n' + version);
-}
 async function noteId(rel: string, read: (rel: string) => Promise<{ bytes: Buffer } | null>): Promise<string | undefined> {
   const file = rel.endsWith('.md') ? await read(rel) : null;
   return file ? parseNote(rel, file.bytes.toString('utf8'), '')?.id : undefined;

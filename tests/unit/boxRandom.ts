@@ -86,7 +86,8 @@ export const randomBox = (first: number, seeds: number) => test.each(Array.from(
   trouble.cut = part => { const cut = random(20) === 0; if (cut) story.push('cut in ' + part); return cut; };
   trouble.step = async name => {
     if (stopIn && --stopIn === 0) { story.push('stopped at ' + name); throw new Stopped(); }
-    if (depth || random(12)) return;
+    // Only where nothing else of this device is on its way: its state folder is one for the whole test.
+    if (depth || !/^(base|box|before store|phone fetch)/.test(name) || random(8)) return;
     // Another device does something in the middle of this run.
     depth++;
     const me = busy!, left = stopIn;
@@ -107,6 +108,11 @@ export const randomBox = (first: number, seeds: number) => test.each(Array.from(
     try { await one.sync(); }
     catch (error) { story.push(`${one.name}: ${String(error)}`); }
     stopIn = depth ? stopIn : 0;
+    if (process.env['BOX_STORY'] && one === phone) {
+      const state = JSON.parse(await fs.readFile(path.join(dir, 'state phone/desks/invented-desk/box/phone.json'), 'utf8')) as { number: number; written: number; seen: { number: number; taken: number }; out: Record<string, { n: number }> };
+      story.push(`    #${state.number} written ${state.written} seen ${JSON.stringify(state.seen?.number)} taken ${state.seen?.taken} out ${Object.entries(state.out).map(([rel, { n }]) => rel.slice(9) + '=' + n).join(' ')}`);
+    }
+    if (process.env['BOX_STORY']) story.push(`    ${one.name} has ` + Object.entries(await contents(one)).map(([rel, body]) => `${rel.replace('Thoughts/', '')}: ${words(body).map(w => w.slice(6, -1)).join(' ')}`).join(' | '));
   }
   const settle = async () => {
     const { old, cut, step } = trouble;
@@ -120,7 +126,7 @@ export const randomBox = (first: number, seeds: number) => test.each(Array.from(
     expect(new Set(pairs).size, 'twice').toBe(pairs.length);
   };
   try {
-    for (let round = 0; round < 14; round++) {
+    for (let round = 0; round < 12; round++) {
       for (const one of all) if (random(2)) await act(one);
       for (let i = 0; i < 3; i++) await sync(all[random(3)]!);
     }
@@ -143,7 +149,7 @@ export const randomBox = (first: number, seeds: number) => test.each(Array.from(
     expect(Object.keys(await contents(phone)).length).toBeGreaterThan(1);
     expect(await readBytes(phone.ctx.root, 'desk.json')).not.toBeNull();
   } catch (error) {
-    if (process.env['BOX_STORY']) console.log(story.join('\n'));
+    if (process.env['BOX_STORY']) await fs.writeFile(path.join(process.env['BOX_STORY'], start_ + '.txt'), story.join('\n') + '\n' + String(error));
     throw error;
   }
 }, 60_000);

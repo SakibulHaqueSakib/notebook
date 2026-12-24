@@ -15,11 +15,11 @@ import * as fs from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { ignoredPath } from '../core/syncPlan';
-import { besideOf, history } from './copies';
+import { besideOf } from './copies';
 import { atomicWrite, deskStateDir, hashBytes, inside, isMissing, readBytes, readHistory, readVersion, removeFile, safePath, stateDir, withLock, type FileContext } from './files';
 import { checkFileNames, conflictPath, listFolder, type Beside, type Remote, type RemoteFile } from './remotes/folder';
 import { readSettings } from './settings';
-import { conflictInfo, downloadDesk, SyncService, type DownloadOptions, type Snapshot } from './sync';
+import { conflictInfo, downloadDesk, history, SyncService, type DownloadOptions, type Snapshot } from './sync';
 import { NewerDeskError, openWorkspace } from './workspace';
 import { BOX_INDEX, COUNT_LIMIT, FILE_LIMIT, LIMIT, PACKED, writeZip, Zip, type ZipFile } from './zip';
 import type { IsoDateTime, Result, Version } from '../shared/types';
@@ -186,6 +186,7 @@ class BoxRemote implements Remote {
   private state!: PhoneState;
   private notes!: Box;
   private pictures: Box | null = null;
+  private picturesStamp: string | undefined;
   /** The computers' files, as far as their content can be had; `view`: with our own changes on top. */
   private theirs = new Map<string, Version>();
   private view = new Map<string, Version>();
@@ -269,7 +270,10 @@ class BoxRemote implements Remote {
     } catch { return {}; }
   }
   private async openPictures(): Promise<void> {
-    if (this.pictures || await this.files.pictures.stamp() === null) return;
+    const stamp = this.pictures ? null : await this.files.pictures.stamp();
+    if (stamp === null) return;
+    // From before it is read: what is written meanwhile must look new.
+    this.picturesStamp = stamp;
     const file = this.at('pictures.zip');
     await fs.mkdir(folderOf(this.desk), { recursive: true });
     await this.files.pictures.fetch(file);
@@ -380,8 +384,7 @@ class BoxRemote implements Remote {
     if (this.wanted.size) {
       // Not to be read again before it changes, once all that was in there is on this phone.
       const held = await this.held();
-      const stamp = await this.files.pictures.stamp();
-      if (stamp && [...this.wanted].every(([rel, version]) => held[rel] === version || this.pictures && !this.pictures.has(version))) state.stamps.pictures = stamp;
+      if (this.picturesStamp && [...this.wanted].every(([rel, version]) => held[rel] === version || this.pictures && !this.pictures.has(version))) state.stamps.pictures = this.picturesStamp;
     }
     await fs.rm(this.at('pictures.zip'), { force: true });
     this.pictures = null;
