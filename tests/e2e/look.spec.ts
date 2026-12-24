@@ -37,6 +37,8 @@ test('three levels of headline, each larger than the rows', async () => {
   expect(section).toBeGreaterThan(await size(group));
   expect(Number(await css(group, 'font-weight'))).toBeGreaterThan(Number(await css(row, 'font-weight')));
   expect(await css(group, 'color')).not.toBe(await css(row, 'color'));
+  // Only the page scrolls, never the window around it.
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
 });
 
 test('a kind has one hue: in the bar, its headline and its links', async () => {

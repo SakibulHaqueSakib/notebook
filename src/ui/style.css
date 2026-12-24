@@ -631,6 +631,8 @@ a:hover {
 }
 
 .screen-scroll {
+  /* Words for screen readers far down in it must not make the window scroll. */
+  position: relative;
   flex: 1;
   overflow-y: auto;
   padding: var(--space-5) var(--space-6) var(--space-8);
@@ -823,7 +825,7 @@ a:hover {
 }
 
 @media (hover: hover) {
-  .task-row:not(:hover, :focus-within) .date-pick:not(.is-empty) {
+  html:not(.phone) .task-row:not(:hover, :focus-within) .date-pick:not(.is-empty) {
     opacity: 0;
   }
 }
@@ -1621,17 +1623,12 @@ span.twin-mark {
 
 /* The row says its status; what can be done with it comes with the pointer or the keyboard. */
 @media (hover: hover) {
-  .paper-row .status-picker {
+  html:not(.phone) .paper-row:not(:hover, :focus-within) .status-picker {
     border-color: transparent;
     background: none;
   }
 
-  .paper-row:is(:hover, :focus-within) .status-picker {
-    border-color: var(--border-subtle);
-    background: var(--bg-subtle);
-  }
-
-  .paper-row:not(:hover, :focus-within) :is(.status-picker .seg-btn[aria-pressed='false'], .paper-row-actions > .btn) {
+  html:not(.phone) .paper-row:not(:hover, :focus-within) :is(.status-picker .seg-btn[aria-pressed='false'], .paper-row-actions > .btn) {
     opacity: 0;
   }
 }
@@ -2989,7 +2986,7 @@ button.link:hover {
 
 /* The column says it already. */
 @media (hover: hover) {
-  .work-slip:not(:hover, :focus-within) .work-slip-foot select {
+  html:not(.phone) .work-slip:not(:hover, :focus-within) .work-slip-foot select {
     border-color: transparent;
     background: none;
     color: var(--text-muted);

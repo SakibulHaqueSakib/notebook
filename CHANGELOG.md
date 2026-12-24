@@ -19,6 +19,9 @@ All notable changes to Notebook are listed here.
 
 ### Changed
 
+- **A look that can be read at a glance.** Every screen, section and group has a headline of its own size, and sections stand apart as sheets. Tasks, papers, work, drafts, meetings, thoughts and the AI log each have an icon and a quiet hue, the same everywhere.
+- Tabs, filters and buttons look different from each other. Statuses have shapes: circles for papers, squares for work, a filling page for drafts. An overdue date has a **!**.
+- **Papers** shows the present status on each row. The other statuses, **Update notes** and **Open in Zotero** come when you point at the row or reach it with the keyboard.
 - A desk folder that was moved by hand, or is on a disk that is not connected, is said at start, with **Find it…** and **Try again**.
 - “Storage holds a different desk” now says what it means, shows which notes the other desk lacks, and offers **Open that desk here**.
 - The folder suggested for a new desk is always a free one (**Notebook**, **Notebook 2**, …).
