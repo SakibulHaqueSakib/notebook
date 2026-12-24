@@ -31,7 +31,8 @@ const WHAT = {
   paper: ['paper', 'The paper, your notes on it and its highlights leave your desk. Zotero is not changed.'],
   draft: ['draft', 'The draft, its notes and edits leave your desk. Your LaTeX folder and kept versions stay.'],
 } as const;
-const SCREEN = { meeting: 'meetings', thought: 'thoughts', work: 'work', paper: 'papers', draft: 'drafts' } as const;
+/** Its screen, which is also its icon and hue. */
+export const SCREEN = { task: 'tasks', meeting: 'meetings', thought: 'thoughts', work: 'work', paper: 'papers', draft: 'drafts' } as const;
 const FIELDS = { meeting: [undefined, 'title', 'with'], thought: [undefined, 'title'], work: [undefined, 'title', 'about', 'area'], draft: [undefined, 'title', 'venue'] } as const;
 
 /** The name under which a paper's typed "My notes" are kept. */
@@ -211,15 +212,15 @@ export function useRowMenu(
     ...extra,
     // A paper that is only in Zotero has no file of its own yet.
     ...(note.id ? [actions.older, { line: '' }] : []),
-    ...(kind === 'paper' && onPhone ? [] : [{ label: NEW_LABEL[kind], run: () => void make(kind) }]),
+    ...(kind === 'paper' && onPhone ? [] : [{ label: NEW_LABEL[kind], icon: SCREEN[kind], run: () => void make(kind) }]),
     ...(note.id ? [actions.remove] : []),
   ];
-  return { menu: useMenu(`Actions for ${note.title}`, items), dialog: actions.dialog };
+  return { menu: useMenu(`Actions for ${note.title}`, items, SCREEN[kind]), dialog: actions.dialog };
 }
 
 /** A right click on the empty part of a list: `onContextMenu` goes on the list's own element. */
 export function useNewArea(kind: keyof typeof NEW_LABEL) {
   const make = useNew();
   const none = kind === 'paper' && onPhone;
-  return useMenu(NEW_LABEL[kind], none ? [] : [{ label: NEW_LABEL[kind], run: () => void make(kind) }]);
+  return useMenu(NEW_LABEL[kind], none ? [] : [{ label: NEW_LABEL[kind], icon: SCREEN[kind], run: () => void make(kind) }], SCREEN[kind]);
 }

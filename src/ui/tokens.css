@@ -18,6 +18,11 @@
   --text-lg: 1.0625rem;    /* 17px — section & modal headings */
   --text-xl: 1.25rem;      /* 20px — screen & paper titles (calm, not giant) */
 
+  /* Headlines — three levels, each defined only here: which screen, which section, which group in it */
+  --head-screen: 700 1.5rem/1.2 var(--font-sans);
+  --head-section: 700 1.125rem/1.3 var(--font-sans);
+  --head-group: 600 0.875rem/1.4 var(--font-sans);
+
   --leading-tight: 1.25;
   --leading-snug: 1.38;
   --leading-normal: 1.52;
@@ -41,7 +46,7 @@
   --rail-width: 210px;
   --tree-width: 244px;
   --list-pane-width: 276px;
-  --topbar-height: 48px;
+  --topbar-height: 56px;
   --content-max: 1120px;
   --reading-max: 740px;
 
@@ -63,11 +68,12 @@
   --ease-out: cubic-bezier(0.2, 0, 0, 1);
 
   /* Light Theme — Archival Linen & Ink */
-  --bg-canvas: #f7f5f0;
-  --bg-rail: #efece5;
+  /* Three levels: the bar, the desk (side lists, and what lies behind sections), the page you read */
+  --bg-rail: #e6e0d3;
+  --bg-canvas: #f3f0e8;
   --bg-surface: #ffffff;
   --bg-subtle: #f2efe9;
-  --bg-hover: #e7e3da;
+  --bg-hover: rgba(70, 56, 24, 0.09);
   --bg-selected: #e1dcd1;
   --bg-elevated: #ffffff;
   --bg-backdrop: rgba(24, 22, 18, 0.38);
@@ -92,6 +98,17 @@
   --accent-text: #144a52;
   --focus-ring: #195b65;
 
+  /* Kinds of things. One lightness and one low chroma (OKLCH 0.47 / 0.085), hue alone differs. Always
+   * beside the kind's icon, never as a wash with a left bar: that form belongs to the highlights. */
+  --kind-none: #5c5341;
+  --kind-tasks: #545489;
+  --kind-papers: #7d4e24;
+  --kind-work: #2e5f88;
+  --kind-drafts: #80455d;
+  --kind-meetings: #576124;
+  --kind-thoughts: #6f4b7a;
+  --kind-ailog: #136a55;
+
   /* Semantic states */
   --danger-bg: #fceceb;
   --danger-border: #d98c86;
@@ -113,9 +130,9 @@
   --info-text: #194b70;
 
   /* Paper statuses — always paired with distinct shape + text label */
-  --status-planned-bg: #edeae3;
-  --status-planned-border: #857f73;
-  --status-planned-text: #454139;
+  --status-planned-bg: #f3ead3;
+  --status-planned-border: #8a6d2b;
+  --status-planned-text: #564211;
 
   --status-reading-bg: #e4f0f4;
   --status-reading-border: #276a7d;
@@ -166,13 +183,13 @@
   --shadow-popover: 0 6px 20px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.35);
   --shadow-dialog: 0 20px 56px rgba(0, 0, 0, 0.62), 0 2px 10px rgba(0, 0, 0, 0.45);
 
-  --bg-canvas: #151513;
-  --bg-rail: #10100e;
-  --bg-surface: #1c1b18;
-  --bg-subtle: #24221e;
-  --bg-hover: #2c2a25;
-  --bg-selected: #33312b;
-  --bg-elevated: #23221e;
+  --bg-rail: #0c0c0a;
+  --bg-canvas: #161513;
+  --bg-surface: #22201c;
+  --bg-subtle: #2b2924;
+  --bg-hover: rgba(240, 230, 205, 0.08);
+  --bg-selected: #3a3730;
+  --bg-elevated: #2a2823;
   --bg-backdrop: rgba(0, 0, 0, 0.60);
 
   --text-primary: #efece4;
@@ -180,9 +197,9 @@
   --text-muted: #a19c90;
   --text-inverse: #151513;
 
-  --border-subtle: #2c2a25;
-  --border-default: #3d3a33;
-  --border-strong: #6d685c;
+  --border-subtle: #35322c;
+  --border-default: #4a463d;
+  --border-strong: #7a7467;
 
   --btn-primary-bg: #eae6dc;
   --btn-primary-hover: #f7f5ee;
@@ -193,6 +210,15 @@
   --accent-soft: #1a3035;
   --accent-text: #8cd3de;
   --focus-ring: #74c5d1;
+
+  --kind-none: #c9bda6;
+  --kind-tasks: #b0b1ea;
+  --kind-papers: #deac83;
+  --kind-work: #8dbde8;
+  --kind-drafts: #e1a2ba;
+  --kind-meetings: #b2bf84;
+  --kind-thoughts: #cda8d9;
+  --kind-ailog: #80c8b1;
 
   --danger-bg: #321b1a;
   --danger-border: #9e4843;
@@ -213,9 +239,9 @@
   --info-border: #4678a1;
   --info-text: #96c7ed;
 
-  --status-planned-bg: #292722;
-  --status-planned-border: #7d786c;
-  --status-planned-text: #d1ccc0;
+  --status-planned-bg: #302815;
+  --status-planned-border: #a8873a;
+  --status-planned-text: #e4cd96;
 
   --status-reading-bg: #182f37;
   --status-reading-border: #4e99ac;
@@ -266,13 +292,13 @@
     --shadow-popover: 0 6px 20px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.35);
     --shadow-dialog: 0 20px 56px rgba(0, 0, 0, 0.62), 0 2px 10px rgba(0, 0, 0, 0.45);
 
-    --bg-canvas: #151513;
-    --bg-rail: #10100e;
-    --bg-surface: #1c1b18;
-    --bg-subtle: #24221e;
-    --bg-hover: #2c2a25;
-    --bg-selected: #33312b;
-    --bg-elevated: #23221e;
+    --bg-rail: #0c0c0a;
+    --bg-canvas: #161513;
+    --bg-surface: #22201c;
+    --bg-subtle: #2b2924;
+    --bg-hover: rgba(240, 230, 205, 0.08);
+    --bg-selected: #3a3730;
+    --bg-elevated: #2a2823;
     --bg-backdrop: rgba(0, 0, 0, 0.60);
 
     --text-primary: #efece4;
@@ -280,9 +306,9 @@
     --text-muted: #a19c90;
     --text-inverse: #151513;
 
-    --border-subtle: #2c2a25;
-    --border-default: #3d3a33;
-    --border-strong: #6d685c;
+    --border-subtle: #35322c;
+    --border-default: #4a463d;
+    --border-strong: #7a7467;
 
     --btn-primary-bg: #eae6dc;
     --btn-primary-hover: #f7f5ee;
@@ -293,6 +319,15 @@
     --accent-soft: #1a3035;
     --accent-text: #8cd3de;
     --focus-ring: #74c5d1;
+
+    --kind-none: #c9bda6;
+    --kind-tasks: #b0b1ea;
+    --kind-papers: #deac83;
+    --kind-work: #8dbde8;
+    --kind-drafts: #e1a2ba;
+    --kind-meetings: #b2bf84;
+    --kind-thoughts: #cda8d9;
+    --kind-ailog: #80c8b1;
 
     --danger-bg: #321b1a;
     --danger-border: #9e4843;
@@ -313,9 +348,9 @@
     --info-border: #4678a1;
     --info-text: #96c7ed;
 
-    --status-planned-bg: #292722;
-    --status-planned-border: #7d786c;
-    --status-planned-text: #d1ccc0;
+    --status-planned-bg: #302815;
+    --status-planned-border: #a8873a;
+    --status-planned-text: #e4cd96;
 
     --status-reading-bg: #182f37;
     --status-reading-border: #4e99ac;
@@ -363,5 +398,23 @@
   :root {
     --duration-fast: 0ms;
     --duration-normal: 0ms;
+  }
+}
+
+/* Plain look: the surfaces nearly one, as before 0.4. Its other rules are in style.css. */
+[data-look="plain"] {
+  --bg-rail: #efece5;
+  --bg-canvas: #f7f5f0;
+}
+
+[data-look="plain"][data-theme="dark"] {
+  --bg-rail: #10100e;
+  --bg-canvas: #1a1916;
+}
+
+@media (prefers-color-scheme: dark) {
+  [data-look="plain"]:not([data-theme="light"]) {
+    --bg-rail: #10100e;
+    --bg-canvas: #1a1916;
   }
 }

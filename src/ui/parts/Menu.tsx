@@ -1,10 +1,11 @@
 /** The one menu: under its button, or at the mouse. */
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { KindIcon, type IconName } from './bits';
 
 export type MenuItem =
   /** `checked` makes it one of a set of choices. */
-  | { label: string; run: () => void; danger?: boolean; checked?: boolean }
+  | { label: string; run: () => void; danger?: boolean; checked?: boolean; icon?: IconName }
   /** A line between parts, with an optional small heading. */
   | { line: string };
 
@@ -30,7 +31,7 @@ export function menuKeys(event: { key: string; target: EventTarget | null; preve
  * `popover="manual"`: an automatic popover opened by a right click closes again when the button
  * comes up, so outside presses and Escape are handled here.
  */
-function Menu({ label, items, at, onClose }: { label: string; items: MenuItem[]; at: At; onClose: () => void }) {
+function Menu({ label, kind, items, at, onClose }: { label: string; kind?: IconName; items: MenuItem[]; at: At; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const buttons = () => [...ref.current!.querySelectorAll('button')];
   const close = () => {
@@ -78,6 +79,7 @@ function Menu({ label, items, at, onClose }: { label: string; items: MenuItem[];
       tabIndex={-1}
       aria-label={label}
       className="menu-popover"
+      data-kind={kind}
       onClick={(event) => event.stopPropagation()}
       onContextMenu={(event) => {
         event.preventDefault();
@@ -112,6 +114,7 @@ function Menu({ label, items, at, onClose }: { label: string; items: MenuItem[];
               item.run();
             }}
           >
+            {item.icon && <KindIcon name={item.icon} />}
             {item.label}
           </button>
         ),
@@ -123,9 +126,9 @@ function Menu({ label, items, at, onClose }: { label: string; items: MenuItem[];
 
 /**
  * A menu for a row, a button or an empty place. `onContextMenu` goes on what can be right
- * clicked, `toggle` on a button, and `menu` anywhere in the tree.
+ * clicked, `toggle` on a button, and `menu` anywhere in the tree. `kind` gives it the hue of what it is about.
  */
-export function useMenu(label: string, items: MenuItem[]) {
+export function useMenu(label: string, items: MenuItem[], kind?: IconName) {
   const [at, setAt] = useState<At | null>(null);
   const [close] = useState(() => () => setAt(null));
 
@@ -152,7 +155,7 @@ export function useMenu(label: string, items: MenuItem[]) {
     setAt((now) => (now ? null : { x: box.right, y: box.bottom + 4, from, end: true }));
   };
 
-  return { onContextMenu, toggle, open: !!at, menu: at && <Menu label={label} items={items} at={at} onClose={close} /> };
+  return { onContextMenu, toggle, open: !!at, menu: at && <Menu label={label} kind={kind} items={items} at={at} onClose={close} /> };
 }
 
 /** The ⋯ of a row, seen on hover, focus and the open row (`.has-menu` around it). */

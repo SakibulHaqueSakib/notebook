@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { APP_NAME } from '../../shared/app';
 import type { Desk, SyncState } from '../../shared/types';
-import { ago, Button, Icon, menuKeys, MOD, onPhone, plural, report, useApp, useData, useMenu, type IconName, type MenuItem, type ScreenName } from '../parts';
-import { NEW_LABEL, useNew } from '../screens/actions';
+import { ago, Button, Icon, KindIcon, menuKeys, MOD, onPhone, plural, report, useApp, useData, useMenu, type IconName, type MenuItem, type ScreenName } from '../parts';
+import { NEW_LABEL, SCREEN, useNew } from '../screens/actions';
 
 const loadCounts = async (desk: Desk) => {
   const [overview, tasks, papers, sync] = await Promise.all([
@@ -39,10 +39,10 @@ function NavRow({ add, more = [], children }: { add?: keyof typeof NEW_LABEL; mo
   const make = useNew();
   // Papers come from Zotero, on the computer.
   const kind = add === 'paper' && onPhone ? undefined : add;
-  const items = kind ? [{ label: NEW_LABEL[kind], run: () => void make(kind) }, ...more] : [];
-  const menu = useMenu(kind ? NEW_LABEL[kind] : '', items);
+  const items = kind ? [{ label: NEW_LABEL[kind], icon: SCREEN[kind], run: () => void make(kind) }, ...more] : [];
+  const menu = useMenu(kind ? NEW_LABEL[kind] : '', items, add && SCREEN[add]);
   return (
-    <div className={kind ? 'nav-row has-add' : 'nav-row'} onContextMenu={menu.onContextMenu}>
+    <div className={kind ? 'nav-row has-add' : 'nav-row'} data-kind={add && SCREEN[add]} onContextMenu={menu.onContextMenu}>
       {children}
       {kind && (
         <button type="button" className="nav-add" aria-label={NEW_LABEL[kind]} title={NEW_LABEL[kind]} onClick={() => void make(kind)}>
@@ -99,11 +99,12 @@ export function Rail({
     <button
       type="button"
       className="nav-item"
+      data-kind={screen}
       aria-current={route.screen === screen ? 'page' : undefined}
       title={folded ? (count ? `${text} (${count})` : dot ? `${text} · ${dot}` : text) : undefined}
       onClick={() => go({ screen })}
     >
-      <Icon name={icon} />
+      <KindIcon name={icon} />
       <span className="nav-label">{text}</span>
       {!!count && <span className="nav-count">{count}</span>}
       {dot && (

@@ -82,6 +82,166 @@ a:hover {
 }
 
 /* ==========================================================================
+   Kinds, headlines, sections: what a place is and where it begins (DESIGN.md, section 1)
+   ========================================================================== */
+
+/* `data-kind` on anything gives it and what is in it that hue. An unknown kind keeps the hue around it. */
+:root,
+[data-kind='none'] { --kind: var(--kind-none); }
+[data-kind='tasks'] { --kind: var(--kind-tasks); }
+[data-kind='papers'] { --kind: var(--kind-papers); }
+[data-kind='work'] { --kind: var(--kind-work); }
+[data-kind='drafts'] { --kind: var(--kind-drafts); }
+[data-kind='meetings'] { --kind: var(--kind-meetings); }
+[data-kind='thoughts'] { --kind: var(--kind-thoughts); }
+[data-kind='ailog'] { --kind: var(--kind-ailog); }
+[data-kind='late'] { --kind: var(--danger-text); }
+
+:root,
+[data-kind] {
+  --kind-tile: color-mix(in srgb, var(--kind) 14%, transparent);
+  --kind-wash: color-mix(in srgb, var(--kind) 9%, transparent);
+  --kind-edge: color-mix(in srgb, var(--kind) 60%, transparent);
+}
+
+.kind-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--tile, 26px);
+  height: var(--tile, 26px);
+  border-radius: var(--radius-sm);
+  background: var(--kind-tile);
+  color: var(--kind);
+}
+
+.kind-icon .status-glyph {
+  width: 15px;
+  height: 15px;
+  color: inherit;
+}
+
+/* A section: a sheet on the desk. Nothing inside it is a box of the same kind. */
+.sheet {
+  --sheet-x: var(--space-4);
+  --sheet-y: var(--space-3);
+  min-width: 0;
+  padding: var(--sheet-y) var(--sheet-x);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+
+.screen-scroll:has(.sheet) {
+  background: var(--bg-canvas);
+}
+
+:is(.content-wrap, .list-area) > .sheet + .sheet {
+  margin-top: var(--space-4);
+}
+
+/* Level 2: a section. */
+.section-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 28px;
+  margin-bottom: var(--space-2);
+}
+
+.section-label {
+  margin: 0;
+  font: var(--head-section);
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+
+.section-count {
+  flex: none;
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--kind-tile);
+  color: var(--kind);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.section-head > .section-meta {
+  margin-left: auto;
+  text-align: right;
+}
+
+/* Level 3: a group in a section. Words in the hue and a line to the end, so it is no row. */
+.group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: var(--space-3);
+  padding: 0 6px;
+  color: var(--kind);
+}
+
+.section-head + * > .group-head:first-child,
+.section-head + .group-head {
+  margin-top: 0;
+}
+
+.group-label {
+  margin: 0;
+  font: var(--head-group);
+}
+
+.group-count {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+
+.group-head::after {
+  content: '';
+  order: 1;
+  flex: 1;
+  height: 1px;
+  background: var(--border-subtle);
+}
+
+.group-head > .link {
+  order: 2;
+}
+
+/* The looks: Settings, Look. `clear` and `calm` here, `plain` at the end of this file. */
+[data-look='calm'] :is(.sheet, .board-col, .menu-popover[data-kind]) {
+  background-image: linear-gradient(var(--kind-edge), var(--kind-edge));
+  background-size: 100% 3px;
+  background-repeat: no-repeat;
+}
+
+[data-look='clear'] :is(.sheet, .board-col, .menu-popover[data-kind]) {
+  border-color: color-mix(in srgb, var(--kind) 26%, var(--border-subtle));
+}
+
+[data-look='clear'] .sheet > .section-head,
+[data-look='clear'] .sheet > .task-section > .section-head,
+[data-look='clear'] .sheet > .draft-notes > .section-head {
+  margin: calc(-1 * var(--sheet-y)) calc(-1 * var(--sheet-x)) var(--space-2);
+  padding: 7px var(--sheet-x);
+  border-bottom: 1px solid color-mix(in srgb, var(--kind) 18%, transparent);
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  background: var(--kind-wash);
+}
+
+[data-look='clear'] .screen-topbar {
+  background: linear-gradient(var(--kind-wash), var(--kind-wash)), var(--bg-surface);
+}
+
+[data-look='clear'] :is(.nav-item[aria-current='page'], .note-list-item.is-active, .tree-item-wrap.is-active, .cmdk-item.is-active) {
+  background: linear-gradient(var(--kind-tile), var(--kind-tile)), var(--bg-surface);
+}
+
+/* ==========================================================================
    Shell Layout
    ========================================================================== */
 
@@ -209,7 +369,7 @@ a:hover {
   align-items: center;
   gap: var(--space-2);
   width: 100%;
-  height: 32px;
+  height: 34px;
   padding: 0 var(--space-2);
   border: 0;
   border-radius: var(--radius-sm);
@@ -229,9 +389,19 @@ a:hover {
 }
 
 .nav-item[aria-current="page"] {
-  background: var(--bg-selected);
+  background: var(--bg-surface);
+  box-shadow: inset 3px 0 0 var(--kind), 0 0 0 1px var(--border-subtle);
   color: var(--text-primary);
   font-weight: var(--weight-semibold);
+}
+
+.nav-item {
+  --tile: 22px;
+}
+
+.nav-item[aria-current="page"] .kind-icon {
+  background: var(--kind);
+  color: var(--bg-surface);
 }
 
 .nav-item .nav-count {
@@ -419,14 +589,15 @@ a:hover {
   gap: var(--space-3);
   min-height: var(--topbar-height);
   padding: var(--space-2) var(--space-6);
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 2px solid var(--kind-edge);
   background: var(--bg-surface);
   flex-shrink: 0;
 }
 
 .screen-title-group {
+  --tile: 32px;
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: var(--space-3);
   min-width: 0;
   overflow: hidden;
@@ -438,12 +609,11 @@ a:hover {
   white-space: nowrap;
 }
 
+/* Level 1: which screen this is. */
 .screen-title {
   margin: 0;
-  font-size: var(--text-xl);
-  font-weight: var(--weight-semibold);
+  font: var(--head-screen);
   letter-spacing: -0.015em;
-  line-height: var(--leading-tight);
   color: var(--text-primary);
 }
 
@@ -451,6 +621,8 @@ a:hover {
   font-size: var(--text-sm);
   color: var(--text-muted);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .topbar-actions {
@@ -461,6 +633,8 @@ a:hover {
 }
 
 .screen-scroll {
+  /* Words for screen readers far down in it must not make the window scroll. */
+  position: relative;
   flex: 1;
   overflow-y: auto;
   padding: var(--space-5) var(--space-6) var(--space-8);
@@ -652,6 +826,12 @@ a:hover {
   border-bottom-left-radius: 0;
 }
 
+@media (hover: hover) {
+  html:not(.phone) .task-row:not(:hover, :focus-within) .date-pick:not(.is-empty) {
+    opacity: 0;
+  }
+}
+
 .task-row:hover .date-btn.is-empty,
 .task-row:focus-within .date-btn.is-empty,
 .prop-field:hover .date-btn.is-empty,
@@ -808,24 +988,67 @@ dialog.modal-dialog:has(.file-view) {
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
-/* Section Headers — Quiet Editorial Eyebrows */
-.section-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding-bottom: var(--space-2);
-  border-bottom: 1px solid var(--border-subtle);
-  margin-bottom: var(--space-2);
+.seg-btn {
+  --tile: 18px;
 }
 
-.section-label {
-  margin: 0;
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--text-muted);
+.seg-btn .icon {
+  width: 13px;
+  height: 13px;
+}
+
+/* Tabs change what the page shows: words on a line, the open one underlined. */
+.segmented--tabs {
+  gap: var(--space-4);
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--border-default);
+  border-radius: 0;
+  background: none;
+}
+
+.segmented--tabs .seg-btn {
+  height: 32px;
+  margin-bottom: -1px;
+  padding: 0 2px;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  font-size: var(--text-base);
+}
+
+.segmented--tabs .seg-btn:hover {
+  border-bottom-color: var(--border-default);
+}
+
+.segmented--tabs .seg-btn[aria-pressed="true"] {
+  border-bottom-color: var(--kind);
+  background: none;
+  box-shadow: none;
+}
+
+/* Filters make a list shorter: loose round chips. */
+.segmented--filters {
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.segmented--filters .seg-btn {
+  height: 28px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-pill);
+}
+
+.segmented--filters .seg-btn:hover {
+  border-color: var(--border-strong);
+}
+
+.segmented--filters .seg-btn[aria-pressed="true"] {
+  border-color: var(--kind);
+  background: var(--kind-tile);
+  box-shadow: inset 0 0 0 1px var(--kind);
 }
 
 .section-meta {
@@ -867,10 +1090,16 @@ dialog.modal-dialog:has(.file-view) {
 }
 
 .status-glyph {
-  width: 12px;
-  height: 12px;
+  width: 13px;
+  height: 13px;
   flex-shrink: 0;
 }
+
+.status-glyph[data-stage='reading'] { color: var(--status-reading-text); }
+.status-glyph:is([data-stage='read'], [data-stage='done']) { color: var(--status-read-text); }
+.status-glyph[data-stage='planned'] { color: var(--status-planned-text); }
+.status-glyph[data-stage='later'] { color: var(--text-muted); }
+.status-glyph:is([data-stage='now'], [data-stage='next'], [data-stage='writing'], [data-stage='review'], [data-stage='submitted']) { color: var(--kind); }
 
 .tag {
   display: inline-flex;
@@ -889,6 +1118,27 @@ dialog.modal-dialog:has(.file-view) {
   background: var(--accent-soft);
   border-color: transparent;
   color: var(--accent-text);
+}
+
+/* Each extra looks like what it is: #tag, @citation key, a journal's name in italics. */
+.tag-hash {
+  padding: 0 8px;
+  border-color: var(--border-default);
+  border-radius: var(--radius-pill);
+  background: none;
+}
+
+.tag-hash::before {
+  content: '#' / '';
+  color: var(--text-muted);
+}
+
+.citekey:not(:empty)::before {
+  content: '@' / '';
+}
+
+.venue {
+  font-style: italic;
 }
 
 /* `span`, so that it also holds in a row that lays out its own spans. */
@@ -915,6 +1165,11 @@ span.twin-mark {
   border-bottom: 1px solid var(--border-subtle);
   border-radius: var(--radius-xs);
   transition: background var(--duration-fast) var(--ease-out);
+}
+
+.task-row:has(.date-field) {
+  padding-top: 4px;
+  padding-bottom: 4px;
 }
 
 .task-row:last-child {
@@ -964,10 +1219,23 @@ span.twin-mark {
   color: var(--text-muted);
   padding: 1px 6px;
   border-radius: var(--radius-xs);
-  background: var(--bg-subtle);
+  background: none;
   border: 0;
   cursor: pointer;
   white-space: nowrap;
+}
+
+.source-link {
+  --tile: 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-secondary);
+}
+
+.source-link .icon {
+  width: 13px;
+  height: 13px;
 }
 
 .source-link:hover {
@@ -987,6 +1255,16 @@ span.twin-mark {
   font-weight: var(--weight-semibold);
 }
 
+/* Late is a sign and a word too, not only red. */
+.due-badge.due-badge--overdue::before,
+.date-field:has(> .due-badge--overdue)::before {
+  content: '! ' / 'Overdue ';
+  align-self: center;
+  white-space: pre;
+  color: var(--danger-text);
+  font-weight: 700;
+}
+
 .due-badge--today {
   color: var(--accent);
   font-weight: var(--weight-semibold);
@@ -1002,7 +1280,7 @@ span.twin-mark {
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
   margin-bottom: var(--space-5);
-  background: var(--bg-canvas);
+  background: var(--bg-surface);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-sm);
 }
@@ -1023,7 +1301,7 @@ span.twin-mark {
 .today-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-  gap: var(--space-8);
+  gap: var(--space-4);
   align-items: start;
 }
 
@@ -1035,8 +1313,7 @@ span.twin-mark {
 }
 
 .today-col--side {
-  padding-left: var(--space-6);
-  border-left: 1px solid var(--border-subtle);
+  padding-left: var(--space-4);
 }
 
 .list-row {
@@ -1114,35 +1391,13 @@ span.twin-mark {
   gap: var(--space-3);
   padding: var(--space-3) var(--space-6);
   border-bottom: 1px solid var(--border-subtle);
-  background: var(--bg-canvas);
+  background: var(--bg-surface);
   flex-wrap: wrap;
 }
 
-.task-group {
-  margin-bottom: var(--space-6);
-}
 
-.task-group-head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding-bottom: var(--space-2);
-  border-bottom: 1px solid var(--border-subtle);
-  margin-bottom: var(--space-1);
-}
 
-.task-group-title {
-  margin: 0;
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--text-muted);
-}
 
-.task-group-title--overdue {
-  color: var(--danger-text);
-}
 
 /* ==========================================================================
    Screen 3: Papers (with Zotero Collection Tree)
@@ -1167,13 +1422,10 @@ span.twin-mark {
 }
 
 .tree-section-label {
-  padding: 0 var(--space-2);
-  margin-bottom: var(--space-1);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--text-muted);
+  margin: 0 0 var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  font: var(--head-group);
+  color: var(--kind);
 }
 
 .tree-item-wrap {
@@ -1186,8 +1438,10 @@ span.twin-mark {
   background: var(--bg-hover);
 }
 
-.tree-item-wrap.is-active {
-  background: var(--bg-selected);
+.tree-item-wrap.is-active,
+.note-list-item.is-active {
+  background: var(--bg-surface);
+  box-shadow: inset 3px 0 0 var(--kind), 0 0 0 1px var(--border-default);
 }
 
 .tree-btn {
@@ -1270,7 +1524,7 @@ span.twin-mark {
   gap: var(--space-3);
   padding: var(--space-2) var(--space-5);
   border-bottom: 1px solid var(--border-subtle);
-  background: var(--bg-canvas);
+  background: var(--bg-surface);
   flex-wrap: wrap;
 }
 
@@ -1291,7 +1545,7 @@ span.twin-mark {
   grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--space-4);
   align-items: center;
-  padding: var(--space-3) var(--space-2);
+  padding: 9px var(--space-2);
   border-bottom: 1px solid var(--border-subtle);
   border-radius: var(--radius-xs);
   transition: background var(--duration-fast) var(--ease-out);
@@ -1327,10 +1581,22 @@ span.twin-mark {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px 10px;
-  margin-top: 4px;
+  gap: 3px 10px;
+  margin-top: 3px;
   font-size: var(--text-xs);
   color: var(--text-muted);
+}
+
+.paper-row-meta .tag {
+  height: 18px;
+}
+
+/* A long journal name is whole on the paper's page. */
+.paper-row-meta .venue {
+  overflow: hidden;
+  max-width: 28ch;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .paper-row-actions {
@@ -1338,6 +1604,62 @@ span.twin-mark {
   align-items: center;
   gap: var(--space-2);
   flex-shrink: 0;
+}
+
+/*
+ * The three statuses are always there, in one column. Below them stands what is new; what else can be
+ * done comes beside it on hover or focus. Its room is kept, so nothing moves.
+ */
+html:not(.phone) .paper-row {
+  grid-template-columns: minmax(0, 1fr) 292px;
+  align-items: start;
+  padding-block: 7px;
+}
+
+html:not(.phone) .paper-row-actions {
+  flex-wrap: wrap;
+  gap: 3px 6px;
+}
+
+html:not(.phone) .paper-row .status-picker {
+  order: 1;
+  width: 260px;
+}
+
+html:not(.phone) .paper-row .seg-btn {
+  flex: 1;
+  justify-content: center;
+  height: 21px;
+  padding: 0;
+}
+
+html:not(.phone) .paper-row-actions > .row-menu {
+  order: 2;
+}
+
+html:not(.phone) .paper-row-actions::after {
+  content: '';
+  order: 3;
+  flex-basis: 100%;
+}
+
+html:not(.phone) .paper-row-actions > :is(.tag, .notes-indicator) {
+  order: 4;
+}
+
+html:not(.phone) .paper-row-actions > .btn {
+  order: 5;
+  height: 22px;
+}
+
+html:not(.phone) .paper-row-actions > .btn:first-of-type {
+  margin-left: auto;
+}
+
+@media (hover: hover) {
+  html:not(.phone) .paper-row:not(:hover, :focus-within) .paper-row-actions > .btn {
+    opacity: 0;
+  }
 }
 
 .notes-indicator {
@@ -1360,14 +1682,14 @@ span.twin-mark {
 .paper-header {
   padding: var(--space-5) var(--space-6) var(--space-4);
   border-bottom: 1px solid var(--border-subtle);
-  background: var(--bg-canvas);
+  background: var(--bg-surface);
 }
 
 .paper-title-serif {
   margin: 0 0 var(--space-2);
   font-family: var(--font-serif);
-  font-size: var(--text-xl);
-  font-weight: var(--weight-semibold);
+  font-size: 1.5rem;
+  font-weight: 700;
   line-height: var(--leading-snug);
   color: var(--text-primary);
   max-width: 820px;
@@ -1394,16 +1716,14 @@ span.twin-mark {
   display: grid;
   grid-template-columns: minmax(0, 1.45fr) minmax(300px, 0.95fr);
   gap: var(--space-6);
-  padding: var(--space-5) var(--space-6) var(--space-8);
+  padding: var(--space-4) var(--space-6) var(--space-8);
   align-items: start;
 }
 
 .paper-side-col {
-  padding-left: var(--space-6);
-  border-left: 1px solid var(--border-subtle);
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  gap: var(--space-4);
   min-width: 0;
 }
 
@@ -1433,9 +1753,9 @@ span.twin-mark {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 25px;
-  padding: 0 8px;
-  border-radius: var(--radius-xs);
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--border-subtle);
   background: var(--bg-surface);
   color: var(--text-secondary);
@@ -1603,33 +1923,38 @@ span.twin-mark {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  padding-right: var(--space-3);
-  border-right: 1px solid var(--border-subtle);
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background-color: color-mix(in srgb, var(--bg-rail) 55%, var(--bg-canvas));
   min-width: 0;
 }
 
-.board-col:last-child {
-  border-right: 0;
-  padding-right: 0;
+/* What is now has the hue of work; the rest is quiet. */
+.board-col:not([data-col='now']) {
+  --kind-edge: var(--border-default);
+}
+
+.board-col[data-col='next'] {
+  --kind-edge: color-mix(in srgb, var(--kind) 35%, transparent);
 }
 
 .board-col-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 0 2px var(--space-2);
-  border-bottom: 2px solid var(--border-default);
-  margin-bottom: var(--space-1);
+  gap: var(--space-2);
+  padding: 0 2px var(--space-1);
 }
 
-.board-col[data-col="now"] .board-col-head {
-  border-bottom-color: var(--accent);
+.board-col-head .status-glyph {
+  width: 17px;
+  height: 17px;
 }
+
 
 .board-col-title {
   margin: 0;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
+  font: var(--head-section);
   color: var(--text-primary);
 }
 
@@ -1667,9 +1992,7 @@ span.twin-mark {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: var(--space-2);
-  padding-top: var(--space-2);
-  border-top: 1px solid var(--border-subtle);
+  margin-top: var(--space-1);
   font-size: var(--text-xs);
   color: var(--text-muted);
 }
@@ -1743,8 +2066,8 @@ span.twin-mark {
   background: var(--bg-hover);
 }
 
-.note-list-item.is-active {
-  background: var(--bg-selected);
+.note-list-item.is-active .note-list-title {
+  font-weight: var(--weight-semibold);
 }
 
 .note-list-title {
@@ -1773,7 +2096,7 @@ span.twin-mark {
   border: 0;
   background: transparent;
   font-size: var(--text-xl);
-  font-weight: var(--weight-semibold);
+  font-weight: 700;
   letter-spacing: -0.015em;
   color: var(--text-primary);
   padding: 0 0 var(--space-3);
@@ -1920,20 +2243,13 @@ span.twin-mark {
    ========================================================================== */
 
 .settings-wrap {
-  max-width: 740px;
+  max-width: 780px;
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  gap: var(--space-4);
 }
 
-.settings-section {
-  padding-bottom: var(--space-6);
-  border-bottom: 1px solid var(--border-subtle);
-}
 
-.settings-section:last-child {
-  border-bottom: 0;
-}
 
 .settings-heading {
   margin: 0 0 4px;
@@ -1957,7 +2273,7 @@ span.twin-mark {
   border-top: 1px solid var(--border-subtle);
 }
 
-.setting-row:first-of-type {
+.section-head + .setting-row {
   border-top: 0;
 }
 
@@ -2286,9 +2602,7 @@ dialog.modal-dialog::backdrop {
   padding: var(--space-2) var(--space-2) var(--space-1);
   font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .cmdk-item {
@@ -2323,6 +2637,10 @@ dialog.modal-dialog::backdrop {
   font-size: var(--text-xs);
   color: var(--text-muted);
   white-space: nowrap;
+}
+
+.cmdk-item.is-active .cmdk-item-meta {
+  color: var(--text-secondary);
 }
 
 .cmdk-foot {
@@ -2424,10 +2742,6 @@ dialog.modal-dialog::backdrop {
     gap: var(--space-5);
   }
 
-  .today-col--side {
-    padding-left: var(--space-4);
-  }
-
   .paper-header {
     padding: var(--space-4);
   }
@@ -2438,9 +2752,23 @@ dialog.modal-dialog::backdrop {
     padding-right: var(--space-4);
   }
 
-  .paper-row {
+  .paper-row,
+  html:not(.phone) .paper-row {
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-2);
+    gap: var(--space-1);
+  }
+
+  /* Under the title there is room for all of it in one line. */
+  html:not(.phone) .paper-row-actions::after {
+    display: none;
+  }
+
+  html:not(.phone) .paper-row-actions > .btn:first-of-type {
+    margin-left: 0;
+  }
+
+  html:not(.phone) .paper-row-actions > .row-menu {
+    order: 6;
   }
 
   .paper-row-actions {
@@ -2461,7 +2789,7 @@ dialog.modal-dialog::backdrop {
   }
 
   .board-col {
-    padding-right: var(--space-2);
+    padding: var(--space-2);
   }
 
   .ai-log-row {
@@ -2694,8 +3022,18 @@ button.link:hover {
 
 .work-slip-foot select {
   width: auto;
+  margin-left: auto;
   padding: 2px 4px;
   font-size: var(--text-xs);
+}
+
+/* The column says it already. */
+@media (hover: hover) {
+  html:not(.phone) .work-slip:not(:hover, :focus-within) .work-slip-foot select {
+    border-color: transparent;
+    background: none;
+    color: var(--text-muted);
+  }
 }
 
 .list-row-title,
@@ -2717,7 +3055,7 @@ button.link:hover {
 }
 
 .task-section {
-  margin-top: var(--space-5);
+  margin-top: var(--space-8);
 }
 
 .source-name {
@@ -2748,6 +3086,15 @@ button.link:hover {
   padding-bottom: 5px;
 }
 
+.today-grid .list-row-title {
+  font-weight: var(--weight-regular);
+}
+
+.today-grid .list-row-main > .kind-icon {
+  --tile: 20px;
+  align-self: center;
+}
+
 .today-grid button.list-row > .list-row-main {
   display: flex;
   flex: 1;
@@ -2774,24 +3121,47 @@ button.link:hover {
   flex: 0 1000 auto;
 }
 
+/* A low window: the rows move closer, so the day still fits. */
+@media (max-height: 900px) {
+  .today-grid .today-col {
+    gap: var(--space-3);
+  }
+
+  .today-grid .sheet {
+    --sheet-y: 10px;
+  }
+
+  .today-grid .section-head {
+    margin-bottom: var(--space-1);
+  }
+
+  .content-wrap:has(> .today-grid) > .quick-capture-bar {
+    margin-bottom: var(--space-3);
+  }
+
+  .today-grid .group-head {
+    margin-top: var(--space-2);
+  }
+
+  .today-grid :is(.task-row, button.list-row) {
+    padding-top: 3px;
+    padding-bottom: 3px;
+  }
+
+  .screen-scroll:has(.today-grid) {
+    padding-block: var(--space-4);
+  }
+
+  [data-look='clear'] .today-grid .sheet > .section-head {
+    padding-block: 5px;
+  }
+}
+
 .more-line {
   margin: var(--space-1) 0 0 6px;
 }
 
-.paper-group-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding: var(--space-1) 6px 0;
-}
 
-.paper-group-head h3 {
-  margin: 0;
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
-  color: var(--text-secondary);
-}
 
 /* A broken note: one quiet line, details on request. */
 .broken-line {
@@ -2893,6 +3263,22 @@ button.link:hover {
   cursor: pointer;
 }
 
+.menu-item {
+  position: relative;
+}
+
+/* What a new one will be. In the room where a choice has its tick. */
+.menu-item .kind-icon {
+  --tile: 18px;
+  position: absolute;
+  left: 4px;
+}
+
+.menu-item .kind-icon .icon {
+  width: 12px;
+  height: 12px;
+}
+
 .menu-item:hover,
 .menu-item:focus {
   background: var(--bg-hover);
@@ -2991,7 +3377,7 @@ button.link:hover {
 
 .nav-add {
   position: absolute;
-  top: 4px;
+  top: 5px;
   right: 4px;
   display: inline-flex;
   align-items: center;
@@ -3001,15 +3387,15 @@ button.link:hover {
   padding: 0;
   border: 0;
   border-radius: var(--radius-xs);
-  background: transparent;
-  color: var(--text-secondary);
+  background: var(--kind-tile);
+  color: var(--kind);
   cursor: pointer;
   opacity: 0;
 }
 
 .nav-add:hover {
-  background: var(--bg-selected);
-  color: var(--text-primary);
+  background: var(--kind);
+  color: var(--bg-surface);
 }
 
 .nav-row:hover .nav-add,
@@ -3156,6 +3542,11 @@ html[data-resizing='row'] * {
   right: 0;
   top: 4px;
   height: 1px;
+}
+
+/* Between sheets the gap is the line. */
+:is(.today-grid, .paper-body-grid) > .splitter::after {
+  background: transparent;
 }
 
 .splitter:hover::after,
@@ -3306,12 +3697,11 @@ html[data-resizing='row'] * {
 }
 
 .today-grid:has(> .splitter) > .today-col:first-child {
-  padding-right: var(--space-6);
+  padding-right: var(--space-2);
 }
 
 .today-grid:has(> .splitter) > .today-col--side {
-  border-left: 0;
-  padding-left: var(--space-6);
+  padding-left: var(--space-2);
 }
 
 .papers-split:has(> .splitter) {
@@ -3328,16 +3718,6 @@ html[data-resizing='row'] * {
 
 .split-editor:has(> .splitter) > .note-list-pane {
   border-right: 0;
-}
-
-@media (max-width: 1180px) {
-  .today-grid:has(> .splitter) > .today-col:first-child {
-    padding-right: var(--space-4);
-  }
-
-  .today-grid:has(> .splitter) > .today-col--side {
-    padding-left: var(--space-4);
-  }
 }
 
 .note-link { color: var(--text-link, var(--accent)); text-decoration: underline; }
@@ -3373,4 +3753,88 @@ html[data-resizing='row'] * {
   max-width: 100%;
   max-height: 84vh;
   object-fit: contain;
+}
+
+/* ==========================================================================
+   Plain look: no hues, no tints, flat sections. Late and the statuses keep their colours.
+   ========================================================================== */
+
+[data-look='plain'],
+[data-look='plain'] [data-kind]:not([data-kind='late']) {
+  --kind: var(--text-secondary);
+}
+
+[data-look='plain'] [data-kind='late'] > .section-head > .kind-icon {
+  --kind: var(--danger-text);
+}
+
+[data-look='plain'],
+[data-look='plain'] [data-kind] {
+  --kind-tile: transparent;
+  --kind-wash: transparent;
+  --kind-edge: var(--border-default);
+}
+
+[data-look='plain'] .screen-topbar {
+  border-bottom-width: 1px;
+}
+
+[data-look='plain'] .screen-scroll:has(.sheet) {
+  background: var(--bg-surface);
+}
+
+[data-look='plain'] .sheet:not(.draft-edits-pane, .draft-notes-pane) {
+  padding-inline: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+[data-look='plain'] .sheet > .section-head,
+[data-look='plain'] .sheet > :is(.task-section, .draft-notes) > .section-head,
+[data-look='plain'] .board-col-head {
+  padding-bottom: var(--space-1);
+  border-bottom: 1px solid var(--border-default);
+}
+
+[data-look='plain'] .board-col {
+  border-width: 0 1px 0 0;
+  border-radius: 0;
+  background: none;
+}
+
+[data-look='plain'] .board-col:last-child {
+  border: 0;
+}
+
+[data-look='plain'] :is(.section-head, .screen-title-group, .nav-item, .cmdk-item-left) > .kind-icon {
+  width: auto;
+  min-width: 18px;
+}
+
+[data-look='plain'] .section-count {
+  padding-inline: 0;
+  font-weight: var(--weight-regular);
+}
+
+[data-look='plain'] .nav-item[aria-current='page'] {
+  background: var(--bg-selected);
+  box-shadow: none;
+}
+
+[data-look='plain'] .nav-item[aria-current='page'] .kind-icon {
+  background: none;
+  color: inherit;
+}
+
+[data-look='plain'] :is(.tree-item-wrap, .note-list-item).is-active {
+  background: var(--bg-selected);
+  box-shadow: none;
+}
+
+[data-look='plain'] :is(.nav-item[aria-current='page'] .nav-count, .tree-item-wrap.is-active .tree-count, .note-list-item.is-active .note-list-meta) {
+  color: var(--text-secondary);
+}
+
+[data-look='plain'] .segmented--filters .seg-btn[aria-pressed='true'] {
+  background: var(--bg-subtle);
 }

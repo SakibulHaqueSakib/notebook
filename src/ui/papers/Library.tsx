@@ -1,7 +1,7 @@
 /** The tree, and next to it the papers on your desk or in one collection. */
 import { useCallback, useState, type ReactNode } from 'react';
 import type { Desk, NoteId, PaperCard, PaperRef, PaperStatus, Twin, ZoteroPaper, ZoteroRef } from '../../shared/types';
-import { Button, Empty, ErrorLine, Loading, MenuButton, onPhone, plural, report, Screen, Segmented, Splitter, STATUS_LABEL, Tag, TwinMark, useApp, useData, usePane } from '../parts';
+import { Button, Empty, ErrorLine, Loading, MenuButton, onPhone, plural, report, Screen, Segmented, Splitter, StageGlyph, STATUS_LABEL, Tag, TwinMark, useApp, useData, usePane } from '../parts';
 import { choices, myNotesDraft, useNewArea, useRowMenu } from '../screens/actions';
 import { CheckZotero, ImportButton, StatusPicker, ZoteroButton } from './bits';
 import { collectionId, Tree } from './Tree';
@@ -120,10 +120,10 @@ function Row({ item, mine }: { item: Item; mine: boolean }) {
         <div className="paper-row-meta">
           {item.authors.length > 0 && <span>{item.authors.join(', ')}</span>}
           {item.year && <span className="num">{item.year}</span>}
-          {item.venue && <span>{item.venue}</span>}
-          {item.citekey && <span className="mono">{item.citekey}</span>}
+          {item.venue && <span className="venue">{item.venue}</span>}
+          {item.citekey && <span className="mono citekey">{item.citekey}</span>}
           {item.tags.map((tag) => (
-            <Tag key={tag}>{tag}</Tag>
+            <Tag key={tag} hash>{tag}</Tag>
           ))}
           <TwinMark of={item} />
         </div>
@@ -151,9 +151,9 @@ function Row({ item, mine }: { item: Item; mine: boolean }) {
 type Filter = 'all' | PaperStatus;
 const FILTERS = [
   ['all', 'All'],
-  ['reading', 'Reading'],
-  ['planned', 'Planned'],
-  ['read', 'Read'],
+  ['reading', 'Reading', <StageGlyph key="i" stage="reading" />],
+  ['planned', 'Planned', <StageGlyph key="i" stage="planned" />],
+  ['read', 'Read', <StageGlyph key="i" stage="read" />],
 ] as const;
 
 export function Library({ switcher }: { switcher?: ReactNode }) {
@@ -264,7 +264,7 @@ export function Library({ switcher }: { switcher?: ReactNode }) {
         )}
         <div className="papers-main">
           <div className="papers-toolbar">
-            <Segmented label="Show by status" options={FILTERS} value={filter} onChange={setFilter} />
+            <Segmented as="filters" label="Show by status" options={FILTERS} value={filter} onChange={setFilter} />
             <input
               type="search"
               className="input papers-search"

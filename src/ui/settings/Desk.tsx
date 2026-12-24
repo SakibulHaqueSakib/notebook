@@ -39,7 +39,7 @@ export function YourDesk({ folder }: { folder: string }) {
   };
 
   return (
-    <Section title="Your desk">
+    <Section title="Your desk" icon="desk">
       <Row label="Desk folder" help={<span className="mono">{folder}</span>}>
         <Button icon="folder" onClick={() => void shell.openDeskFolder().then(report)}>
           Open folder

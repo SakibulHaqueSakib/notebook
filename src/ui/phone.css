@@ -51,7 +51,7 @@ html.phone {
   .ai-check-item .task-check { margin-left: 0; flex: none; }
   .source-link { background: none; padding-left: 0; }
   /* 48 px to press, without making a heading that high. */
-  :is(.section-head, .paper-group-head, .paper-bib-line) button.link { margin-block: -14px; }
+  :is(.section-head, .group-head, .paper-bib-line) button.link { margin-block: -14px; }
   .quick-capture-bar { padding-block: 0; }
   .editor-box .cm-tick { width: 22px; height: 22px; vertical-align: -5px; }
 
@@ -181,18 +181,22 @@ html.phone {
     .topbar-actions > .section-meta { display: none; }
     .btn-back { order: -1; flex: none; width: var(--touch); margin-left: -16px; padding: 0; border: 0; background: transparent; font-size: 0; }
     .btn-back .icon { width: 20px; height: 20px; }
+    /* The bar below shows the icon; the room is for the words. */
+    .screen-title-group > .kind-icon { display: none; }
+    .screen-title { font-size: 1.25rem; }
+    .section-head { flex-wrap: wrap; }
     .screen-subtitle { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: var(--text-xs); }
     .status-banner { flex-wrap: wrap; gap: var(--space-1) var(--space-3); padding: var(--space-2) var(--space-4); }
 
     /* Rows of choices that do not fit are pushed sideways, never cut. */
-    .segmented, .legend-bar { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+    .segmented, .legend-bar { max-width: 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
     .legend-bar { flex-wrap: nowrap; }
     .legend-chip, .seg-btn { flex: none; }
     .seg-btn { padding-inline: 10px; }
 
     /* Side by side becomes one below the other. */
     .today-grid, .board-grid, .form-grid-2, .old-grid, .diff-grid, .conflict .diff-grid, .legend-editor-grid { grid-template-columns: minmax(0, 1fr); }
-    .today-col--side { padding-left: 0; border-left: 0; }
+    .today-col--side { padding-left: 0; }
     .old-grid > section { position: static; }
 
     /* A list, or what was opened from it. */
@@ -205,13 +209,14 @@ html.phone {
     .today-grid button.list-row > .list-row-main { display: block; }
     .today-grid button.list-row .list-row-title { white-space: normal; }
     .today-grid button.list-row .list-row-sub { display: block; }
-    .paper-group-head { align-items: center; }
+    .group-head { align-items: center; }
 
     /* Papers */
     .papers-split { grid-template-columns: minmax(0, 1fr); }
     .papers-search { width: 100%; }
     .paper-row { contain-intrinsic-size: auto 150px; }
     .paper-controls-row { gap: 0 var(--space-3); }
+    .paper-ai { margin-inline: var(--space-4); }
     .paper-tabs .segmented { width: 100%; }
     .paper-tabs .seg-btn { flex: 1; justify-content: center; }
     /* What it means and the page on one line, the words, then what can be done with them. */
@@ -226,12 +231,11 @@ html.phone {
     .hl-actions .btn { padding-inline: 8px; border: 0; background: transparent; color: var(--accent-text); }
 
     /* Work */
-    .board-wrap { background: var(--bg-surface); }
     .board-grid { gap: var(--space-6); min-height: 0; }
     .work-slip { padding: 0 var(--space-3) var(--space-1); }
     .work-slip-title { margin: 0; }
     .work-slip-foot { margin: 0; padding: 0; border: 0; }
-    .board-col { min-height: 0; padding: 0; border-right: 0; }
+    .board-col { min-height: 0; }
 
     /* AI log, settings */
     .ai-log-row { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }

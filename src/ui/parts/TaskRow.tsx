@@ -1,7 +1,7 @@
 import { useState, type DragEvent } from 'react';
 import type { Task, TaskLink, TaskSourceKind } from '../../shared/types';
 import { sourceLabel } from '../../core/drafts';
-import { Button } from './bits';
+import { Button, KindIcon, type IconName } from './bits';
 import { noteRoute, sourceRouteForDraft, useApp, type Route } from './context';
 import { notify, report } from './data';
 import { DateInput } from './DateInput';
@@ -22,6 +22,9 @@ export const SOURCE_LABEL: Record<TaskSourceKind, string> = {
   ai: 'AI check',
   draft: 'Draft',
 };
+
+/** Its icon, and with it its hue. */
+export const SOURCE_ICON = { loose: 'tasks', thought: 'thoughts', meeting: 'meetings', work: 'work', paper: 'papers', ai: 'ailog', draft: 'drafts' } satisfies Record<TaskSourceKind, IconName>;
 
 export function sourceRoute({ kind, noteId }: Task['source']): Route | null {
   if (kind === 'loose') return null;
@@ -103,9 +106,9 @@ export function TaskRow({
     { label: 'Set a date…', run: () => setDating(true) },
     ...(source && route ? [{ label: 'Go to its note', run: () => go(route) }] : []),
     { line: '' },
-    { label: 'New task', run: () => quickAdd('task') },
+    { label: 'New task', icon: 'tasks', run: () => quickAdd('task') },
     { label: 'Delete task', danger: true, run: () => void remove(row) },
-  ]);
+  ], 'tasks');
 
   return (
     // Dropping a file is one way; the button does the same by keyboard.
@@ -143,7 +146,8 @@ export function TaskRow({
           </button>
         )}
         {source && route && (
-          <button type="button" className="source-link" title={`Open ${task.source.title}`} onClick={() => go(route)}>
+          <button type="button" className="source-link" data-kind={SOURCE_ICON[task.source.kind]} title={`Open ${task.source.title}`} onClick={() => go(route)}>
+            <KindIcon name={SOURCE_ICON[task.source.kind]} />
             <span className="source-name">{date === 'input' ? task.source.title : SOURCE_LABEL[task.source.kind]}</span> ↗
           </button>
         )}

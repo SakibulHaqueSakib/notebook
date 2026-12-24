@@ -1,7 +1,7 @@
 /** A list of notes beside the open one. */
 import { useState, type ReactNode } from 'react';
 import type { NoteId, Twin } from '../../shared/types';
-import { Button, Empty, ErrorLine, List, Loading, MenuButton, onPhone, Screen, Splitter, TwinMark, useApp, usePane } from '../parts';
+import { Button, Empty, ErrorLine, List, Loading, MenuButton, onPhone, plural, Screen, Splitter, TwinMark, useApp, usePane } from '../parts';
 import { useNewArea, useRowMenu } from './actions';
 
 const KIND = { thoughts: 'thought', meetings: 'meeting' } as const;
@@ -63,6 +63,7 @@ export function NoteList<T extends Twin & { id: NoteId; title: string }>({
   return (
     <Screen
       title={title}
+      subtitle={!!items?.length && plural(items.length, title.toLowerCase().slice(0, -1))}
       bare
       actions={
         <>

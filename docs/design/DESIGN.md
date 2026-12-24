@@ -1,7 +1,7 @@
 # Notebook — Design Specification
 
 Reference implementation: `docs/design/tokens.css`, `docs/design/mockup.html`, `docs/design/mockup.css`.
-Target feel: a calm archival paper-and-ink desktop tool. The chrome stays warm-neutral so papers, the 8 Zotero highlight colours, and task urgency carry the colour.
+Target feel: a calm archival paper-and-ink desktop tool that can be read with half-closed eyes: which screen, where each section begins, what is of one kind, what matters now. Colour is quiet and always means something.
 
 ---
 
@@ -12,12 +12,34 @@ Target feel: a calm archival paper-and-ink desktop tool. The chrome stays warm-n
   - **Papers**: Zotero collection tree (`244px` wide; `214px` below `1180px`) next to the main paper list.
   - **Meetings / Thoughts**: note list (`276px`; `232px` below `1180px`) beside the Markdown editor (`max-width: 740px`).
 - **Responsive targets (1000 px and 1600 px)**:
-  - **Today**: 2-column hairline-split layout (`1.35fr 1fr`, `max-width: 1120px`) at both widths; left holds Do now, Working on, Coming up; right holds Papers, AI did this, Latest meetings & thoughts.
+  - **Today**: 2-column layout of sheets (`1.35fr 1fr`, `max-width: 1120px`) at both widths; left holds Do now, Working on, Coming up; right holds Papers, AI did this, Latest meetings & thoughts.
   - **Paper page**: 2-column split (`1.45fr 0.95fr`) above `1180px` (Imported notes on left; My notes, To do, Similar papers, References to explore on right). Stacks vertically with a top hairline rule below `1180px`.
-  - **Work board**: 4 equal hairline-separated columns (`Now`, `Next`, `Later`, `Done`) at all desktop widths; zero horizontal scroll at `1000px`.
-- **No card soup**: group content with `1px solid var(--border-subtle)` hairlines and uppercase `12px` section eyebrows (`--text-muted`, AA compliant) directly on `--bg-surface`. Shadows are restricted to `<dialog>` and `popover` overlays.
+  - **Work board**: 4 equal columns, each a tray (`Now`, `Next`, `Later`, `Done`) at all desktop widths; zero horizontal scroll at `1000px`.
+- **Three surfaces**: the bar (`--bg-rail`), the desk (`--bg-canvas`: side lists, and what lies behind sections), the page you read (`--bg-surface`). Each is one clear step lighter, in both themes.
+- **A section is a sheet** (`.sheet`) on the desk, with its headline first. One level only: inside a sheet there are rows and groups, never another sheet. Board columns are trays that hold slips. Shadows only on `<dialog>` and popovers.
+- **Three headlines**, set once in the tokens and used everywhere:
+  1. `--head-screen` (24 px bold): icon, title, one line of facts, and a line in the hue under it. `Screen` does this.
+  2. `--head-section` (18 px bold): icon, title, count beside it; links and buttons at the far end. `SectionHead`.
+  3. `--head-group` (14 px semibold, in the hue): a small mark, title, count and a thin line to the end. `GroupHead`, and the headings in the Papers tree.
+  Rows below are 14 px regular. No small grey capitals.
 - **Typography**: system UI sans (`--font-sans`), serif (`--font-serif`) reserved for published paper titles and highlight excerpts to visually separate scholarship from desk chrome, monospace (`--font-mono`) for citekeys, DOIs, paths, and keycaps. Minimum text size is `12px` (`--text-xs`). Apply `font-variant-numeric: tabular-nums` to dates, years, counts, and page numbers.
 - **Read-only boundary**: Imported Zotero highlights sit under an explicit read-only strip naming `Highlights/<key>.json` and stating that updating never touches My notes.
+
+### Kinds and their hues
+
+Put `data-kind` on an element (`tasks papers work drafts meetings thoughts ailog`; `late` for overdue, `none` for quiet) and everything in it takes that hue: `--kind`, `--kind-tile`, `--kind-wash`, `--kind-edge`. `KindIcon` sets it by itself. `<main>` has the open screen's kind; a menu gets its kind from `useMenu`, since it stands outside its row. Today and Settings are neutral.
+
+- **One lightness, one low chroma** (OKLCH 0.47 / 0.085 light, 0.78 / 0.08 dark); only the hue differs. AA as text on all three surfaces.
+- **Not to be taken for a highlight colour.** These are stronger (chroma 0.12 to 0.18, grey apart) and have another form: a wash with a bar on its left, around quoted words. A kind's hue is only ever in an icon tile, a headline, or the top edge or head of a sheet.
+- **Not to be taken for overdue or a status.** No kind is red. Overdue has a `!`; statuses have their own shapes and a word.
+- **Never colour alone.** The icon and the word are always there. For colour-blind eyes seven muted hues cannot all differ, so the order was chosen so that neighbours in the left bar do, for every kind of colour blindness. `tests/unit/look.test.ts` checks all of this.
+
+### Three looks
+
+**Settings → Look**, one for each computer (`src/ui/parts/look.ts`, in localStorage, so that it is there before the first paint). `data-look` on `<html>`. The markup and layout are the same in all; only tokens and a few rules in `style.css` differ. A new part must work in each.
+- `clear`, the default: the hue is in icons, and a faint tint of it lies behind headlines, the top bar and the open row.
+- `calm`: no tint; a 3 px edge in the hue on top of each sheet.
+- `plain`: no hues for kinds, flat sections with a line under the headline. Overdue, statuses and highlights keep their colours.
 
 ---
 
@@ -27,12 +49,16 @@ All interactive elements use a `2px solid var(--focus-ring)` (`outline-offset: 2
 
 | Component | Variants / Native Element | States |
 |---|---|---|
-| **Rail nav item** | `<button>` with `16px` line SVG icon + label + optional count or unread dot | Default (`--text-secondary`), Hover (`--bg-hover`), Active (`aria-current="page"`, `--bg-selected`, semibold), Focus-visible |
+| **Rail nav item** | `<button>` with the kind's icon in a tinted tile + label + optional count or unread dot | Default (`--text-secondary`), Hover (`--bg-hover`), Active (`aria-current="page"`: page surface, solid tile, mark at the left edge, semibold), Focus-visible |
 | **Buttons** | Primary (`--btn-primary-bg` deep ink), Secondary (bordered `--bg-surface`), Ghost (borderless), Danger (`--danger-text` / `--danger-border`) | Default, Hover (subtle surface shift), Active, Disabled (`opacity: 0.5`), Focus-visible |
-| **Segmented control** | Status pickers, source filters, agent mode (`Off` / `Can read` / `Can read and change`), sync method | Unselected (`--text-secondary`), Selected (`aria-pressed="true"`, `--bg-surface`, semibold) |
+| **Segmented control** | Sets something: agent mode, sync method, Write/Read, a paper's status. A box with the choice raised in it | Unselected (`--text-secondary`), Selected (`aria-pressed="true"`, `--bg-surface`, semibold) |
+| **Tabs** | `<Segmented as="tabs">`: change what the page shows (List/Graph, PDF/Files/Versions, parts of a paper). Words on a line | Selected: underlined in the hue, semibold |
+| **Filters** | `<Segmented as="filters">`: make a list shorter. Loose round chips with an icon or shape | Selected: double ring and tint in the hue, semibold |
+| **Extras** | `#tag` in a round outline, `@citekey` in mono, venue in italics, date in tabular figures, count in a round tint | Static |
 | **Inputs & dates** | Native `<input>`, `<select>`, `<textarea>`, `<input type="date">` | Default (`--border-default`), Hover (`--border-strong`), Focus (`--focus-ring`), Invalid (`--danger-border`) |
-| **Task row** | Native checkbox + text + source link chip + due date / `<input type="date">` | Open, Overdue (`--danger-text` semibold), Due today (`--accent` semibold), Done (strikethrough + `--text-muted`) |
-| **Paper status pill** | Always shape + text (distinguishable without colour): **Planned** (dashed ring), **Reading** (half-filled circle), **Read** (solid check circle) | Static badge in lists; one-click segmented selector on Paper page; "No status" plain muted text for un-triaged Zotero items |
+| **Task row** | Native checkbox + text + source link chip + due date / `<input type="date">` | Open, Overdue (`!` and `--danger-text` semibold), Due today (`--accent` semibold), Done (strikethrough + `--text-muted`) |
+| **Paper status** | Circle + word: **Planned** (dashed ring), **Reading** (half-filled), **Read** (solid with tick), in amber, teal and green | The same control in the list and on the paper: all three always there, one click switches, a click on the chosen one clears it. The chosen one is filled in its hue; the others are grey. In the list they stand in one column of one width. What is new stands below; Update notes and Open in Zotero come beside it on hover or focus, in room that is kept, so nothing moves |
+| **Work and draft stages** | `StageGlyph` + word. Work, squares: **Later** (dashed), **Next** (outline), **Now** (filled), **Done** (ticked). Drafts, a page that fills: **Writing**, **In review**, **Submitted**, then **Done** (ticked) | Static |
 | **Highlight block** | 8 tokens (`yellow` regular, `orange` definition, `gray` heading, `red` contradicting, `green` positive, `blue` interesting, `purple` negative/confusing, `magenta` positive/confusing): `3px` `--hl-*-bar` + `--hl-*-bg` wash + `--hl-*-text` category | Default, Filtered via legend chip, With optional Zotero comment or figure, Quick actions (`Make task`, `Add to explore`), Page link (`p. N ↗`) |
 | **Work slip** | Flat bordered row inside a board column (`--bg-surface`, no resting shadow) | Default, Hover/Focus (`--border-strong`), Dragging (`--shadow-popover`), Keyboard/button column move (`←` / `→`, disabled at outer columns) |
 | **Dialogs & popovers** | Native `<dialog>` (`Ctrl+K`, Quick add) and native `popover` (compact menus) | Closed, Open (`::backdrop` solid translucent scrim, **no blur/glass**), Active result item (`--bg-selected`) |

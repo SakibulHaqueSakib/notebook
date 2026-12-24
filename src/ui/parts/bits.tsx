@@ -1,6 +1,7 @@
 /** Small shared pieces: icon, button, tag, status mark, segmented control, screen frame. */
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
-import type { PaperStatus, Twin } from '../../shared/types';
+import type { DraftStatus, PaperStatus, Twin, WorkStatus } from '../../shared/types';
+import { useApp } from './context';
 
 const ICONS = {
   desk: 'M3 2.5h10a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1ZM6 2.5v11M8.5 6h3.5M8.5 8.5h2.5',
@@ -56,54 +57,82 @@ export function Button({ variant, small, icon, className, children, ...rest }: B
   );
 }
 
-export function Tag({ children, accent }: { children: ReactNode; accent?: boolean }) {
-  return <span className={accent ? 'tag tag-accent' : 'tag'}>{children}</span>;
+/** A short label. `hash` is a tag the user can give and take: #methods. */
+export function Tag({ children, accent, hash }: { children: ReactNode; accent?: boolean; hash?: boolean }) {
+  return <span className={['tag', accent && 'tag-accent', hash && 'tag-hash'].filter(Boolean).join(' ')}>{children}</span>;
 }
 
 export const STATUS_LABEL: Record<PaperStatus, string> = { planned: 'Planned', reading: 'Reading', read: 'Read' };
+
+/** What a thing is, by its screen's icon. The hue comes with it (`data-kind`, tokens.css); other icons take the hue around them. */
+export function KindIcon({ name }: { name: IconName }) {
+  return (
+    <span className="kind-icon" data-kind={name}>
+      <Icon name={name} />
+    </span>
+  );
+}
+
+const TICK = 'M4.6 7.1 6.3 8.8 9.6 5.3';
+/** A stage as a shape: circles for papers, squares for work, a page that fills for drafts. Always beside its word. */
+export function StageGlyph({ stage }: { stage: PaperStatus | WorkStatus | DraftStatus }) {
+  const line = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.5 };
+  return (
+    <svg className="status-glyph" data-stage={stage} viewBox="0 0 14 14" aria-hidden="true">
+      {stage === 'planned' && <circle cx="7" cy="7" r="5" {...line} strokeDasharray="2.4 1.8" />}
+      {stage === 'reading' && (
+        <>
+          <circle cx="7" cy="7" r="5" {...line} />
+          <path d="M7 2a5 5 0 0 0 0 10V2Z" fill="currentColor" />
+        </>
+      )}
+      {stage === 'read' && <circle cx="7" cy="7" r="5.5" fill="currentColor" />}
+      {stage === 'later' && <rect x="2" y="2" width="10" height="10" rx="2" {...line} strokeDasharray="2.6 2.1" />}
+      {(stage === 'next' || stage === 'now') && <rect x="2" y="2" width="10" height="10" rx="2" {...line} />}
+      {stage === 'now' && <rect x="4.5" y="4.5" width="5" height="5" rx="0.5" fill="currentColor" />}
+      {stage === 'done' && <rect x="1.5" y="1.5" width="11" height="11" rx="2.5" fill="currentColor" />}
+      {(stage === 'read' || stage === 'done') && <path d={TICK} fill="none" stroke="var(--bg-surface)" strokeWidth="1.6" />}
+      {(stage === 'writing' || stage === 'review' || stage === 'submitted') && (
+        <>
+          <path d={{ writing: 'M3 9h8v3.5H3z', review: 'M3 5.5h8v7H3z', submitted: 'M3 1.5h8v11H3z' }[stage]} fill="currentColor" />
+          <rect x="3" y="1.5" width="8" height="11" rx="1" {...line} />
+        </>
+      )}
+    </svg>
+  );
+}
 
 /** Paper status: always a shape and a word, never colour alone. */
 export function StatusMark({ status }: { status: PaperStatus | null }) {
   if (!status) return <span className="section-meta">No status</span>;
   return (
     <span className={`status-pill status-pill--${status}`}>
-      <svg className="status-glyph" viewBox="0 0 14 14" aria-hidden="true">
-        {status === 'planned' && (
-          <circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="2.4 1.8" />
-        )}
-        {status === 'reading' && (
-          <>
-            <circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" strokeWidth="1.5" />
-            <path d="M7 2a5 5 0 0 0 0 10V2Z" fill="currentColor" />
-          </>
-        )}
-        {status === 'read' && (
-          <>
-            <circle cx="7" cy="7" r="5.5" fill="currentColor" />
-            <path d="M4.6 7.1 6.3 8.8 9.6 5.3" fill="none" stroke="var(--bg-surface)" strokeWidth="1.6" />
-          </>
-        )}
-      </svg>
+      <StageGlyph stage={status} />
       {STATUS_LABEL[status]}
     </span>
   );
 }
 
+/** One of a few. `tabs` change what the page shows, `filters` make a list shorter; without `as` it sets something. */
 export function Segmented<T extends string>({
   label,
   options,
   value,
   onChange,
+  as,
 }: {
   label: string;
-  options: readonly (readonly [T, string])[];
+  /** Value, words, and an optional icon before them. */
+  options: readonly (readonly [T, string, ReactNode?])[];
+  as?: 'tabs' | 'filters';
   value: T | null;
   onChange: (value: T) => void;
 }) {
   return (
-    <div className="segmented" role="group" aria-label={label}>
-      {options.map(([key, text]) => (
+    <div className={as ? `segmented segmented--${as}` : 'segmented'} role="group" aria-label={label}>
+      {options.map(([key, text, icon]) => (
         <button key={key} type="button" className="seg-btn" aria-pressed={key === value} onClick={() => onChange(key)}>
+          {icon}
           {text}
         </button>
       ))}
@@ -129,11 +158,30 @@ export function ErrorLine({ children }: { children: ReactNode }) {
   );
 }
 
-export function SectionHead({ title, children }: { title: string; children?: ReactNode }) {
+/**
+ * The headline of a section: icon, words, how many. `children` go to the far end. Put it first in an
+ * element with class `sheet`, whose `data-kind` gives the hue.
+ */
+export function SectionHead({ title, icon, mark, count, children }: { title: string; icon?: IconName; mark?: ReactNode; count?: ReactNode; children?: ReactNode }) {
   return (
     <div className="section-head">
+      {icon && <KindIcon name={icon} />}
+      {mark && <span className="kind-icon">{mark}</span>}
       <h2 className="section-label">{title}</h2>
+      {count !== undefined && count !== null && <span className="section-count num">{count}</span>}
       {children && <span className="section-meta">{children}</span>}
+    </div>
+  );
+}
+
+/** The headline of a group inside a section. */
+export function GroupHead({ title, mark, count, children }: { title: string; mark?: ReactNode; count?: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="group-head">
+      {mark}
+      <h3 className="group-label">{title}</h3>
+      {count !== undefined && <span className="group-count num">{count}</span>}
+      {children}
     </div>
   );
 }
@@ -152,10 +200,12 @@ export function Screen({
   bare?: boolean;
   children: ReactNode;
 }) {
+  const { screen } = useApp().route;
   return (
     <section className="screen" aria-label={title}>
       <header className="screen-topbar">
         <div className="screen-title-group">
+          <KindIcon name={screen} />
           <h1 className="screen-title">{title}</h1>
           {subtitle && <span className="screen-subtitle num">{subtitle}</span>}
         </div>

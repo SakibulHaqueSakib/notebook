@@ -2,6 +2,19 @@
 
 All notable changes to Notebook are listed here.
 
+## 0.4.0 — unreleased
+
+### Added
+
+- **Settings → Look**: **Clear**, **Calm** or **Plain**, next to the theme. Each computer has its own.
+
+### Changed
+
+- **A look that can be read at a glance.** Every screen, section and group has a headline of its own size, and sections stand apart as sheets. Tasks, papers, work, drafts, meetings, thoughts and the AI log each have an icon and a quiet hue, the same everywhere.
+- Tabs, filters and buttons look different from each other. Statuses have shapes: circles for papers, squares for work, a filling page for drafts. An overdue date has a **!**.
+- **Papers**: the chosen one of **Planned**, **Reading** and **Read** has a clear colour, and the three stand in one column. **Update notes** and **Open in Zotero** come when you point at the row or reach it with the keyboard.
+- Menus show the icon of what a new one will be.
+
 ## 0.3.0 — 2026-12-24
 
 ### Added

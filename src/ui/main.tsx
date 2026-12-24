@@ -1,3 +1,4 @@
+import './parts/look';
 import { lazy, StrictMode, Suspense } from 'react';
 import { APP_NAME } from '../shared/app';
 import { App } from './App';

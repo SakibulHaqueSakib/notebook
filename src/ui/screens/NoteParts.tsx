@@ -15,7 +15,7 @@ import {
   type EditableKind,
   type EditorLine,
 } from '../parts';
-import { useNoteActions, type MenuKind } from './actions';
+import { SCREEN, useNoteActions, type MenuKind } from './actions';
 
 /** "Older versions", and "Delete", which asks once. */
 export function NoteMenu({
@@ -29,7 +29,7 @@ export function NoteMenu({
   drafts?: string[];
 }) {
   const actions = useNoteActions(kind, note, { open: true, drafts });
-  const menu = useMenu('More', [actions.older, { line: '' }, actions.remove]);
+  const menu = useMenu('More', [actions.older, { line: '' }, actions.remove], SCREEN[kind]);
   return (
     <div className="note-menu">
       <button type="button" className="btn btn-ghost btn-sm" aria-haspopup="menu" aria-expanded={menu.open} onClick={menu.toggle}>
@@ -50,8 +50,8 @@ export function NoteTasks({ noteId }: { noteId: NoteId }) {
   );
   const tasks = useData(load).data ?? [];
   return (
-    <div className="task-section">
-      <SectionHead title="Tasks in this note">{tasks.filter((t) => !t.done).length} open</SectionHead>
+    <div className="task-section" data-kind="tasks">
+      <SectionHead title="Tasks in this note" icon="tasks" count={`${tasks.filter((t) => !t.done).length} open`} />
       <List>
         {tasks.map((task) => (
           <li key={`${task.ref.line}:${task.text}`}>

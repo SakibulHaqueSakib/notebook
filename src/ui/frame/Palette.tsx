@@ -1,7 +1,7 @@
 /** Ctrl+K: search the desk, or run a command. */
 import { useCallback, useState, type KeyboardEvent } from 'react';
 import type { Desk, NoteKind } from '../../shared/types';
-import { Dialog, Icon, MOD, noteRoute, notify, onPhone, report, twinWords, useApp, useData, type IconName } from '../parts';
+import { Dialog, Icon, KindIcon, MOD, noteRoute, notify, onPhone, report, twinWords, useApp, useData, type IconName } from '../parts';
 
 const KINDS: Record<NoteKind, [IconName, string]> = {
   thought: ['thoughts', 'Thought'],
@@ -134,11 +134,12 @@ export function Palette({
                     role="option"
                     tabIndex={-1}
                     aria-selected={i === current}
+                    data-kind={item.icon}
                     className={i === current ? 'cmdk-item is-active' : 'cmdk-item'}
                     onClick={() => run(item)}
                   >
                     <span className="cmdk-item-left">
-                      <Icon name={item.icon} />
+                      <KindIcon name={item.icon} />
                       {item.label}
                     </span>
                     <span className="cmdk-item-meta">{item.meta}</span>
