@@ -99,6 +99,8 @@ const shell: Shell = {
   },
   openDraftFolder: async () => ({ ok: false, problem: { code: 'notAllowed', message: 'Draft folders are on the computer.' } }),
   openDraftPdfWindow: async () => ({ ok: false, problem: { code: 'notAllowed', message: 'Separate windows are on the computer.' } }),
+  openDraftFile: async () => ({ ok: false, problem: { code: 'notAllowed', message: 'LaTeX files are on the computer.' } }),
+  showMainWindow: async () => undefined,
   setFullScreen: async () => undefined,
   /** A free place, or a desk that a first run cut short had already made. */
   async suggestedFolder() {

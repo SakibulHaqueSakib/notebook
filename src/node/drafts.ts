@@ -5,12 +5,13 @@ import path from 'node:path';
 import { deskIdForVersion } from '../shared/app';
 import { pdfCopy } from '../shared/draftSource';
 import { diffLines, hunks } from '../core/diff';
+import { splitLines } from '../core/texFile';
 import { captureSources, draftNotes, setDraftNotes } from '../core/drafts';
 import { ownId, setBody, type ParsedNote, type Properties } from '../core/notes';
 import { tasksIn } from '../core/tasks';
-import { buildDir, draftsStateDir, editable, findMain, hiddenPath, isFolder, KEPT, listProject, MAX_FILES, readLinks, readProjectText, Unreadable, writeLinks, type Link } from './draftFiles';
+import { buildDir, draftsStateDir, editable, findMain, generated, hiddenPath, isFolder, KEPT, listProject, MAX_FILES, readLinks, readProjectText, Unreadable, writeLinks, type Link } from './draftFiles';
 import { atomicWrite, hashBytes, historyRoom, inside, readBytes, removeFile, replaceFile, safePath, stateDir, validateRelative, withLock, type FileContext } from './files';
-import { CannotBuild, makePdf, sandbox } from './latex';
+import { askSynctex, CannotBuild, makePdf, sandbox } from './latex';
 import { checkNames, listFolder } from './remotes/folder';
 import { readSettings } from './settings';
 import { watchWorkspace, type WorkspaceIndex } from './workspace';
@@ -23,6 +24,8 @@ const ok = <T>(value: T): Result<T> => ({ ok: true, value });
 const fail = (code: ProblemCode, message: string): Result<never> => ({ ok: false, problem: { code, message } });
 const gone = () => fail('notFound', 'That draft is no longer there.');
 const noFolder = () => fail('notFound', 'The folder of this draft is not on this computer.');
+const ONLY_TEXT = 'Only LaTeX and plain text files can be changed.';
+const NOT_UTF8 = 'This file is not UTF-8 text, so it cannot be changed safely.';
 const versionsPath = (twin: NoteId) => {
   const id = ownId(twin);
   if (!/^[a-zA-Z0-9_-]+$/.test(id)) throw new Error('The id of this draft cannot be used as a folder name.');
@@ -100,6 +103,18 @@ export function draftService(deps: DraftDeps) {
     const made = await stamp(madeFile);
     if (theirs?.version && (link?.pdf || !made || theirs.time! > made.time)) return { root: folder!, rel: theirs.file, at: theirs.at!, version: theirs.version, made: false };
     return made ? { root: path.dirname(madeFile), rel: 'draft.pdf', at: made.at, version: made.version, made: true } : null;
+  }
+  /** The SyncTeX data of a PDF, if it is not from an earlier run. The newer one, should there be two. */
+  async function synctexOf({ root, rel }: { root: string; rel: string }) {
+    const full = await safePath(root, rel);
+    const pdf = await fs.lstat(full);
+    const base = rel.replace(/\.pdf$/i, '');
+    const found = await Promise.all(['.synctex.gz', '.synctex'].map(async end => {
+      const stat = await safePath(root, base + end).then(name => fs.lstat(name)).catch(() => null);
+      return stat?.isFile() && stat.size <= PDF_LIMIT ? { root, rel: base + end, time: stat.mtimeMs } : null;
+    }));
+    // ponytail: XeTeX writes the PDF some time after its data, so up to 2 minutes older is taken for the same run.
+    return found.filter(f => f !== null).filter(f => f.time >= pdf.mtimeMs - 120_000).sort((a, b) => b.time - a.time)[0] ?? null;
   }
   async function lastBuild(ctx: FileContext, id: NoteId): Promise<DraftBuild | null> {
     try { return JSON.parse(await fs.readFile(path.join(buildDir(ctx.deskId, ownId(id)), 'result.json'), 'utf8')) as DraftBuild; }
@@ -205,8 +220,9 @@ export function draftService(deps: DraftDeps) {
         }
         const folder = await folderOf(ctx, id);
         if (!folder) return noFolder();
-        const { text, version } = await readProjectText(folder, file);
-        return ok({ file, text, version });
+        const { text, version, utf8 } = await readProjectText(folder, file);
+        const fixed = !editable(file) ? ONLY_TEXT : !utf8 ? NOT_UTF8 : undefined;
+        return ok({ file, text, version, ...(fixed && { fixed }) });
       } catch (error) { return fail(error instanceof Unreadable ? 'invalid' : 'storage', error instanceof Error ? error.message : 'Could not read the file.'); }
     },
     async editDraftFile(id, { file, oldText, newText, version }) {
@@ -215,16 +231,16 @@ export function draftService(deps: DraftDeps) {
         if (!n) return gone();
         const folder = await folderOf(ctx, id);
         if (!folder) return noFolder();
-        if (!editable(file)) return fail('notAllowed', 'Only LaTeX and plain text files can be changed.');
+        if (!editable(file)) return fail('notAllowed', ONLY_TEXT);
         const current = await readProjectText(folder, file);
         if (current.version !== version) return fail('changed', 'The file changed. Read it again.');
-        if (!current.utf8) return fail('invalid', 'This file is not UTF-8 text, so it cannot be changed safely.');
+        if (!current.utf8) return fail('invalid', NOT_UTF8);
         // Text sent with plain line ends also matches a file with Windows ones.
         const windows = !current.text.includes(oldText) && current.text.includes('\r\n');
         const [before, after] = [oldText, newText].map(t => windows ? t.replace(/\r?\n/g, '\r\n') : t) as [string, string];
-        const at = before ? current.text.indexOf(before) : -1;
+        const at = before ? current.text.indexOf(before) : current.text ? -1 : 0;
         if (at < 0) return fail('changed', 'That text is not in the file.');
-        if (current.text.indexOf(before, at + 1) >= 0) return fail('invalid', 'That text occurs more than once. Include more of the lines around it.');
+        if (before && current.text.indexOf(before, at + 1) >= 0) return fail('invalid', 'That text occurs more than once. Include more of the lines around it.');
         const bytes = Buffer.from(current.text.slice(0, at) + after + current.text.slice(at + before.length));
         const root: FileContext = { root: folder, deskId: ctx.deskId };
         const saved = await replaceLinked(root, file, bytes, version);
@@ -311,6 +327,43 @@ export function draftService(deps: DraftDeps) {
         if (!from || (await fs.lstat(await safePath(from.root, from.rel))).size > PDF_LIMIT) return null;
         return (await readBytes(from.root, from.rel))?.bytes ?? null;
       } catch { return null; }
+    },
+    async findDraftLine(id, file, page, x, y) {
+      if (who === 'agent') return userOnly();
+      const found = await open(id);
+      if (!found) return gone();
+      const { ctx, link } = found;
+      try {
+        const folder = link ? await folderOf(ctx, id) : null;
+        if (!folder) return noFolder();
+        const { files } = await listProject(folder);
+        const main = await mainOf(folder, link!, files);
+        const pdf = file === null ? await currentPdf(ctx, id, folder, link, main)
+          : /\.pdf$/i.test(file) && !hiddenPath(file) ? { root: folder, rel: file, made: false } : null;
+        const beside = pdf && await synctexOf(pdf);
+        const data = beside && (await readBytes(beside.root, beside.rel))?.bytes;
+        if (!data) return fail('notFound', file === null && !link?.pdf ? 'This PDF does not know its LaTeX yet. Make the PDF once more, then try again.'
+          : 'There is no up-to-date SyncTeX file next to this PDF, so its LaTeX cannot be found.');
+        const answers = await askSynctex({ data, packed: beside.rel.endsWith('.gz'), desk: ctx.root, dir: buildDir(ctx.deskId, ownId(id)), page, x, y });
+
+        const root = await fs.realpath(folder);
+        // A PDF from elsewhere may name its files from where it, or its main file, is.
+        const bases = [path.dirname(path.join(folder, pdf.made ? '' : pdf.rel)), path.dirname(path.join(folder, main ?? ''))];
+        const same = (a: string, b: string) => process.platform === 'linux' ? a === b : a.normalize('NFC').toLowerCase() === b.normalize('NFC').toLowerCase();
+        for (const answer of answers) {
+          for (const base of bases) {
+            const real = await fs.realpath(path.resolve(base, answer.file)).catch(() => null);
+            const rel = real && path.relative(root, real).split(path.sep).join('/');
+            const listed = rel && files.find(f => f.text && same(f.file, rel));
+            if (!listed) continue;
+            const lines = splitLines((await readProjectText(folder, listed.file)).text).length;
+            return ok({ file: listed.file, line: Math.min(answer.line, lines) });
+          }
+        }
+        const made = answers.map(answer => answer.file.split(/[\\/]/).at(-1)!).find(generated);
+        if (made) return fail('notFound', /\.bbl$/i.test(made) ? 'LaTeX makes this part from your bibliography. Change it in the .bib file.' : `LaTeX makes this part by itself (${made}), so there is no line to show.`);
+        return fail('notFound', answers.length ? 'This part does not come from a file in the folder of this draft.' : 'No LaTeX was found for this place. Try a word near it.');
+      } catch (error) { return fail(error instanceof CannotBuild ? 'invalid' : 'storage', error instanceof Error ? error.message : 'Could not find the LaTeX.'); }
     },
     async keepDraftVersion(id, label) {
       if (who === 'agent') return userOnly();

@@ -154,7 +154,12 @@ if (nodeMode) {
           who: 'user', oneDrive, googleDrive, onSyncChange: active => { syncing = active; },
           trash: folder => shell.trashItem(folder),
         });
-        serve(desk, { openPdfWindow });
+        serve(desk, { openPdfWindow, showMain: () => {
+          if (!mainWindow || mainWindow.isDestroyed()) return;
+          if (mainWindow.isMinimized()) mainWindow.restore();
+          mainWindow.show();
+          mainWindow.focus();
+        } });
         createWindow();
         app.on('activate', () => {
           if (!mainWindow || mainWindow.isDestroyed()) createWindow();

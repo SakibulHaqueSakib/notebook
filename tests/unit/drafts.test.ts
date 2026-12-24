@@ -1,7 +1,10 @@
+import { execFile } from 'node:child_process';
 import * as fs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { inflateSync } from 'node:zlib';
+import { promisify } from 'node:util';
+import { gzipSync, inflateSync } from 'node:zlib';
+import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { createDesk } from '../../src/node/desk';
 import { buildDir } from '../../src/node/draftFiles';
@@ -113,6 +116,32 @@ test('an agent replaces text that occurs once, and the user can undo it', async 
   expect(latest.canUndo).toBe(false);
   expect(await user.undoActivity(latest.id)).toMatchObject({ ok: false, problem: { code: 'changed' } });
   expect(await read(file)).toContain('the user typed on');
+});
+
+test('the whole of a file is saved over the version that was read, and nothing else', async () => {
+  await write('whole.tex', '');
+  const save = async (newText: string, version?: string) => {
+    const now = value(await user.readDraftFile(id, 'whole.tex', null));
+    return user.editDraftFile(id, { file: 'whole.tex', oldText: now.text, newText, version: version ?? now.version });
+  };
+  const first = value(await user.readDraftFile(id, 'whole.tex', null)).version;
+  value(await save('Same.\r\nSame.\n'));
+  expect(await read('whole.tex')).toBe('Same.\r\nSame.\n');
+  expect(await save('x', first)).toMatchObject({ ok: false, problem: { code: 'changed' } });
+  // An empty old text is for an empty file only.
+  const { version } = value(await user.readDraftFile(id, 'whole.tex', null));
+  expect(await user.editDraftFile(id, { file: 'whole.tex', oldText: '', newText: 'x', version })).toMatchObject({ ok: false });
+  value(await save(''));
+  expect(await read('whole.tex')).toBe('');
+  // The user's own change is not something an agent did.
+  expect((await user.listActivity()).some(a => a.path === 'whole.tex')).toBe(false);
+
+  await fs.writeFile(path.join(paper, 'whole.tex'), Buffer.from([0x61, 0xe9, 0x0a]));
+  expect(value(await user.readDraftFile(id, 'whole.tex', null)).fixed).toContain('not UTF-8');
+  await write('plot.py', 'x = 1\n');
+  expect(value(await user.readDraftFile(id, 'plot.py', null)).fixed).toContain('Only LaTeX');
+  expect(value(await user.readDraftFile(id, 'main.tex', null)).fixed).toBeUndefined();
+  for (const file of ['whole.tex', 'plot.py']) await fs.rm(path.join(paper, file));
 });
 
 test('a chosen PDF and its captured sources can be reopened with the real desk', async () => {
@@ -336,4 +365,100 @@ test('TeX tool roots cannot expose a desk, state or configuration folder', () =>
     expect(allowedToolFolder(folder, home, [state, desk])).toBe(false);
   }
   expect(allowedToolFolder(tool, home, [state, desk])).toBe(true);
+});
+
+describe.skipIf(!latex || !await findProgram('synctex'))('from a place in the PDF to its LaTeX', () => {
+  let own: string;
+  let draft: string;
+  const put = async (file: string, text: string) => {
+    await fs.mkdir(path.dirname(path.join(own, file)), { recursive: true });
+    await fs.writeFile(path.join(own, file), text);
+  };
+  const run = (program: string, args: string[]) => promisify(execFile)(program, args, { cwd: own });
+  /** Points of the middle of a word, from what the PDF itself says. */
+  async function spot(word: string): Promise<[page: number, x: number, y: number]> {
+    const bytes = (await user.getDraftPdf(draft, null, null))!;
+    const task = getDocument({ data: Uint8Array.from(bytes), useWasm: false, verbosity: 0 });
+    const pdf = await task.promise;
+    try {
+      for (let n = 1; n <= pdf.numPages; n++) {
+        const page = await pdf.getPage(n);
+        const height = page.view[3]!;
+        for (const item of (await page.getTextContent()).items) {
+          if (!('str' in item) || !item.str.includes(word)) continue;
+          const part = (item.str.indexOf(word) + word.length / 2) / item.str.length;
+          return [n, (item.transform[4] as number) + part * item.width, height - (item.transform[5] as number) - item.height / 3];
+        }
+      }
+    } finally { await task.destroy(); }
+    throw new Error('Not in the PDF: ' + word);
+  }
+  const find = async (word: string) => user.findDraftLine(draft, null, ...await spot(word));
+
+  beforeAll(async () => {
+    own = path.join(dir, 'My two columns');
+    await put('main.tex', ['\\documentclass[twocolumn]{article}', '\\begin{document}', '\\tableofcontents', '\\section{Beginnings}', 'Opening words.', '',
+      '\\input{chapters/first part}', '\\newpage', 'Closing words \\cite{a}.', '\\bibliographystyle{plain}\\bibliography{refs}', '\\end{document}', ''].join('\n'));
+    await put('chapters/first part.tex', Array.from({ length: 90 }, (_, i) => `Sentence with marker${i + 1}x about invented probes.\r\n\r\n`).join(''));
+    await put('refs.bib', '@article{a, author={A. Invented}, title={Entirely made up}, journal={J}, year={2020}}\n');
+    draft = value(await user.addDraft({ title: 'Two columns' })).id;
+    value(await user.linkDraftFolder(draft, own));
+  });
+
+  test('the file and line, in both columns, on every page and in both files', async () => {
+    expect(await user.findDraftLine(draft, null, 1, 100, 100)).toMatchObject({ ok: false, problem: { code: 'notFound' } });
+    expect(value(await user.makeDraftPdf(draft))).toMatchObject({ ok: true });
+    expect(value(await find('Opening'))).toEqual({ file: 'main.tex', line: 5 });
+    for (const n of [2, 40, 60, 89]) expect(value(await find(`marker${n}x`)), String(n)).toEqual({ file: 'chapters/first part.tex', line: 2 * n - 1 });
+    expect(value(await find('Closing'))).toEqual({ file: 'main.tex', line: 9 });
+    expect(await agent.findDraftLine(draft, null, 1, 100, 100)).toMatchObject({ ok: false, problem: { code: 'notAllowed' } });
+    // What LaTeX writes itself has no line of the user's.
+    expect(await find('Entirely')).toMatchObject({ ok: false, problem: { message: expect.stringContaining('.bib') as string } });
+    expect(await user.findDraftLine(draft, null, 99, 100, 100)).toMatchObject({ ok: false, problem: { message: expect.stringContaining('No LaTeX was found') as string } });
+    // Nothing is left behind, in the folder or beside the PDF.
+    const state = buildDir((await user.getSettings()).deskId!, draft);
+    expect((await fs.readdir(state)).sort()).toEqual(['draft.pdf', 'draft.synctex.gz', 'result.json', 'user']);
+    expect((await fs.readdir(own)).sort()).toEqual(['chapters', 'main.tex', 'refs.bib']);
+  }, 120_000);
+
+  test('the data never outlives its PDF', async () => {
+    const state = buildDir((await user.getSettings()).deskId!, draft);
+    const place = await spot('Opening');
+    const gone = path.join(own, 'chapters/first part.tex');
+    const words = await spot('marker40x');
+    await fs.rename(gone, gone + '.txt');
+    // The file is no longer there: no other one is shown in its place.
+    expect(await user.findDraftLine(draft, null, ...words)).toMatchObject({ ok: false, problem: { message: expect.stringContaining('does not come from a file in the folder') as string } });
+    await fs.rename(gone + '.txt', gone);
+    const old = new Date(Date.now() - 3_600_000);
+    await fs.utimes(path.join(state, 'draft.synctex.gz'), old, old);
+    expect(await user.findDraftLine(draft, null, ...place)).toMatchObject({ ok: false, problem: { message: expect.stringContaining('once more') as string } });
+    // Made again: fresh data with it.
+    value(await user.makeDraftPdf(draft));
+    expect(value(await user.findDraftLine(draft, null, ...place))).toEqual({ file: 'main.tex', line: 5 });
+  }, 120_000);
+
+  test('a PDF of the user’s own, with its data packed or not, and none from outside the folder', async () => {
+    await run('pdflatex', ['-interaction=batchmode', '-synctex=-1', '-jobname=mine', 'main.tex']).catch(() => undefined);
+    value(await user.setDraftFiles(draft, { pdf: 'mine.pdf' }));
+    const place = await spot('marker40x');
+    const answer = { file: 'chapters/first part.tex', line: 79 };
+    expect(value(await user.findDraftLine(draft, null, ...place))).toEqual(answer);
+    expect(value(await user.findDraftLine(draft, 'mine.pdf', ...place))).toEqual(answer);
+    const data = await fs.readFile(path.join(own, 'mine.synctex'), 'utf8');
+    await fs.writeFile(path.join(own, 'mine.synctex.gz'), gzipSync(data));
+    await fs.rm(path.join(own, 'mine.synctex'));
+    expect(value(await user.findDraftLine(draft, 'mine.pdf', ...place))).toEqual(answer);
+
+    // The data may say anything: a file outside, or one that is not listed, is never shown.
+    const pointTo = async (name: string) => {
+      await fs.writeFile(path.join(own, 'mine.synctex'), data.replace(/^(Input:\d+:).*first part\.tex$/gm, (_, start: string) => start + name));
+      await fs.rm(path.join(own, 'mine.synctex.gz'), { force: true });
+      return user.findDraftLine(draft, 'mine.pdf', ...place);
+    };
+    expect(await pointTo('./chapters/../chapters/first part.tex')).toMatchObject({ ok: true, value: answer });
+    await fs.writeFile(path.join(own, '.hidden.tex'), 'x\n'.repeat(100));
+    for (const bad of [path.join(dir, 'outside.tex'), '../outside.tex', '.hidden.tex', '/etc/hostname', 'mine.pdf']) expect(await pointTo(bad), bad).toMatchObject({ ok: false });
+    for (const bad of ['../outside.pdf', '/etc/hostname', 'main.tex', 'none.pdf']) expect(await user.findDraftLine(draft, bad, ...place), bad).toMatchObject({ ok: false });
+  }, 120_000);
 });

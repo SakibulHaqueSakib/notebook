@@ -5,6 +5,8 @@ import { app, BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } f
 import { APP_NAME } from '../shared/app';
 import { CHANGED_CHANNEL, deskArgs, deskChannel, shellArgs, shellChannel, type DeskMethod } from '../shared/ipc';
 import { isAllowedLink } from '../shared/links';
+import { LATEX } from '../node/draftFiles';
+import { safePath } from '../node/files';
 import { checkLinked, readLinked, rememberFound } from '../node/linkedFiles';
 import type { Desk, Result, Shell, StorageTarget, VaultImportPreview } from '../shared/types';
 
@@ -42,7 +44,7 @@ export interface PdfWindowTarget {
 }
 
 /** Serve a Desk (and the app-only calls) to the window. Every argument is validated here. */
-export function serve(desk: Desk, windows?: { openPdfWindow?: (target: PdfWindowTarget) => void }): void {
+export function serve(desk: Desk, windows?: { openPdfWindow?: (target: PdfWindowTarget) => void; showMain?: () => void }): void {
   // The page may name only folders the user chose, or ones the settings already hold.
   const chosen = new Set<string>();
   const copies = new Map<string, boolean>();
@@ -163,6 +165,16 @@ export function serve(desk: Desk, windows?: { openPdfWindow?: (target: PdfWindow
       windows?.openPdfWindow?.({ draftId, kept, file, title });
       return { ok: true, value: null };
     },
+    // As with linked files: only one that is there, no link to another, and of a kind that nothing runs.
+    openDraftFile: async (id, file) => {
+      const draft = await desk.getDraft(id);
+      if (!draft?.folder || !draft.files.some(f => f.file === file)) return problem('notFound', 'That file is not there any more.');
+      if (!LATEX.test(file)) return problem('notAllowed', 'Only LaTeX files are opened from here. Use Open folder.');
+      const full = await safePath(draft.folder, file).catch(() => null);
+      const failed = full ? await shell.openPath(full) : 'That file could not be opened.';
+      return failed ? problem('storage', failed) : { ok: true, value: null };
+    },
+    showMainWindow: async () => windows?.showMain?.(),
     setFullScreen: async () => undefined,
   };
 
