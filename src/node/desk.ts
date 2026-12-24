@@ -1,15 +1,17 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { homedir } from 'node:os';
 import { appendFile, mkdir, readFile, readdir } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { appendPaperSection, appendSection, createNote, fileTitle, lines, newline, originalPath, paperSection, paperSectionText, parseNote, setBody, setProperty, unsetProperty } from '../core/notes';
 import type { ParsedNote, Properties } from '../core/notes';
 import { changeLine, changeTask, tasksIn } from '../core/tasks';
+import { cleanLink, linksIn, withLinks } from '../core/links';
 import { mergePapers, parseZoteroKey, zoteroKey, zoteroLink } from '../core/papers';
 import { searchNotes } from '../core/search';
 import { similarPairs } from '../core/graph';
 import { annotationLink } from '../core/highlights';
 import { deskIdForVersion, LOOSE_TASKS_ID } from '../shared/app';
-import type { SummaryKind, PaperNotesSource, Activity, AiLogEntry, BodyEdit, Desk, ImportedNote, LineRef, Meeting, Note, NotesImport, OldVersion, PaperCard, PaperPage, PaperRef, ProblemCode, PropertyEdit, ReferenceToExplore, Result, Task, Thought, WorkItem, WorkspaceSettings } from '../shared/types';
+import type { SummaryKind, PaperNotesSource, Activity, AiLogEntry, BodyEdit, Desk, ImportedNote, LineRef, TaskLink, Meeting, Note, NotesImport, OldVersion, PaperCard, PaperPage, PaperRef, ProblemCode, PropertyEdit, ReferenceToExplore, Result, Task, Thought, WorkItem, WorkspaceSettings } from '../shared/types';
 import { atomicWrite, deskStateDir, historyEntries, isMissing, readBytes, readHistory, removeFile, replaceFile, safePath, withLock, safeName as name } from './files';
 import type { FileContext, HistoryEntry } from './files';
 import { mcpSetup } from '../agent/setup';
@@ -406,6 +408,12 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange }: {
       return result.ok ? ok(await page(ctx, idx, result.value)) : result;
     }, deskId);
   }
+  /** As they are written, or null if one may not be linked. */
+  const cleanLinks = (links: TaskLink[]) => {
+    const clean = links.map(link => cleanLink(link, homedir()));
+    return clean.every(link => link !== null) ? clean : null;
+  };
+  const badLink = () => fail('invalid', 'That file cannot be linked. Choose one on this computer, not on a server.');
   async function taskEdit(ref: LineRef, replacement: string): Promise<Result<Task>> {
     return mutate(async (ctx, idx) => {
       const n = find(idx, ref.noteId);
@@ -664,6 +672,8 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange }: {
     async listTasks(filter) { return (await index()).notes.flatMap(tasksIn).filter(t => (filter.includeDone || !t.done) && (!filter.sources || filter.sources.includes(t.source.kind))); },
     async addTask(task) {
       if (/[\r\n]/.test(task.text) || !task.text.trim()) return fail('invalid', 'Enter one line.');
+      const links = cleanLinks([...linksIn(task.text).links, ...task.links ?? []]);
+      if (!links) return badLink();
       return mutate(async (ctx, idx) => {
         let n = find(idx, task.noteId ?? LOOSE_TASKS_ID);
         if (task.paper) { const r = await ensurePaper(ctx, idx, task.paper); if (!r.ok) return r; n = r.value; }
@@ -674,7 +684,7 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange }: {
         }
         if (!n || n.kind === 'summary') return missing();
         if (task.at && n.kind !== 'draft') return fail('invalid', 'Only an edit of a draft has a place.');
-        const text = '- [ ] ' + task.text + (task.at ? ' ' + writePlace(task.at) : '') + (task.due ? ' due:' + task.due : '');
+        const text = withLinks('- [ ] ' + task.text + (task.at ? ' ' + writePlace(task.at) : '') + (task.due ? ' due:' + task.due : ''), links);
         const raw = setBody(n, n.kind === 'draft' ? addEditLine(n.body, text) : n.kind === 'paper' ? appendPaperSection(n.body, 'To do', text) : appendSection(n.body, n.kind === 'tasks' ? null : 'To do', text, n.kind === 'meeting' ? ['Notes', 'Decided', 'To do'] : ['To do']));
         const result = await write(ctx, n.path, raw, n);
         return result.ok ? ok(tasksIn(result.value).filter(t => t.ref.text === text).at(-1)!) : result;
@@ -682,6 +692,10 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange }: {
     },
     async setTaskDone(ref, done) { return taskEdit(ref, changeTask(ref, 'done', done ? day() : null)); },
     async setTaskDue(ref, due) { return taskEdit(ref, changeTask(ref, 'due', due)); },
+    async setTaskLinks(ref, links) {
+      const clean = cleanLinks(links);
+      return clean ? taskEdit(ref, withLinks(ref.text, clean)) : badLink();
+    },
     async makeTask(ref) { return taskEdit(ref, '- [ ] ' + ref.text); },
     async listWork() { return (await index()).notes.filter(n => n.kind === 'work').map(work); },
     async addWork(w) { return mutate(async ctx => { const r = await add(ctx, 'Work', w.title, { status: w.status ?? 'next', about: w.about ?? '', area: w.area ?? '', started: null, finished: null }, w.body ?? '## To do\n'); return r.ok ? ok(work(visible(ctx, r.value))) : r; }); },
@@ -1042,7 +1056,7 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange }: {
     try { const ctx = await openWorkspace(folder); const settings = (await saveSettings({folder:ctx.root,storage:null}))!; await watchCurrent(); await syncService(); notify(); return ok(settings); } catch(error) { return fail('storage',reason(error)); }
   }
   const reads = new Set<keyof Desk>(['listDrafts', 'getDraft', 'readDraftFile', 'overview', 'search', 'readNote', 'listTasks', 'listWork', 'listMeetings', 'listThoughts', 'listPapers', 'getPaper', 'getPaperGraph', 'listAiRequests', 'getPaperNotes', 'getPaperText', 'getHighlightPicture', 'getZoteroStatus', 'listZoteroCollections', 'listZoteroPapers', 'listAiLog', 'listBrokenFiles', 'listActivity', 'getSyncState', 'listConflicts']);
-  const writes = new Set<keyof Desk>(['editDraftFile', 'makeDraftPdf', 'addTask', 'setTaskDone', 'setTaskDue', 'makeTask', 'addWork', 'updateWork', 'addMeeting', 'updateMeeting', 'addThought', 'updateThought', 'updatePaper', 'savePaperSummary', 'saveMyNotes', 'addPaperNote', 'addToExplore', 'removeToExplore', 'setSimilar', 'importPaperNotes', 'logDone', 'syncNow']);
+  const writes = new Set<keyof Desk>(['editDraftFile', 'makeDraftPdf', 'addTask', 'setTaskDone', 'setTaskDue', 'setTaskLinks', 'makeTask', 'addWork', 'updateWork', 'addMeeting', 'updateMeeting', 'addThought', 'updateThought', 'updatePaper', 'savePaperSummary', 'saveMyNotes', 'addPaperNote', 'addToExplore', 'removeToExplore', 'setSimilar', 'importPaperNotes', 'logDone', 'syncNow']);
   return new Proxy(desk, {
     get(target, property: keyof Desk) {
       if (typeof target[property] !== 'function') return undefined;

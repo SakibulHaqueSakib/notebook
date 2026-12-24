@@ -121,5 +121,5 @@ The Android app is an early test build (`.apk`, Android 11 or later). You instal
 - The bottom bar shows **Today**, **Tasks**, **Papers**, and **Work**. **More** opens the other screens, search, and Settings. Android's Back button closes what is open, then steps back.
 - **Graph:** drag to move, two fingers to zoom. Tap a dot to see its name and links, tap it again to open it.
 - **Drafts** shows edits, notes and kept versions with their PDF.
-- Computer-only features are left out: checking Zotero, importing notes, Docling, LaTeX files and builds, AI agents, and the Obsidian import. Highlights and pictures are shown.
+- Computer-only features are left out: checking Zotero, importing notes, Docling, LaTeX files and builds, AI agents, linked files of tasks, and the Obsidian import. Highlights and pictures are shown.
 - **There is no backup** unless you make one: **Settings → Save a copy**. The notes are inside the app and do not go into Google's backup. Removing the app, clearing its data, or losing the phone loses them.

@@ -2,6 +2,15 @@
 
 All notable changes to Notebook are listed here.
 
+## 0.3.0 — unreleased
+
+### Added
+
+- **Link a file to a task or edit**: the paperclip on a task, a file dropped on it, or **Link a file…** in Quick add. A link can have a line number, and can point at a paper, draft, work item or note instead. In the note it is written `link:~/code/plot.py:40`.
+- A linked file has **Open**, **Show in folder**, **Copy path** and **Remove link**. Code and text are shown in the app, read only, at the line. Scripts, programs and unknown types are never handed to the system.
+- A file that is elsewhere on another computer says **Not on this computer**; **Find it…** is remembered on that computer only.
+- AI agents see a task’s linked paths and can set them (`set_task_links`). Notebook does not read the files for them.
+
 ## 0.2.1 — 2026-12-24
 
 ### Changed

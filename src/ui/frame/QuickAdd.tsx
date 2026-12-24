@@ -1,9 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import type { Desk, NoteKind, Result } from '../../shared/types';
-import { Button, DateInput, Dialog, ErrorLine, MOD, noteRoute, notify, Segmented, today, useApp, useData, type QuickKind } from '../parts';
+import type { Desk, NoteKind, Result, TaskLink } from '../../shared/types';
+import { Button, DateInput, Dialog, ErrorLine, LinkDialog, MOD, noteRoute, notify, Segmented, TaskLinks, today, useApp, useData, type QuickKind } from '../parts';
 
 const KEY = 'notebook:quickadd';
-const BLANK = { kind: 'task' as QuickKind, text: '', due: '', where: '' };
+const BLANK = { kind: 'task' as QuickKind, text: '', due: '', where: '', links: [] as TaskLink[] };
 
 /** What was typed stays until it is saved, also when the box is closed. */
 const stored = (): typeof BLANK => {
@@ -24,6 +24,7 @@ export function QuickAdd({ kind, onClose }: { kind?: QuickKind; onClose: () => v
   const [form, setForm] = useState(() => ({ ...stored(), ...(kind && { kind }) }));
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
+  const [linking, setLinking] = useState(false);
   const places = useData(loadPlaces).data ?? [];
   const change = (changes: Partial<typeof BLANK>) => {
     setProblem('');
@@ -40,7 +41,7 @@ export function QuickAdd({ kind, onClose }: { kind?: QuickKind; onClose: () => v
     const text = form.kind === 'thought' ? form.text.trim() : form.text.trim().replace(/\s*\n\s*/g, ' ');
     if (form.kind === 'task') {
       const where = places.some((p) => p.id === form.where) ? form.where : '';
-      const result = await desk.addTask({ text, ...(form.due && { due: form.due }), ...(where && { noteId: where }) });
+      const result = await desk.addTask({ text, ...(form.due && { due: form.due }), ...(where && { noteId: where }), ...(form.links.length && { links: form.links }) });
       return result.ok ? { ok: true, value: null } : result;
     }
     const result = await (form.kind === 'thought'
@@ -123,6 +124,14 @@ export function QuickAdd({ kind, onClose }: { kind?: QuickKind; onClose: () => v
               )}
             </div>
           )}
+          {form.kind === 'task' && (
+            <div className="quick-links">
+              <Button small icon="link" onClick={() => setLinking(true)}>
+                Link a file…
+              </Button>
+              {form.links.length > 0 && <TaskLinks links={form.links} onChange={(links) => change({ links })} />}
+            </div>
+          )}
           {problem && <ErrorLine>{problem}</ErrorLine>}
         </div>
         <div className="modal-footer">
@@ -135,6 +144,8 @@ export function QuickAdd({ kind, onClose }: { kind?: QuickKind; onClose: () => v
           </span>
         </div>
       </form>
+      {/* Outside the form: its keys are its own. */}
+      {linking && <LinkDialog onClose={() => setLinking(false)} onLink={(link) => change({ links: [...form.links, link] })} />}
     </Dialog>
   );
 }

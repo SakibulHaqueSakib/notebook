@@ -64,6 +64,12 @@ const shell: Shell = {
     return phone().open(url) ? { ok: true, value: null } : problem('notFound', 'No app on this phone opens that link.');
   },
   pickProgram: async () => null,
+  // Files of tasks are on the computer.
+  pickFile: async () => null,
+  checkFile: async () => ({ path: null, open: null, offer: null }),
+  openFile: async () => problem('notAllowed', 'Linked files are on the computer.'),
+  readLinkedFile: async () => problem('notAllowed', 'Linked files are on the computer.'),
+  findFile: async () => problem('notAllowed', 'Linked files are on the computer.'),
   /** Only asked for a new desk's folder, which is always in the app's own: the next free one. */
   async pickFolder() {
     for (let n = 1; ; n++) if (!(await readdir(place(n)).catch((): string[] => [])).length) return place(n);

@@ -16,6 +16,8 @@ export function Dialog({ label, onClose, children }: { label: string; onClose: (
       className="modal-dialog"
       aria-label={label}
       onCancel={(event) => {
+        // React passes on the Escape of a box inside this one: that one closes, not this.
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         onClose();
       }}

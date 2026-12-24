@@ -4,7 +4,7 @@ Open Settings in Notebook and choose the agent access level.
 
 - **Off** blocks all desk operations. This is the default.
 - **Can read** lets agents see the overview, search, read notes and list tasks, papers and work.
-- **Can read and change** also allows adding and completing tasks, changing paper status, adding paper notes, importing Zotero highlights, adding and updating work, adding thoughts and meetings, recording AI work and requesting sync.
+- **Can read and change** also allows adding and completing tasks, setting the files and notes a task links to (only the paths; Notebook reads no file for an agent), changing paper status, adding paper notes, importing Zotero highlights, adding and updating work, adding thoughts and meetings, recording AI work and requesting sync.
 
 An agent you allow to read can send what it reads to its AI provider. Choose access accordingly. Changes appear in AI log, where you can undo a change while the file is still as the agent left it. Agents cannot delete notes, change settings, connect storage or approve removals.
 

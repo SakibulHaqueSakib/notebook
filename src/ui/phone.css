@@ -54,6 +54,9 @@ html.phone {
 
   /* Nothing to point with: what shows on hover shows always. */
   .date-btn.is-empty:not(.date-btn--form) { opacity: 1; }
+  .task-link-btn { opacity: 1; min-width: var(--touch); min-height: var(--touch); align-items: center; justify-content: center; }
+  .link-chip { min-height: var(--touch); }
+  .task-links { grid-column: 2; padding-bottom: 8px; }
   .input-date { height: var(--touch); font-size: var(--text-xs); }
   .date-text { width: 9ch; }
   .date-text:not(.input-date) { width: 14ch; }

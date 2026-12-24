@@ -40,7 +40,7 @@ test('agents use stdio, share a desk and obey live access levels', async () => {
     }
     const a = await connect();
     const b = await connect();
-    expect((await a.listTools()).tools).toHaveLength(28);
+    expect((await a.listTools()).tools).toHaveLength(29);
     async function call<T = Record<string, unknown>>(name: string, args: Record<string, unknown> = {}, client = a) {
       const response = await client.callTool({ name, arguments: args });
       const result = response.structuredContent as Result<T>;
@@ -75,6 +75,11 @@ test('agents use stdio, share a desk and obey live access levels', async () => {
     expect(activity).toBeDefined();
     expect((await desk.undoActivity(activity!.id)).ok).toBe(true);
     expect((await desk.listTasks({})).map(task => task.text)).toEqual(expect.arrayContaining(['First task', 'Second task']));
+    // Links go with a task as paths only: nothing is read for the agent.
+    const linked = await value<{ ref: object }>('add_task', { text: 'Linked task', links: [{ file: '~/invented/plot.py', line: 2 }] });
+    expect(linked).toMatchObject({ text: 'Linked task', links: [{ file: '~/invented/plot.py', line: 2 }] });
+    expect(await value('set_task_links', { ref: linked.ref, links: [{ note: thought.id }] })).toMatchObject({ links: [{ note: thought.id }] });
+    expect(await call('add_task', { text: 'No', links: [{ file: '//server/share/a', line: null }] })).toMatchObject({ ok: false, problem: { code: 'invalid' } });
     const paper = { zotero: { groupId: null, key: 'TEST0001' } };
     await value('set_paper_status', { paper, status: 'reading' });
     await value('add_paper_note', { paper, text: 'Invented note' });

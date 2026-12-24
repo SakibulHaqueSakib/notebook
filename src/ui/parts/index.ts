@@ -14,4 +14,5 @@ export * from './List';
 export * from './noteDrafts';
 export * from './phone';
 export * from './Splitter';
+export * from './TaskLinks';
 export * from './TaskRow';

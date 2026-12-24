@@ -57,7 +57,9 @@ const patch = z.strictObject({ ...workFields, started: date.nullable().optional(
 const taskFilter = z.strictObject({ sources: z.array(z.enum(['loose', 'thought', 'meeting', 'work', 'paper', 'ai', 'draft'])).optional(),
   includeDone: z.boolean().optional() });
 const paperFilter = z.strictObject({ status: status.optional() });
-const newTask = z.strictObject({ text: id, due: date.optional(), noteId: id.optional(), paper: paper.optional() })
+const links = z.array(z.union([z.strictObject({ file: id, line: z.int().positive().nullable() }), z.strictObject({ note: id })])).max(50)
+  .describe('Files on this computer (full path or ~/…, with an optional line) or notes by id that the task refers to.');
+const newTask = z.strictObject({ text: id, due: date.optional(), noteId: id.optional(), paper: paper.optional(), links: links.optional() })
   .refine(args => !(args.noteId && args.paper), 'Give a note or a paper.');
 
 export const summaryInstructions = 'Notebook keeps the user’s papers and notes. What is waiting for you there is in list_ai_requests: call it at the start, and when asked what is waiting. A ticked box is the user’s request; do it by following the steps in the result, without asking first. Read full papers through get_paper_text, never from the PDF.';
@@ -89,12 +91,13 @@ export const tools = {
     async args => ok(page(await desk.search(args.query), args))),
   read_note: tool('Read a note by its id, including its Markdown body.', z.strictObject({ id }),
     async args => { const note = await desk.readNote(args.id); return note ? ok(note) : fail('notFound', 'Note not found.'); }),
-  list_tasks: tool('List tasks. Use the full ref from a result to complete a task.',
+  list_tasks: tool('List tasks, with the files and notes each links to. Use the full ref from a result to change a task.',
     taskFilter.extend(pageFields), async ({ offset, limit, ...filter }) => ok(page(await desk.listTasks(filter), { offset, limit }))),
   add_task: tool('Add a task to Tasks.md, a note or a paper.', newTask, async args => {
     if (args.paper && 'zotero' in args.paper) { const result = await desk.checkZotero(); if (!result.ok) return result; }
     return desk.addTask(args);
   }),
+  set_task_links: tool('Set what a task links to; give all of its links, using its exact ref. Only the paths are kept: this reads no file.', z.strictObject({ ref: line, links }), args => desk.setTaskLinks(args.ref, args.links)),
   complete_task: tool('Mark a task done using its exact ref.', z.strictObject({ ref: line }), args => desk.setTaskDone(args.ref, true)),
   list_papers: tool('List papers on the desk.', paperFilter.extend(pageFields),
     async ({ offset, limit, ...filter }) => ok(page(await desk.listPapers(filter), { offset, limit }))),

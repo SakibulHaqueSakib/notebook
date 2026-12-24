@@ -1,4 +1,6 @@
-import type { Task, TaskSourceKind } from '../../shared/types';
+import { useState, type DragEvent } from 'react';
+import type { Task, TaskLink, TaskSourceKind } from '../../shared/types';
+import { Icon } from './bits';
 import { noteRoute, useApp, type Route } from './context';
 import { report } from './data';
 import { DateInput } from './DateInput';
@@ -6,6 +8,7 @@ import { flushAll } from './drafts';
 import { shortDate, today } from './format';
 import { focusRow } from './keys';
 import { onPhone } from './phone';
+import { LinkDialog, TaskLinks } from './TaskLinks';
 
 export const SOURCE_LABEL: Record<TaskSourceKind, string> = {
   loose: 'No note',
@@ -66,8 +69,34 @@ export function TaskRow({
     }, 100);
   };
 
+  const [linking, setLinking] = useState(false);
+  const [dropping, setDropping] = useState(false);
+  const linkFile = () => setLinking(true);
+  const setLinks = async (links: TaskLink[]) => {
+    await flushAll();
+    report(await desk.setTaskLinks(task.ref, links));
+  };
+  const takesFiles = (e: DragEvent) => !!window.pathOf && e.dataTransfer.types.includes('Files');
+  const drop = (e: DragEvent) => {
+    if (!takesFiles(e)) return;
+    e.preventDefault();
+    setDropping(false);
+    const files = [...e.dataTransfer.files].map((file) => window.pathOf!(file)).filter(Boolean);
+    if (files.length) void setLinks([...(task.links ?? []), ...files.map((file) => ({ file, line: null }))]);
+  };
+
   return (
-    <div className={task.done ? 'task-row is-done' : 'task-row'}>
+    // Dropping a file is one way; the button does the same by keyboard.
+    <div
+      className={`task-row${task.done ? ' is-done' : ''}${dropping ? ' is-drop' : ''}`}
+      onDragOver={(e) => {
+        if (!takesFiles(e)) return;
+        e.preventDefault();
+        setDropping(true);
+      }}
+      onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setDropping(false)}
+      onDrop={drop}
+    >
       <input
         type="checkbox"
         className="task-check"
@@ -78,6 +107,9 @@ export function TaskRow({
       />
       <span className="task-text">{task.text}</span>
       <span className="task-meta">
+        <button type="button" className="task-link-btn" title="Link a file…" aria-label={`Link a file to ${task.text}`} onClick={linkFile}>
+          <Icon name="link" small />
+        </button>
         {task.at && onPhone && <span className="section-meta" title={task.at.file}>{placeText(task.at)}</span>}
         {task.at && !onPhone && (
           <button type="button" className="source-link place-link" title={`Show ${placeText(task.at)}`} onClick={() => go({ screen: 'drafts', id: task.source.noteId, place: task.at })}>
@@ -100,6 +132,8 @@ export function TaskRow({
           <DueLabel due={task.due} />
         )}
       </span>
+      {task.links && <TaskLinks links={task.links} onChange={(links) => void setLinks(links)} />}
+      {linking && <LinkDialog onClose={() => setLinking(false)} onLink={(link) => void setLinks([...(task.links ?? []), link])} />}
     </div>
   );
 }

@@ -217,7 +217,7 @@ function Edits({
   const rows = (edits: typeof open) => (
     <List>
       {edits.map((edit) => (
-        <li key={`${edit.ref.line}:${edit.ref.text}`}>
+        <li key={`${edit.ref.line}:${edit.text}`}>
           <TaskRow task={edit} date="label" source={false} staysWhenDone />
         </li>
       ))}

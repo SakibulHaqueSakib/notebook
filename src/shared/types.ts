@@ -126,7 +126,12 @@ export interface Task {
   source: { kind: TaskSourceKind; noteId: NoteId; title: string };
   /** Edits of a draft only: the place named by `at:`. Not part of `text`. */
   at?: EditPlace;
+  /** What the task points at, from its `link:` words. Not part of `text`. */
+  links?: TaskLink[];
 }
+
+/** A file on this computer (home written `~`, `/` between folders), or a note of the desk. */
+export type TaskLink = { file: string; line: number | null } | { note: NoteId };
 
 export interface TaskFilter {
   /** Omit for all sources. */
@@ -144,6 +149,7 @@ export interface NewTask {
   paper?: PaperRef;
   /** For an edit of a draft. */
   at?: EditPlace;
+  links?: TaskLink[];
 }
 
 // ---------- Work ----------
@@ -670,6 +676,8 @@ export interface Desk extends DraftDesk {
   addTask(task: NewTask): Promise<Result<Task>>;
   setTaskDone(ref: LineRef, done: boolean): Promise<Result<Task>>;
   setTaskDue(ref: LineRef, due: IsoDate | null): Promise<Result<Task>>;
+  /** These and no others. Home may be given in full; it is written `~`. */
+  setTaskLinks(ref: LineRef, links: TaskLink[]): Promise<Result<Task>>;
   /** "Make task" on a line of a meeting or thought: the line becomes `- [ ] text`. */
   makeTask(ref: LineRef): Promise<Result<Task>>;
 
@@ -794,6 +802,26 @@ export interface Shell {
   openDraftPdfWindow(draftId: NoteId, kept: string | null, file: string | null): Promise<Result>;
   /** Put this window into or out of full screen. */
   setFullScreen(full: boolean): Promise<void>;
+
+  // Linked files. `file` is as a task's line has it; only the app reads or opens one, never an agent.
+  /** System file picker; null if cancelled. */
+  pickFile(): Promise<string | null>;
+  checkFile(file: string): Promise<LinkedFile>;
+  /** `open` hands only harmless documents to the system; `show` shows any file in its folder. */
+  openFile(file: string, how: 'open' | 'show'): Promise<Result>;
+  /** The text of a code or text file, to show in the app. */
+  readLinkedFile(file: string): Promise<Result<string>>;
+  /** Say where a missing file is on this computer: by picking it, or by taking the one offered. */
+  findFile(file: string, offered: boolean): Promise<Result>;
+}
+
+export interface LinkedFile {
+  /** Where it is on this computer; null if it is not here. */
+  path: string | null;
+  /** How it can be opened: `text` in the app, `document` by the system's program; null = only shown in its folder. */
+  open: 'text' | 'document' | null;
+  /** Missing, but there is one of this name where another file of its folder was found. */
+  offer: string | null;
 }
 
 // ---------- Drafts ----------
