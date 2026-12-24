@@ -71,7 +71,7 @@ test.skipIf(process.platform === 'win32').each([
   }
   execFileSync('bash', ['scripts/release.sh', 'notes', 'v0.3.0', files, notes, changelog]);
   const text = readFileSync(notes, 'utf8');
-  const [guide, hashes] = text.split('### SHA-256');
+  const [guide = '', hashes = ''] = text.split('### SHA-256');
   expect(guide).toMatch(/^### Which file.*\n\n- \*\*Windows\*\*.*Intel or AMD.*x64\.exe/);
   expect(guide).toMatch(/Linux.*amd64\.deb.*x86_64\.AppImage/);
   expect(guide).toMatch(/macOS.*arm64\.dmg.*x64\.dmg/);
