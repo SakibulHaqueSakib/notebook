@@ -1,10 +1,14 @@
+import { useState } from 'react';
 import type { Task, TaskSourceKind } from '../../shared/types';
+import { Button } from './bits';
 import { noteRoute, useApp, type Route } from './context';
-import { report } from './data';
+import { notify, report } from './data';
 import { DateInput } from './DateInput';
+import { Dialog } from './Dialog';
 import { flushAll } from './drafts';
 import { shortDate, today } from './format';
 import { focusRow } from './keys';
+import { MenuButton, useMenu } from './Menu';
 import { onPhone } from './phone';
 
 export const SOURCE_LABEL: Record<TaskSourceKind, string> = {
@@ -47,7 +51,8 @@ export function TaskRow({
   source?: boolean;
   staysWhenDone?: boolean;
 }) {
-  const { desk, go } = useApp();
+  const { desk, go, quickAdd } = useApp();
+  const [dating, setDating] = useState(false);
   const route = sourceRoute(task.source);
   const overdue = !task.done && !!task.due && task.due < today();
 
@@ -66,8 +71,26 @@ export function TaskRow({
     }, 100);
   };
 
+  const remove = async (row: HTMLElement | null) => {
+    await flushAll();
+    const box = row?.querySelector<HTMLElement>('[data-row]');
+    if (box) void (focusRow(box, 1) || focusRow(box, -1));
+    const result = await desk.removeTask(task.ref);
+    if (!report(result)) return;
+    notify('Task deleted.', { label: 'Undo', run: () => void flushAll().then(() => desk.restoreTask(result.value).then(report)) });
+  };
+
+  const [row, setRow] = useState<HTMLDivElement | null>(null);
+  const menu = useMenu(`Actions for ${task.text}`, [
+    { label: 'Set a date…', run: () => setDating(true) },
+    ...(source && route ? [{ label: 'Go to its note', run: () => go(route) }] : []),
+    { line: '' },
+    { label: 'New task', run: () => quickAdd('task') },
+    { label: 'Delete task', danger: true, run: () => void remove(row) },
+  ]);
+
   return (
-    <div className={task.done ? 'task-row is-done' : 'task-row'}>
+    <div ref={setRow} className={task.done ? 'task-row has-menu is-done' : 'task-row has-menu'} onContextMenu={menu.onContextMenu}>
       <input
         type="checkbox"
         className="task-check"
@@ -99,7 +122,31 @@ export function TaskRow({
         ) : (
           <DueLabel due={task.due} />
         )}
+        <MenuButton name={task.text} menu={menu} />
       </span>
+      {menu.menu}
+      {dating && (
+        <Dialog label="Set a date" onClose={() => setDating(false)}>
+          <div className="modal-header">
+            <h2 className="modal-title">Date for “{task.text}”</h2>
+          </div>
+          <div className="modal-body">
+            <DateInput
+              value={task.due ?? ''}
+              label="Due date"
+              className="input date-btn date-btn--form"
+              onCommit={(due) => {
+                setDating(false);
+                void setDue(due);
+              }}
+            />
+          </div>
+          <div className="modal-footer">
+            <span />
+            <Button onClick={() => setDating(false)}>Close</Button>
+          </div>
+        </Dialog>
+      )}
     </div>
   );
 }

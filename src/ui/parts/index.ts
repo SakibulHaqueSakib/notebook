@@ -11,6 +11,7 @@ export * from './format';
 export * from './keys';
 export * from './LazyEditor';
 export * from './List';
+export * from './Menu';
 export * from './noteDrafts';
 export * from './phone';
 export * from './Splitter';

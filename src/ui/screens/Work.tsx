@@ -8,6 +8,7 @@ import {
   Loading,
   Field,
   List,
+  MenuButton,
   noteDraft,
   onPhone,
   report,
@@ -19,6 +20,7 @@ import {
   useData,
   type FieldName,
 } from '../parts';
+import { choices, useNewArea, useRowMenu } from './actions';
 import { NoteEditor, NoteMenu, NoteTasks } from './NoteParts';
 
 const load = (desk: Desk) => desk.listWork();
@@ -62,11 +64,71 @@ function StatusMenu({ item, onMove }: { item: WorkItem; onMove: (status: WorkSta
 const when = (item: WorkItem) =>
   item.finished ? `Finished ${shortDate(item.finished)}` : item.started ? `Started ${shortDate(item.started)}` : '';
 
+function Card({
+  item,
+  dragging,
+  onDrag,
+  onDragEnd,
+  onKey,
+  moveTo,
+}: {
+  item: WorkItem;
+  dragging: boolean;
+  onDrag: (id: string) => void;
+  onDragEnd: () => void;
+  onKey: (event: KeyboardEvent, item: WorkItem) => void;
+  moveTo: (item: WorkItem, status: WorkStatus) => void;
+}) {
+  const { go } = useApp();
+  const { menu, dialog } = useRowMenu('work', item, { extra: choices('Status', COLUMNS, item.status, (next) => moveTo(item, next)) });
+  return (
+    <li
+      className={dragging ? 'work-slip has-menu has-menu--corner is-dragging' : 'work-slip has-menu has-menu--corner'}
+      draggable={!onPhone}
+      onContextMenu={menu.onContextMenu}
+      onDragStart={(e) => {
+        e.dataTransfer.setData('text/plain', item.title);
+        onDrag(item.id);
+      }}
+      onDragEnd={onDragEnd}
+    >
+      <h3 className="work-slip-title">
+        <button
+          type="button"
+          data-row
+          data-work={item.id}
+          aria-keyshortcuts="ArrowLeft ArrowRight"
+          onClick={() => go({ screen: 'work', id: item.id })}
+          onKeyDown={(e) => onKey(e, item)}
+        >
+          {item.title}
+        </button>
+      </h3>
+      <MenuButton name={item.title} menu={menu} />
+      <div className="work-slip-meta">
+        {item.area && <Tag>{item.area}</Tag>}
+        {item.openTasks + item.doneTasks > 0 && (
+          <span className="num">
+            {item.doneTasks} / {item.openTasks + item.doneTasks} tasks
+          </span>
+        )}
+      </div>
+      <div className="work-slip-foot">
+        <span>{when(item)}</span>
+        <StatusMenu item={item} onMove={(next) => moveTo(item, next)} />
+      </div>
+      {menu.menu}
+      {dialog}
+    </li>
+  );
+}
+
 function Board({ items }: { items: WorkItem[] }) {
-  const { desk, go } = useApp();
+  const { desk } = useApp();
   const [dragging, setDragging] = useState('');
   const [over, setOver] = useState<WorkStatus>();
   const board = useRef<HTMLDivElement>(null);
+  const area = useNewArea('work');
   /** The card to focus again once it shows up in its new column. */
   const follow = useRef<{ id: string; status: WorkStatus }>(null);
 
@@ -99,7 +161,7 @@ function Board({ items }: { items: WorkItem[] }) {
   };
 
   return (
-    <div className="board-wrap" ref={board}>
+    <div className="board-wrap" ref={board} onContextMenu={area.onContextMenu}>
       <div className="board-grid">
         {COLUMNS.map(([status, label]) => {
           const cards = items.filter((i) => i.status === status);
@@ -122,50 +184,25 @@ function Board({ items }: { items: WorkItem[] }) {
               </div>
               <List>
                 {cards.map((item) => (
-                  <li
+                  <Card
                     key={item.id}
-                    className={dragging === item.id ? 'work-slip is-dragging' : 'work-slip'}
-                    draggable={!onPhone}
-                    onDragStart={(e) => {
-                      e.dataTransfer.setData('text/plain', item.title);
-                      setDragging(item.id);
-                    }}
+                    item={item}
+                    dragging={dragging === item.id}
+                    onDrag={setDragging}
                     onDragEnd={() => {
                       setDragging('');
                       setOver(undefined);
                     }}
-                  >
-                    <h3 className="work-slip-title">
-                      <button
-                        type="button"
-                        data-row
-                        data-work={item.id}
-                        aria-keyshortcuts="ArrowLeft ArrowRight"
-                        onClick={() => go({ screen: 'work', id: item.id })}
-                        onKeyDown={(e) => onKey(e, item)}
-                      >
-                        {item.title}
-                      </button>
-                    </h3>
-                    <div className="work-slip-meta">
-                      {item.area && <Tag>{item.area}</Tag>}
-                      {item.openTasks + item.doneTasks > 0 && (
-                        <span className="num">
-                          {item.doneTasks} / {item.openTasks + item.doneTasks} tasks
-                        </span>
-                      )}
-                    </div>
-                    <div className="work-slip-foot">
-                      <span>{when(item)}</span>
-                      <StatusMenu item={item} onMove={(next) => moveTo(item, next)} />
-                    </div>
-                  </li>
+                    onKey={onKey}
+                    moveTo={moveTo}
+                  />
                 ))}
               </List>
             </section>
           );
         })}
       </div>
+      {area.menu}
     </div>
   );
 }

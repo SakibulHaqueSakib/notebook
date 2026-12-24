@@ -128,6 +128,14 @@ export interface Task {
   at?: EditPlace;
 }
 
+/** What brings a deleted task line back, while the note is as the deletion left it. */
+export interface RemovedTask {
+  noteId: NoteId;
+  at: number;
+  cut: string;
+  version: Version;
+}
+
 export interface TaskFilter {
   /** Omit for all sources. */
   sources?: TaskSourceKind[];
@@ -672,6 +680,9 @@ export interface Desk extends DraftDesk {
   setTaskDue(ref: LineRef, due: IsoDate | null): Promise<Result<Task>>;
   /** "Make task" on a line of a meeting or thought: the line becomes `- [ ] text`. */
   makeTask(ref: LineRef): Promise<Result<Task>>;
+  /** Take out this one line. Not for agents. */
+  removeTask(ref: LineRef): Promise<Result<RemovedTask>>;
+  restoreTask(removed: RemovedTask): Promise<Result>;
 
   // Work
   listWork(): Promise<WorkItem[]>;

@@ -7,9 +7,11 @@ import { Rail } from './frame/Rail';
 import {
   AppContext,
   connectDrafts,
+  dismiss,
   flushAll,
   Loading,
   MAC,
+  MOD,
   noteDraftFor,
   notify,
   onPhone,
@@ -17,6 +19,7 @@ import {
   useApp,
   useData,
   useNotice,
+  useNoticeAction,
   usePane,
   type AppValue,
   type QuickKind,
@@ -144,9 +147,31 @@ function Frame() {
 
 function Toast() {
   const notice = useNotice();
+  const action = useNoticeAction();
+  const run = useCallback(() => {
+    dismiss();
+    action?.run();
+  }, [action]);
+  // Ctrl+Z does the same, where it is not already undoing typed words.
+  useEffect(() => {
+    if (!action) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (!(MAC ? event.metaKey : event.ctrlKey) || event.shiftKey || event.key.toLowerCase() !== 'z') return;
+      if ((event.target as Element).closest?.('input:not([type=checkbox]), textarea, [contenteditable=true], dialog')) return;
+      event.preventDefault();
+      run();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [action, run]);
   return (
     <div className={notice ? 'toast is-shown' : 'toast'} role="status">
       {notice}
+      {action && (
+        <button type="button" className="btn btn-sm" title={`${action.label} (${MOD}Z)`} onClick={run}>
+          {action.label}
+        </button>
+      )}
     </div>
   );
 }

@@ -110,7 +110,7 @@ test('write an edit about a line, make the PDF, tick it and keep a version', asy
       }
       await page.getByRole('button', { name: 'All drafts' }).click();
       expect(await axe(), `${theme} list`).toEqual([]);
-      await page.getByRole('button', { name: /Probe drift/ }).click();
+      await page.getByRole('button', { name: /^Probe drift/ }).click();
     }
 
     // Under Tasks the place is a link, not text, and leads back to the line.

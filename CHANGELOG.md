@@ -2,6 +2,19 @@
 
 All notable changes to Notebook are listed here.
 
+## 0.3.0 — unreleased
+
+### Added
+
+- **A menu on every row**: **⋯** or a right click on thoughts, meetings, drafts, work items, papers and tasks, with rename, status, older versions, a new one and **Delete**.
+- **+** next to each screen in the left bar, and **New …** on a right click there or on the empty part of a list. The new one opens with the cursor in its title.
+- **Delete a task**, with **Undo**.
+
+### Changed
+
+- **Remove** is now called **Delete**.
+- Deleting the open note opens the one next to it.
+
 ## 0.2.1 — 2026-12-24
 
 ### Changed

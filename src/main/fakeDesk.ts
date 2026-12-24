@@ -618,6 +618,16 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
       task.due = due;
       return changed(toTask(task));
     },
+    removeTask: async (ref) => {
+      const task = findTask(ref);
+      if (!task) return stale();
+      tasks.splice(tasks.indexOf(task), 1);
+      return changed({ noteId: ref.noteId, at: 0, cut: JSON.stringify(task), version: '' });
+    },
+    restoreTask: async ({ cut }) => {
+      tasks.push(JSON.parse(cut) as (typeof tasks)[number]);
+      return changed(null);
+    },
     makeTask: async (ref) => {
       const note = [...work, ...meetings, ...thoughts].find((n) => n.id === ref.noteId);
       const lines = note?.body.split('\n');

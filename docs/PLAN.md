@@ -82,7 +82,8 @@ Source and desk folders may not be the same or inside each other. Embeds and lin
 Left bar: Today, Tasks, Papers, Work, Meetings, Thoughts, AI log; sync state and Settings at the bottom.
 - **Today**: Do now (overdue, next 7 days), Working on, Coming up (work with status next, then later), Papers (reading, planned, references to explore),
   AI did this, latest meetings and thoughts. One quick-add box.
-- **Tasks**: grouped by due; filter by source (work, meetings, papers, AI checks); tick, date, open source note.
+- **Tasks**: grouped by due; filter by source (work, meetings, papers, AI checks); tick, date, open source note, delete (only that line, with undo).
+- **Menus** (0.3): every row has **⋯** and the same menu on a right click, **Delete** last; each screen in the left bar has **+**. Deleting the open note opens its neighbour.
 - **Papers**: second sidebar with the Zotero collection tree (counts, collapsible, group libraries). Main list shows
   only papers that have an imported note or a status. Choosing a collection shows its papers in a compact list,
   with "has notes" and the status. Every paper and collection has **Open in Zotero**. Status is one click:
