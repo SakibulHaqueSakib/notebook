@@ -22,8 +22,13 @@ During a first connection or upload, you see counts first and can keep working w
 
 Under **Settings → Sync → Copies by hand**:
 
-- **Save a copy** writes the whole desk to one `.zip` file (outside the desk folder; up to 512 MB and 10,000 files).
-- **Bring in a copy** previews what will come in before changing anything. It never removes files, and where a note differs on both sides, both versions are kept.
+- **Save a copy** writes the whole desk to one `.zip` file (outside the desk folder; up to about 4 GB).
+- **Bring in a copy** first shows what will come in, then joins it with your desk:
+  - Changed only in the copy: the copy's words come in. The old ones go to **Older versions**.
+  - Changed only here, or the copy is an old one: nothing happens to your note.
+  - Changed on both sides: your note keeps its name, and the one from the copy is saved beside it as a conflict.
+  - Removed here: it stays removed, unless it was changed on the other side since.
+  - Removed in the copy: it stays here. Remove it here too if you want it gone.
   - On first run, you choose a new folder for the desk from the `.zip`.
   - When a desk is already open, you can only bring in copies of that same desk.
 

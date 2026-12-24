@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { buildGraph } from '../../core/graph';
 import type { GraphPaper } from '../../shared/types';
-import { layout, type Place } from './layout';
+import { fitting, layout, type Place } from './layout';
 
 const paper = (i: number, tags: string[]): GraphPaper => ({ id: 'p' + i, title: 'Paper', authors: [], year: null, status: null, tags, zoteroTags: [] });
 
@@ -29,3 +29,10 @@ test('600 papers and 150 tags are placed quickly', () => {
   console.log('layout of', graph.nodes.length, 'dots:', Math.round(performance.now() - start), 'ms');
   expect([...places.values()].every((p) => Number.isFinite(p.x) && Number.isFinite(p.y))).toBe(true);
 }, 20_000);
+
+test('names never lie over each other: the most used tag wins, the picked one always shows', () => {
+  const name = (text: string, x: number, y: number, rank: number, links = 0) => ({ text, left: x, right: x + 50, y, rank, links });
+  const shown = fitting([name('rare', 0, 0, 2, 1), name('used', 20, 5, 2, 9), name('apart', 20, 20, 2, 1), name('paper', 60, 0, 3), name('picked', 40, 2, 0)], 14);
+  expect(shown.map((n) => n.text)).toEqual(['picked', 'apart']);
+  expect(fitting([name('rare', 0, 0, 2, 1), name('used', 20, 5, 2, 9), name('paper', 60, 0, 3)], 14).map((n) => n.text)).toEqual(['used']);
+});

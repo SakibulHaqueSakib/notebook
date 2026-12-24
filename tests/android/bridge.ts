@@ -24,11 +24,13 @@ export const bridge: Phone = {
       return [kind(s), s.size, s.ctimeMs, s.mtimeMs, s.dev, s.ino].join(' ');
     }),
   list: (path) => answer(() => fs.readdirSync(path, { withFileTypes: true }).map((e) => `${kind(e)}${e.name}/`).join('')),
-  read: (path) =>
+  read: (path, from, length) =>
     answer(() => {
       const fd = fs.openSync(path, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
       try {
-        return fs.readFileSync(fd, 'latin1');
+        if (!fs.fstatSync(fd).isFile()) throw Object.assign(new Error(), { code: 'EISDIR' });
+        const bytes = Buffer.alloc(Math.min(length, Math.max(0, fs.fstatSync(fd).size - from)));
+        return bytes.toString('latin1', 0, fs.readSync(fd, bytes, 0, bytes.length, from));
       } finally {
         fs.closeSync(fd);
       }
@@ -50,6 +52,9 @@ export const bridge: Phone = {
   device: () => 'Test phone',
   version: () => '0',
   open: () => false,
+  pick: () => undefined,
+  came: () => '',
+  send: () => undefined,
   look: () => undefined,
 };
 Object.assign(globalThis, { phone: bridge });

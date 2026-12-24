@@ -17,6 +17,8 @@ All notable changes to Notebook are listed here.
 - **Drafts**: track the papers and reports you write in LaTeX. Link a folder, keep edits (with file and line) and notes, read the files, make the PDF and see it inside the app, keep versions and compare them.
 - **Drafts for AI agents**: six new tools to read a draft, change its files, make its PDF and tick its edits, with undo.
 - **Android app** (first version, a test build): the same screens on a phone, with a desk of its own that works without a network. Read and change tasks, thoughts, meetings, work and papers; highlights and pictures are shown. A bar at the bottom for the main screens, one thing at a time, Android's Back button, light and dark. Words are kept as you type them, also when Android stops the app. It cannot sync yet, and Zotero, agents and the vault import stay on the computer.
+- **Your desk on the phone**: bring in a copy (ZIP) of the computer's desk with Android's file picker, or share the ZIP to Notebook from another app, and save a copy to take changes back. The graph works by touch, and kept versions of drafts open as PDF.
+- **Remove** on a kept version of a draft.
 
 ### Changed
 
@@ -34,6 +36,9 @@ All notable changes to Notebook are listed here.
 - Zotero trouble while saving a summary is reported as such, and a full paper summary clears its tick.
 - AI agents can see the figures of a paper without opening files, and wait for a paper that is still being converted.
 - Settings shows whether Docling is installed and its version, and can remove it. A Docling of your own is now chosen with the system’s file dialog.
+- **Bring in a copy**: an old copy no longer puts old words under a note's name, nor brings back notes you removed. Where both sides changed a note, yours keeps its name.
+- **Save a copy** can replace an existing file, and large desks (up to about 4 GB) fit.
+- **Graph**: tag names no longer lie over each other when zoomed out; the most used tags are named first.
 - West of Greenwich, **New highlights** could stay after an update: Zotero’s times are now read as UTC.
 
 - Paper highlights and summaries follow the paper when its file is renamed. Restoring paper words keeps current AI requests.

@@ -312,6 +312,16 @@ export async function pruneHistory(ctx: FileContext, limit = HISTORY_BYTES, now 
     await atomicWrite(historyLog(ctx.deskId), Buffer.from(entries.map(e => JSON.stringify(e) + '\n').join('')));
   }
 }
+/** Bytes that history can still take without dropping older versions. */
+export async function historyRoom(ctx: FileContext): Promise<number> {
+  const dir = path.join(deskStateDir(ctx.deskId), 'history');
+  const names = await fs.readdir(dir).catch(error => {
+    if (isMissing(error)) return [];
+    throw error;
+  });
+  const sizes = await Promise.all(names.map(async name => (await fs.stat(path.join(dir, name)).catch(() => null))?.size ?? 0));
+  return HISTORY_BYTES - sizes.reduce((sum, size) => sum + size, 0);
+}
 const pruned = new Map<string, number>();
 /** Keep the old bytes. With `why`, also list them in "Older versions". */
 async function preserve(ctx: FileContext, rel: string, old: { bytes: Buffer; version: Version }, why?: HistoryReason): Promise<void> {

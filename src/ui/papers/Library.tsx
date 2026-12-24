@@ -210,11 +210,11 @@ export function Library({ switcher }: { switcher?: ReactNode }) {
       subtitle={
         collection ? `Zotero collection · ${collection.count} items` : 'Papers with imported notes or a status'
       }
-      actions={!onPhone && (
+      actions={(
         <>
           {switcher}
-          <CheckZotero />
-          {collection && <ZoteroButton text link={collection.link} />}
+          {!onPhone && <CheckZotero />}
+          {!onPhone && collection && <ZoteroButton text link={collection.link} />}
         </>
       )}
     >

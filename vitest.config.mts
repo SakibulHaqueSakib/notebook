@@ -16,7 +16,7 @@ export default defineConfig({
         plugins: [phone],
         test: {
           name: 'phone',
-          include: ['src/node/desk.test.ts', 'tests/unit/{files,sync,sync-crash}.test.ts'],
+          include: ['src/node/desk.test.ts', 'tests/unit/{files,sync,sync-crash,copies}.test.ts'],
           setupFiles: ['tests/android/underService.ts'],
         },
       },

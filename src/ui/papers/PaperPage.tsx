@@ -220,7 +220,7 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
           {paper.newNotes && <Tag accent>New highlights</Tag>}
           {paper.id && (
             <Button variant="ghost" onClick={() => go({ screen: 'papers', graph: paper.id! })}>
-              Show in graph
+              {onPhone ? 'Graph' : 'Show in graph'}
             </Button>
           )}
           {fromZotero && !onPhone && <CheckZotero quiet />}

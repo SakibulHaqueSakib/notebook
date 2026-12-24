@@ -115,8 +115,11 @@ Click **Open my desk**. Press `Ctrl+N` to add something, or `Ctrl+K` to search a
 
 The Android app is an early test build (`.apk`, Android 11 or later). You install it by hand.
 
-- **Start a new desk** creates an empty offline desk on the phone. It does **not** sync yet and cannot be joined with a computer desk later.
+- **Bring in a copy** puts the desk from your computer on the phone. On the computer: **Settings → Save a copy**. Send the ZIP to the phone (OneDrive, Google Drive, mail, a cable), then choose it here, or share it to Notebook from the other app.
+- **Start a new desk** makes an empty desk on the phone. Two desks cannot be joined later: if you have one on your computer, bring in a copy of that.
+- The phone does **not** sync yet. Carry changes over with a copy, in both directions, as often as you like: see [Copies by hand](sync-and-safety.md#copies-by-hand).
 - The bottom bar shows **Today**, **Tasks**, **Papers**, and **Work**. **More** opens the other screens, search, and Settings. Android's Back button closes what is open, then steps back.
-- You can read and edit tasks, thoughts, meetings, work, and papers. Highlights and pictures imported on a computer are shown.
-- Computer-only features are left out: checking Zotero, importing notes, Docling, LaTeX builds, AI agents, and the Obsidian import.
-- **There is no backup.** Notes stay inside the app's private storage, outside Google backup. Removing the app, clearing its data, or losing the phone loses them.
+- **Graph:** drag to move, two fingers to zoom. Tap a dot to see its name and links, tap it again to open it.
+- **Drafts** shows edits, notes and kept versions with their PDF.
+- Computer-only features are left out: checking Zotero, importing notes, Docling, LaTeX files and builds, AI agents, and the Obsidian import. Highlights and pictures are shown.
+- **There is no backup** unless you make one: **Settings → Save a copy**. The notes are inside the app and do not go into Google's backup. Removing the app, clearing its data, or losing the phone loses them.

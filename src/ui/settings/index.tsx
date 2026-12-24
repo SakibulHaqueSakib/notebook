@@ -66,7 +66,10 @@ function Storage({ settings, sync }: { settings: WorkspaceSettings; sync: SyncSt
   const syncMode = settings.syncMode ?? 'automatic';
   const storageLabel = storage?.kind === 'folder' ? 'Synced folder' : storage?.kind === 'googledrive' ? 'Google Drive' : 'OneDrive';
   return (
-    <Section title="Sync" about="Your desk works offline. Sync copies changes to and from your storage.">
+    <Section
+      title={onPhone ? 'Your desk on the computer' : 'Sync'}
+      about={onPhone ? 'This version cannot sync a phone yet. Carry changes over as one .zip file: save a copy here and bring it in there, or the other way round. A saved copy is also your backup.' : 'Your desk works offline. Sync copies changes to and from your storage.'}
+    >
       {storage ? (
         <Row
           label={storageLabel}
@@ -81,9 +84,7 @@ function Storage({ settings, sync }: { settings: WorkspaceSettings; sync: SyncSt
             Sync now
           </Button>
         </Row>
-      ) : onPhone ? (
-        <Row label="Storage" help="Not connected. This version cannot sync a phone yet. Your notes are on this phone only." />
-      ) : (
+      ) : !onPhone && (
         <div className="setting-row setting-row--stack">
           <div>
             <div className="setting-label">Storage</div>
@@ -111,7 +112,7 @@ function Storage({ settings, sync }: { settings: WorkspaceSettings; sync: SyncSt
           <Button onClick={() => go({ screen: 'settings', section: 'conflicts' })}>Review</Button>
         </Row>
       )}
-      <Row
+      {!onPhone && <Row
         label="When to sync"
         help={syncMode === 'manual' ? 'Changes wait until you press Sync.' : 'Syncs at start, after changes, and every 10 minutes.'}
       >
@@ -121,7 +122,7 @@ function Storage({ settings, sync }: { settings: WorkspaceSettings; sync: SyncSt
           value={syncMode}
           onChange={(mode) => void desk.updateSettings({ syncMode: mode }).then(report)}
         />
-      </Row>
+      </Row>}
       <Row label="Copies by hand" help="Save the whole desk as one .zip file, or bring one in. Nothing is removed.">
         <CopyPicker />
       </Row>
@@ -260,7 +261,7 @@ export default function Settings() {
             <VaultImport />
           </Section>}
           <Section title="About">
-            <Row label={APP_NAME} help={`Version ${data.version}. No tracking. Storage sync and Docling downloads use the network when enabled.`} />
+            <Row label={APP_NAME} help={`Version ${data.version}. No tracking. ${onPhone ? 'It never uses the network.' : 'Storage sync and Docling downloads use the network when enabled.'}`} />
           </Section>
         </div>
       )}

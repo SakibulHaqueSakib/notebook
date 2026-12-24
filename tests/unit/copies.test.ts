@@ -1,13 +1,13 @@
 import { expect, test, vi } from 'vitest';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { zipSync } from 'fflate';
-import { decodeCopy, saveCopy, withCopy } from '../../src/node/copies';
+import { unzipSync, zipSync } from 'fflate';
+import { bringCopy, previewCopy, saveCopy, withCopy } from '../../src/node/copies';
 import { createDesk } from '../../src/node/desk';
 import { saveSettings } from '../../src/node/settings';
-import { SyncService } from '../../src/node/sync';
-import { ctx, dir, marker, put, remoteRoot, service, setup, target } from './syncDesk';
-import { deskStateDir, readBytes } from '../../src/node/files';
+import { ctx, del, dir, marker, put, remoteRoot, service, setup, target } from './syncDesk';
+import { deskStateDir, readBytes, type FileContext } from '../../src/node/files';
+import { listFolder } from '../../src/node/remotes/folder';
 
 test('manual mode waits, counts edits and only sends when asked', async () => {
   await setup();
@@ -27,45 +27,151 @@ test('manual mode waits, counts edits and only sends when asked', async () => {
   expect((await readBytes(remoteRoot, 'Tasks.md'))?.bytes.toString()).toBe('local words');
 });
 
-test('copy joins without changing the real base or deleting files', async () => {
-  await put(ctx, 'Tasks.md', 'first version');
-  await setup();
-  const baseFile = join(deskStateDir(ctx.deskId), 'base.json');
-  const base = await readFile(baseFile);
-  const zip = join(dir, 'copy.zip');
-  await saveCopy(ctx, zip);
-  expect(decodeCopy(await readFile(zip)).get('Tasks.md')?.toString()).toBe('first version');
-  await put(ctx, 'Tasks.md', 'new version');
-  await put(ctx, 'Thoughts/local.md', 'local only');
-  await withCopy(zip, async remote => {
-    const sync = new SyncService(ctx, { deviceName: 'test', temporaryBase: true });
-    const target = { kind: 'folder' as const, path: remote.root };
-    expect((await sync.previewStorage(target)).ok).toBe(true);
-    expect((await sync.connectStorage(target)).ok).toBe(true);
-    expect(await sync.listConflicts()).toHaveLength(1);
+const zip = () => join(dir, 'copy.zip');
+const note = (id: string, text: string) => `---\nid: ${id}\ndate: 2026-01-01\n---\n${text}\n`;
+async function contents({ root }: FileContext): Promise<Record<string, string>> {
+  return Object.fromEntries(await Promise.all((await listFolder(root)).map(async rel => [rel, (await readBytes(root, rel))!.bytes.toString()] as const)));
+}
+/** This computer's state, or the other device's. */
+const on = (device: 'computer' | 'phone') => {
+  vi.stubEnv('NOTEBOOK_STATE', join(dir, 'state-' + device));
+  return { root: device === 'computer' ? ctx.root : join(dir, 'phone'), deskId: ctx.deskId };
+};
+/** What the preview says is what happens: so many files get new words or appear. */
+async function bring(to: FileContext, file = zip()): Promise<[brought: number, conflicts: number]> {
+  const before = await contents(to), preview = await previewCopy(to, file);
+  expect(await bringCopy(to, file, null)).toMatchObject({ ok: true });
+  const after = await contents(to);
+  const touched = Object.keys(after).filter(rel => after[rel] !== before[rel]);
+  const { download, differ } = preview.ok ? preview.value : { download: -1, differ: -1 };
+  expect(touched).toHaveLength(download + differ);
+  return [touched.length, differ];
+}
+
+test('trips both ways: one side\'s change comes over, both keep both once, and nothing comes twice', async () => {
+  const computer = on('computer');
+  for (const name of ['here', 'there', 'both', 'old name', 'gone']) await put(computer, `Thoughts/${name}.md`, note(name.replace(' ', '-'), 'first'));
+  await saveCopy(computer, zip());
+  const phone = on('phone');
+  expect(await bringCopy(null, zip(), phone.root)).toMatchObject({ ok: true });
+  expect(await contents(phone)).toEqual(await contents(computer));
+  await put(phone, 'Thoughts/there.md', note('there', 'from the phone'));
+  await put(phone, 'Thoughts/both.md', note('both', 'phone words'));
+  await put(phone, 'Thoughts/new name.md', note('old-name', 'named and changed'));
+  await del(phone, 'Thoughts/old name.md');
+  await saveCopy(phone, zip());
+
+  on('computer');
+  await put(computer, 'Thoughts/here.md', note('here', 'from the computer'));
+  await put(computer, 'Thoughts/both.md', note('both', 'computer words'));
+  await del(computer, 'Thoughts/gone.md');
+  expect(await bring(computer)).toEqual([3, 1]);
+  const joined = await contents(computer);
+  const copy = Object.keys(joined).find(rel => rel.includes('(conflict '))!;
+  expect(joined).toEqual({
+    'desk.json': marker.toString(), 'Thoughts/here.md': note('here', 'from the computer'), 'Thoughts/there.md': note('there', 'from the phone'),
+    'Thoughts/both.md': note('both', 'computer words'), [copy]: note('both', 'phone words'), 'Thoughts/new name.md': note('old-name', 'named and changed'),
   });
-  expect(await readFile(baseFile)).toEqual(base);
-  expect((await readBytes(ctx.root, 'Thoughts/local.md'))?.bytes.toString()).toBe('local only');
+  expect((await service().getSyncState()).conflicts).toBe(1);
+  // The same copy again, a late one: nothing new.
+  expect(await bring(computer)).toEqual([0, 0]);
+  await saveCopy(computer, zip());
+
+  on('phone');
+  expect(await bring(phone)).toEqual([3, 0]);
+  expect(await contents(phone)).toEqual({ ...joined, 'Thoughts/gone.md': note('gone', 'first') });
+  // Settled here: what the other side still has does not bring it back.
+  await del(phone, copy);
+  expect(await bring(phone)).toEqual([0, 0]);
+  for (let trip = 0; trip < 2; trip++) {
+    await saveCopy(on('phone'), zip());
+    expect(await bring(on('computer'))).toEqual([0, 0]);
+    await saveCopy(computer, zip());
+    expect(await bring(on('phone'))).toEqual([0, 0]);
+  }
+  // Back to the very words of before is a change like any other.
+  await put(phone, 'Thoughts/there.md', note('there', 'first'));
+  await saveCopy(phone, zip());
+  expect(await bring(on('computer'))).toEqual([1, 0]);
 });
 
-test('rejects cut-off, escaping, clashing and foreign copies', async () => {
-  const zip = Buffer.from(zipSync({ 'desk.json': marker, 'Tasks.md': Buffer.from('words') }));
-  expect(() => decodeCopy(zip.subarray(0, -1))).toThrow();
-  const directory = zip.readUInt32LE(zip.length - 6);
-  const link = Buffer.from(zip);
-  link.writeUInt32LE(0xa0000000, directory + 38);
-  expect(() => decodeCopy(link)).toThrow();
-  const bomb = Buffer.from(zip);
-  bomb.writeUInt32LE(512 * 1024 * 1024 + 1, directory + 24);
-  expect(() => decodeCopy(bomb)).toThrow();
-  const many = Buffer.from(zip);
-  many.writeUInt16LE(10001, many.length - 12);
-  expect(() => decodeCopy(many)).toThrow();
-  expect(() => decodeCopy(Buffer.from(zipSync({ 'desk.json': marker, '../escape': marker })))).toThrow();
-  expect(() => decodeCopy(Buffer.from(zipSync({ 'desk.json': marker, 'Tasks.md': marker, 'tasks.md': marker })))).toThrow();
-  const file = join(dir, 'foreign.zip');
-  await writeFile(file, zipSync({ 'desk.json': Buffer.from('{"version":1,"id":"other-desk"}') }));
-  await withCopy(file, async remote => {
-    expect((await service().previewStorage({ kind: 'folder', path: remote.root })).ok).toBe(false);
-  });
+test('an old copy undoes nothing, also one made before copies counted changes', async () => {
+  const computer = on('computer');
+  for (const name of ['a', 'b', 'gone']) await put(computer, `Thoughts/${name}.md`, note(name, 'first'));
+  await saveCopy(computer, zip());
+  const plain = join(dir, 'plain.zip');
+  await writeFile(plain, zipSync(Object.fromEntries(Object.entries(await contents(computer)).map(([rel, text]) => [rel, Buffer.from(text)]))));
+  for (let day = 1; day <= 7; day++) await put(computer, 'Thoughts/a.md', note('a', 'day ' + day));
+  await put(computer, 'Thoughts/better name.md', note('b', 'first'));
+  await del(computer, 'Thoughts/b.md');
+  await del(computer, 'Thoughts/gone.md');
+  const now = await contents(computer);
+  for (const file of [zip(), plain]) {
+    expect(await bring(computer, file)).toEqual([0, 0]);
+    expect(await contents(computer)).toEqual(now);
+  }
+});
+
+test('a note renamed there and changed here keeps our name and words; a paper changed there comes back whole', async () => {
+  const computer = on('computer');
+  await put(computer, 'Thoughts/a.md', note('a', 'first'));
+  const paper = { 'Papers/p.md': '---\nid: p\ntitle: P\n---\n## My notes\n', 'Highlights/p.json': '{"paperId":"p","importedAt":"2026-01-01T00:00:00Z","annotations":[]}' };
+  for (const [rel, text] of Object.entries(paper)) await put(computer, rel, text);
+  await saveCopy(computer, zip());
+  const phone = on('phone');
+  await bringCopy(null, zip(), phone.root);
+  await put(phone, 'Thoughts/z.md', note('a', 'first'));
+  await del(phone, 'Thoughts/a.md');
+  await put(phone, 'Papers/p.md', paper['Papers/p.md'] + 'More.\n');
+  await saveCopy(phone, zip());
+  on('computer');
+  await put(computer, 'Thoughts/a.md', note('a', 'changed'));
+  for (const rel of Object.keys(paper)) await del(computer, rel);
+  expect(await bring(computer)).toEqual([3, 1]);
+  const now = await contents(computer);
+  expect(now['Thoughts/a.md']).toBe(note('a', 'changed'));
+  expect(Object.keys(now)).toEqual(expect.arrayContaining(Object.keys(paper)));
+  expect(Object.keys(now)).not.toContain('Thoughts/z.md');
+  expect(await bring(computer)).toEqual([0, 0]);
+});
+
+test('a new copy takes the place of an old one, and leaves the storage\'s own memory alone', async () => {
+  await put(ctx, 'Tasks.md', 'first version');
+  await setup();
+  const baseFile = join(deskStateDir(ctx.deskId), 'base.json'), base = await readFile(baseFile);
+  await writeFile(zip(), 'an old copy');
+  await saveCopy(ctx, zip());
+  expect((await readdir(dir)).filter(name => name.includes('tmp'))).toEqual([]);
+  await withCopy(zip(), async copy => expect((await copy.read('Tasks.md'))?.bytes.toString()).toBe('first version'));
+  expect(unzipSync(await readFile(zip()))['Tasks.md']).toEqual(new Uint8Array(Buffer.from('first version')));
+  await bringCopy(ctx, zip(), null);
+  expect(await readFile(baseFile)).toEqual(base);
+  // A folder is in the way: the copy is not made, and nothing is left behind.
+  await rename(zip(), zip() + '.old');
+  await mkdir(join(zip(), 'x'), { recursive: true });
+  await expect(saveCopy(ctx, zip())).rejects.toThrow();
+  expect((await readdir(dir)).filter(name => name.includes('tmp'))).toEqual([]);
+});
+
+test('rejects cut-off, escaping, clashing, changed and foreign copies', async () => {
+  const good = Buffer.from(zipSync({ 'desk.json': marker, 'Tasks.md': Buffer.from('words') }));
+  const directory = good.readUInt32LE(good.length - 6);
+  const refused = async (bytes: Uint8Array) => {
+    await writeFile(zip(), bytes);
+    await expect(withCopy(zip(), async copy => { for (const rel of await copy.list()) await copy.read(rel); })).rejects.toThrow();
+  };
+  const changed = (at: number, value: number, size: 1 | 2 | 4 = 4) => {
+    const bytes = Buffer.from(good);
+    bytes.writeUIntLE(value, at, size);
+    return bytes;
+  };
+  await refused(good.subarray(0, -1));
+  await refused(changed(directory + 38, 0xa0000000)); // a link
+  await refused(changed(directory + 24, 0xffffffff)); // a bomb
+  await refused(changed(good.length - 12, 10001, 2)); // too many files
+  await refused(changed(directory - 3, 0x21, 1)); // other words than were saved
+  await refused(zipSync({ 'desk.json': marker, '../escape': marker }));
+  await refused(zipSync({ 'desk.json': marker, 'Tasks.md': marker, 'tasks.md': marker }));
+  await writeFile(zip(), zipSync({ 'desk.json': Buffer.from('{"version":1,"id":"other-desk"}') }));
+  for (const act of [previewCopy, bringCopy]) expect(await act(ctx, zip(), null)).toMatchObject({ ok: false, problem: { message: 'This is a copy of another desk.' } });
 });

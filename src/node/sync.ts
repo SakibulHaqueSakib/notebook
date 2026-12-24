@@ -1,6 +1,7 @@
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { platform } from 'node:os';
 import { atomicWrite, deskStateDir, emptyFolder, hashBytes, isMissing, readBytes, replaceFile, removeFile, withLock } from './files';
 import type { FileContext } from './files';
 import { checkFileNames, checkNames, conflictPath, FolderRemote, listFolder } from './remotes/folder';
@@ -12,7 +13,9 @@ import { refuseNewer } from './workspace';
 
 export type { Remote, RemoteFile } from './remotes/folder';
 type Base = { deskId: string; remoteId: string; files: Record<string, Version>; hints?: Record<string, { hint: string; version: Version }>; lastFull?: number };
-type Snapshot = Map<string, RemoteFile>;
+/** Which version is where. Without the content: a whole desk of pictures does not fit in a phone's memory. */
+export type Snapshot = Map<string, RemoteFile>;
+const NOTHING = Buffer.alloc(0);
 type Plan = { rel: string; local: RemoteFile | null; remote: RemoteFile | null; base: Version | null };
 /** A file changed after it was planned: its path is left for the next pass. */
 class Moved extends Error {}
@@ -31,10 +34,12 @@ function unwrap<T>(result: Result<T>): T {
 }
 function message(cause: unknown): string { return cause instanceof Error ? cause.message : 'Sync failed'; }
 
+/** Slow mounts gain from several files at once. A phone does not, and has no room for them. */
+const AT_ONCE = platform() === 'android' ? 1 : 6;
 async function parallel<T, U>(items: T[], fn: (item: T) => Promise<U>, progress?: (completed: number, total: number) => void): Promise<U[]> {
   const result: U[] = [];
-  for (let i = 0; i < items.length; i += 6) {
-    result.push(...await Promise.all(items.slice(i, i + 6).map(fn)));
+  for (let i = 0; i < items.length; i += AT_ONCE) {
+    result.push(...await Promise.all(items.slice(i, i + AT_ONCE).map(fn)));
     progress?.(result.length, items.length);
   }
   return result;
@@ -51,7 +56,7 @@ async function snapshot(names: string[], read: (rel: string) => Promise<RemoteFi
     const file = await read(rel);
     if (!file) throw new Error('File disappeared during listing: ' + rel);
     if (hashBytes(file.bytes) !== file.version) throw new Error('File hash differs: ' + rel);
-    return [rel, file] as const;
+    return [rel, { ...file, bytes: NOTHING }] as const;
   }, progress);
   return new Map(entries);
 }
@@ -115,14 +120,25 @@ function bothTasks(kept: string, other: string): string {
   if (closed !== open) head += closed.slice(open.length + 1) + eol;
   return head + added.join(eol) + eol;
 }
-function conflictInfo(copyPath: string): { path: string; device: string; at: string } | null {
+export function conflictInfo(copyPath: string): { path: string; device: string; at: string } | null {
   const match = /^(.*) \(conflict (.+) (\d{4}-\d{2}-\d{2}) (\d{2})(\d{2}) [a-f0-9]{6}\)(\.[^/]*)?$/.exec(copyPath);
   if (!match) return null;
   return { path: match[1] + (match[6] ?? ''), device: match[2]!, at: match[3] + 'T' + match[4] + ':' + match[5] + ':00Z' };
 }
 
-/** Download and verify a whole desk before publishing the local folder or its base. */
-export async function downloadDesk(remote: Remote, folder: string, keepBase = false): Promise<Result<FileContext>> {
+/** The copy's version of a note, as a conflict of the one here. Once: a copy may be brought in again. */
+export async function keepBeside(ctx: FileContext, rel: string, file: RemoteFile): Promise<void> {
+  for (const name of await listFolder(ctx.root)) {
+    if (conflictInfo(name)?.path === rel && (await readBytes(ctx.root, name))?.version === file.version) return;
+  }
+  written(await replaceFile(ctx, conflictPath(rel, 'copy', file.version), file.bytes, null));
+}
+
+/**
+ * Download and verify a whole desk before publishing the local folder or its base. For a copy by hand
+ * there is no base; `copied` gets the versions instead.
+ */
+export async function downloadDesk(remote: Remote, folder: string, copied?: Record<string, Version>): Promise<Result<FileContext>> {
   let staging: string | undefined;
   try {
     const root = path.resolve(folder);
@@ -141,11 +157,12 @@ export async function downloadDesk(remote: Remote, folder: string, keepBase = fa
     const ctx = { root: staging, deskId: id };
     return await withLock(id + '-sync', async () => {
       const names = await remote.list();
-      const files = await snapshot(names, rel => readRemote(remote, rel));
+      const files = await snapshot(names, async rel => {
+        const file = await readRemote(remote, rel);
+        if (file) unwrap(await replaceFile(ctx, rel, file.bytes, null));
+        return file;
+      });
       if (files.get('desk.json')?.version !== marker.version) return error('Storage desk changed.', 'changed');
-      for (const [rel, file] of files) {
-        unwrap(await replaceFile(ctx, rel, file.bytes, null));
-      }
       const checked = await snapshot(await remote.list(), rel => readRemote(remote, rel));
       if (checked.size !== files.size || [...files].some(([rel, file]) => checked.get(rel)?.version !== file.version) ||
           (await remote.identity?.() ?? remote.id) !== identity ||
@@ -155,7 +172,8 @@ export async function downloadDesk(remote: Remote, folder: string, keepBase = fa
       if (!await emptyFolder(root)) return error('Choose an empty folder.', 'invalid');
       await fs.rmdir(root);
       await fs.rename(ctx.root, root);
-      if (!keepBase) await atomicWrite(path.join(deskStateDir(id), 'base.json'), Buffer.from(JSON.stringify(base)));
+      if (copied) Object.assign(copied, base.files);
+      else await atomicWrite(path.join(deskStateDir(id), 'base.json'), Buffer.from(JSON.stringify(base)));
       return ok(finalCtx);
     });
   } catch (cause) { return error(message(cause)); }
@@ -165,7 +183,11 @@ export async function downloadDesk(remote: Remote, folder: string, keepBase = fa
 export interface SyncOptions {
   deviceName: string;
   manual?: boolean;
-  temporaryBase?: boolean;
+  /**
+   * A copy by hand (copies.ts): the storage is only read, the base is not kept, and in a conflict this
+   * desk's version keeps the name. Says, once both sides are known, which version of a file is the older one.
+   */
+  agreed?: (local: Snapshot, remote: Snapshot) => Promise<Record<string, Version>>;
   target?: StorageTarget | null;
   /** Called on state changes and after each completed file. */
   onChange?: () => void;
@@ -220,9 +242,11 @@ export class SyncService {
   private async step(name: string): Promise<void> { await this.options.afterStep?.(name); }
   private baseFile(): string { return path.join(deskStateDir(this.context().deskId), 'base.json'); }
   private copyBase: Base | undefined;
+  /** After joining a copy: the version each file got. One that changed meanwhile is not there. */
+  copyAgreed(): Record<string, Version> { return this.copyBase?.files ?? {}; }
   private async loadBase(remote: Remote | null): Promise<Base> {
     const empty: Base = { deskId: this.context().deskId, remoteId: remote?.id ?? '', files: Object.create(null) as Record<string, Version> };
-    if (this.options.temporaryBase) return this.copyBase ?? empty;
+    if (this.options.agreed) return this.copyBase ?? empty;
     try {
       const raw = JSON.parse(await fs.readFile(this.baseFile(), 'utf8')) as Base;
       if (raw.deskId !== empty.deskId || (remote && raw.remoteId !== remote.id)) return empty;
@@ -236,7 +260,7 @@ export class SyncService {
     } catch (cause) { if (isMissing(cause)) return empty; throw cause; }
   }
   private async saveBase(base: Base): Promise<void> {
-    if (this.options.temporaryBase) this.copyBase = base;
+    if (this.options.agreed) this.copyBase = base;
     else await atomicWrite(this.baseFile(), Buffer.from(JSON.stringify(base)));
     await this.step('base');
   }
@@ -264,11 +288,11 @@ export class SyncService {
       // Cached hashes are used only for planning. Changed paths are read before applying.
       if (!full && rel !== 'desk.json' && hints && cached && hints[rel] !== undefined && cached.hint === hints[rel] &&
           cached.version === local.get(rel)?.version && cached.version === base?.files[rel]) {
-        return [rel, { bytes: Buffer.alloc(0), version: cached.version }] as const;
+        return [rel, { bytes: NOTHING, version: cached.version }] as const;
       }
       const file = await readRemote(remote, rel);
       if (!file || hashBytes(file.bytes) !== file.version) throw new Error('Storage file changed during scan: ' + rel);
-      return [rel, file] as const;
+      return [rel, { ...file, bytes: NOTHING }] as const;
     }, (done, total) => this.progress(done, total, 'scan'));
     const remoteFiles = new Map<string, RemoteFile>(entries);
     checkFileNames([...local.keys(), ...remoteFiles.keys()]);
@@ -293,6 +317,8 @@ export class SyncService {
         return { ...this.state, waiting, conflicts: [...local.keys()].filter(rel => conflictInfo(rel)).length };
       } catch (cause) { return { ...this.state, status: 'error', problem: { code: 'storage', message: message(cause) } }; }
     }
+    // No storage, but a copy by hand can leave conflicts too.
+    if (!this.target && this.ctx) return { ...this.state, conflicts: (await listFolder(this.ctx.root).catch(() => [])).filter(rel => conflictInfo(rel)).length };
     return { ...this.state };
   }
   async previewStorage(target: StorageTarget): Promise<Result<StoragePreview>> {
@@ -304,10 +330,12 @@ export class SyncService {
       const data = await this.scan(remote);
       if (!marker && data.remote.size) return error('Storage has files but no desk.json', 'invalid');
       const preview = { upload: 0, download: 0, differ: 0, remoteIsNew: !marker };
-      for (const p of plans(data.local, data.remote, { deskId: '', remoteId: remote.id, files: {} })) {
-        if (p.local && !p.remote) preview.upload++;
-        else if (!p.local && p.remote) preview.download++;
-        else if (version(p.local) !== version(p.remote)) preview.differ++;
+      const files = await this.options.agreed?.(data.local, data.remote) ?? {};
+      for (const p of plans(data.local, data.remote, { deskId: '', remoteId: remote.id, files })) {
+        const next = action(p);
+        if (next === 'upload') preview.upload++;
+        else if (next === 'download') preview.download++;
+        else if (next === 'conflict' || next === 'highlights') preview.differ++;
       }
       return ok(preview);
     } catch (cause) { return error(message(cause)); }
@@ -319,7 +347,8 @@ export class SyncService {
       const ctx = this.context();
       const remote = this.remote(target);
       return await withLock(ctx.deskId + '-sync', async () => {
-        unwrap(await this.previewStorage(target));
+        // A copy was read whole for the preview, and is again before the first change.
+        if (!this.options.agreed) unwrap(await this.previewStorage(target));
         const marker = await readBytes(ctx.root, 'desk.json');
         if (deskId(marker) !== ctx.deskId || !marker) throw new Error('Invalid local desk.json');
         const remoteMarker = await readRemote(remote, 'desk.json');
@@ -365,7 +394,8 @@ export class SyncService {
     await remote.recover?.();
     const base = await this.loadBase(remote);
     const data = await this.scan(remote, base, force);
-    const list = plans(data.local, data.remote, base);
+    if (this.options.agreed) Object.assign(base.files, await this.options.agreed(data.local, data.remote));
+    const list = plans(data.local, data.remote, base).filter(p => !this.options.agreed || !['upload', 'removeRemote'].includes(action(p)));
     // A listing omission must never be interpreted as a deletion.
     await parallel(list.filter(p => p.base && !p.remote), async p => {
       if (await readRemote(remote, p.rel)) throw new Error('Storage listing missed ' + p.rel);
@@ -394,7 +424,7 @@ export class SyncService {
         if (action(p) === 'equal' && p.base === version(p.local)) continue;
         batch.push(p);
         if (action(p) === 'conflict') break;
-      } while (index < list.length && batch.length < 6);
+      } while (index < list.length && batch.length < AT_ONCE);
       if (batch.length) {
         const localFiles = await withLock(ctx.deskId, () => Promise.all(batch.map(p => readBytes(ctx.root, p.rel))));
         // Hints of our own uploads, asked at once: after the whole group they could name what another computer wrote meanwhile.
@@ -418,6 +448,7 @@ export class SyncService {
             const agreed = result.value;
             if (agreed === undefined) {
               delete base.hints?.[p.rel];
+              if (this.options.agreed) delete base.files[p.rel];
               this.localChanged();
               continue;
             }
@@ -508,6 +539,10 @@ export class SyncService {
       case 'conflict': {
         const local = p.local!;
         const other = p.remote!;
+        if (this.options.agreed) {
+          await withLock(ctx.deskId, () => keepBeside(ctx, p.rel, other));
+          break;
+        }
         const existing = [...new Set([...data.local.keys(), ...data.remote.keys()])].find(name =>
           conflictInfo(name)?.path === p.rel &&
           (data.local.get(name)?.version === local.version || data.remote.get(name)?.version === local.version));

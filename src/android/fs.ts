@@ -4,7 +4,7 @@
  * stops and names it; add it here.
  */
 import { PhoneBuffer } from './buffer';
-import { phone, result, type Phone } from './native';
+import { PIECE, phone, result, type Phone } from './native';
 import { dirname, join } from './path';
 
 type Data = string | Uint8Array;
@@ -18,10 +18,11 @@ const kinds = (kind: string | undefined) => ({
 /**
  * What was read stays in memory until this file changes it: nothing else can write in the app's
  * folder, and the service reads the whole desk many times for one screen.
- * ponytail: never emptied, so a desk's text stays in memory; large files (pictures) are left out.
+ * ponytail: never emptied, so a desk's text stays in memory; pictures, PDFs and large files are left out.
  */
 export const known = new Map<string, unknown>();
 const KEEP = 512 * 1024;
+const TEXT = /\.(md|jsonl?)$/;
 function remember<T>(call: string, path: string, read: () => T, keep: (value: T) => boolean = () => true): T {
   const key = `${call}:${path}`;
   if (known.has(key)) return known.get(key) as T;
@@ -33,6 +34,13 @@ function remember<T>(call: string, path: string, read: () => T, keep: (value: T)
 function forget(path: string): void {
   for (const at of [path, dirname(path)]) for (const call of ['stat', 'list', 'read']) known.delete(`${call}:${at}`);
   for (const key of known.keys()) if (key.includes(`:${path}/`)) known.delete(key);
+}
+let rested = 0;
+/** The page does this work itself: in a long job it must get time to draw and to take a press. */
+async function rest(): Promise<void> {
+  if (performance.now() - rested < 50) return;
+  await new Promise((done) => { setTimeout(done); });
+  rested = performance.now();
 }
 /** Every change goes through here. Forgets also when it failed: part of it may have happened. */
 function change(call: string, path: string, act: (phone: Phone) => string): void {
@@ -59,30 +67,50 @@ export async function realpath(path: string): Promise<string> {
   return path;
 }
 
+const piece = (path: string, from: number, length: number) => PhoneBuffer.fromLatin1(result(phone().read(path, from, length), 'open', path));
+function readAll(path: string): PhoneBuffer {
+  const parts = [piece(path, 0, PIECE)];
+  while (parts.at(-1)!.length === PIECE) parts.push(piece(path, parts.length * PIECE, PIECE));
+  return parts.length === 1 ? parts[0]! : PhoneBuffer.concat(parts);
+}
 export async function readFile(path: string): Promise<PhoneBuffer>;
 export async function readFile(path: string, encoding: 'utf8'): Promise<string>;
 export async function readFile(path: string, encoding?: 'utf8'): Promise<PhoneBuffer | string> {
-  const bytes = remember('read', path, () => PhoneBuffer.fromLatin1(result(phone().read(path), 'open', path)), (b) => b.length <= KEEP);
+  await rest();
+  const bytes = remember('read', path, () => readAll(path), (b) => b.length <= KEEP && TEXT.test(path));
   return encoding ? bytes.toString(encoding) : bytes;
 }
 export async function writeFile(path: string, data: Data): Promise<void> {
-  change('open', path, (p) => p.write(path, content(data), 'w'));
+  change('open', path, (p) => p.write(path, '', 'w'));
+  await appendFile(path, data);
 }
 export async function appendFile(path: string, data: Data): Promise<void> {
-  change('open', path, (p) => p.write(path, content(data), 'a'));
+  const bytes = typeof data === 'string' ? PhoneBuffer.from(data) : data;
+  for (let at = 0; at < bytes.length; at += PIECE) {
+    await rest();
+    change('open', path, (p) => p.write(path, content(bytes.subarray(at, at + PIECE)), 'a'));
+  }
 }
-/** Reading (no flags), or `wx`: a new file, filled and flushed through the handle. */
-export async function open(path: string, flags: number | 'wx') {
-  const bytes = flags === 'wx' ? PhoneBuffer.alloc(0) : await readFile(path);
+/** Reading, or `wx`: a new file, filled and flushed through the handle. */
+export async function open(path: string, flags: number | 'r' | 'wx') {
   if (flags === 'wx') change('open', path, (p) => p.write(path, '', 'x'));
+  else await lstat(path);
   return {
     stat: () => lstat(path),
-    readFile: async () => bytes,
+    readFile: () => readFile(path),
+    async read(into: Uint8Array, offset: number, length: number, position: number) {
+      await rest();
+      const bytes = piece(path, position, Math.min(length, PIECE));
+      into.set(bytes, offset);
+      return { bytesRead: bytes.length };
+    },
     writeFile: (data: Data) => appendFile(path, data),
     sync: async () => void result(phone().sync(path), 'fsync', path),
     close: async () => { /* The phone keeps no file open between calls. */ },
   };
 }
+/** Only for files of a linked LaTeX folder, which a phone does not have. */
+export async function chmod(): Promise<void> { /* Nothing to do. */ }
 export async function copyFile(from: string, to: string): Promise<void> {
   await writeFile(to, await readFile(from));
 }

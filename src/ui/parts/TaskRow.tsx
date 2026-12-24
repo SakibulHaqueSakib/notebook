@@ -5,6 +5,7 @@ import { DateInput } from './DateInput';
 import { flushAll } from './drafts';
 import { shortDate, today } from './format';
 import { focusRow } from './keys';
+import { onPhone } from './phone';
 
 export const SOURCE_LABEL: Record<TaskSourceKind, string> = {
   loose: 'No note',
@@ -77,7 +78,8 @@ export function TaskRow({
       />
       <span className="task-text">{task.text}</span>
       <span className="task-meta">
-        {task.at && (
+        {task.at && onPhone && <span className="section-meta" title={task.at.file}>{placeText(task.at)}</span>}
+        {task.at && !onPhone && (
           <button type="button" className="source-link place-link" title={`Show ${placeText(task.at)}`} onClick={() => go({ screen: 'drafts', id: task.source.noteId, place: task.at })}>
             <span className="source-name">{placeText(task.at)}</span>
           </button>

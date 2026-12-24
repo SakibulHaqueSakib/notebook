@@ -2,6 +2,7 @@ package app.notebook;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.res.Configuration;
@@ -25,6 +26,7 @@ import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.window.OnBackInvokedDispatcher;
 import java.io.ByteArrayInputStream;
+import java.io.File;
 import java.io.IOException;
 
 /** The window: the app's own page, and nothing else. */
@@ -37,10 +39,14 @@ public final class MainActivity extends Activity {
   private FrameLayout frame;
   private View bottom;
   private WebView web;
+  Copies copies;
 
   @Override
   protected void onCreate(Bundle state) {
     super.onCreate(state);
+    copies = new Copies(this, files());
+    // Not again when Android brings the window back, or when it is opened from the recent apps.
+    if (state == null && (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) shared(getIntent());
     frame = new FrameLayout(this);
     bottom = new View(this);
     frame.addView(bottom, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 0, Gravity.BOTTOM));
@@ -68,6 +74,37 @@ public final class MainActivity extends Activity {
       return;
     }
     openPage();
+  }
+
+  /** What the page calls `/`. Nothing outside it can be named. */
+  File files() {
+    File root = new File(getFilesDir(), "notebook");
+    root.mkdirs();
+    return root;
+  }
+
+  /** A copy of the desk that another app shares, or opens with this one. */
+  @SuppressWarnings("deprecation")
+  private void shared(Intent intent) {
+    Uri file = Intent.ACTION_SEND.equals(intent.getAction()) ? intent.getParcelableExtra(Intent.EXTRA_STREAM)
+        : Intent.ACTION_VIEW.equals(intent.getAction()) ? intent.getData() : null;
+    if (file != null) copies.receive(file);
+  }
+
+  @Override
+  protected void onNewIntent(Intent intent) {
+    super.onNewIntent(intent);
+    shared(intent);
+  }
+
+  @Override
+  protected void onActivityResult(int request, int result, Intent data) {
+    super.onActivityResult(request, result, data);
+    copies.picked(request, result, data);
+  }
+
+  void run(String script) {
+    runOnUiThread(() -> { if (web != null) web.evaluateJavascript(script, null); });
   }
 
   private static int webViewVersion() {

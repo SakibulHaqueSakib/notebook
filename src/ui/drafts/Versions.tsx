@@ -1,17 +1,58 @@
 /** Kept versions: open one, or compare the text of two. */
 import { useState } from 'react';
-import type { DraftPage, FileDiff } from '../../shared/types';
-import { Button, Empty, List, moment, plural, report, SectionHead, Tag, useApp } from '../parts';
+import type { DraftPage, FileDiff, KeptVersion } from '../../shared/types';
+import { Button, Dialog, Empty, List, moment, notify, onPhone, plural, report, SectionHead, Tag, THIS_DEVICE, useApp } from '../parts';
+
+function Remove({ id, version, onClose }: { id: string; version: KeptVersion; onClose: () => void }) {
+  const { desk } = useApp();
+  /** Local history has no room for it: ask once more. */
+  const [forGood, setForGood] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const remove = async () => {
+    setBusy(true);
+    const result = await desk.removeDraftVersion(id, version.name, forGood);
+    setBusy(false);
+    if (!report(result)) return onClose();
+    if (!result.value.removed) return setForGood(true);
+    notify('Version removed.');
+    onClose();
+  };
+  return (
+    <Dialog label="Remove a kept version" onClose={onClose}>
+      <div className="modal-header">
+        <h2 className="modal-title">Remove “{version.label}”?</h2>
+      </div>
+      <div className="modal-body">
+        <p role="status">
+          {forGood
+            ? 'It is too large for the older versions kept here. If you remove it now, it cannot be brought back.'
+            : `The kept LaTeX files and PDF of ${moment(version.at)} leave your desk. They stay in this app’s history folder on ${THIS_DEVICE} for 90 days.`}
+        </p>
+      </div>
+      <div className="modal-footer">
+        <span />
+        <span className="empty-actions">
+          <Button data-autofocus onClick={onClose}>Cancel</Button>
+          <Button variant="danger" disabled={busy} onClick={() => void remove()}>
+            {forGood ? 'Remove for good' : 'Remove'}
+          </Button>
+        </span>
+      </div>
+    </Dialog>
+  );
+}
 
 export function Versions({ page, onShow }: { page: DraftPage; onShow: (kept: string, tab: 'pdf' | 'files') => void }) {
   const { desk } = useApp();
   const versions = page.versions;
   const [chosen, setChosen] = useState<{ from?: string; to?: string }>({});
+  const [removing, setRemoving] = useState<KeptVersion | null>(null);
   const [diff, setDiff] = useState<{ from: string; to: string; files: FileDiff[] }>();
-  const from = chosen.from ?? versions[1]?.name;
-  const to = chosen.to ?? versions[0]?.name;
+  const there = (name: string | undefined) => versions.find((v) => v.name === name)?.name;
+  const from = there(chosen.from) ?? versions[1]?.name;
+  const to = there(chosen.to) ?? versions[0]?.name;
 
-  if (!versions.length) return <Empty>No kept versions yet. “Keep a version” saves the LaTeX files and the PDF as they are now.</Empty>;
+  if (!versions.length) return <Empty>No kept versions yet. {onPhone ? 'Keep one on your computer: it comes over with the desk.' : '“Keep a version” saves the LaTeX files and the PDF as they are now.'}</Empty>;
 
   const compare = () => {
     if (!from || !to) return;
@@ -45,19 +86,25 @@ export function Versions({ page, onShow }: { page: DraftPage; onShow: (kept: str
               </span>
             </span>
             <span className="version-actions">
-              <Button small onClick={() => onShow(v.name, 'files')} aria-label={`Files of ${v.label}`}>
-                Files
-              </Button>
+              {!onPhone && (
+                <Button small onClick={() => onShow(v.name, 'files')} aria-label={`Files of ${v.label}`}>
+                  Files
+                </Button>
+              )}
               {v.hasPdf && (
                 <Button small onClick={() => onShow(v.name, 'pdf')} aria-label={`PDF of ${v.label}`}>
                   PDF
                 </Button>
               )}
+              <Button small variant="ghost" onClick={() => setRemoving(v)} aria-label={`Remove ${v.label}`}>
+                Remove
+              </Button>
             </span>
           </li>
         ))}
       </List>
-      {versions.length === 1 && <p className="section-meta version-hint">Keep a second version to compare text changes.</p>}
+      {!onPhone && versions.length === 1 && <p className="section-meta version-hint">Keep a second version to compare text changes.</p>}
+      {removing && <Remove id={page.draft.id} version={removing} onClose={() => setRemoving(null)} />}
       {versions.length > 1 && (
         <div className="compare-section">
           <SectionHead title="Compare text files" />

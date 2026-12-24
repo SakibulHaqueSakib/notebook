@@ -235,6 +235,7 @@ export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
   cancelDraftPdf: z.tuple([id]),
   getDraftPdf: z.tuple([id, id.nullable(), id.nullable()]),
   keepDraftVersion: z.tuple([id, str]),
+  removeDraftVersion: z.tuple([id, id, z.boolean()]),
   compareDraftVersions: z.tuple([id, id, id]),
 };
 

@@ -12,6 +12,7 @@ import {
   moment,
   noteDraft,
   notify,
+  onPhone,
   report,
   Screen,
   SectionHead,
@@ -50,6 +51,23 @@ export function DraftPageView({ id }: { id: NoteId }) {
     if (route.place) setView({ tab: 'files', place: route.place, kept: null });
   }
 
+  const kept = onPhone && page?.versions.find((v) => v.name === view.kept);
+  if (kept) {
+    return (
+      <Screen
+        title={kept.label}
+        subtitle={`Kept ${moment(kept.at)}`}
+        bare
+        actions={
+          <Button icon="back" data-back onClick={() => setView({ tab: 'versions', place: null, kept: null })}>
+            Back to the draft
+          </Button>
+        }
+      >
+        <Pdf id={id} kept={kept.name} file={null} version={kept.name} />
+      </Screen>
+    );
+  }
   return (
     <Screen
       title="Drafts"
@@ -79,15 +97,23 @@ export function DraftPageView({ id }: { id: NoteId }) {
               />
               <Notes page={page} />
             </section>
-            <Right
-              page={page}
-              view={view}
-              setView={setView}
-              onEdit={(place) => {
-                setEditAt(place);
-                editBox.current?.focus();
-              }}
-            />
+            {onPhone ? (
+              // The LaTeX folder, its files and Make PDF are on the computer.
+              <section className="draft-kept" aria-label="Kept versions">
+                <SectionHead title="Kept versions" />
+                <Versions page={page} onShow={(name, tab) => setView({ tab, kept: name, place: null })} />
+              </section>
+            ) : (
+              <Right
+                page={page}
+                view={view}
+                setView={setView}
+                onEdit={(place) => {
+                  setEditAt(place);
+                  editBox.current?.focus();
+                }}
+              />
+            )}
           </div>
         </div>
       )}
@@ -182,7 +208,7 @@ function Edits({
       <form className="edit-form" onSubmit={add}>
         <input ref={input} className="input edit-text" aria-label="What to change" placeholder="What to change" value={text} onChange={(e) => setText(e.target.value)} />
         <div className="edit-place">
-          <select className="select" aria-label="In which file" value={at?.file ?? ''} onChange={(e) => setAt(e.target.value ? { file: e.target.value, line: null } : null)}>
+          {!onPhone && <select className="select" aria-label="In which file" value={at?.file ?? ''} onChange={(e) => setAt(e.target.value ? { file: e.target.value, line: null } : null)}>
             <option value="">No place</option>
             {at && !files.includes(at.file) && <option value={at.file}>{at.file}</option>}
             {files.map((file) => (
@@ -190,7 +216,7 @@ function Edits({
                 {file}
               </option>
             ))}
-          </select>
+          </select>}
           {at && (
             <input
               type="number"

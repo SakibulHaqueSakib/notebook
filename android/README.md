@@ -1,7 +1,8 @@
 # The Android app
 
 A window (`MainActivity.java`) with the same screens as the desktop, and a few plain file calls
-(`Bridge.java`). The desk service (`src/node`) runs unchanged in the page; `src/android` stands in
+(`Bridge.java`); `Copies.java` fetches and hands out ZIP copies of the desk through Android's file
+picker and share sheet. The desk service (`src/node`) runs unchanged in the page; `src/android` stands in
 for the Node modules it uses. No permissions and no libraries.
 
     npm run android:build   # release/notebook-debug.apk
