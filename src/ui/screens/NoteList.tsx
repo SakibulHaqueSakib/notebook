@@ -51,7 +51,7 @@ export function NoteList<T extends Twin & { id: NoteId; title: string }>({
   meta: (item: T) => string;
   children: (item: T) => ReactNode;
 }) {
-  const { route, go } = useApp();
+  const { route, go, back } = useApp();
   const listPane = usePane(`${screen}:list`, { mode: 'px', defaultSize: 276, min: 180, max: 460, otherMin: 360 });
   // Without a choice, the first one; and it stays, even if the order changes.
   const [first, setFirst] = useState<NoteId>();
@@ -68,10 +68,16 @@ export function NoteList<T extends Twin & { id: NoteId; title: string }>({
       bare
       actions={
         <>
-          {onPhone && route.id && (
-            <Button icon="back" onClick={() => go({ screen })}>
-              {title}
+          {route.fromGraph ? (
+            <Button icon="back" onClick={back}>
+              Back to graph
             </Button>
+          ) : (
+            onPhone && route.id && (
+              <Button icon="back" onClick={() => go({ screen })}>
+                {title}
+              </Button>
+            )
           )}
           <Button variant="primary" icon="plus" onClick={onAdd}>
             {addLabel}

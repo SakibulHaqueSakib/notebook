@@ -17,6 +17,14 @@ test('back leads to where the user came from, and in the end to Today', () => {
   expect(walk(tasks, work, START)).toEqual([START]);
 });
 
+test('opening a task or note from a graph keeps that graph right behind it', () => {
+  const graph: Route = { screen: 'work', graph: 'rig' };
+  const looseTask: Route = { screen: 'tasks', fromGraph: true };
+  const paper: Route = { screen: 'papers', paper: { id: 'p1' }, fromGraph: true };
+  expect(walk({ screen: 'work' }, graph, looseTask)).toEqual([START, { screen: 'work' }, graph, looseTask]);
+  expect(walk({ screen: 'work' }, graph, paper)).toEqual([START, { screen: 'work' }, graph, paper]);
+});
+
 test('a deleted note gives its place to the next one, or else the one before', () => {
   expect(neighbour(['a', 'b', 'c'], 'b')).toBe('c');
   expect(neighbour(['a', 'b', 'c'], 'c')).toBe('b');

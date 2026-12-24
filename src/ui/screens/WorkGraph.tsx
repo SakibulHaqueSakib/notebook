@@ -98,7 +98,7 @@ function NotePanel(props: PanelProps) {
     <Panel
       {...props}
       open={
-        <Button small variant="primary" onClick={() => go(routeOf(props.dot))}>
+        <Button small variant="primary" onClick={() => go({ ...routeOf(props.dot), fromGraph: true })}>
           Open
         </Button>
       }

@@ -299,8 +299,8 @@ export function Work() {
   );
 }
 
-function WorkBoard({ switcher, back }: { switcher: ReactNode; back: string }) {
-  const { route, go, quickAdd } = useApp();
+function WorkBoard({ switcher, back: backLabel }: { switcher: ReactNode; back: string }) {
+  const { route, go, back, quickAdd } = useApp();
   const { data, failed } = useData(load);
   const open = data?.find((i) => i.id === route.id);
 
@@ -313,8 +313,8 @@ function WorkBoard({ switcher, back }: { switcher: ReactNode; back: string }) {
         <>
           {route.id ? (
             <>
-              <Button icon="back" onClick={() => go({ screen: 'work' })}>
-                {back}
+              <Button icon="back" onClick={() => (route.fromGraph ? back() : go({ screen: 'work' }))}>
+                {route.fromGraph ? 'Back to graph' : backLabel}
               </Button>
               {open && <Button onClick={() => go({ screen: 'work', graph: ownId(open.id) })}>Graph</Button>}
             </>

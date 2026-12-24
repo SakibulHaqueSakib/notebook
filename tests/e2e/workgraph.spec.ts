@@ -332,3 +332,52 @@ test('Add… links, live rename/delete, ticking a picked task, sync without jump
   await expect(page.getByRole('heading', { level: 1, name: 'Rig' })).toBeVisible();
   await expect(picked().getByRole('button', { name: 'Twin task' })).toBeVisible();
 });
+
+test('opening a paper, draft, meeting, work item or loose task from a graph has Back straight to that dot', async () => {
+  await small();
+  const root = join(folder, 'desk');
+  writeFileSync(join(root, 'Drafts/d1.md'), '---\nid: d1\ntitle: Rig draft\nwork: rig\n---\n## Notes\n');
+  writeFileSync(join(root, 'Meetings/m1.md'), '---\nid: m1\ndate: 2030-01-02\ntitle: Rig meeting\n---\n## To do\n- [ ] Ask about rig link:desk/rig\n');
+
+  await page.locator('[data-work="rig"]').click();
+  await button('Graph').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Rig' })).toBeVisible();
+
+  // Open a paper, then come straight back to Rig's graph.
+  await picked().getByRole('button', { name: 'Probes in clay' }).click();
+  await picked().getByRole('button', { name: 'Open', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Probes in clay' })).toBeVisible();
+  await button('Back to graph').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Rig' })).toBeVisible();
+
+  // Open a draft, then come straight back to Rig's graph.
+  await picked().getByRole('button', { name: 'Rig draft' }).click();
+  await picked().getByRole('button', { name: 'Open', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Rig draft');
+  await button('Back to graph').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Rig' })).toBeVisible();
+
+  // Open a meeting (via its task), then come straight back to Rig's graph.
+  await picked().getByRole('button', { name: 'Ask about rig' }).click();
+  await picked().getByRole('button', { name: 'Open', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Rig meeting');
+  await button('Back to graph').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Rig' })).toBeVisible();
+
+  // Walk to plot.py in the middle, open a loose task (Tasks.md), then come straight back to plot.py in the middle.
+  await picked().getByRole('button', { name: 'plot.py' }).click();
+  await picked().getByRole('button', { name: 'Show its links' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'plot.py' })).toBeVisible();
+  await picked().getByRole('button', { name: 'Redo the plot' }).click();
+  await picked().getByRole('button', { name: 'Open', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Tasks' })).toBeVisible();
+  await button('Back to graph').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'plot.py' })).toBeVisible();
+
+  // Open a work item from plot.py's graph, then come straight back to plot.py (not the board).
+  await picked().getByRole('button', { name: 'Rig' }).click();
+  await picked().getByRole('button', { name: 'Open', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Rig');
+  await button('Back to graph').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'plot.py' })).toBeVisible();
+});

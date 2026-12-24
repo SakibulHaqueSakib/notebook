@@ -177,7 +177,7 @@ const TABS = [
 type Tab = (typeof TABS)[number][0];
 
 export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
-  const { desk, go } = useApp();
+  const { desk, route, go, back: goBack } = useApp();
   const load = useCallback(
     async (d: Desk) => ({ page: await d.getPaper(paperRef) }),
     [paperRef],
@@ -193,7 +193,11 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
   useEffect(() => {
     if (wantsFullText) void desk.doclingStatus().then((status) => setNoDocling(!status.installed));
   }, [desk, wantsFullText]);
-  const back = (
+  const back = route.fromGraph ? (
+    <Button variant="ghost" small icon="back" onClick={goBack}>
+      Back to graph
+    </Button>
+  ) : (
     <Button variant="ghost" small icon="back" onClick={() => go({ screen: 'papers' })}>
       Papers
     </Button>

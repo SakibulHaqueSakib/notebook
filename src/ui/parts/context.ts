@@ -17,6 +17,8 @@ export interface Route {
   paper?: PaperRef;
   /** Show the graph, with this in the middle: a paper (`papers`), or any dot of the work's graph (`work`). */
   graph?: string;
+  /** Opened from a graph: keep the graph behind it so Back returns there. */
+  fromGraph?: boolean;
   /** A part of `settings` to show first. */
   section?: 'sync' | 'conflicts' | 'history' | 'desk';
 }

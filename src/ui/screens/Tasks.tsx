@@ -37,7 +37,7 @@ function groups(tasks: Task[]): [title: string, tasks: Task[]][] {
 }
 
 export function Tasks() {
-  const { quickAdd } = useApp();
+  const { route, back, quickAdd } = useApp();
   const { data, failed } = useData(load);
   const area = useNewArea('task');
   const [filter, setFilter] = useState<Filter>('all');
@@ -52,9 +52,16 @@ export function Tasks() {
       subtitle={data && `${open} open`}
       bare
       actions={
-        <Button variant="primary" icon="plus" onClick={() => quickAdd('task')}>
-          Add task
-        </Button>
+        <>
+          {route.fromGraph && (
+            <Button icon="back" onClick={back}>
+              Back to graph
+            </Button>
+          )}
+          <Button variant="primary" icon="plus" onClick={() => quickAdd('task')}>
+            Add task
+          </Button>
+        </>
       }
     >
       <div className="filter-strip">
