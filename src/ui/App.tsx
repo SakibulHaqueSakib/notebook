@@ -8,6 +8,7 @@ import {
   AppContext,
   connectDrafts,
   flushAll,
+  Loading,
   MAC,
   noteDraftFor,
   notify,
@@ -111,11 +112,11 @@ function Frame() {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [ready, go, quickAdd, toggleFold]);
 
-  if (!settings) return failed ? <p role="alert">The desk could not be opened.</p> : null;
+  if (!settings) return failed ? <p role="alert">The desk could not be opened.</p> : <Loading />;
   if (!settings.setupDone) {
     return (
       <Guard>
-        <Suspense>
+        <Suspense fallback={<Loading />}>
           <Setup />
         </Suspense>
         {onPhone && <SharedCopy firstRun />}
@@ -130,7 +131,7 @@ function Frame() {
       <main className="workspace-area">
         <Banners />
         <Guard key={route.screen}>
-          <Suspense>
+          <Suspense fallback={<Loading />}>
             <Current />
           </Suspense>
         </Guard>

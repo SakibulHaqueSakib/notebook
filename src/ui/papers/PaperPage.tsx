@@ -9,6 +9,7 @@ import {
   Editor,
   Empty,
   ErrorLine,
+  Loading,
   Icon,
   onPhone,
   plural,
@@ -199,6 +200,7 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
       <section className="screen" aria-label="Paper">
         <header className="screen-topbar">{back}</header>
         <div className="screen-scroll">
+          {!data && !failed && <Loading />}
           {failed && <ErrorLine>This paper could not be read.</ErrorLine>}
           {data && <Empty>That paper is no longer there.</Empty>}
         </div>

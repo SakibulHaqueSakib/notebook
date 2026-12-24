@@ -1,6 +1,6 @@
 /** Both sides changed a note. Show both; the user keeps one or both. */
 import type { ConflictChoice, Desk, SyncConflict } from '../../shared/types';
-import { ago, Button, Empty, ErrorLine, report, Screen, useApp, useData } from '../parts';
+import { ago, Button, Empty, ErrorLine, Loading, report, Screen, useApp, useData } from '../parts';
 import { friendlyName } from './words';
 
 const loadConflicts = (desk: Desk) => desk.listConflicts();
@@ -64,6 +64,7 @@ export function Conflicts() {
         </Button>
       }
     >
+      {!data && !failed && <Loading />}
       {failed && <ErrorLine>The conflicts could not be read.</ErrorLine>}
       {!!data?.length && (
         <p className="conflict-banner-box">

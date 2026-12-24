@@ -2,7 +2,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { APP_NAME } from '../../shared/app';
 import type { AgentSetup, Desk, DoclingStatus, SyncState, Theme, WorkspaceSettings } from '../../shared/types';
-import { ago, Button, copyText, ErrorLine, notify, onPhone, plural, report, Screen, Segmented, THIS_DEVICE, useApp, useData } from '../parts';
+import { ago, Button, copyText, ErrorLine, Loading, notify, onPhone, plural, report, Screen, Segmented, THIS_DEVICE, useApp, useData } from '../parts';
 import { Meanings } from '../papers/Meanings';
 import { Conflicts } from './Conflicts';
 import { History } from './History';
@@ -224,6 +224,7 @@ export default function Settings() {
   };
   return (
     <Screen title="Settings">
+      {!data && !failed && <Loading />}
       {failed && <ErrorLine>The settings could not be read.</ErrorLine>}
       {data && settings && (
         <div className="settings-wrap">

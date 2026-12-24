@@ -285,9 +285,14 @@ export class SyncService {
       throw new Error('Desk and storage folders must be separate');
     }
   }
-  private progress(completed: number, total: number, phase: 'scan' | 'apply'): void {
-    if (this.state.status === 'syncing') this.update({ progress: { completed, total, text: (phase === 'scan' ? 'Checking ' : 'Syncing ') + completed + ' of ' + total + ' files' } });
+  private progress(completed: number, total: number, phase: 'scan' | 'apply', verb = 'Syncing'): void {
+    if (phase === 'apply' && total > 0 && this.state.status === 'syncing') {
+      this.update({ progress: { completed, total, text: verb + ' ' + Math.min(completed + 1, total) + ' of ' + total } });
+    }
     this.options.onProgress?.(completed, total, phase);
+  }
+  private lookingAtStorage(): void {
+    this.update({ status: 'syncing', problem: null, removals: null, progress: { completed: 0, total: 0, text: 'Looking at the storage…' } });
   }
   private async scan(remote: Remote, base?: Base, force = true, allowClashes = false, marker?: RemoteFile): Promise<{ local: Snapshot; remote: Snapshot; clashing: Set<string>; clashes: [string, string][] }> {
     await this.verifySeparate(remote);
@@ -366,6 +371,7 @@ export class SyncService {
   async connectStorage(target: StorageTarget): Promise<Result<SyncState>> {
     if (this.running) return error('Sync is running', 'busy');
     this.running = true;
+    this.lookingAtStorage();
     try {
       const ctx = this.context();
       const remote = this.remote(target);
@@ -411,7 +417,7 @@ export class SyncService {
   }
   private async run(remote: Remote, force = true, scheduled = false): Promise<Result<SyncState>> {
     const ctx = this.context();
-    this.update({ status: 'syncing', problem: null, removals: null, progress: { completed: 0, total: 0, text: 'Syncing 0 of 0' } });
+    this.lookingAtStorage();
     const marker = await readRemote(remote, 'desk.json');
     if (!marker || deskId(marker) !== ctx.deskId) throw new Error('Storage is missing or holds a different desk');
     if (deskId(await readBytes(ctx.root, 'desk.json')) !== ctx.deskId) throw new Error('Local desk is missing');
@@ -429,6 +435,9 @@ export class SyncService {
     });
     const removalPlans = list.filter(removes);
     const work = list.filter(p => action(p) !== 'equal' || p.base !== version(p.local));
+    const count = work.filter(p => action(p) !== 'equal').length;
+    const verb = work.every(p => ['equal', 'upload', 'removeRemote'].includes(action(p))) ? 'Sending'
+      : work.every(p => ['equal', 'download', 'removeLocal'].includes(action(p))) ? 'Receiving' : 'Syncing';
     // The many files of kept draft versions must not raise how much may go without asking.
     const signature = JSON.stringify(removalPlans.map(p => [p.rel, action(p), p.base, version(p.local), version(p.remote)]));
     if (removalPlans.length > removalLimit(list.filter(p => !p.rel.startsWith('Drafts/versions/')).length) && this.approval !== signature) {
@@ -441,7 +450,8 @@ export class SyncService {
     this.approval = null;
     // Independent paths use a small batch so a slow mount can make progress on
     // other files. Process conflicts alone because they can create a second path.
-    let index = 0;
+    let index = 0, completed = 0;
+    this.progress(completed, count, 'apply', verb);
     while (index < work.length) {
       const batch: Plan[] = [];
       do {
@@ -451,7 +461,6 @@ export class SyncService {
         batch.push(p);
         if (action(p) === 'conflict') break;
       } while (index < work.length && batch.length < AT_ONCE);
-      this.progress(index - batch.length, work.length, 'apply');
       if (batch.length) {
         const localFiles = await withLock(ctx.deskId, () => Promise.all(batch.map(p => readBytes(ctx.root, p.rel))));
         // Hints of our own uploads, asked at once: after the whole group they could name what another computer wrote meanwhile.
@@ -495,7 +504,8 @@ export class SyncService {
         const failure = results.find(result => result.status === 'rejected');
         if (failure) throw failure.reason;
       }
-      this.progress(index, work.length, 'apply');
+      completed += batch.filter(p => action(p) !== 'equal').length;
+      this.progress(completed, count, 'apply', verb);
     }
     await withLock(ctx.deskId, () => this.saveBase(base));
     const conflicts = (await this.listConflicts()).length;

@@ -1,7 +1,7 @@
 /** The tree, and next to it the papers on your desk or in one collection. */
 import { useCallback, useState, type ReactNode } from 'react';
 import type { Desk, PaperCard, PaperRef, PaperStatus, ZoteroPaper, ZoteroRef } from '../../shared/types';
-import { Button, Empty, ErrorLine, onPhone, plural, Screen, Segmented, Splitter, Tag, useApp, useData, usePane } from '../parts';
+import { Button, Empty, ErrorLine, Loading, onPhone, plural, Screen, Segmented, Splitter, Tag, useApp, useData, usePane } from '../parts';
 import { CheckZotero, ImportButton, StatusPicker, ZoteroButton } from './bits';
 import { collectionId, Tree } from './Tree';
 
@@ -259,6 +259,7 @@ export function Library({ switcher }: { switcher?: ReactNode }) {
           {/* Reachable by keyboard, so it can be scrolled. */}
           {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
           <div className="papers-list-scroll" tabIndex={0}>
+            {!items && !failed && <Loading />}
             {failed && <ErrorLine>The papers could not be read.</ErrorLine>}
             {zotero?.problem && <ErrorLine>{zotero.problem.message}</ErrorLine>}
             {!onPhone && zotero && !zotero.folder && (

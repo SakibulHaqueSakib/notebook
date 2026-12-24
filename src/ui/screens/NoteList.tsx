@@ -1,7 +1,7 @@
 /** A list of notes beside the open one. */
 import { useState, type ReactNode } from 'react';
 import type { NoteId } from '../../shared/types';
-import { Button, Empty, List, onPhone, Screen, Splitter, useApp, usePane, type ScreenName } from '../parts';
+import { Button, Empty, ErrorLine, List, Loading, onPhone, Screen, Splitter, useApp, usePane, type ScreenName } from '../parts';
 
 export function NoteList<T extends { id: NoteId; title: string }>({
   screen,
@@ -10,6 +10,7 @@ export function NoteList<T extends { id: NoteId; title: string }>({
   onAdd,
   empty,
   items,
+  failed,
   meta,
   children,
 }: {
@@ -19,6 +20,7 @@ export function NoteList<T extends { id: NoteId; title: string }>({
   onAdd: () => void;
   empty: string;
   items: T[] | undefined;
+  failed: boolean;
   meta: (item: T) => string;
   children: (item: T) => ReactNode;
 }) {
@@ -70,6 +72,7 @@ export function NoteList<T extends { id: NoteId; title: string }>({
         <Splitter pane={listPane} orientation="vertical" label={`Resize ${title.toLowerCase()} list`} />
         <div className="editor-pane">
           <div className="editor-inner">
+            {!items && (failed ? <ErrorLine>The notes could not be read.</ErrorLine> : <Loading />)}
             {open ? children(open) : items && <Empty>{!items.length ? empty : route.id ? 'That note is no longer there.' : 'Choose one from the list.'}</Empty>}
           </div>
         </div>

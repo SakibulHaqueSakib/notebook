@@ -115,6 +115,10 @@ export function Empty({ children }: { children: ReactNode }) {
   return <p className="empty-line">{children}</p>;
 }
 
+export function Loading() {
+  return <p className="empty-line" role="status">Loading…</p>;
+}
+
 /** One line for a problem that stays on screen. */
 export function ErrorLine({ children }: { children: ReactNode }) {
   return (

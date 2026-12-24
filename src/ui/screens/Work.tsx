@@ -4,6 +4,8 @@ import {
   Button,
   DateInput,
   Empty,
+  ErrorLine,
+  Loading,
   Field,
   List,
   noteDraft,
@@ -217,7 +219,7 @@ function Detail({ item }: { item: WorkItem }) {
 
 export function Work() {
   const { route, go, quickAdd } = useApp();
-  const { data } = useData(load);
+  const { data, failed } = useData(load);
   const open = data?.find((i) => i.id === route.id);
 
   return (
@@ -238,6 +240,7 @@ export function Work() {
         </>
       }
     >
+      {!data && (failed ? <ErrorLine>The work could not be read.</ErrorLine> : <Loading />)}
       {!route.id ? (
         data && <Board items={data} />
       ) : (

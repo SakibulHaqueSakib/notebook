@@ -85,7 +85,7 @@ test('a slow first upload shows progress while you keep working', async () => {
       const fs = process.getBuiltinModule('node:fs/promises');
       const original = fs.link;
       fs.link = async (source, destination) => {
-        if (String(destination).startsWith(path + '/')) await new Promise(resolve => setTimeout(resolve, 500));
+        if (String(destination).startsWith(path + '/')) await new Promise(resolve => setTimeout(resolve, 2000));
         await original(source, destination);
       };
       process.getBuiltinModule('node:module').syncBuiltinESMExports();
@@ -96,7 +96,19 @@ test('a slow first upload shows progress while you keep working', async () => {
     await page.getByRole('button', { name: 'Choose a synced folder' }).click();
     await page.getByRole('button', { name: 'Connect', exact: true }).click();
     await expect(page.getByText('You can keep working while this runs.', { exact: false })).toBeVisible();
-    await expect(page.getByRole('complementary', { name: 'Main menu' }).getByText(/Syncing \d+ of \d+ files/)).toBeVisible();
+    await expect(page.getByRole('complementary', { name: 'Main menu' }).getByText(/Sending \d+ of 9/)).toBeVisible();
+    await app.evaluate((_electron, local) => {
+      const fs = process.getBuiltinModule('node:fs/promises');
+      const original = fs.open;
+      fs.open = async (file, ...args) => {
+        if (String(file).startsWith(local + '/Thoughts/')) await new Promise(resolve => setTimeout(resolve, 300));
+        return original(file, ...args);
+      };
+      process.getBuiltinModule('node:module').syncBuiltinESMExports();
+    }, local);
+    await page.getByRole('navigation', { name: 'Screens' }).getByRole('button', { name: 'Thoughts', exact: true }).click();
+    await expect(page.getByRole('main').getByText('Loading…')).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Thoughts' }).getByText('Invented 1', { exact: true })).toBeVisible();
     await page.getByRole('navigation', { name: 'Screens' }).getByRole('button', { name: 'Today', exact: true }).click();
     const result = await desk(d => d.addTask({ text: 'Typed during first upload' }));
     expect(result.ok).toBe(true);

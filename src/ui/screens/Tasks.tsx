@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Desk, Task, TaskSourceKind } from '../../shared/types';
-import { arrowList, Button, Empty, Screen, Segmented, SOURCE_LABEL, TaskRow, today, useApp, useData } from '../parts';
+import { arrowList, Button, Empty, ErrorLine, Loading, Screen, Segmented, SOURCE_LABEL, TaskRow, today, useApp, useData } from '../parts';
 
 const load = (desk: Desk) => desk.listTasks({ includeDone: true });
 
@@ -33,7 +33,7 @@ function groups(tasks: Task[]): [title: string, tasks: Task[]][] {
 
 export function Tasks() {
   const { quickAdd } = useApp();
-  const { data } = useData(load);
+  const { data, failed } = useData(load);
   const [filter, setFilter] = useState<Filter>('all');
   const [showDone, setShowDone] = useState(false);
   const mine = (data ?? []).filter((t) => filter === 'all' || t.source.kind === filter);
@@ -61,6 +61,7 @@ export function Tasks() {
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
       <div className="screen-scroll" tabIndex={0}>
         <div className="content-wrap" data-list role="presentation" onKeyDown={arrowList}>
+          {!data && (failed ? <ErrorLine>The tasks could not be read.</ErrorLine> : <Loading />)}
           {data && !shown.length && <Empty>No tasks here.</Empty>}
           {shown.map(([title, tasks]) => (
             <div key={title} className="task-group">

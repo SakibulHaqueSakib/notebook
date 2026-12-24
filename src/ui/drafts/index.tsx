@@ -1,6 +1,6 @@
 /** The user's own papers and reports: a list by status, and a page for each. */
 import type { Desk, DraftNote } from '../../shared/types';
-import { Button, DueLabel, List, plural, report, Screen, Tag, useApp, useData } from '../parts';
+import { Button, DueLabel, ErrorLine, List, Loading, plural, report, Screen, Tag, useApp, useData } from '../parts';
 import { DraftPageView } from './DraftPage';
 import './drafts.css';
 import { KINDS, STATUSES } from './words';
@@ -10,7 +10,7 @@ const kindLabel = (kind: DraftNote['kind']) => KINDS.find(([k]) => k === kind)![
 
 function DraftList() {
   const { desk, go } = useApp();
-  const { data } = useData(load);
+  const { data, failed } = useData(load);
   const add = () =>
     void desk.addDraft({ title: 'Untitled draft' }).then((result) => {
       if (report(result)) go({ screen: 'drafts', id: result.value.id });
@@ -28,6 +28,7 @@ function DraftList() {
         )
       }
     >
+      {!data && (failed ? <ErrorLine>The drafts could not be read.</ErrorLine> : <Loading />)}
       {data?.length === 0 && (
         <div className="empty-state">
           <h2 className="empty-title">No drafts yet</h2>

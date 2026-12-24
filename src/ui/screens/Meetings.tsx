@@ -7,7 +7,7 @@ const load = (desk: Desk) => desk.listMeetings();
 
 export function Meetings() {
   const { desk, go } = useApp();
-  const { data } = useData(load);
+  const { data, failed } = useData(load);
 
   const add = () =>
     void desk.addMeeting({ title: `Meeting ${shortDate(today())}` }).then((result) => {
@@ -26,6 +26,7 @@ export function Meetings() {
       onAdd={add}
       empty="No meetings yet."
       items={data}
+      failed={failed}
       meta={(m) => [shortDate(m.date), m.with.join(', ')].filter(Boolean).join(' · ')}
     >
       {(meeting) => (

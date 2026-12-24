@@ -7,7 +7,7 @@ const load = (desk: Desk) => desk.listThoughts();
 
 export function Thoughts() {
   const { desk, quickAdd } = useApp();
-  const { data } = useData(load);
+  const { data, failed } = useData(load);
   return (
     <NoteList
       screen="thoughts"
@@ -16,6 +16,7 @@ export function Thoughts() {
       onAdd={() => quickAdd('thought')}
       empty="No thoughts yet."
       items={data}
+      failed={failed}
       meta={(t) => shortDate(t.date)}
     >
       {(thought) => (

@@ -7,6 +7,8 @@ import {
   Dialog,
   Editor,
   Empty,
+  ErrorLine,
+  Loading,
   Field,
   List,
   moment,
@@ -42,7 +44,7 @@ const loadWork = (desk: Desk) => desk.listWork();
 export function DraftPageView({ id }: { id: NoteId }) {
   const { go, route } = useApp();
   const load = useCallback((d: Desk) => d.getDraft(id), [id]);
-  const { data: page } = useData(load);
+  const { data: page, failed } = useData(load);
   const work = useData(loadWork).data;
   const cols = usePane('draft:cols', { mode: 'ratio', defaultSize: 0.34, min: 250, otherMin: 360 });
   const leftSplit = usePane('draft:leftSplit', { mode: 'ratio', defaultSize: 0.48, min: 140, otherMin: 150 });
@@ -83,6 +85,7 @@ export function DraftPageView({ id }: { id: NoteId }) {
         </Button>
       }
     >
+      {page === undefined && (failed ? <ErrorLine>The draft could not be read.</ErrorLine> : <Loading />)}
       {page === null && (
         <div className="screen-scroll">
           <Empty>That draft is no longer there.</Empty>

@@ -1,7 +1,7 @@
 /** Notes as they were before a change or removal: find one, read it, put it back. */
 import { useCallback, useState } from 'react';
 import type { Desk, NoteId, NoteKind, OldVersion } from '../../shared/types';
-import { Button, Empty, ErrorLine, flushAll, moment, noteRoute, notify, report, Screen, Splitter, THIS_DEVICE, useApp, useData, usePane } from '../parts';
+import { Button, Empty, ErrorLine, Loading, flushAll, moment, noteRoute, notify, report, Screen, Splitter, THIS_DEVICE, useApp, useData, usePane } from '../parts';
 import { NoteText } from '../parts/NoteText';
 
 const KIND: Record<NoteKind, string> = {
@@ -113,6 +113,7 @@ export function History({ noteId }: { noteId: NoteId | null }) {
         </>
       }
     >
+      {!data && !failed && <Loading />}
       {failed && <ErrorLine>The older versions could not be read.</ErrorLine>}
       <input
         type="search"

@@ -2,7 +2,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { buildGraph, neighbours, searchNodes, tagId, visibleNodes, type Graph, type GraphNode } from '../../core/graph';
 import type { Desk, PaperStatus } from '../../shared/types';
-import { Button, Empty, ErrorLine, onPhone, plural, Screen, Segmented, StatusMark, useApp, useData } from '../parts';
+import { Button, Empty, ErrorLine, Loading, onPhone, plural, Screen, Segmented, StatusMark, useApp, useData } from '../parts';
 import { GraphCanvas } from './GraphCanvas';
 import './graph.css';
 
@@ -159,6 +159,7 @@ export function GraphScreen({ switcher }: { switcher: ReactNode }) {
 
   return (
     <Screen bare title="My papers" subtitle={papers > 0 && `${plural(papers, 'paper')} · ${plural(tags, 'tag')}`} actions={switcher}>
+      {!data && !failed && <Loading />}
       {failed && <ErrorLine>The papers could not be read.</ErrorLine>}
       {data && !papers && (
         <div className="screen-scroll">

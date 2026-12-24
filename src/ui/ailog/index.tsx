@@ -5,6 +5,7 @@ import {
   Button,
   Empty,
   ErrorLine,
+  Loading,
   flushAll,
   moment,
   noteRoute,
@@ -118,6 +119,7 @@ export default function AiLog() {
         )
       }
     >
+      {!data && !failed && <Loading />}
       {failed && <ErrorLine>The log could not be read.</ErrorLine>}
       <p className="ai-notice">Agents cannot delete. You can undo a change while the note is still as the agent left it.</p>
       <ul className="ai-list">

@@ -16,21 +16,28 @@ export function useData<T>(load: (desk: Desk) => Promise<T>): { data: T | undefi
     failed: false,
   });
   useEffect(() => {
-    let latest = 0;
     let alive = true;
-    const run = () => {
-      const mine = ++latest;
-      load(desk).then(
-        (data) => {
-          if (alive && mine === latest) setState({ load, data, failed: false });
-        },
-        () => {
-          if (alive && mine === latest) setState((s) => ({ load, data: s.data, failed: true }));
-        },
-      );
+    let reading = false;
+    let again = false;
+    const run = async () => {
+      if (reading) {
+        again = true;
+        return;
+      }
+      reading = true;
+      do {
+        again = false;
+        try {
+          const data = await load(desk);
+          if (alive) setState({ load, data, failed: false });
+        } catch {
+          if (alive) setState((s) => ({ load, data: s.load === load ? s.data : undefined, failed: true }));
+        }
+      } while (alive && again);
+      reading = false;
     };
-    run();
-    const stop = desk.subscribe(run);
+    void run();
+    const stop = desk.subscribe(() => void run());
     return () => {
       alive = false;
       stop();

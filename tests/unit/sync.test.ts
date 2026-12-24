@@ -166,6 +166,20 @@ test('slow storage reads leave a file thread available and report scan progress'
   expect(progress).toEqual([3, 5]);
 }, 15_000);
 
+test('sync shows a storage lookup while listing has no count', async () => {
+  await setup();
+  const remote = new FolderRemote(remoteRoot);
+  const list = remote.list.bind(remote);
+  let seen: string | undefined;
+  const sync = service({ target: target(), remote: () => remote });
+  remote.list = async () => {
+    seen = (await sync.getSyncState()).progress?.text;
+    return list();
+  };
+  expect((await sync.syncNow()).ok).toBe(true);
+  expect(seen).toBe('Looking at the storage…');
+});
+
 test('a save does not wait while remote publication hangs', async () => {
   await put(ctx, 'a.md', 'base');
   await setup();
@@ -186,7 +200,7 @@ test('a save does not wait while remote publication hangs', async () => {
     expect(performance.now() - at).toBeLessThan(2000); // Slow computers too: the other side answers only after this.
     const state = await sync.getSyncState();
     expect(state.status).toBe('syncing');
-    expect(state.progress?.text).toMatch(/^Syncing \d+ of \d+( files)?$/);
+    expect(state.progress?.text).toBe('Sending 1 of 1');
   } finally { unblock(); await running; }
   expect((await readBytes(ctx.root, 'a.md'))?.bytes.toString()).toBe('second edit');
   expect((await sync.syncNow()).ok).toBe(true);

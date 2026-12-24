@@ -4,6 +4,7 @@ import {
   Button,
   Icon,
   List,
+  Loading,
   longDate,
   noteRoute,
   notify,
@@ -210,6 +211,7 @@ export function Today() {
         </>
       }
     >
+      {!data && !failed && <Loading />}
       {failed && <p className="error-line">Could not read the desk.</p>}
       {!!data?.broken.length && (
         <details className="broken-line">
