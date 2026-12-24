@@ -173,7 +173,9 @@ Zotero links are built from checked ids, never taken from note text. IPC checks 
 Sign-in tokens use Electron safeStorage; if the system has no secure store, say so and do not save them.
 
 ## Release level
-Installers: AppImage and deb built and run here; Windows and macOS configured, built in CI, untested until run on those systems.
+Installers: Linux (AppImage and deb) and Windows (exe) for x64 and arm64. Windows x64 is tested in a Windows virtual machine.
+Build and test the installed ARM apps on GitHub's ARM runners. A release includes only the ARM installers whose jobs passed.
+Build and test macOS on GitHub's Mac runners.
 Third-party licence list, privacy page, user guide, changelog, versioning. Not in the first version: payments, accounts,
 teams, phone app, automatic updates (needs a public release address), code signing (needs certificates the owner must buy).
 
