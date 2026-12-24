@@ -12,10 +12,12 @@ import {
   Screen,
   SectionHead,
   shortDate,
+  Splitter,
   TaskRow,
   today,
   useApp,
   useData,
+  usePane,
   type Route,
 } from '../parts';
 
@@ -187,6 +189,7 @@ const paperRow = (paper: PaperCard) => (
 export function Today() {
   const { desk, go, quickAdd } = useApp();
   const { data, failed } = useData(load);
+  const cols = usePane('today:cols', { mode: 'ratio', defaultSize: 0.574, min: 300, otherMin: 240 });
   const overview = data?.overview;
 
   const checkZotero = () =>
@@ -240,7 +243,7 @@ export function Today() {
       {overview && !data.nothingYet && (
         <>
           <QuickTask />
-          <div className="today-grid">
+          <div className="today-grid" style={cols.varStyle('--today-split')}>
             <div className="today-col">
               <DoNow tasks={overview.doNow} undated={data.undated} />
               <Work
@@ -258,6 +261,8 @@ export function Today() {
                 sub={(item) => (item.status === 'next' ? 'Next' : 'Later')}
               />
             </div>
+
+            <Splitter pane={cols} orientation="vertical" label="Resize Today columns" />
 
             <div className="today-col today-col--side">
               <Section

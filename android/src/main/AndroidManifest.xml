@@ -12,13 +12,13 @@
       android:fullBackupContent="false"
       android:dataExtractionRules="@xml/no_cloud_backup"
       android:supportsRtl="false">
-    <!-- The page stays loaded when the phone turns, folds, changes theme or gets a keyboard. -->
+    <!-- The page stays loaded when the phone turns, folds, changes theme, overlays, font or gets a keyboard. -->
     <activity
         android:name=".MainActivity"
         android:exported="true"
         android:launchMode="singleTask"
         android:windowSoftInputMode="adjustResize"
-        android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection|colorMode">
+        android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|fontWeightAdjustment|locale|layoutDirection|colorMode|grammaticalGender|assetsPaths|mcc|mnc|touchscreen">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />

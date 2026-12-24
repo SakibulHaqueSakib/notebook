@@ -37,6 +37,9 @@ fieldset.choice-list { margin: 0 0 var(--space-5); padding: 0; }
 
 /* Older versions */
 .old-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: var(--space-5); align-items: start; margin-top: var(--space-3); }
+.old-grid:has(> .splitter) { grid-template-columns: clamp(220px, var(--old-split, 41.7%), calc(100% - 280px - 1px)) 1px minmax(0, 1fr); gap: 0; align-items: stretch; }
+.old-grid:has(> .splitter) > div { padding-right: var(--space-4); }
+.old-grid:has(> .splitter) > section { padding-left: var(--space-4); }
 .old-grid > * { min-width: 0; }
 .old-grid .link-choice[aria-current] { background: var(--bg-subtle); font-weight: var(--weight-semibold); }
 .old-grid > section { position: sticky; top: 0; }

@@ -1,13 +1,25 @@
 /** Fetch a PDF from the desk and show it. */
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Empty, useApp } from '../parts';
+import { Empty, onPhone, report, useApp } from '../parts';
 
 // pdf.js is large: loaded with the first PDF.
 const PdfView = lazy(async () => ({ default: (await import('./PdfView')).PdfView }));
 
 /** `version` changes when the file does; the old pages stay until the new ones are there. */
-export function Pdf({ id, kept, file, version }: { id: string; kept: string | null; file: string | null; version: string }) {
-  const { desk } = useApp();
+export function Pdf({
+  id,
+  kept,
+  file,
+  version,
+  standalone = false,
+}: {
+  id: string;
+  kept: string | null;
+  file: string | null;
+  version: string;
+  standalone?: boolean;
+}) {
+  const { desk, shell } = useApp();
   const name = `${id}:${kept ?? ''}:${file ?? ''}`;
   const [loaded, setLoaded] = useState<{ name: string; data: Uint8Array | null }>();
 
@@ -23,7 +35,13 @@ export function Pdf({ id, kept, file, version }: { id: string; kept: string | nu
   if (!loaded.data) return <Empty>This PDF could not be read.</Empty>;
   return (
     <Suspense fallback={<Empty>Opening…</Empty>}>
-      <PdfView key={name} data={loaded.data} name={name} />
+      <PdfView
+        key={name}
+        data={loaded.data}
+        name={name}
+        standalone={standalone}
+        onNewWindow={!standalone && !onPhone ? () => void shell.openDraftPdfWindow(id, kept, file).then(report) : undefined}
+      />
     </Suspense>
   );
 }

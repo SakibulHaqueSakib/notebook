@@ -194,7 +194,11 @@ public final class MainActivity extends Activity {
 
   @Override
   protected void onDestroy() {
-    if (web != null) web.destroy();
+    if (web != null) {
+      frame.removeView(web);
+      web.destroy();
+      web = null;
+    }
     super.onDestroy();
   }
 }

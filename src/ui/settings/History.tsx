@@ -1,7 +1,7 @@
 /** Notes as they were before a change or removal: find one, read it, put it back. */
 import { useCallback, useState } from 'react';
 import type { Desk, NoteId, NoteKind, OldVersion } from '../../shared/types';
-import { Button, Empty, ErrorLine, flushAll, moment, noteRoute, notify, report, Screen, THIS_DEVICE, useApp, useData } from '../parts';
+import { Button, Empty, ErrorLine, flushAll, moment, noteRoute, notify, report, Screen, Splitter, THIS_DEVICE, useApp, useData, usePane } from '../parts';
 import { NoteText } from '../parts/NoteText';
 
 const KIND: Record<NoteKind, string> = {
@@ -85,6 +85,7 @@ export function History({ noteId }: { noteId: NoteId | null }) {
   const [query, setQuery] = useState('');
   const [shown, setShown] = useState(100);
   const [open, setOpen] = useState<string | null>(null);
+  const cols = usePane('history:cols', { mode: 'ratio', defaultSize: 0.417, min: 220, otherMin: 280 });
   const words = wordsOf(query);
   // Which kept versions hold each word in their own text.
   const search = useCallback(async (d: Desk) => {
@@ -122,7 +123,7 @@ export function History({ noteId }: { noteId: NoteId | null }) {
         onChange={(e) => setQuery(e.target.value)}
       />
       {data && inside && !found.length && <Empty>{data.length ? 'Nothing matches.' : 'No older versions yet.'}</Empty>}
-      <div className="old-grid">
+      <div className="old-grid" style={cols.varStyle('--old-split')}>
         <div>
           <ul className="rows" aria-label="Versions">
             {found.slice(0, shown).map((group) => {
@@ -162,6 +163,7 @@ export function History({ noteId }: { noteId: NoteId | null }) {
           </ul>
           {found.length > shown && <Button onClick={() => setShown(shown + 100)}>Show more</Button>}
         </div>
+        <Splitter pane={cols} orientation="vertical" label="Resize older versions list and preview" />
         <section aria-label="Preview">{open && <Preview key={open} id={open} />}</section>
       </div>
     </Screen>

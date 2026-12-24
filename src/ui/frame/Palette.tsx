@@ -22,7 +22,15 @@ interface Item {
   run: () => void;
 }
 
-export function Palette({ onClose }: { onClose: () => void }) {
+export function Palette({
+  onClose,
+  sidebarFolded,
+  onToggleSidebar,
+}: {
+  onClose: () => void;
+  sidebarFolded?: boolean;
+  onToggleSidebar?: () => void;
+}) {
   const { desk, go, quickAdd } = useApp();
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
@@ -38,6 +46,7 @@ export function Palette({ onClose }: { onClose: () => void }) {
   });
   const commands = [
     command('plus', 'Quick add', `${MOD}N`, () => quickAdd()),
+    ...(!onPhone && onToggleSidebar ? [command('sidebar', sidebarFolded ? 'Expand sidebar' : 'Collapse sidebar', `${MOD}B`, onToggleSidebar)] : []),
     command('today', 'Go to Today', `${MOD}1`, () => go({ screen: 'today' })),
     command('tasks', 'Go to Tasks', `${MOD}2`, () => go({ screen: 'tasks' })),
     command('papers', 'Go to Papers', `${MOD}3`, () => go({ screen: 'papers' })),

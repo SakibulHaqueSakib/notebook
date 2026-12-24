@@ -789,6 +789,10 @@ export interface Shell {
   appVersion(): Promise<string>;
   /** Show the linked folder of a draft in the system's file manager. */
   openDraftFolder(draftId: NoteId): Promise<Result>;
+  /** Open a draft's PDF (or a kept version's PDF) in its own window. */
+  openDraftPdfWindow(draftId: NoteId, kept: string | null, file: string | null): Promise<Result>;
+  /** Put this window into or out of full screen. */
+  setFullScreen(full: boolean): Promise<void>;
 }
 
 // ---------- Drafts ----------
