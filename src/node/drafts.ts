@@ -21,7 +21,11 @@ const ok = <T>(value: T): Result<T> => ({ ok: true, value });
 const fail = (code: ProblemCode, message: string): Result<never> => ({ ok: false, problem: { code, message } });
 const gone = () => fail('notFound', 'That draft is no longer there.');
 const noFolder = () => fail('notFound', 'The folder of this draft is not on this computer.');
-const inside = (child: string, parent: string) => child === parent || child.startsWith(parent.endsWith(path.sep) ? parent : parent + path.sep);
+const normPath = (p: string) => process.platform === 'win32' ? p.toLowerCase() : p;
+const inside = (child: string, parent: string) => {
+  const a = normPath(child), b = normPath(parent);
+  return a === b || a.startsWith(b.endsWith(path.sep) ? b : b + path.sep);
+};
 const versionsPath = (id: NoteId) => {
   if (!/^[a-zA-Z0-9_-]+$/.test(id)) throw new Error('The id of this draft cannot be used as a folder name.');
   return 'Drafts/versions/' + id;

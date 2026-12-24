@@ -6,7 +6,7 @@
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { _electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import type { Desk, Shell } from '../../src/shared/types';
@@ -14,6 +14,10 @@ import { makeZoteroDatabase } from '../fixtures/zotero';
 
 const binary = process.env['NOTEBOOK_TEST_BINARY'] ?? '';
 const mac = process.platform === 'darwin';
+const win = process.platform === 'win32';
+const cliBinary = win && binary && existsSync(join(dirname(binary), 'resources', 'bin', 'notebook.exe'))
+  ? join(dirname(binary), 'resources', 'bin', 'notebook.exe')
+  : binary;
 const exec = promisify(execFile);
 
 test.skip(!binary, 'Needs a packaged app: set NOTEBOOK_TEST_BINARY.');
@@ -28,8 +32,12 @@ const env = () => {
     if (value !== undefined && !/^(XDG_|DBUS_|WAYLAND_|ELECTRON_|NOTEBOOK_)/.test(key)) own[key] = value;
   }
   own['HOME'] = home;
-  // Linux only: keep every folder, and the runtime socket, inside the throwaway HOME.
-  if (!mac) {
+  if (win) {
+    own['USERPROFILE'] = home;
+    own['APPDATA'] = join(home, 'appdata');
+    own['LOCALAPPDATA'] = join(home, 'localappdata');
+  } else if (!mac) {
+    // Linux only: keep every folder, and the runtime socket, inside the throwaway HOME.
     for (const key of ['CONFIG', 'DATA', 'CACHE', 'STATE']) own[`XDG_${key}_HOME`] = join(home, key.toLowerCase());
     own['ELECTRON_DISABLE_SANDBOX'] = '1';
   }
@@ -38,11 +46,11 @@ const env = () => {
 async function start(): Promise<void> {
   app = await _electron.launch({
     executablePath: binary,
-    args: [`--user-data-dir=${join(home, 'userData')}`, ...(mac ? [] : ['--ozone-platform=x11'])],
+    args: [`--user-data-dir=${join(home, 'userData')}`, ...(process.platform === 'linux' ? ['--ozone-platform=x11'] : [])],
     env: env(),
-    chromiumSandbox: mac,
+    chromiumSandbox: mac || win,
   });
-  // A Mac finds the home folder without HOME.
+  // A Mac and Windows find the home folder without HOME.
   await app.evaluate(({ app }, path) => app.setPath('home', path), home);
   page = await app.firstWindow();
 }
@@ -57,7 +65,7 @@ const deskFolder = async () => (await desk((d) => d.getSettings())).folder!;
 const tasks = async () => (await desk((d) => d.listTasks({}))).map((t) => t.text);
 const button = (name: string) => page.getByRole('button', { name, exact: true });
 const nav = (name: RegExp) => page.getByRole('navigation', { name: 'Screens' }).getByRole('button', { name }).click();
-const cli = async (...args: string[]) => (await exec(binary, args, { env: env(), timeout: 30_000 })).stdout;
+const cli = async (...args: string[]) => (await exec(cliBinary, args, { env: env(), timeout: 30_000 })).stdout;
 const shot = async (name: string) => {
   const to = process.env['SHOTS'];
   if (!to) return;
@@ -154,11 +162,13 @@ test('the command line and two processes at once', async () => {
   // The open window shows them without being told.
   await expect(page.getByRole('main')).toContainText('From the command line');
 
-  const server = spawn(binary, ['mcp'], { env: env(), stdio: ['pipe', 'ignore', 'inherit'] });
+  const server = spawn(cliBinary, ['mcp'], { env: env(), stdio: ['pipe', 'ignore', 'inherit'] });
   try {
     await new Promise((done) => setTimeout(done, 4000));
-    const all = execFileSync('ps', ['-axo', 'pid,ppid,lstart,command'], { encoding: 'utf8' });
-    console.log(all.split('\n').filter((line) => line.includes(binary) || line.includes('app.asar')).join('\n'));
+    if (!win) {
+      const all = execFileSync('ps', ['-axo', 'pid,ppid,lstart,command'], { encoding: 'utf8' });
+      console.log(all.split('\n').filter((line) => line.includes(binary) || line.includes('app.asar')).join('\n'));
+    }
     if (mac) {
       // The MCP server must not sit in the Dock, as a "Foreground" program does.
       const kind = execFileSync('lsappinfo', ['info', '-only', 'ApplicationType', String(server.pid)], { encoding: 'utf8' }).trim();
@@ -166,7 +176,9 @@ test('the command line and two processes at once', async () => {
       expect(kind).not.toContain('Foreground');
     }
   } finally {
-    server.kill();
+    server.stdin?.end();
+    if (win && server.pid) execFile('taskkill', ['/pid', String(server.pid), '/t', '/f'], { windowsHide: true }, () => undefined);
+    else server.kill();
   }
 });
 

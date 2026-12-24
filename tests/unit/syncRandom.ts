@@ -177,4 +177,4 @@ export const randomRounds = (start: number, alternative?: { remote: () => Remote
   await settle();
   await findable(ROUNDS);
   expect(Math.min(chosen.original, chosen.copy, chosen.both)).toBeGreaterThan(0);
-}, 120_000);
+}, process.platform === 'win32' ? 240_000 : 120_000);
