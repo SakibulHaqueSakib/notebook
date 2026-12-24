@@ -130,8 +130,10 @@ test('Open in Zotero handles loading, rapid focus, unseen papers, group copies a
   await page.evaluate(() => {
     for (let i = 0; i < 5; i++) window.dispatchEvent(new Event('focus'));
   });
+  const readings = () => app.evaluate(() => (globalThis as unknown as { readingCalls: () => number }).readingCalls());
+  await expect.poll(readings).toBe(1);
   await page.waitForTimeout(100);
-  expect(await app.evaluate(() => (globalThis as unknown as { readingCalls: () => number }).readingCalls())).toBe(1);
+  expect(await readings()).toBe(1);
 
   // 3. Release reading: group copy alias matches FIRST (ITEM1000) and unseen open paper tells user to press Check Zotero.
   await app.evaluate(() => (globalThis as unknown as { releaseReading: () => void }).releaseReading());

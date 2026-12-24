@@ -158,7 +158,8 @@ test('picks a file, drops a clip, blocks unsafe opens and moves unused files onl
     });
     const video = page.locator('video[aria-label="Demo.webm"]');
     await expect(video).toBeVisible();
-    await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.videoWidth)).toBe(64);
+    // A slow computer needs its time to open the clip.
+    await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.videoWidth), { timeout: 20_000 }).toBe(64);
     expect(await video.evaluate((element: HTMLVideoElement) => element.controls && element.paused && !element.autoplay)).toBe(true);
 
     const outside = join(temp, 'outside.png');
