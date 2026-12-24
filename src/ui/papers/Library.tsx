@@ -1,7 +1,8 @@
 /** The tree, and next to it the papers on your desk or in one collection. */
 import { useCallback, useState, type ReactNode } from 'react';
-import type { Desk, PaperCard, PaperRef, PaperStatus, Twin, ZoteroPaper, ZoteroRef } from '../../shared/types';
-import { Button, Empty, ErrorLine, Loading, onPhone, plural, Screen, Segmented, Splitter, Tag, TwinMark, useApp, useData, usePane } from '../parts';
+import type { Desk, NoteId, PaperCard, PaperRef, PaperStatus, Twin, ZoteroPaper, ZoteroRef } from '../../shared/types';
+import { Button, Empty, ErrorLine, Loading, MenuButton, onPhone, plural, report, Screen, Segmented, Splitter, STATUS_LABEL, Tag, TwinMark, useApp, useData, usePane } from '../parts';
+import { choices, myNotesDraft, useNewArea, useRowMenu } from '../screens/actions';
 import { CheckZotero, ImportButton, StatusPicker, ZoteroButton } from './bits';
 import { collectionId, Tree } from './Tree';
 
@@ -29,6 +30,9 @@ const loadLibrary = async (desk: Desk) => {
 interface Item extends Twin {
   key: string;
   ref: PaperRef;
+  /** Set when the paper has a file on the desk. */
+  id: NoteId | null;
+  zotero?: ZoteroRef;
   title: string;
   authors: string[];
   year: number | null;
@@ -47,6 +51,8 @@ const fromCard = (p: PaperCard): Item => ({
   key: p.id ?? p.title,
   twin: p.twin,
   ref: p.id ? { id: p.id } : { zotero: p.zoteroKeys[0]! },
+  id: p.id,
+  zotero: p.zoteroKeys[0],
   title: p.title,
   authors: p.authors,
   year: p.year,
@@ -65,6 +71,8 @@ const fromZotero = (z: ZoteroPaper, card: PaperCard | undefined): Item => ({
   key: `${z.ref.groupId ?? 0}/${z.ref.key}`,
   twin: card?.twin,
   ref: { zotero: z.ref },
+  id: card?.id ?? z.paperId ?? null,
+  zotero: card?.zoteroKeys[0] ?? z.ref,
   title: z.title,
   authors: z.authors,
   year: z.year,
@@ -87,9 +95,22 @@ interface Update {
 }
 
 function Row({ item, mine }: { item: Item; mine: boolean }) {
-  const { go } = useApp();
+  const { desk, shell, go } = useApp();
+  const { link, status } = item;
+  const { menu, dialog } = useRowMenu('paper', item, {
+    drafts: [myNotesDraft(item.zotero, item.id)],
+    extra: [
+      ...(link ? [{ label: 'Open in Zotero', run: () => void shell.openLink(link).then(report) }] : []),
+      ...choices<PaperStatus | 'none'>(
+        'Status',
+        [...(['planned', 'reading', 'read'] as const).map((s) => [s, STATUS_LABEL[s]] as const), ['none', 'No status']],
+        status ?? 'none',
+        (next) => void desk.updatePaper(item.ref, { status: next === 'none' ? null : next, expected: status ?? '' }).then(report),
+      ),
+    ],
+  });
   return (
-    <li className="paper-row">
+    <li className="paper-row has-menu" onContextMenu={menu.onContextMenu}>
       <div>
         <h2 className="paper-row-title">
           <button type="button" data-row onClick={() => go({ screen: 'papers', paper: item.ref })}>
@@ -119,7 +140,10 @@ function Row({ item, mine }: { item: Item; mine: boolean }) {
         <StatusPicker paperRef={item.ref} status={item.status} title={item.title} />
         {item.fromZotero && <ImportButton paperRef={item.ref} hasNotes={item.hasNotes} />}
         <ZoteroButton link={item.link} label={`Open ${item.title} in Zotero`} />
+        <MenuButton name={item.title} menu={menu} />
       </div>
+      {menu.menu}
+      {dialog}
     </li>
   );
 }
@@ -135,6 +159,7 @@ const FILTERS = [
 export function Library({ switcher }: { switcher?: ReactNode }) {
   const { desk, go } = useApp();
   const { data, failed } = useData(loadLibrary);
+  const area = useNewArea('paper');
   const treePane = usePane('papers:tree', { mode: 'px', defaultSize: 244, min: 160, max: 440, otherMin: 360 });
   const [view, setView] = useState(() => localStorage.getItem(VIEW) ?? '');
   const [toggled, setToggled] = useState(storedSet);
@@ -261,7 +286,7 @@ export function Library({ switcher }: { switcher?: ReactNode }) {
           </p>
           {/* Reachable by keyboard, so it can be scrolled. */}
           {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
-          <div className="papers-list-scroll" tabIndex={0}>
+          <div className="papers-list-scroll" tabIndex={0} onContextMenu={area.onContextMenu}>
             {!items && !failed && <Loading />}
             {failed && <ErrorLine>The papers could not be read.</ErrorLine>}
             {zotero?.problem && <ErrorLine>{zotero.problem.message}</ErrorLine>}
@@ -289,6 +314,7 @@ export function Library({ switcher }: { switcher?: ReactNode }) {
                       : 'No papers on your desk yet. Choose a collection, then set a status or import notes.'}
               </Empty>
             )}
+            {area.menu}
           </div>
         </div>
       </div>

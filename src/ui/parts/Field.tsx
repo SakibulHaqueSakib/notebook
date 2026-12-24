@@ -13,6 +13,7 @@ export function Field({ label, value, className, placeholder, ...spec }: DraftSp
         type="text"
         className={className}
         aria-label={label}
+        data-draft={spec.draftId}
         placeholder={placeholder}
         value={typed ?? draft.text}
         onFocus={() => setTyped(draft.text)}

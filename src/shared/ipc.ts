@@ -99,6 +99,8 @@ export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
   setTaskDue: z.tuple([lineRef, date.nullable()]),
   setTaskLinks: z.tuple([lineRef, taskLinks]),
   makeTask: z.tuple([lineRef]),
+  removeTask: z.tuple([lineRef]),
+  restoreTask: z.tuple([z.strictObject({ noteId: id, at: z.int().nonnegative(), cut: str, version: str })]),
 
   listWork: nothing,
   addWork: z.tuple([

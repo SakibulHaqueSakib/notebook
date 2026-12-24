@@ -64,13 +64,17 @@ test('link files and a note to a task, open them, and find a moved one', async (
     // On the row: a document, a launcher, and a thought found by search.
     await page.keyboard.press('ControlOrMeta+2');
     const row = page.getByRole('listitem').filter({ hasText: 'Fix the axis' });
+    const linkFile = async (task: typeof row) => {
+      await task.click({ button: 'right', position: { x: 60, y: 8 } });
+      await page.getByRole('menuitem', { name: 'Link a file…' }).click();
+    };
     for (const name of ['report.pdf', 'run.desktop']) {
       await pick(app, page, at('code/' + name));
-      await row.getByRole('button', { name: 'Link a file to Fix the axis' }).click();
+      await linkFile(row);
       await box.getByRole('button', { name: 'Choose a file…' }).press('Enter');
       await expect(row.getByRole('button', { name: 'Linked file ' + name })).toBeVisible();
     }
-    await row.getByRole('button', { name: 'Link a file to Fix the axis' }).click();
+    await linkFile(row);
     await box.getByRole('searchbox').fill('rain gauge');
     await box.getByRole('button', { name: /Rain gauge idea/ }).click();
     await expect(row.getByRole('button', { name: 'Linked note Rain gauge idea' })).toBeVisible();
@@ -119,7 +123,7 @@ test('link files and a note to a task, open them, and find a moved one', async (
     await row.getByRole('button', { name: 'Linked file plot.py:3' }).click();
     await page.screenshot({ path: 'test-results/links-dark.png' });
     await page.keyboard.press('Escape');
-    await row.getByRole('button', { name: 'Link a file to Fix the axis' }).click();
+    await linkFile(row);
     await box.getByRole('searchbox').fill('rain');
     await expect(box.getByRole('button', { name: /Rain gauge idea/ })).toBeVisible();
     await page.screenshot({ path: 'test-results/links-box-dark.png' });

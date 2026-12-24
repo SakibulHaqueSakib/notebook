@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Desk, Task, TaskSourceKind } from '../../shared/types';
 import { arrowList, Button, Empty, ErrorLine, Loading, Screen, Segmented, SOURCE_LABEL, TaskRow, today, useApp, useData } from '../parts';
+import { useNewArea } from './actions';
 
 const load = (desk: Desk) => desk.listTasks({ includeDone: true });
 
@@ -34,6 +35,7 @@ function groups(tasks: Task[]): [title: string, tasks: Task[]][] {
 export function Tasks() {
   const { quickAdd } = useApp();
   const { data, failed } = useData(load);
+  const area = useNewArea('task');
   const [filter, setFilter] = useState<Filter>('all');
   const [showDone, setShowDone] = useState(false);
   const mine = (data ?? []).filter((t) => filter === 'all' || t.source.kind === filter);
@@ -59,7 +61,7 @@ export function Tasks() {
         </label>
       </div>
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
-      <div className="screen-scroll" tabIndex={0}>
+      <div className="screen-scroll" tabIndex={0} onContextMenu={area.onContextMenu}>
         <div className="content-wrap" data-list role="presentation" onKeyDown={arrowList}>
           {!data && (failed ? <ErrorLine>The tasks could not be read.</ErrorLine> : <Loading />)}
           {data && !shown.length && <Empty>No tasks here.</Empty>}
@@ -81,6 +83,7 @@ export function Tasks() {
             </div>
           ))}
         </div>
+        {area.menu}
       </div>
     </Screen>
   );

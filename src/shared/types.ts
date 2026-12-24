@@ -148,6 +148,13 @@ export interface Task {
 
 /** A file on this computer (home written `~`, `/` between folders), or a note of the desk. */
 export type TaskLink = { file: string; line: number | null } | { note: NoteId };
+/** What brings a deleted task line back, while the note is as the deletion left it. */
+export interface RemovedTask {
+  noteId: NoteId;
+  at: number;
+  cut: string;
+  version: Version;
+}
 
 export interface TaskFilter {
   /** Omit for all sources. */
@@ -719,6 +726,9 @@ export interface Desk extends DraftDesk {
   setTaskLinks(ref: LineRef, links: TaskLink[]): Promise<Result<Task>>;
   /** "Make task" on a line of a meeting or thought: the line becomes `- [ ] text`. */
   makeTask(ref: LineRef): Promise<Result<Task>>;
+  /** Take out this one line. Not for agents. */
+  removeTask(ref: LineRef): Promise<Result<RemovedTask>>;
+  restoreTask(removed: RemovedTask): Promise<Result>;
 
   // Work
   listWork(): Promise<WorkItem[]>;

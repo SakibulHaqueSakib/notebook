@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { APP_NAME } from '../../shared/app';
 import type { Desk, SyncState } from '../../shared/types';
-import { ago, Button, Icon, MOD, onPhone, plural, report, useApp, useData, type IconName, type ScreenName } from '../parts';
+import { ago, Button, Icon, menuKeys, MOD, onPhone, plural, report, useApp, useData, useMenu, type IconName, type MenuItem, type ScreenName } from '../parts';
+import { NEW_LABEL, useNew } from '../screens/actions';
 
 const loadCounts = async (desk: Desk) => {
   const [overview, tasks, papers, sync] = await Promise.all([
@@ -33,6 +34,26 @@ function syncLabel({ status, conflicts, lastSyncAt, waiting, progress }: SyncSta
   return ['ok', lastSyncAt ? `Synced · ${ago(lastSyncAt)}` : 'Not synced yet'];
 }
 
+/** One screen in the bar. With `add` it has a + for a new one, and a menu on the right button. */
+function NavRow({ add, more = [], children }: { add?: keyof typeof NEW_LABEL; more?: MenuItem[]; children: ReactNode }) {
+  const make = useNew();
+  // Papers come from Zotero, on the computer.
+  const kind = add === 'paper' && onPhone ? undefined : add;
+  const items = kind ? [{ label: NEW_LABEL[kind], run: () => void make(kind) }, ...more] : [];
+  const menu = useMenu(kind ? NEW_LABEL[kind] : '', items);
+  return (
+    <div className={kind ? 'nav-row has-add' : 'nav-row'} onContextMenu={menu.onContextMenu}>
+      {children}
+      {kind && (
+        <button type="button" className="nav-add" aria-label={NEW_LABEL[kind]} title={NEW_LABEL[kind]} onClick={() => void make(kind)}>
+          <Icon name="plus" small />
+        </button>
+      )}
+      {menu.menu}
+    </div>
+  );
+}
+
 export function Rail({
   onSearch,
   folded = false,
@@ -52,6 +73,27 @@ export function Rail({
     setShown(route);
     setOpen(false);
   }
+  // The phone's sheet works as a menu does: arrows, Escape, and the focus back on More.
+  const rail = useRef<HTMLElement>(null);
+  const moreButton = useRef<HTMLButtonElement>(null);
+  const inSheet = () => [...rail.current!.querySelectorAll<HTMLElement>('button:not(.rail-scrim)')].filter((b) => b.checkVisibility());
+  const escaped = useRef(false);
+  useEffect(() => {
+    // More is hidden while the sheet is open: focus it once it is back.
+    if (!open && escaped.current) moreButton.current?.focus();
+    escaped.current = false;
+    if (!open) return;
+    inSheet()[0]?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (document.querySelector('[popover]:popover-open, dialog[open]')) return;
+      if (event.key === 'Escape') {
+        escaped.current = true;
+        setOpen(false);
+      } else menuKeys(event, inSheet());
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
 
   const item = (screen: ScreenName, icon: IconName, text: string, count?: number, dot?: string) => (
     <button
@@ -75,7 +117,7 @@ export function Rail({
   const classes = ['rail', open && 'is-open', !onPhone && folded && 'is-folded'].filter(Boolean).join(' ');
 
   return (
-    <aside className={classes} aria-label="Main menu">
+    <aside ref={rail} className={classes} aria-label="Main menu">
       {open && <button type="button" className="rail-scrim" data-back aria-label="Close menu" onClick={() => setOpen(false)} />}
       <div className="rail-brand">
         <span className="brand-mark">
@@ -110,17 +152,19 @@ export function Rail({
         </button>
       </div>
       <nav className="rail-nav" aria-label="Screens">
-        {item('today', 'today', 'Today', data?.today)}
-        {item('tasks', 'tasks', 'Tasks', data?.tasks)}
-        {item('papers', 'papers', 'Papers', data?.papers)}
-        {item('work', 'work', 'Work', data?.work)}
-        {item('drafts', 'drafts', 'Drafts')}
-        {item('meetings', 'meetings', 'Meetings')}
-        {item('thoughts', 'thoughts', 'Thoughts')}
-        {item('ailog', 'ailog', 'AI log', undefined, data?.aiChecks ? `${data.aiChecks} to check` : undefined)}
+        <NavRow>{item('today', 'today', 'Today', data?.today)}</NavRow>
+        <NavRow add="task">{item('tasks', 'tasks', 'Tasks', data?.tasks)}</NavRow>
+        <NavRow add="paper" more={[{ label: 'Check Zotero', run: () => void desk.checkZotero().then(report) }]}>
+          {item('papers', 'papers', 'Papers', data?.papers)}
+        </NavRow>
+        <NavRow add="work">{item('work', 'work', 'Work', data?.work)}</NavRow>
+        <NavRow add="draft">{item('drafts', 'drafts', 'Drafts')}</NavRow>
+        <NavRow add="meeting">{item('meetings', 'meetings', 'Meetings')}</NavRow>
+        <NavRow add="thought">{item('thoughts', 'thoughts', 'Thoughts')}</NavRow>
+        <NavRow>{item('ailog', 'ailog', 'AI log', undefined, data?.aiChecks ? `${data.aiChecks} to check` : undefined)}</NavRow>
       </nav>
       {onPhone && (
-        <button type="button" className="nav-item rail-more" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <button ref={moreButton} type="button" className="nav-item rail-more" aria-expanded={open} onClick={() => setOpen(!open)}>
           <Icon name="more" />
           More
         </button>

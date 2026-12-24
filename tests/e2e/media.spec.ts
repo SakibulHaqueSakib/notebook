@@ -15,7 +15,7 @@ async function openNote(page: Page, root: string) {
     await desk.addThought({ title: 'Attachment example', body: 'A reference' });
   }, root);
   await page.getByRole('navigation', { name: 'Screens' }).getByRole('button', { name: 'Thoughts' }).click();
-  await page.getByRole('button', { name: /Attachment example/ }).click();
+  await page.getByRole('button', { name: /^Attachment example/ }).click();
   await expect(page.getByRole('textbox', { name: 'Note text' })).toBeVisible();
 }
 

@@ -49,6 +49,7 @@ export function useData<T>(load: (desk: Desk) => Promise<T>): { data: T | undefi
 // ---------- The message at the bottom of the window ----------
 
 let message = '';
+let action: { label: string; run: () => void } | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
@@ -61,17 +62,22 @@ export const MAC = navigator.platform.startsWith('Mac');
 /** The shortcut key as written on this computer: "Ctrl+" or the Mac's command sign. */
 export const MOD = MAC ? '⌘' : 'Ctrl+';
 
-export function notify(text: string): void {
+export function notify(text: string, todo?: { label: string; run: () => void }): void {
   message = text;
+  action = todo ?? null;
   clearTimeout(timer);
-  timer = setTimeout(() => {
-    message = '';
-    emit();
-  }, 6000);
+  timer = setTimeout(dismiss, todo ? 10_000 : 6000);
+  emit();
+}
+
+export function dismiss(): void {
+  message = '';
+  action = null;
   emit();
 }
 
 export const useNotice = (): string => useSyncExternalStore(listen, () => message);
+export const useNoticeAction = () => useSyncExternalStore(listen, () => action);
 
 /** True if the change happened; otherwise the problem is shown. */
 export function report<T>(result: Result<T>): result is { ok: true; value: T } {

@@ -38,7 +38,7 @@ test.afterEach(async () => {
 });
 
 const goTo = async (screen: string) => {
-  await page.getByRole('navigation', { name: 'Screens' }).getByRole('button', { name: screen }).click();
+  await page.getByRole('navigation', { name: 'Screens' }).getByRole('button', { name: new RegExp(`^${screen}`) }).click();
   await expect(page.getByRole('heading', { level: 1, name: screen })).toBeVisible();
 };
 const tasks = () => desk((d) => d.listTasks({ includeDone: true }));
@@ -79,7 +79,7 @@ test('move work with arrow keys, the status menu and dragging', async () => {
   await desk((d) => d.addWork({ title: 'Rebuild the flow rig', status: 'now' }));
   await goTo('Work');
   const column = (name: string) => page.getByRole('region', { name, exact: true });
-  const card = (name: string) => column(name).getByRole('button', { name: 'Rebuild the flow rig' });
+  const card = (name: string) => column(name).getByRole('button', { name: 'Rebuild the flow rig', exact: true });
 
   await card('Now').focus();
   await page.keyboard.press('ArrowRight');
@@ -101,7 +101,7 @@ test('move work with arrow keys, the status menu and dragging', async () => {
 test('edit a meeting: typed words are saved, also when the window goes', async () => {
   await desk((d) => d.addMeeting({ title: 'Rig review', body: '## Notes\n\n' }));
   await goTo('Meetings');
-  await page.getByRole('button', { name: /Rig review/ }).click();
+  await page.getByRole('button', { name: /^Rig review/ }).click();
 
   await editor().click();
   await page.keyboard.press('ControlOrMeta+End');
@@ -140,22 +140,22 @@ test('dates on a meeting and a work item are saved; a note can be removed', asyn
   await expect(page.getByRole('button', { name: /^Date: 3 Feb 2030/ })).toBeVisible();
 
   await goTo('Work');
-  await page.getByRole('button', { name: 'Timed' }).click();
+  await page.getByRole('button', { name: 'Timed', exact: true }).click();
   await date().fill('2030-02-04');
   await expect.poll(async () => (await workNamed('Timed'))?.started).toBe('2030-02-04');
 
   await goTo('Meetings');
   await page.getByRole('button', { name: /^Dated/ }).click();
   await page.getByRole('button', { name: 'More', exact: true }).click();
-  await page.getByRole('button', { name: 'Remove meeting…' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Delete meeting…' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
   await expect.poll(() => meetingNamed('Dated')).toBeUndefined();
 });
 
 test('a change from elsewhere never drops typed words', async () => {
   await desk((d) => d.addMeeting({ title: 'Two places', body: 'Start.' }));
   await goTo('Meetings');
-  await page.getByRole('button', { name: /Two places/ }).click();
+  await page.getByRole('button', { name: /^Two places/ }).click();
   await editor().click();
   await page.keyboard.press('ControlOrMeta+End');
   await page.keyboard.type(' Mine.');
@@ -172,7 +172,7 @@ test('a change from elsewhere never drops typed words', async () => {
 test('Windows line endings stay as they were', async () => {
   await desk((d) => d.addMeeting({ title: 'From Windows', body: 'One\r\nTwo' }));
   await goTo('Meetings');
-  await page.getByRole('button', { name: /From Windows/ }).click();
+  await page.getByRole('button', { name: /^From Windows/ }).click();
   await editor().click();
   await page.keyboard.press('ControlOrMeta+End');
   await page.keyboard.press('Enter');
@@ -183,7 +183,7 @@ test('Windows line endings stay as they were', async () => {
 test('make a task from the current line', async () => {
   await desk((d) => d.addMeeting({ title: 'Line to task', body: 'Some talk.\nSend the drawings' }));
   await goTo('Meetings');
-  await page.getByRole('button', { name: /Line to task/ }).click();
+  await page.getByRole('button', { name: /^Line to task/ }).click();
   await editor().getByText('Send the drawings').click();
   await page.keyboard.press('ControlOrMeta+Shift+T');
   await expect.poll(() => taskNamed('Send the drawings')).toBeTruthy();
@@ -236,7 +236,7 @@ test('note text is shown safely', async () => {
     shell.openExternal = async (url) => void opened.push(url);
   });
   await goTo('Meetings');
-  await page.getByRole('button', { name: /Odd text/ }).click();
+  await page.getByRole('button', { name: /^Odd text/ }).click();
   await page.getByRole('button', { name: 'Read' }).click();
   const text = page.locator('.note-text');
   await expect(text.locator('img, script')).toHaveCount(0);
@@ -280,7 +280,7 @@ test('axe finds nothing on each screen, in both themes', async () => {
       await check(`${theme} ${screen}`);
     }
     await goTo('Work');
-    await page.getByRole('button', { name: 'Checked item' }).click();
+    await page.getByRole('button', { name: 'Checked item', exact: true }).click();
     await check(`${theme} work item`);
     await page.keyboard.press('ControlOrMeta+n');
     await check(`${theme} quick add`);

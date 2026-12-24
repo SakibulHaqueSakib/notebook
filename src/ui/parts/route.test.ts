@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Route } from './context';
-import { START, step } from './route';
+import { neighbour, START, step } from './route';
 
 const walk = (...to: Route[]) => to.reduce(step, [START]);
 
@@ -15,4 +15,11 @@ test('back leads to where the user came from, and in the end to Today', () => {
   // Another screen starts over; `id: undefined` is still the screen itself.
   expect(walk(tasks, work, { screen: 'meetings', id: undefined })).toEqual([START, { screen: 'meetings', id: undefined }]);
   expect(walk(tasks, work, START)).toEqual([START]);
+});
+
+test('a deleted note gives its place to the next one, or else the one before', () => {
+  expect(neighbour(['a', 'b', 'c'], 'b')).toBe('c');
+  expect(neighbour(['a', 'b', 'c'], 'c')).toBe('b');
+  expect(neighbour(['a'], 'a')).toBeUndefined();
+  expect(neighbour(['a'], 'gone')).toBeUndefined();
 });
