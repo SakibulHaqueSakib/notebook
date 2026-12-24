@@ -11,11 +11,10 @@ All notable changes to Notebook are listed here.
 - **From the PDF to its LaTeX**: `Ctrl`+click (`Cmd` on a Mac) a word in a draft’s PDF, and **Files** opens at the line that made it, with the word marked. Also **Show LaTeX** on selected text and on a right click, and from the PDF’s own window and full screen. Make an older PDF once more first.
 - **Change LaTeX files in the app**: **Edit** in **Files**, or double-click a line, then **Save** (`Ctrl+S`). A change made meanwhile in another program is never overwritten, and words you have not saved are kept.
 - **Open in my editor** hands a LaTeX file to your usual program.
-
-### Fixed
-
 - **LaTeX files** keep their UTF-8 marker and mixed line endings when edited. A file changed elsewhere or in a newly linked folder needs a fresh read before saving. Selected text is readable in dark mode.
 - **Draft PDFs** fit pages of different widths and follow words on rotated pages. If a rebuild replaces the page you clicked, Notebook asks you to try again.
+
+### Fixed
 
 - Words can be selected where they are on PDF pages that lie on their side.
 - Dark mode: the grey words on the search result under the mouse are easier to read.
