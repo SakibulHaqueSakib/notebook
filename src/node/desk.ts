@@ -53,7 +53,7 @@ const work = (n: ParsedNote): WorkItem => {
 const thought = (n: ParsedNote): Thought => ({ id: n.id, title: n.title, date: str(n, 'date'), body: n.body, version: n.version });
 const meeting = (n: ParsedNote): Meeting => ({ ...thought(n), with: arr(n, 'with') });
 const ai = (n: ParsedNote): AiLogEntry => ({ id: n.id, when: str(n, 'when'), done: str(n, 'done'), check: str(n, 'check'), project: str(n, 'project') });
-const name = (title: string) => title.replace(/[<>:"/\\|?*]/g, ' ').replace(/\s/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 150) || 'Untitled';
+const name = vaultImport.safeName;
 const fold = (value: string) => value.normalize('NFC').toLowerCase();
 /** Existing entry in the same folder matching `rel` regardless of capitals or Unicode form. */
 async function matchInFolder(root: string, rel: string): Promise<string | null> {
@@ -198,7 +198,7 @@ export function createDesk({ who, oneDrive, googleDrive }: { who: 'user' | 'agen
     let path = folder + '/' + name(title) + '.md';
     // A paper called "legend" would get the colour meanings' file as its highlights.
     if (await existsCaseInsensitive(ctx, path) || (folder === 'Papers' && (fold(name(title)) === 'legend' || await existsCaseInsensitive(ctx, highlightsPath(path)) || (await Promise.all(summaryKinds.map(of => existsCaseInsensitive(ctx, summaryPath(path, of))))).some(Boolean)))) path = folder + '/' + name(title) + ' ' + id.slice(0, 8) + '.md';
-    return write(ctx, path, createNote({ id, ...props }, body), null);
+    return write(ctx, path, createNote({ id, ...(name(title) !== title ? { title } : {}), ...props }, body), null);
   }
   async function patch(ctx: FileContext, n: ParsedNote, p: Properties, body?: BodyEdit, title?: string): Promise<Result<ParsedNote>> {
     if (body && !matches(ctx, n, body.version)) return changed();
@@ -214,21 +214,15 @@ export function createDesk({ who, oneDrive, googleDrive }: { who: 'user' | 'agen
       const clean = name(title);
       const wanted = n.path.slice(0, n.path.lastIndexOf('/') + 1) + clean + '.md';
       const base = fileTitle(n.path, n.id);
-      if (fold(wanted) === fold(n.path) || fold(clean) === fold(base)) {
-        // Only capitals or Unicode form differ: keep the file name so macOS/Windows and sync never clash.
-        const next = clean === base
+      // Only capitals or Unicode form differ: keep the file name so macOS/Windows and sync never clash.
+      if (fold(wanted) !== fold(n.path) && fold(clean) !== fold(base)) path = wanted;
+      if (current.kind !== 'paper') {
+        const next = title === fileTitle(path, n.id)
           ? (typeof current.properties['title'] === 'string' ? unsetProperty(current, 'title') : current.raw)
-          : setProperty(current, 'title', clean);
-        const parsed = parseNote(n.path, next, n.version);
+          : setProperty(current, 'title', title);
+        const parsed = parseNote(path, next, n.version);
         if (!parsed) return fail('invalid', 'Invalid note properties.');
         current = parsed;
-      } else {
-        if (current.kind !== 'paper' && typeof current.properties['title'] === 'string') {
-          const parsed = parseNote(n.path, unsetProperty(current, 'title'), n.version);
-          if (!parsed) return fail('invalid', 'Invalid note properties.');
-          current = parsed;
-        }
-        path = wanted;
       }
     }
     const raw = body ? setBody(current, body.text) : current.raw;

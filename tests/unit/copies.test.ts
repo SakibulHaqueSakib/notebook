@@ -253,3 +253,15 @@ test('a deliberate restore travels even when the overwritten version arrived thr
   expect(await bring(phone)).toEqual([1, 0]);
   expect((await readBytes(phone.root, 'Thoughts/idea.md'))?.bytes.toString()).toContain('first');
 });
+
+test('unsafe note titles retain the typed name and use portable file names', async () => {
+  await saveSettings({ folder: ctx.root });
+  const desk = createDesk({ who: 'user' });
+  for (const title of ['Con', 'Aux', 'Nul.txt', 'word\u0001word']) {
+    const created = await desk.addThought({ title, body: 'test' });
+    expect(created).toMatchObject({ ok: true, value: { title } });
+  }
+  const first = (await desk.listThoughts()).find(t => t.title === 'Con')!;
+  expect(await desk.updateThought(first.id, { title: 'Lpt1' })).toMatchObject({ ok: true, value: { title: 'Lpt1' } });
+  expect(await listFolder(ctx.root)).toEqual(expect.arrayContaining(['Thoughts/Lpt1_.md', 'Thoughts/Aux_.md', 'Thoughts/Nul_.txt.md', 'Thoughts/word word.md']));
+});
