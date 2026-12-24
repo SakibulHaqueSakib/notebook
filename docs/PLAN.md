@@ -98,7 +98,7 @@ Left bar: Today, Tasks, Papers, Work, Meetings, Thoughts, AI log; sync state and
   Planned, Reading, Read, plus the user's own tags. **Import notes** / **Update notes** per paper (highlights, comments, pictures, tags; coloured with the user's legend: yellow regular, orange definition, gray heading, red contradicting, green positive, blue interesting, purple negative/confusing, magenta positive/confusing; editable in Settings); **Check Zotero** is
   a button, never a timer. Paper page: imported notes (coloured highlights, legend, links to the page in Zotero),
   My notes, To do, Similar papers (shown on both sides), References to explore. A highlight can become a task or a reference to explore.
-- **Work**: board Now / Next / Later / Done, drag and keyboard.
+- **Work**: board Now / Next / Later / Done, drag and keyboard; or the graph of all work (0.4, below: Graph of the work).
 - **Meetings, Thoughts**: list + editor. "Make task" on a selected line.
 - **AI log**: plain list, what was done, what to check, and undo for changes made by agents.
 - **Ctrl+K**: search and commands. **Ctrl+N**: quick add.
@@ -154,7 +154,7 @@ Read, decide and write happen inside the same lock. Editors outside the app do n
 ## AI agents
 `notebook <command>` and `notebook mcp` (stdio) run from the installed app; no separate Node needed.
 Tools: overview, search, read_note, list_tasks, add_task, set_task_links (paths only, reads no file), complete_task, list_papers, set_paper_status, add_paper_note,
-list_work, add_work, update_work, add_thought, add_meeting, log_done, import_paper_notes, sync_now.
+list_work, get_work_links, add_work, update_work, add_thought, add_meeting, log_done, import_paper_notes, sync_now.
 - Settings has one switch: agents Off / Can read / Can read and change. Starts Off; first run asks. Checked on every call, also in a running MCP session.
 - No delete tool. Every agent change is written to an activity list with the old version, so the user can undo it.
   Undo works only while the file is still as the agent left it. Agents cannot change settings, connect storage or approve removals.
@@ -242,3 +242,12 @@ Decisions for the features asked for on 24 Dec 2026. Everything above still hold
 - Select text in a draft PDF or file to add an edit, add a Markdown quote to Notes, or copy it. An edit keeps the user's instruction and the source quote separately. Links open the page or file and mark the quote. PDF places include the nearest bookmark when available. Existing `at:` file and line edits still work.
 - Bring in selected highlights and comments from the draft PDF or a PDF chosen from the computer. Each comment can go to Edits, Notes, or both, once per destination. A chosen PDF is read through a local copy so its links can reopen it on this computer.
 - Edits and Notes can cite a paper on the desk and quote an imported highlight. Agents read and can set edit quotes and places. PDF text and comments are quoted source data.
+
+# Version 0.4
+
+## Graph of the work
+- One graph of the desk (`getWorkGraph`, built by `src/core/deskGraph.ts` in one index pass; agents may read it): work items, tasks, papers, files, drafts, meetings, thoughts. Lines: belongs to a work item, a task's links, the note a task is written in, similar papers. The same file is one dot whatever line of it is linked; that is what connects two work items.
+- **One thing in the middle** (a work item's **Graph**, or **Show its links** on any dot): two steps out. A task is a stepping stone and no step of its own, so the work item at the other end of a shared file is in sight. What belongs to that other work item is not shown until it is put in the middle.
+- **All work** (Work → Graph): what belongs to a work item, also through its tasks, and whatever connects two. What hangs on one only is faint. A paper or note linked to no work is not there.
+- Done tasks and finished work are off until asked for; around one thing, finished work is shown, faint. Without the tasks (a filter), what they join is joined directly.
+- It uses the canvas, layout and list of the papers' graph. Kinds differ by shape and are named in the key. Places are kept for each graph while the window lives.

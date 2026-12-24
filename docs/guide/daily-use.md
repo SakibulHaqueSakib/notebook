@@ -88,6 +88,16 @@ Switch to **Graph** in the top bar of **Papers** to see papers and tags as dots.
 
 Four columns: **Now**, **Next**, **Later**, and **Done**. Drag a card, use its status menu, or press `←` / `→` while focused on its title. Moving to **Now** sets **Started**; moving to **Done** sets **Finished**. Click a title to edit **About**, **Area**, dates, notes, and tasks. **Delete work…** (in **⋯**, or **More** on the item) removes the item and its tasks.
 
+### Graph of the work
+
+**Graph** on a work item (also in its **⋯** on the board) puts it in the middle. Around it are its tasks, papers, files, drafts and notes, and behind those what they are linked to: above all the other work items that use the same paper or file.
+
+- **Click** anything (on a phone, tap) to read its links at the side. Each link is a button. **Open** opens the thing itself; a second click on the dot does the same. A file opens by the same rules as a file linked to a task.
+- **Show its links** puts that thing in the middle, so you can go from a paper to the next work item. **Back** returns to where you were.
+- **Work → Graph** in the top bar shows all work items and what connects them. What hangs on one work item only is quieter; papers and notes that belong to no work are left out.
+- Show only **Tasks**, **Papers**, **Files**, **Drafts** or **Notes** beside the work items. **Done tasks** and **Finished work** are off at first.
+- Each kind has its own shape; the row under the graph names them. **As a list** has the same links for the keyboard and screen readers.
+
 ## Drafts
 
 ![Draft page](img/drafts.png)

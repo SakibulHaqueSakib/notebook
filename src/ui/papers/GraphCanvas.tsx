@@ -235,7 +235,7 @@ export function GraphCanvas(props: GraphCanvasProps) {
         const strong = isNamed(node);
         if (strong || names || picked) {
           const rank = node.id === main || node.id === centre ? 0 : picked ? 1 : strong ? 2 : 3;
-          labels.push({ text: short(node.label, strong || node.paper ? 32 : 24), x, y: y + r + TEXT, strong, alpha, rank, links, r, work: node.kind === 'work' });
+          labels.push({ text: short(node.label, strong || node.paper ? 32 : 24), x, y: y + r + TEXT + (node.kind === 'work' && node.id === (tapped ?? focused) ? 4 : 0), strong, alpha, rank, links, r, work: node.kind === 'work' });
         }
       }
 
