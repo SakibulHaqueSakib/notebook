@@ -19,9 +19,9 @@ Users are tired and busy: plain words, few choices, readable at a glance.
 4. **Never lose a user's words.** Before the app or an agent overwrites or removes a file, the old version goes
    to local history. The user can also explicitly move unused attachments to the system bin. Sync conflicts keep both versions. Nothing is ever deleted silently.
 5. **Zotero is read only**, always through a temporary copy of `zotero.sqlite` (+ `-wal`). Never connect to the original.
-   Zotero may be running: note size and time of both files before and after copying, copy again if either moved (3 tries), then `quick_check` the copy and
+   Zotero may be running: note size and time of both files before and after copying, copy again if either moved (3 tries), then for a full check run `quick_check` on the copy and
    check the tables and columns we use exist. Otherwise say so plainly and change nothing.
-6. **No telemetry.** The app uses the network for connected storage and user-requested Docling downloads.
+6. **No telemetry.** The app uses the network for connected storage and user-requested Docling downloads. Zotero’s running check stays on this computer at `127.0.0.1:23119/connector/ping`.
 7. `src/core` is pure TypeScript: no Electron, no `fs`, no Node imports. A later phone/web version reuses it.
 8. Dependencies must earn their place. Expected runtime ones: react, react-dom, yaml, markdown-it, dompurify,
    codemirror (Markdown editing), @modelcontextprotocol/sdk, zod, @azure/msal-node. Use `node:sqlite`, not a native module.
@@ -96,7 +96,11 @@ Left bar: Today, Tasks, Papers, Work, Meetings, Thoughts, AI log; sync state and
   only papers that have an imported note or a status. Choosing a collection shows its papers in a compact list,
   with "has notes" and the status. Every paper and collection has **Open in Zotero**. Status is one click:
   Planned, Reading, Read, plus the user's own tags. **Import notes** / **Update notes** per paper (highlights, comments, pictures, tags; coloured with the user's legend: yellow regular, orange definition, gray heading, red contradicting, green positive, blue interesting, purple negative/confusing, magenta positive/confusing; editable in Settings); **Check Zotero** is
-  a button, never a timer. Paper page: imported notes (coloured highlights, legend, links to the page in Zotero),
+  a button, never a timer. On computers, **All of Zotero** lists each paper once across libraries. In any list,
+  sort by **Recently opened in Zotero** or filter by **Open in Zotero**. These use a smaller read of a stable copy
+  (PDF times, parents and merge fields only, no `quick_check`), the matching profile’s saved tabs and a local
+  connector ping. Refresh on selection, Check Zotero and window focus while either control is active. No timer.
+  Paper page: imported notes (coloured highlights, legend, links to the page in Zotero),
   My notes, To do, Similar papers (shown on both sides), References to explore. A highlight can become a task or a reference to explore.
 - **Work**: board Now / Next / Later / Done, drag and keyboard.
 - **Meetings, Thoughts**: list + editor. "Make task" on a selected line.
@@ -153,7 +157,7 @@ Read, decide and write happen inside the same lock. Editors outside the app do n
 
 ## AI agents
 `notebook <command>` and `notebook mcp` (stdio) run from the installed app; no separate Node needed.
-Tools: overview, search, read_note, list_tasks, add_task, set_task_links (paths only, reads no file), complete_task, list_papers, set_paper_status, add_paper_note,
+Tools: overview, search, read_note, list_tasks, add_task, set_task_links (paths only, reads no file), complete_task, list_papers, get_zotero_reading, set_paper_status, add_paper_note,
 list_work, add_work, update_work, add_thought, add_meeting, log_done, import_paper_notes, sync_now.
 - Settings has one switch: agents Off / Can read / Can read and change. Starts Off; first run asks. Checked on every call, also in a running MCP session.
 - No delete tool. Every agent change is written to an activity list with the old version, so the user can undo it.

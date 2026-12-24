@@ -3,6 +3,7 @@ import type { KeyboardEvent } from 'react';
 import type { ZoteroCollection, ZoteroRef } from '../../shared/types';
 import { arrowList, Icon, report, useApp } from '../parts';
 
+export const ALL_ZOTERO = 'zotero';
 export const collectionId = (ref: ZoteroRef) => `${ref.groupId ?? 0}/${ref.key}`;
 
 interface Props {
@@ -85,6 +86,12 @@ export function Tree({ collections, chosen, toggled, toggle, choose, deskCount }
     // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <nav className="collection-tree" aria-label="Collections" data-list onKeyDown={arrowList}>
       <div>
+        <div className={chosen === ALL_ZOTERO ? 'tree-item-wrap is-active' : 'tree-item-wrap'}>
+          <button type="button" className="tree-btn" data-row aria-current={chosen === ALL_ZOTERO ? 'page' : undefined} onClick={() => choose(ALL_ZOTERO)}>
+            <Icon name="folder" small />
+            <span className="tree-name">All of Zotero</span>
+          </button>
+        </div>
         <div className="tree-section-label">On your desk</div>
         <div className={chosen ? 'tree-item-wrap' : 'tree-item-wrap is-active'}>
           <button type="button" className="tree-btn" data-row aria-current={chosen ? undefined : 'page'} onClick={() => choose('')}>

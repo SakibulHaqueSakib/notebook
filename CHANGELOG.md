@@ -6,6 +6,8 @@ All notable changes to Notebook are listed here.
 
 ### Added
 
+- **Papers** on computers has **All of Zotero** across libraries. Sort by **Recently opened in Zotero** or tick **Open in Zotero** in any list, including **My papers**. Agents with read access can use `get_zotero_reading`.
+
 ### Fixed
 
 - Dark mode: the grey words on the search result under the mouse are easier to read.
