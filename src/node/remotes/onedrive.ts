@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { open, readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { atomicWrite, hashBytes, stateDir, validateRelative } from '../files';
 import { ignoredPath } from '../../core/syncPlan';
-import { checkFileFolder } from './folder';
-import type { Remote, RemoteFile } from './folder';
+import { besideName, checkFileFolder } from './folder';
+import type { Beside, Remote, RemoteFile } from './folder';
 
 type Item = {
   id: string;
@@ -21,6 +21,9 @@ type Page = { value: Item[]; '@odata.nextLink'?: string; '@odata.deltaLink'?: st
 type Delta = { link: string; items: Item[] };
 const conflict = '?@microsoft.graph.conflictBehavior=fail';
 const segment = (name: string) => name.split('/').map(encodeURIComponent).join('/');
+/** One small request each: a slow line needs time for a file of pictures. */
+const LONG = 30 * 60_000;
+const CHUNK = 320 * 1024 * 16;
 const json = (value: unknown) => ({ headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value) });
 
 class GraphError extends Error {
@@ -55,7 +58,7 @@ export class OneDriveRemote implements Remote {
     if (!upload) headers.set('Authorization', 'Bearer ' + await this.token());
     for (let attempt = 0; ; attempt++) {
       let response: Response;
-      try { response = await fetch(url, { ...init, headers, signal: AbortSignal.timeout(120_000) }); }
+      try { response = await fetch(url, { signal: AbortSignal.timeout(120_000), ...init, headers }); }
       catch { throw Object.assign(new Error('OneDrive is offline.'), { code: 'ENETDOWN' }); }
       if ([429, 503].includes(response.status) && attempt < 3) {
         const retry = response.headers.get('Retry-After');
@@ -230,13 +233,73 @@ export class OneDriveRemote implements Remote {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ item: { '@microsoft.graph.conflictBehavior': 'fail' } }),
     })).json() as { uploadUrl: string };
-    const chunk = 320 * 1024 * 16;
-    for (let start = 0; start < bytes.length; start += chunk) {
-      const end = Math.min(start + chunk, bytes.length);
-      await this.request(session.uploadUrl, { method: 'PUT', headers: {
-        'Content-Length': String(end - start), 'Content-Range': 'bytes ' + start + '-' + (end - 1) + '/' + bytes.length,
-      }, body: new Uint8Array(bytes.subarray(start, end)) }, true);
+    await this.send(session.uploadUrl, bytes.length, async (start, end) => bytes.subarray(start, end));
+  }
+  /** Gives the finished item, as the last answer has it. */
+  private async send(uploadUrl: string, size: number, piece: (start: number, end: number) => Promise<Buffer>): Promise<Item | null> {
+    let item: Item | null = null;
+    for (let start = 0; start < size; start += CHUNK) {
+      const end = Math.min(start + CHUNK, size);
+      const answer = await this.request(uploadUrl, { method: 'PUT', headers: {
+        'Content-Length': String(end - start), 'Content-Range': 'bytes ' + start + '-' + (end - 1) + '/' + size,
+      }, body: new Uint8Array(await piece(start, end)) }, true);
+      if (end === size) item = await answer.json().catch(() => null) as Item | null;
+      else await answer.body?.cancel();
     }
+    return item;
+  }
+  /** Written with the calls that keep an item: a new version of it, whole or not at all. */
+  beside(): Beside | null {
+    if (!this.folder) return null;
+    const parts = this.folder.split('/'), name = besideName(parts.pop()!);
+    const around = new OneDriveRemote(parts.join('/'), '', this.token, this.graph, this.cacheDir);
+    const itemOf = (id: string) => '/me/drive/items/' + encodeURIComponent(id);
+    return {
+      folder: besideName(this.folder),
+      async stamps() {
+        const folder = await around.item(name);
+        if (!folder?.folder) return null;
+        const page = await (await around.request(itemOf(folder.id) + '/children')).json() as Page;
+        return new Map(page.value.flatMap(item => item.file && item.eTag ? [[item.name, item.eTag]] : []));
+      },
+      async fetch(file, to) {
+        const item = await around.item(name + '/' + file);
+        if (!item?.file) throw new Error('OneDrive file is missing: ' + file);
+        const url = item['@microsoft.graph.downloadUrl'], signal = AbortSignal.timeout(LONG);
+        const response = await (url ? around.request(url, { signal }, true) : around.request(itemOf(item.id) + '/content', { signal }));
+        await writeFile(to, Buffer.from(await response.arrayBuffer()));
+      },
+      async store(file, from) {
+        const { size } = await stat(from), there = await around.item(name + '/' + file);
+        const at = there ? itemOf(there.id) : around.path(name + '/' + file);
+        if (!there) await around.ensureFolder(name);
+        if (size <= 4 * 1024 * 1024) {
+          const sent = await around.request(at + '/content', { method: 'PUT', body: new Uint8Array(await readFile(from)) });
+          return (await sent.json() as Item).eTag ?? null;
+        }
+        const session = await (await around.request(at + '/createUploadSession', {
+          method: 'POST', ...json({ item: { '@microsoft.graph.conflictBehavior': 'replace' } }),
+        })).json() as { uploadUrl: string };
+        const handle = await open(from, 'r');
+        try {
+          const item = await around.send(session.uploadUrl, size, async (start, end) => {
+            const bytes = Buffer.alloc(end - start);
+            for (let done = 0; done < bytes.length;) {
+              const { bytesRead } = await handle.read(bytes, done, bytes.length - done, start + done);
+              if (!bytesRead) throw new Error('A file changed. Try again.');
+              done += bytesRead;
+            }
+            return bytes;
+          });
+          return item?.eTag ?? null;
+        } finally { await handle.close(); }
+      },
+      /** To OneDrive's own bin. */
+      async remove() {
+        const folder = await around.item(name);
+        if (folder?.folder) await around.request(itemOf(folder.id), { method: 'DELETE' });
+      },
+    };
   }
   async replace(rel: string, bytes: Buffer, expected: RemoteFile | null): Promise<boolean> {
     try {
