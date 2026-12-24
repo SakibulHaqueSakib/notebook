@@ -48,12 +48,14 @@ function Storage({ settings, sync }: { settings: WorkspaceSettings; sync: SyncSt
   const { storage } = settings;
   const { removals } = sync;
   const syncMode = settings.syncMode ?? 'automatic';
+  const cloudAvailable = !!(settings.oneDriveAvailable || settings.googleDriveAvailable);
+  const phoneSync = !onPhone || cloudAvailable || !!storage;
   const storageLabel = storage?.kind === 'folder' ? 'Synced folder' : storage?.kind === 'googledrive' ? 'Google Drive' : 'OneDrive';
   return (
     <Section
       icon="refresh"
-      title={onPhone ? 'Your desk on the computer' : 'Sync'}
-      about={onPhone ? 'This version cannot sync a phone yet. Carry changes over as one .zip file: save a copy here and bring it in there, or the other way round. A saved copy is also your backup.' : 'Your desk works offline. Sync copies changes to and from your storage.'}
+      title={phoneSync ? 'Sync' : 'Your desk on the computer'}
+      about={phoneSync ? 'Your desk works offline. Sync copies changes to and from your storage.' : 'This version cannot sync a phone yet. Carry changes over as one .zip file: save a copy here and bring it in there, or the other way round. A saved copy is also your backup.'}
     >
       {storage ? (
         <Row
@@ -69,7 +71,7 @@ function Storage({ settings, sync }: { settings: WorkspaceSettings; sync: SyncSt
             Sync now
           </Button>
         </Row>
-      ) : !onPhone && (
+      ) : phoneSync && (
         <div className="setting-row setting-row--stack">
           <div>
             <div className="setting-label">Storage</div>
@@ -77,6 +79,17 @@ function Storage({ settings, sync }: { settings: WorkspaceSettings; sync: SyncSt
           </div>
           <StoragePicker settings={settings} mode="connect" />
         </div>
+      )}
+      {storage?.kind === 'onedrive' && settings.oneDriveAvailable && (
+        <Row label="OneDrive account" help={settings.oneDriveAccount ?? 'Not signed in.'}>
+          {settings.oneDriveAccount ? (
+            <Button onClick={() => void desk.signOutOneDrive().then(report)}>Sign out</Button>
+          ) : (
+            <Button variant="primary" onClick={() => void desk.signInOneDrive().then(report)}>
+              Sign in to OneDrive
+            </Button>
+          )}
+        </Row>
       )}
       {storage && (
         <Row label="Check every file" help="Use this if a change in storage did not come through.">
@@ -103,9 +116,9 @@ function Storage({ settings, sync }: { settings: WorkspaceSettings; sync: SyncSt
           <Button onClick={() => go({ screen: 'settings', section: 'conflicts' })}>Review</Button>
         </Row>
       )}
-      {!onPhone && <Row
+      {phoneSync && <Row
         label="When to sync"
-        help={syncMode === 'manual' ? 'Changes wait until you press Sync.' : 'Syncs at start, after changes, and every 10 minutes.'}
+        help={syncMode === 'manual' ? 'Changes wait until you press Sync.' : onPhone ? 'Syncs when you open or leave the app, and shortly after changes.' : 'Syncs at start, after changes, and every 10 minutes.'}
       >
         <Segmented
           label="When to sync"
@@ -253,7 +266,16 @@ export default function Settings() {
             <VaultImport />
           </Section>}
           <Section title="About" icon="desk">
-            <Row label={APP_NAME} help={`Version ${data.version}. No tracking. ${onPhone ? 'It never uses the network.' : 'It uses the network only for storage you connect and extras you install.'}`} />
+            <Row
+              label={APP_NAME}
+              help={`Version ${data.version}. No tracking. ${
+                onPhone && !settings.oneDriveAvailable && !settings.googleDriveAvailable
+                  ? 'It never uses the network.'
+                  : onPhone
+                    ? 'It uses the network only for storage you connect.'
+                    : 'It uses the network only for storage you connect and extras you install.'
+              }`}
+            />
           </Section>
         </div>
       )}

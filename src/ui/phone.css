@@ -95,12 +95,18 @@ html.phone {
   .rail-more { display: none; }
 
   .phone-setup { height: 100%; overflow-y: auto; max-width: 620px; margin: 0 auto; padding: var(--space-6) var(--space-5); background: var(--bg-surface); }
+  .phone-setup-head { display: flex; align-items: center; gap: var(--space-2); }
+  .phone-setup-head .btn { width: auto; margin-top: 0; }
   .phone-setup .settings-heading { margin-top: var(--space-8); font-size: var(--text-xl); }
-  .phone-setup li { padding: var(--space-4) 0; border-top: 1px solid var(--border-subtle); }
+  .phone-setup .rows > li { padding: var(--space-4) 0; border-top: 1px solid var(--border-subtle); }
   .phone-setup .choice-title { margin: 0; }
   .phone-setup .choice-desc { margin: 4px 0 0; }
-  .phone-setup .btn { width: 100%; margin-top: var(--space-3); }
-  .phone-setup .empty-actions { display: block; }
+  .phone-setup .btn { width: 100%; margin-top: var(--space-3); justify-content: center; }
+  .phone-setup .phone-setup-head .btn { width: auto; margin-top: 0; }
+  .phone-setup .folder-list { flex-direction: column; }
+  .phone-setup .folder-list .btn { margin-top: 0; justify-content: flex-start; }
+  .phone-setup .empty-actions { display: flex; flex-direction: column; gap: var(--space-2); }
+  .phone-setup .empty-actions .btn { margin-top: 0; }
 
   /* For AI: the whole line ticks the box. */
   .ai-summary > label { min-height: var(--touch); margin: 0; }
@@ -249,10 +255,24 @@ html.phone {
     .work-slip-foot { margin: 0; padding: 0; border: 0; }
     .board-col { min-height: 0; }
 
-    /* AI log, settings */
+    /* AI log, settings, sync conflicts, removals */
     .ai-log-row { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
     .ai-notice { flex-direction: column; align-items: flex-start; }
     .setting-row { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
     .setting-actions { justify-content: flex-start; }
+    .conflict .settings-heading { overflow-wrap: anywhere; }
+    .conflict .diff-body { max-height: 260px; }
+    .conflict-actions { flex-direction: column; align-items: stretch; gap: var(--space-2); }
+    .conflict-actions .btn { width: 100%; justify-content: center; }
+    .conflict-box { overflow-wrap: anywhere; }
+    .conflict-box .problem-list { line-height: 1.5; max-height: 220px; overflow-wrap: anywhere; }
+    .conflict-box .btn { width: 100%; justify-content: center; margin-top: var(--space-3); }
+    .storage-picker .folder-list { flex-direction: column; }
+    .storage-picker .folder-list .btn { width: 100%; justify-content: flex-start; }
+    .storage-picker .empty-actions { flex-direction: column; align-items: stretch; }
+    .storage-picker .empty-actions .btn { width: 100%; justify-content: center; }
+    .storage-provider-head { align-items: center; }
+    .other-desk { align-items: stretch; }
+    .other-desk .btn { width: 100%; justify-content: center; }
   }
 }

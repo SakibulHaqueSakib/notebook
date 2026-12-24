@@ -1,19 +1,25 @@
 /** Choose where to sync: look first (counts), then confirm. Also used to fetch a desk on first run. */
 import { useEffect, useState } from 'react';
+import { MiB } from '../../shared/media';
 import type { Desk, StoragePreview, StorageTarget, WorkspaceSettings } from '../../shared/types';
-import { Button, ErrorLine, flushAll, plural, report, useApp, useData } from '../parts';
+import { Button, ErrorLine, flushAll, onPhone, plural, report, THIS_DEVICE, useApp, useData } from '../parts';
 import { friendlyName } from './words';
+
+const formatSize = (bytes: number) =>
+  bytes < MiB ? `${Math.max(1, Math.ceil(bytes / 1024))} KB` : `${(bytes / MiB).toFixed(1)} MB`;
 
 type ChooseTarget = (target: StorageTarget, label: string) => void;
 
 function OneDrivePanel({
   account,
+  desks,
   folders,
   path,
   open,
   choose,
 }: {
   account: string;
+  desks: string[] | null;
   folders: string[] | null;
   path: string;
   open: (next: string) => Promise<void>;
@@ -31,6 +37,20 @@ function OneDrivePanel({
           Sign out
         </button>
       </div>
+      {desks && desks.length > 0 && (
+        <>
+          <p className="section-meta storage-note">Desks found in OneDrive:</p>
+          <ul className="folder-list">
+            {desks.map((folder) => (
+              <li key={folder}>
+                <Button small variant="primary" icon="folder" onClick={() => choose({ kind: 'onedrive', path: folder }, `OneDrive · ${folder}`)}>
+                  {folder}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       {folders === null ? (
         <div className="empty-actions">
           <Button small onClick={() => void open('')}>
@@ -40,7 +60,7 @@ function OneDrivePanel({
       ) : (
         <>
           <p className="section-meta storage-note">
-            {path ? `In ${path}` : 'Top of OneDrive — open a folder to use it.'}
+            {path ? `In ${path}` : desks?.length ? 'Or browse folders:' : 'Top of OneDrive — open a folder to use it.'}
           </p>
           {folders.length === 0 ? (
             <p className="section-meta storage-note">No subfolders here.</p>
@@ -203,7 +223,7 @@ export function PickDesk({ onChoose }: { onChoose: (folder: string) => void }) {
 
 /** The storage holds a desk that is not this one: open that one here, into a folder of its own. */
 export function OtherDesk({ target, onDone }: { target: StorageTarget; onDone?: () => void }) {
-  const { desk } = useApp();
+  const { desk, shell } = useApp();
   const [lacking, setLacking] = useState<string[] | null>(null);
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
@@ -253,11 +273,27 @@ export function OtherDesk({ target, onDone }: { target: StorageTarget; onDone?: 
           ) : (
             <p>The other desk has every note and file of the one you have open.</p>
           )}
-          <p>The folder of the desk you have open is not touched. Where should the other one go?</p>
-          <Place disabled={busy} onChoose={(folder) => void open(folder)} />
-          <Button disabled={busy} onClick={() => setLacking(null)}>
-            Cancel
-          </Button>
+          {onPhone ? (
+            <>
+              <p>The desk you had open stays on this phone, untouched. Save a copy first if you want to keep its notes.</p>
+              <div className="empty-actions">
+                <Button variant="primary" disabled={busy} onClick={() => void shell.pickFolder().then((folder) => { if (folder) void open(folder); })}>
+                  Open that desk on this phone
+                </Button>
+                <Button disabled={busy} onClick={() => setLacking(null)}>
+                  Cancel
+                </Button>
+              </div>
+            </>
+          ) : (
+            <>
+              <p>The folder of the desk you have open is not touched. Where should the other one go?</p>
+              <Place disabled={busy} onChoose={(folder) => void open(folder)} />
+              <Button disabled={busy} onClick={() => setLacking(null)}>
+                Cancel
+              </Button>
+            </>
+          )}
         </>
       )}
       {busy && <p className="section-meta" role="status">This can take a minute.</p>}
@@ -308,9 +344,16 @@ export function StoragePicker({
   const [other, setOther] = useState<StorageTarget | null>(null);
   const [busy, setBusy] = useState(false);
   const [googleFolders, setGoogleFolders] = useState<{ id: string; name: string }[] | null>(null);
-  const [oneDrivePath, setOneDrivePath] = useState('');
-  const [oneDriveFolders, setOneDriveFolders] = useState<string[] | null>(null);
+  const [oneDriveBrowse, setOneDriveBrowse] = useState<{ account: string; path: string; folders: string[] | null; desks: string[] | null } | null>(null);
+  const [downloading, setDownloading] = useState(false);
   const { data: sync } = useData(loadSync);
+
+  const googleAccount = settings.googleDriveAccount ?? null;
+  const oneDriveAccount = settings.oneDriveAccount ?? null;
+  const activeOneDrive = oneDriveAccount && oneDriveBrowse?.account === oneDriveAccount ? oneDriveBrowse : null;
+  const oneDrivePath = activeOneDrive?.path ?? '';
+  const oneDriveFolders = activeOneDrive?.folders ?? null;
+  const oneDriveDesks = activeOneDrive?.desks ?? null;
 
   const look = async (target: StorageTarget, label: string) => {
     setProblem('');
@@ -331,28 +374,67 @@ export function StoragePicker({
     const result = await desk.listGoogleDriveFolders();
     if (report(result)) setGoogleFolders(result.value);
   };
-  const openOneDrive = async (next: string) => {
-    const result = await desk.listOneDriveFolders(next);
-    if (!report(result)) return;
-    setOneDrivePath(next);
-    setOneDriveFolders(result.value);
+  const openOneDrive = async (next: string, account = oneDriveAccount) => {
+    const [foldersResult, desksResult] = await Promise.all([
+      desk.listOneDriveFolders(next),
+      oneDriveDesks === null ? desk.findOneDriveDesks() : Promise.resolve(null),
+    ]);
+    if (!report(foldersResult)) return;
+    if (account) {
+      setOneDriveBrowse((prev) => ({
+        account,
+        path: next,
+        folders: foldersResult.value,
+        desks: desksResult?.ok ? desksResult.value : (prev?.account === account ? prev.desks : null),
+      }));
+    }
   };
-  /** `folder`: where the copy goes on this computer, for `open`. */
+  /** `folder`: where the copy goes on this device, for `open`. */
   const confirm = async (folder?: string) => {
     const { target } = found!;
     setProblem('');
     setBusy(true);
-    if (mode === 'open') await flushAll().catch(() => undefined);
-    const result = await (mode === 'open' ? desk.openSyncedDesk(target, folder!) : desk.connectStorage(target)).finally(() =>
-      setBusy(false),
-    );
+    if (mode === 'open') {
+      setDownloading(true);
+      await flushAll().catch(() => undefined);
+    }
+    const result = await (mode === 'open' ? desk.openSyncedDesk(target, folder!) : desk.connectStorage(target)).finally(() => {
+      setBusy(false);
+      setDownloading(false);
+    });
     if (!result.ok) return setProblem(result.problem.message);
     setFound(null);
     onDone?.();
   };
 
-  const googleAccount = settings.googleDriveAccount ?? null;
-  const oneDriveAccount = settings.oneDriveAccount ?? null;
+  useEffect(() => {
+    if (!oneDriveAccount || mode !== 'open' || oneDriveFolders !== null) return;
+    let alive = true;
+    void Promise.all([desk.listOneDriveFolders(''), desk.findOneDriveDesks()]).then(([foldersResult, desksResult]) => {
+      if (!alive) return;
+      if (foldersResult.ok) {
+        setOneDriveBrowse({
+          account: oneDriveAccount,
+          path: '',
+          folders: foldersResult.value,
+          desks: desksResult.ok ? desksResult.value : [],
+        });
+      }
+    });
+    return () => { alive = false; };
+  }, [desk, mode, oneDriveAccount, oneDriveFolders]);
+
+  const openSummary = (preview: StoragePreview) => {
+    if (preview.remoteIsNew) return 'There is no desk in this folder.';
+    const what = preview.notes !== undefined && preview.bytes !== undefined
+      ? `${plural(preview.notes, 'note')} (${plural(preview.download, 'file')}, ${formatSize(preview.bytes)})`
+      : preview.bytes !== undefined
+        ? `${plural(preview.download, 'file')} (${formatSize(preview.bytes)})`
+        : plural(preview.download, 'file');
+    return onPhone
+      ? `${what} to bring to ${THIS_DEVICE}.`
+      : `${what} to bring to ${THIS_DEVICE}. Where should your copy go? It is kept in step with the one above.`;
+  };
 
   return (
     <div className="storage-picker">
@@ -365,12 +447,8 @@ export function StoragePicker({
           </strong>
           {mode === 'open' ? (
             <>
-              <p>
-                {found.preview.remoteIsNew
-                  ? 'There is no desk in this folder.'
-                  : `${plural(found.preview.download, 'file')} to bring to this computer. Where should your copy go? It is kept in step with the one above.`}
-              </p>
-              {!found.preview.remoteIsNew && <Place disabled={busy} onChoose={(folder) => void confirm(folder)} />}
+              <p>{openSummary(found.preview)}</p>
+              {!found.preview.remoteIsNew && !onPhone && <Place disabled={busy} onChoose={(folder) => void confirm(folder)} />}
             </>
           ) : (
             <p>
@@ -379,22 +457,35 @@ export function StoragePicker({
             </p>
           )}
           <div className="empty-actions">
+            {mode === 'open' && onPhone && !found.preview.remoteIsNew && !downloading && (
+              <Button variant="primary" disabled={busy} onClick={() => void shell.pickFolder().then((folder) => { if (folder) void confirm(folder); })}>
+                Download
+              </Button>
+            )}
             {mode === 'connect' && (
               <Button variant="primary" disabled={busy} onClick={() => void confirm()}>
                 Connect
               </Button>
             )}
-            <Button disabled={busy} onClick={() => setFound(null)}>
-              Cancel
-            </Button>
+            {downloading ? (
+              <Button onClick={() => void desk.cancelDownload().then(report)}>
+                Cancel download
+              </Button>
+            ) : (
+              <Button disabled={busy} onClick={() => { setFound(null); setProblem(''); }}>
+                Cancel
+              </Button>
+            )}
           </div>
         </div>
       ) : (
         <>
           <div className="empty-actions">
-            <Button disabled={busy} icon="folder" onClick={() => void pick()}>
-              Choose a synced folder
-            </Button>
+            {!onPhone && (
+              <Button disabled={busy} icon="folder" onClick={() => void pick()}>
+                Choose a synced folder
+              </Button>
+            )}
             {settings.googleDriveAvailable && !googleAccount && (
               <Button
                 disabled={busy}
@@ -412,7 +503,7 @@ export function StoragePicker({
                 disabled={busy}
                 onClick={() =>
                   void desk.signInOneDrive().then(async (r) => {
-                    if (report(r)) await openOneDrive('');
+                    if (report(r)) await openOneDrive('', r.value);
                   })
                 }
               >
@@ -426,6 +517,7 @@ export function StoragePicker({
           {settings.oneDriveAvailable && oneDriveAccount && (
             <OneDrivePanel
               account={oneDriveAccount}
+              desks={oneDriveDesks}
               folders={oneDriveFolders}
               path={oneDrivePath}
               open={openOneDrive}
@@ -435,10 +527,20 @@ export function StoragePicker({
         </>
       )}
       {busy && (
-        <p className="section-meta storage-status" role="status">
-          {sync?.status === 'syncing' ? sync.progress?.text ?? 'Syncing…' : 'Working…'}
-          {mode === 'connect' && found && ' You can keep working while this runs.'}
-        </p>
+        <div className="storage-progress" role="status">
+          <p className="section-meta storage-status">
+            {sync?.status === 'syncing' ? sync.progress?.text ?? 'Syncing…' : 'Working…'}
+            {mode === 'connect' && found && ' You can keep working while this runs.'}
+          </p>
+          {downloading && sync?.status === 'syncing' && sync.progress && sync.progress.total > 0 && (
+            <progress
+              className="sync-progress"
+              value={sync.progress.completed}
+              max={sync.progress.total}
+              aria-label="Download progress"
+            />
+          )}
+        </div>
       )}
     </div>
   );

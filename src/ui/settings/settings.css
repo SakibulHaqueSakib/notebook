@@ -6,6 +6,8 @@
 .storage-provider-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
 .storage-provider-title { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); font-size: var(--text-sm); }
 .storage-note, .storage-status { margin: 0; }
+.storage-progress { display: flex; flex-direction: column; gap: var(--space-2); }
+.sync-progress { display: block; width: 100%; height: 8px; accent-color: var(--accent); }
 .storage-picker .import-preview { margin: 0; font-size: var(--text-sm); }
 .storage-picker .import-preview p { margin: var(--space-1) 0 var(--space-3); }
 .storage-picker .import-preview > .btn + .btn { margin-left: var(--space-2); }

@@ -7,6 +7,7 @@ import {
   Dialog,
   discardDraft,
   Icon,
+  onPhone,
   plural,
   report,
   THIS_DEVICE,
@@ -102,7 +103,7 @@ export function Banners() {
         </Banner>
       )}
       {showStuck && <Stuck drafts={stuck} onClose={() => setShowStuck(false)} />}
-      {sync?.status === 'offline' && (
+      {!onPhone && sync?.status === 'offline' && (
         <Banner
           look="offline"
           action={
