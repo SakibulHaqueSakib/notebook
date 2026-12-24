@@ -19,12 +19,12 @@ async function placeOf(page: Page, word: string) {
   const find = (scroll: boolean) => page.evaluate(([word, scroll]) => {
     for (const span of document.querySelectorAll('.textLayer span')) {
       const text = span.firstChild;
-      const at = text instanceof Text ? text.data.indexOf(word as string) : -1;
+      const at = text instanceof Text ? text.data.indexOf(word) : -1;
       if (at < 0) continue;
       if (scroll) span.scrollIntoView({ block: 'center' });
       const range = new Range();
       range.setStart(text!, at);
-      range.setEnd(text!, at + (word as string).length);
+      range.setEnd(text!, at + word.length);
       const box = range.getBoundingClientRect();
       return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
     }
