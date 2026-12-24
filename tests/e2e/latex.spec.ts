@@ -310,6 +310,22 @@ test('change a file in the app: nothing typed is lost, and nothing of another pr
       await page.evaluate((t) => window.desk!.updateSettings({ theme: t }), theme);
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       await page.waitForTimeout(300);
+      await editor.press('ControlOrMeta+a');
+      // axe misses the selection: CodeMirror draws it on a layer under the text.
+      const selection = page.locator('.draft-file-text .cm-selectionBackground').first();
+      await expect(selection).toBeVisible();
+      expect(await selection.evaluate(el => {
+        const pen = document.createElement('canvas').getContext('2d')!;
+        const light = (colour: string) => {
+          pen.fillStyle = colour;
+          pen.fillRect(0, 0, 1, 1);
+          const values = Array.from(pen.getImageData(0, 0, 1, 1).data.slice(0, 3), c => c / 255);
+          return values.reduce((sum, c, i) => sum + (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4) * [0.2126, 0.7152, 0.0722][i]!, 0);
+        };
+        const background = light(getComputedStyle(el).backgroundColor);
+        const ink = light(getComputedStyle(document.querySelector('.draft-file-text .cm-content')!).color);
+        return (Math.max(background, ink) + 0.05) / (Math.min(background, ink) + 0.05);
+      }), theme).toBeGreaterThanOrEqual(4.5);
       await page.screenshot({ path: `/tmp/notebook-latex-edit-${theme}.png` });
       expect(await page.evaluate(async () => {
         const { axe } = window as unknown as { axe: typeof import('axe-core') };
@@ -318,10 +334,10 @@ test('change a file in the app: nothing typed is lost, and nothing of another pr
       }), theme).toEqual([]);
     }
     await editor.focus();
+    await page.keyboard.press('ControlOrMeta+Home');
     await page.keyboard.press('ControlOrMeta+s');
     await expect(state).toHaveText('Saved');
-    const savedChapter = 'Really. ' + theirs;
-    expect(readFileSync(file, 'utf8')).toBe(savedChapter);
+    expect(readFileSync(file, 'utf8')).toBe('Really. ' + theirs);
     await expect(page.getByRole('button', { name: 'Make PDF' })).toBeEnabled();
     await page.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(shown(page)).toContainText('Really. The probe marker1x');
@@ -335,7 +351,7 @@ test('change a file in the app: nothing typed is lost, and nothing of another pr
     await expect(editor).toContainText('Oops');
     await page.getByRole('button', { name: 'Yes, drop my words' }).click();
     await expect(shown(page)).toContainText('Really.');
-    expect(readFileSync(file, 'utf8')).toBe(savedChapter);
+    expect(readFileSync(file, 'utf8')).toBe('Really. ' + theirs);
 
     // The system's own program gets the LaTeX file, and no other kind.
     await app.evaluate(({ shell }) => { shell.openPath = async (path) => { (globalThis as { opened?: string }).opened = path; return ''; }; });
@@ -415,6 +431,30 @@ test('change a file in the app: nothing typed is lost, and nothing of another pr
     await main.press('ControlOrMeta+s');
     expect(readFileSync(join(other, 'main.tex'), 'utf8')).toBe(saved);
     expect(readFileSync(source, 'utf8')).toBe(saved);
+
+    // Another draft in the same desk with its own main.tex.
+    await pick(app, page, other);
+    await page.evaluate(async path => {
+      const added = await window.desk!.addDraft({ title: 'Second study' });
+      if (added.ok) await window.desk!.linkDraftFolder(added.value.id, path);
+    }, other);
+    await page.getByRole('button', { name: 'All drafts' }).click();
+    await page.getByRole('button', { name: /^Second study/ }).click();
+    await tab(page, 'Files').click();
+    await expect(page.locator('.draft-lines')).toBeVisible();
+    await page.locator('.draft-lines').press('Enter');
+    await expect(main).toBeFocused();
+    await expect(main).not.toContainText('Unsaved');
+    await page.keyboard.press('ControlOrMeta+Home');
+    await page.keyboard.type('Second');
+    await page.keyboard.press('ControlOrMeta+s');
+    await expect(state).toHaveText('Saved');
+    expect(readFileSync(source, 'utf8')).toBe(saved);
+    expect(readFileSync(join(other, 'main.tex'), 'utf8')).toBe(saved.replace('AB', 'SecondAB'));
+    await page.getByRole('button', { name: 'All drafts' }).click();
+    await page.getByRole('button', { name: /^Probe paper/ }).click();
+    await tab(page, 'Files').click();
+    await expect(main).toContainText('ABUnsaved');
   } finally {
     await end();
   }

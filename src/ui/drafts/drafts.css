@@ -531,6 +531,10 @@ li:last-child > .draft-row {
   border-right: 1px solid var(--border-subtle);
   color: var(--text-muted);
 }
+.draft-file-text .cm-editor .cm-selectionBackground,
+.draft-file-text .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground {
+  background: color-mix(in srgb, var(--focus-ring) 32%, var(--bg-surface));
+}
 .draft-file-text .cm-activeLine,
 .draft-file-text .cm-activeLineGutter {
   background: var(--accent-soft);
