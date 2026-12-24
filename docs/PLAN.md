@@ -98,7 +98,9 @@ Left bar: Today, Tasks, Papers, Work, Meetings, Thoughts, AI log; sync state and
   Planned, Reading, Read, plus the user's own tags. **Import notes** / **Update notes** per paper (highlights, comments, pictures, tags; coloured with the user's legend: yellow regular, orange definition, gray heading, red contradicting, green positive, blue interesting, purple negative/confusing, magenta positive/confusing; editable in Settings); **Check Zotero** is
   a button, never a timer. Paper page: imported notes (coloured highlights, legend, links to the page in Zotero),
   My notes, To do, Similar papers (shown on both sides), References to explore. A highlight can become a task or a reference to explore.
-- **Work**: board Now / Next / Later / Done, drag and keyboard.
+- **Work**: board Now / Next / Later / Done, drag and keyboard. An item's page lists what belongs to it (0.4): **Add…** and
+  **Remove from this work**; tasks, papers, drafts, meetings and thoughts also have **Add to work…** in their menu. What belongs shows the work's title
+  as a chip that opens it. Its task counts include tasks from elsewhere.
 - **Meetings, Thoughts**: list + editor. "Make task" on a selected line.
 - **AI log**: plain list, what was done, what to check, and undo for changes made by agents.
 - **Ctrl+K**: search and commands. **Ctrl+N**: quick add.
@@ -154,7 +156,7 @@ Read, decide and write happen inside the same lock. Editors outside the app do n
 ## AI agents
 `notebook <command>` and `notebook mcp` (stdio) run from the installed app; no separate Node needed.
 Tools: overview, search, read_note, list_tasks, add_task, set_task_links (paths only, reads no file), complete_task, list_papers, set_paper_status, add_paper_note,
-list_work, add_work, update_work, add_thought, add_meeting, log_done, import_paper_notes, sync_now.
+list_work, add_work, update_work, link_to_work, add_thought, add_meeting, log_done, import_paper_notes, sync_now.
 - Settings has one switch: agents Off / Can read / Can read and change. Starts Off; first run asks. Checked on every call, also in a running MCP session.
 - No delete tool. Every agent change is written to an activity list with the old version, so the user can undo it.
   Undo works only while the file is still as the agent left it. Agents cannot change settings, connect storage or approve removals.

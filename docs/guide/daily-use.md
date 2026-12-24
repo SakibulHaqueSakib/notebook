@@ -88,6 +88,16 @@ Switch to **Graph** in the top bar of **Papers** to see papers and tags as dots.
 
 Four columns: **Now**, **Next**, **Later**, and **Done**. Drag a card, use its status menu, or press `←` / `→` while focused on its title. Moving to **Now** sets **Started**; moving to **Done** sets **Finished**. Click a title to edit **About**, **Area**, dates, notes, and tasks. **Delete work…** (in **⋯**, or **More** on the item) removes the item and its tasks.
 
+### What belongs to a work item
+
+A work item can gather things that live elsewhere: tasks, papers, drafts, meetings, thoughts, other work items and files of your computer. Nothing moves, and taking something out never deletes it.
+
+- On the work item, **Belongs to this work → Add…** finds open tasks and notes as you type, or **Choose a file…**. The box stays open, so you can add several. Press **Done** when you have them all.
+- Or start from the thing itself: **Add to work…** in the **⋯** menu (or **More** on its page) of a task, paper, draft, meeting or thought. Tick the work items it belongs to, or type a new one.
+- What belongs shows a small label with the work’s title wherever it is listed. Press it to open the work item. On a task it is the task’s link to that work, with **Open** and **Remove link**.
+- To take something out, press it under **Belongs to this work** (a task: **⋯**) and choose **Remove from this work**, or untick the work under **Add to work…**. A note you have deleted shows as **Not on this desk** and can be removed the same way.
+- The task count of a work item includes the tasks from elsewhere that belong to it.
+
 ## Drafts
 
 ![Draft page](img/drafts.png)

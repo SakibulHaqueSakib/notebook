@@ -6,6 +6,7 @@ All notable changes to Notebook are listed here.
 
 ### Added
 
+- **What belongs to a work item**: put tasks, papers, drafts, meetings, thoughts, other work items and files into it, with **Add…** on its page or **Add to work…** in their menus. They show the work’s title as a label, and its task counts include them. AI agents can do the same with `link_to_work`.
 ### Fixed
 
 - Dark mode: the grey words on the search result under the mouse are easier to read.
