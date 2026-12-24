@@ -131,6 +131,8 @@ test('the whole of a file is saved over the version that was read, and nothing e
   // An empty old text is for an empty file only.
   const { version } = value(await user.readDraftFile(id, 'whole.tex', null));
   expect(await user.editDraftFile(id, { file: 'whole.tex', oldText: '', newText: 'x', version })).toMatchObject({ ok: false });
+  expect(await save('é'.repeat(524_289))).toMatchObject({ ok: false });
+  expect(await read('whole.tex')).toBe('Same.\r\nSame.\n');
   value(await save(''));
   expect(await read('whole.tex')).toBe('');
   // The user's own change is not something an agent did.
@@ -142,6 +144,25 @@ test('the whole of a file is saved over the version that was read, and nothing e
   expect(value(await user.readDraftFile(id, 'plot.py', null)).fixed).toContain('Only LaTeX');
   expect(value(await user.readDraftFile(id, 'main.tex', null)).fixed).toBeUndefined();
   for (const file of ['whole.tex', 'plot.py']) await fs.rm(path.join(paper, file));
+});
+
+test('a save belongs to the linked folder, even if the new file has identical bytes', async () => {
+  const draft = value(await user.addDraft({ title: 'Another paper' })).id;
+  const other = path.join(dir, 'Another folder');
+  await fs.mkdir(other);
+  await fs.writeFile(path.join(other, 'main.tex'), MAIN);
+  value(await user.linkDraftFolder(draft, paper));
+  const first = value(await user.readDraftFile(draft, 'main.tex', null));
+  value(await user.linkDraftFolder(draft, other));
+  const save = () => user.editDraftFile(draft, { file: first.file, version: first.version, oldText: first.text, newText: 'Elsewhere' });
+  expect(await save()).toMatchObject({ ok: false, problem: { code: 'changed' } });
+  expect(await fs.readFile(path.join(other, 'main.tex'), 'utf8')).toBe(MAIN);
+  value(await user.linkDraftFolder(draft, paper));
+  const moved = path.join(dir, 'Moved');
+  await fs.rename(paper, moved);
+  try {
+    expect(await save()).toMatchObject({ ok: false });
+  } finally { await fs.rename(moved, paper); }
 });
 
 test('a chosen PDF and its captured sources can be reopened with the real desk', async () => {
@@ -272,7 +293,10 @@ describe.skipIf(!latex)('with a real latexmk', () => {
     expect((await user.getDraft(id))!.pdf).toMatchObject({ made: true });
 
     await write('chapters/intro.tex', 'One.\n\\nosuchthing\n');
-    const build = value(await agent.makeDraftPdf(id));
+    const boxed = !!await sandbox();
+    const attempt = await agent.makeDraftPdf(id);
+    if (!boxed) expect(attempt).toMatchObject({ ok: false, problem: { code: 'notAllowed' } });
+    const build = value(boxed ? attempt : await user.makeDraftPdf(id));
     expect(build.ok).toBe(false);
     expect(build.problems).toContainEqual({ file: 'chapters/intro.tex', line: 2, message: 'Undefined control sequence.' });
     expect((await user.getDraft(id))!.build).toEqual(build);

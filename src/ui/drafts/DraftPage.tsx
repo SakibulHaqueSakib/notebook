@@ -505,7 +505,7 @@ function Right({ page, view, setView, onEdit, onNotes }: { page: DraftPage; view
             <Empty>{kept ? 'This version has no PDF.' : page.found ? 'No PDF yet. Press Make PDF.' : 'No PDF yet. Choose a LaTeX folder above, then press Make PDF.'}</Empty>
           ))}
         {view.tab === 'files' && (
-          <Files page={page} kept={view.kept} place={filePlace} quote={view.quote} word={view.word} onOpen={(place) => setView({ ...view, place, quote: undefined, word: undefined })} onLatex={toLatex} onEdit={onEdit} onNotes={onNotes} />
+          <Files key={JSON.stringify([id, page.folder, view.kept])} page={page} kept={view.kept} place={filePlace} quote={view.quote} word={view.word} onOpen={(place) => setView({ ...view, place, quote: undefined, word: undefined })} onLatex={toLatex} onEdit={onEdit} onNotes={onNotes} />
         )}
         {view.tab === 'versions' && <Versions page={page} onShow={(name, tab) => setView({ tab, kept: name, place: null })} />}
       </div>

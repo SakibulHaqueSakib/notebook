@@ -9,7 +9,7 @@ import { splitLines } from '../core/texFile';
 import { captureSources, draftNotes, setDraftNotes } from '../core/drafts';
 import { ownId, setBody, type ParsedNote, type Properties } from '../core/notes';
 import { tasksIn } from '../core/tasks';
-import { buildDir, draftsStateDir, editable, findMain, generated, hiddenPath, isFolder, KEPT, listProject, MAX_FILES, readLinks, readProjectText, Unreadable, writeLinks, type Link } from './draftFiles';
+import { buildDir, draftsStateDir, editable, findMain, generated, hiddenPath, isFolder, KEPT, listProject, MAX_FILES, MAX_TEXT, readLinks, readProjectText, Unreadable, writeLinks, type Link } from './draftFiles';
 import { atomicWrite, hashBytes, historyRoom, inside, readBytes, removeFile, replaceFile, safePath, stateDir, validateRelative, withLock, type FileContext } from './files';
 import { askSynctex, CannotBuild, makePdf, sandbox } from './latex';
 import { checkNames, listFolder } from './remotes/folder';
@@ -72,6 +72,10 @@ export function draftService(deps: DraftDeps) {
   const building = new Map<string, AbortController>();
   const note = (idx: WorkspaceIndex, id: NoteId) => idx.notes.find(n => n.id === id && n.kind === 'draft');
   const userOnly = () => fail('notAllowed', 'Only the user can do this, in the app.');
+
+  // Two projects can start with identical main.tex files. Bind the edit to the one that was opened.
+  const fileVersion = (ctx: FileContext, id: NoteId, folder: string, file: string, hash: string) =>
+    'desk:' + ctx.deskId + ':' + hashBytes(Buffer.from(JSON.stringify([id, folder, file, hash])));
 
   async function linkOf(ctx: FileContext, id: NoteId): Promise<Link | undefined> {
     return (await readLinks(ctx.deskId))[ownId(id)];
@@ -222,7 +226,7 @@ export function draftService(deps: DraftDeps) {
         if (!folder) return noFolder();
         const { text, version, utf8 } = await readProjectText(folder, file);
         const fixed = !editable(file) ? ONLY_TEXT : !utf8 ? NOT_UTF8 : undefined;
-        return ok({ file, text, version, ...(fixed && { fixed }) });
+        return ok({ file, text, version: fileVersion(ctx, id, folder, file, version), ...(fixed && { fixed }) });
       } catch (error) { return fail(error instanceof Unreadable ? 'invalid' : 'storage', error instanceof Error ? error.message : 'Could not read the file.'); }
     },
     async editDraftFile(id, { file, oldText, newText, version }) {
@@ -233,7 +237,7 @@ export function draftService(deps: DraftDeps) {
         if (!folder) return noFolder();
         if (!editable(file)) return fail('notAllowed', ONLY_TEXT);
         const current = await readProjectText(folder, file);
-        if (current.version !== version) return fail('changed', 'The file changed. Read it again.');
+        if (fileVersion(ctx, id, folder, file, current.version) !== version) return fail('changed', 'The file changed. Read it again.');
         if (!current.utf8) return fail('invalid', NOT_UTF8);
         // Text sent with plain line ends also matches a file with Windows ones.
         const windows = !current.text.includes(oldText) && current.text.includes('\r\n');
@@ -242,11 +246,12 @@ export function draftService(deps: DraftDeps) {
         if (at < 0) return fail('changed', 'That text is not in the file.');
         if (before && current.text.indexOf(before, at + 1) >= 0) return fail('invalid', 'That text occurs more than once. Include more of the lines around it.');
         const bytes = Buffer.from(current.text.slice(0, at) + after + current.text.slice(at + before.length));
+        if (bytes.length > MAX_TEXT) return fail('invalid', 'This file would be too large to open again. Keep it within 1 MB.');
         const root: FileContext = { root: folder, deskId: ctx.deskId };
-        const saved = await replaceLinked(root, file, bytes, version);
+        const saved = await replaceLinked(root, file, bytes, current.version);
         if (!saved.ok) return saved;
-        await deps.linkedActivity(ctx, n, folder, file, version, saved.value);
-        return ok({ version: saved.value });
+        await deps.linkedActivity(ctx, n, folder, file, current.version, saved.value);
+        return ok({ version: fileVersion(ctx, id, folder, file, saved.value) });
       });
     },
     async makeDraftPdf(id) {

@@ -229,7 +229,7 @@ test('change a file in the app: nothing typed is lost, and nothing of another pr
     // Another program changes the file: that stays, and so do the words.
     const theirs = chapter.replace('marker1x', 'elsewhere1x');
     writeFileSync(file, theirs);
-    await expect(page.getByRole('alert').filter({ hasText: 'changed in another program' })).toBeVisible();
+    await expect(page.getByRole('alert').filter({ hasText: 'file or its folder changed' })).toBeVisible();
     await editor.focus();
     await page.keyboard.press('ControlOrMeta+s');
     await page.waitForTimeout(300);

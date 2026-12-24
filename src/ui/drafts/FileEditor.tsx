@@ -130,7 +130,7 @@ export default function FileEditor({ id, title, data, at, onClose }: {
         <Button small variant="primary" disabled={!dirty || draft.saving || !!draft.theirs} title={`${MOD}S`} onClick={save}>
           Save
         </Button>
-        <Button small variant={cancelling ? 'danger' : undefined} onClick={() => (dirty && !cancelling ? setSure('cancel') : leave())}>
+        <Button small disabled={draft.saving} variant={cancelling ? 'danger' : undefined} onClick={() => (dirty && !cancelling ? setSure('cancel') : leave())}>
           {!dirty ? 'Close' : cancelling ? 'Yes, drop my words' : 'Cancel'}
         </Button>
         {cancelling && <Button small onClick={() => setSure(null)}>Keep writing</Button>}
@@ -140,7 +140,7 @@ export default function FileEditor({ id, title, data, at, onClose }: {
       </div>
       {draft.theirs && (
         <div className="conflict-box" role="alert">
-          <p>This file was changed in another program while you were writing. That change was not overwritten, and your words are still here. Copy them, load the file again, and put them in where they belong.</p>
+          <p>The file or its folder changed. Copy your words, then load the file again.</p>
           <div className="empty-actions">
             <Button small variant="primary" onClick={() => copyText(draft.text)}>Copy my text</Button>
             <Button small variant={sure === 'load' ? 'danger' : undefined} onClick={() => {

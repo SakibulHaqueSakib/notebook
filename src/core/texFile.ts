@@ -11,14 +11,30 @@ export function keepLineEnds(original: string, edited: string): string {
   const ends = original.match(new RegExp(END, 'g')) ?? [];
   const count = (end: string) => ends.filter(e => e === end).length;
   const usual = ['\n', '\r\n', '\r'].reduce((a, b) => count(b) > count(a) ? b : a);
-  const diff = count(usual) === ends.length ? null : diffLines(splitLines(original), edited.split('\n'));
-  if (!diff) return edited.replace(/\n/g, usual);
-  let at = 0;
-  const out = diff.flatMap(({ kind, text }) => {
-    const end = kind === 'add' ? usual : ends[at++] ?? usual;
-    return kind === 'remove' ? [] : [text, end];
-  });
-  return out.slice(0, -1).join('');
+  if (count(usual) === ends.length) return edited.replace(/\n/g, usual);
+
+  const lines = edited.split('\n');
+  const diff = diffLines(splitLines(original), lines);
+  // Pair replacements in order. For a very large rewrite the diff is bounded, so pair by position.
+  const result = ends.slice();
+  if (diff) {
+    result.length = 0;
+    let at = 0;
+    let removed = 0;
+    for (const { kind } of diff) {
+      if (kind === 'remove') {
+        removed++;
+      } else if (kind === 'add') {
+        result.push(removed ? ends[at++] ?? usual : usual);
+        if (removed) removed--;
+      } else {
+        at += removed;
+        removed = 0;
+        result.push(ends[at++] ?? usual);
+      }
+    }
+  }
+  return lines.map((text, i) => i ? (result[i - 1] ?? usual) + text : text).join('');
 }
 
 export const WORDS = /[\p{L}\p{M}\p{N}]+/gu;

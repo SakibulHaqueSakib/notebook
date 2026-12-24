@@ -180,7 +180,7 @@ async function write(key: string, calls: Calls, again = true): Promise<void> {
     }
     if (theirs.text === text) return patch(key, { saving: false, base: theirs });
     // Only something else in the note moved (its date, say): save on top of it.
-    if (theirs.text === base.text && again) {
+    if (!calls.manual && theirs.text === base.text && again) {
       patch(key, { base: theirs });
       return await write(key, calls, false);
     }
@@ -214,12 +214,15 @@ function arrived(key: string, saved: Saved): void {
   const draft = drafts.get(key);
   if (!draft || draft.saving) return;
   const { text, base, theirs } = draft;
-  if (saved.version === base.version && saved.text === base.text) return;
+  if (saved.version === base.version && saved.text === base.text) {
+    if (theirs && io.get(key)?.manual) patch(key, { theirs: null });
+    return;
+  }
   // Both sides ended up with the same words: nothing left to choose.
   if (saved.text === text) return patch(key, { base: saved, theirs: null });
   if (theirs) return patch(key, { theirs: saved });
   if (text === base.text) return patch(key, { base: saved, text: saved.text });
-  if (saved.text === base.text) return patch(key, { base: saved });
+  if (!io.get(key)?.manual && saved.text === base.text) return patch(key, { base: saved });
   clearTimeout(timers.get(key));
   patch(key, { theirs: saved });
 }
