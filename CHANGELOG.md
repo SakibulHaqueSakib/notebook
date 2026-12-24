@@ -6,7 +6,7 @@ All notable changes to Notebook are listed here.
 
 ### Added
 
-- **Find** with `Ctrl+F` (`Cmd+F` on a Mac) or the magnifier button: in a draft’s files, in PDFs (also full screen and in their own window) and in notes. It shows all matches and which one you are at. `Enter` or `F3` goes on, `Shift` goes back, **Aa** makes capitals count. PDFs are searched on all pages, also for words broken at the end of a line.
+- **Find** with `Ctrl+F` (`Cmd+F` on a Mac) or the magnifier button: in a draft’s files, in PDFs (also full screen and in their own window) and in notes. It shows all matches and which one you are at. `Enter` or `F3` goes on, `Shift` goes back, **Aa** makes capitals count. In PDFs a phrase can cross lines and pages, including words split by a hyphen.
 - **Replace** and **Replace all** while changing a LaTeX file or writing a note, undone in one step.
 - **All files** in the find bar lists every line with the words in the text files of a draft.
 - On screens without a text to find in, `Ctrl+F` opens the app’s search, like `Ctrl+K`. In the find bar, a second `Ctrl+F` takes the words there.

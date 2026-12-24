@@ -278,5 +278,5 @@ Decisions for the features asked for on 24 Dec 2026. Everything above still hold
 ## Find
 - **Ctrl+F** opens one find bar, the same everywhere: a draft's text files (read or changed), PDFs (tab, full screen, own window), notes (Write and Read). It opens where the focus is, else in the text last used on the screen, else in the largest. Where there is no text to find in, and on a second Ctrl+F from the bar (with its words), it is the search of Ctrl+K.
 - `src/core/find.ts` finds in shown text and PDFs; editors use `@codemirror/search` behind the same bar. Shown text is marked with CSS highlights, so nothing is added to it.
-- PDFs: all pages are read when the bar opens. The end of a line counts as a space, a word cut there by a hyphen is whole, ligatures and curly quotes match what is typed. Not over the end of a page.
+- PDFs: all pages are read when the bar opens. The end of a line counts as a space, a word cut there by a hyphen is whole, ligatures and curly quotes match what is typed. A match can run over a page break.
 - **Replace** only in the editors. In a draft's file nothing is saved by it. **All files** lists at most 200 lines of the draft's text files, as saved.

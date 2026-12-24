@@ -457,7 +457,7 @@ export function PdfView({
         {doc &&
           Array.from({ length: doc.pdf.numPages }, (_, i) => (
             <Page key={i} pdf={doc.pdf} number={i + 1} zoom={zoom} area={boxSize} heldScale={drawn} width={doc.width} height={doc.height} show={show}
-              found={byPage.get(i + 1)} now={match?.page === i + 1 ? match : undefined} />
+              found={byPage.get(i + 1)} now={match?.page === i + 1 ? match : match?.more?.find((part) => part.page === i + 1)} />
           ))}
       </div>
       {menu.menu}
@@ -578,13 +578,14 @@ function Page({ pdf, number, zoom, area, heldScale, width, height, show, found, 
     const [range] = rangesIn(textNodes(rendered), [now]);
     if (!range) return;
     const clear = markFound('find-now', [range]);
-    if (went.current === now) return clear;
+    // Only the first page of a phrase should move the view.
+    if (went.current === now || found?.includes(now)) return clear;
     const frame = requestAnimationFrame(() => {
       reveal(range);
       went.current = now;
     });
     return () => { cancelAnimationFrame(frame); clear(); };
-  }, [near, rendered, now]);
+  }, [near, rendered, now, found]);
 
   return (
     <div

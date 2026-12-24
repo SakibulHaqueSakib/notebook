@@ -78,17 +78,21 @@ export interface PdfPiece {
   str: string;
   hasEOL: boolean;
 }
-export type PdfPageText = Required<Folded>;
+interface PdfText extends Required<Folded> {
+  breaks: Set<number>;
+  ends: number[];
+}
 
 /** Hyphens and quotes a PDF sets otherwise than a keyboard, and any space as one. */
 const typed = (char: string) => (/[\u00ad\u2010\u2011]/.test(char) ? '-' : /[‘’]/.test(char) ? "'" : /[“”]/.test(char) ? '"' : /\s/.test(char) ? ' ' : char);
 
 /**
- * A page to look in. Places are counted in its pieces one after another, as in its text layer.
- * The end of a line is a space; a word cut there by a hyphen is whole. With `hyphens` the hyphen
- * stays, for words that are looked for with one ("self-made").
+ * Page ends behave like line ends. Keep the original text-layer offsets so a
+ * phrase over a page break can be marked in each layer separately.
  */
-export function foldPage(pieces: PdfPiece[], capitals: boolean, hyphens: boolean): PdfPageText {
+export function foldPdf(pages: PdfPiece[][], capitals: boolean): PdfText {
+  const breaks = new Set<number>();
+  const ends: number[] = [];
   let text = '';
   const from: number[] = [];
   const to: number[] = [];
@@ -101,26 +105,70 @@ export function foldPage(pieces: PdfPiece[], capitals: boolean, hyphens: boolean
       to.push(end);
     }
   };
-  const cut = (letters: number) => {
-    text = text.slice(0, text.length - letters);
-    from.length = to.length = text.length;
+  const endLine = (at: number) => {
+    if ((!text.endsWith('-') && !text.endsWith('- ')) || !/\p{L}\p{M}*- ?$/u.test(text)) return add(' ', at, at);
+    if (text.endsWith(' ')) {
+      text = text.slice(0, -1);
+      from.pop();
+      to.pop();
+    }
+    breaks.add(text.length - 1);
   };
   let at = 0;
-  for (const { str, hasEOL } of pieces) {
-    for (const char of str) {
-      add(plain(typed(char), capitals), at, at + char.length);
-      at += char.length;
+  for (const pieces of pages) {
+    for (const { str, hasEOL } of pieces) {
+      for (const char of str) {
+        add(plain(typed(char), capitals), at, at + char.length);
+        at += char.length;
+      }
+      if (hasEOL) endLine(at);
     }
-    if (!hasEOL) continue;
-    const broken = /\p{L}\p{M}*(- ?)$/u.exec(text);
-    if (!broken) add(' ', at, at);
-    else if (!hyphens) cut(broken[1]!.length);
-    else if (broken[1] === '- ') cut(1);
+    endLine(at);
+    ends.push(at);
   }
-  return { text, from, to };
+  return { text, from, to, breaks, ends };
 }
 
-/** The words as `foldPage` needs them looked for. */
+/** The words as `foldPdf` needs them looked for. */
 export const pdfWords = (words: string, capitals: boolean): string => plain([...words].map(typed).join('').replace(/ +/g, ' '), capitals);
 
-export const findInPage = (page: PdfPageText, words: string): Found[] => placesIn(page, words);
+export interface PdfMatch extends Found {
+  page: number;
+  more?: PdfMatch[];
+}
+
+/** A line-end hyphen may be part of the word or just the line break. */
+export function findInPdf({ text, breaks, ends, from, to }: PdfText, words: string): PdfMatch[] {
+  const matches: PdfMatch[] = [];
+  if (!words.trim()) return matches;
+  let page = 0;
+  for (let i = 0; (i = text.indexOf(words[0]!, i)) >= 0;) {
+    let at = i;
+    let n = 0;
+    while (n < words.length && at < text.length) {
+      if (text[at] === words[n]) n++;
+      else if (!breaks.has(at)) break;
+      at++;
+    }
+    if (n < words.length) {
+      i++;
+      continue;
+    }
+    const start = from[i]!;
+    const end = to[at - 1]!;
+    i = at;
+    if (end <= start) continue;
+    while (ends[page]! <= start) page++;
+    const parts: PdfMatch[] = [];
+    for (let p = page; p < ends.length; p++) {
+      const base = ends[p - 1] ?? 0;
+      const stop = ends[p]!;
+      if (stop > base) parts.push({ page: p + 1, from: Math.max(start - base, 0), to: Math.min(stop, end) - base });
+      if (stop >= end) break;
+    }
+    const first = parts[0]!;
+    if (parts.length > 1) first.more = parts.slice(1);
+    matches.push(first);
+  }
+  return matches;
+}

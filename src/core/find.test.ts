@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { findAll, findInPage, foldPage, pdfWords, whole, type PdfPiece } from './find';
+import { findAll, findInPdf, foldPdf, pdfWords, whole, type PdfPiece } from './find';
 
 const words = (text: string, wanted: string, capitals = false) => findAll(text, wanted, capitals).map(({ from, to }) => text.slice(from, to));
 
@@ -40,7 +40,7 @@ test('one MB is quick', () => {
 const line = (str: string): PdfPiece => ({ str, hasEOL: true });
 function inPage(pieces: PdfPiece[], wanted: string, capitals = false) {
   const text = pieces.map((p) => p.str).join('');
-  return findInPage(foldPage(pieces, capitals, wanted.includes('-')), pdfWords(wanted, capitals)).map(({ from, to }) => text.slice(from, to));
+  return findInPdf(foldPdf([pieces], capitals), pdfWords(wanted, capitals)).map(({ from, to }) => text.slice(from, to));
 }
 
 test('PDF: words over the end of a line, cut by a hyphen or not', () => {
@@ -58,4 +58,16 @@ test('PDF: words over the end of a line, cut by a hyphen or not', () => {
 test('PDF: ligatures and curly quotes', () => {
   expect(inPage([line('An eﬃcient ﬂow, the probe’s “ﬁeld”')], 'efficient flow')).toEqual(['eﬃcient ﬂow']);
   expect(inPage([line('An eﬃcient ﬂow, the probe’s “ﬁeld”')], 'probe\'s "field"')).toEqual(['probe’s “ﬁeld”']);
+});
+
+test('PDF: each broken word can keep or lose its own hyphen', () => {
+  const page = [line('A long measure-'), line('ment with a self-'), line('made instru-'), line('ment.')];
+  expect(inPage(page, 'measurement with a self-made instrument')).toEqual(['measure-ment with a self-made instru-ment']);
+});
+
+test('PDF: one match with offsets on both pages', () => {
+  const pages = [[line('An experi-')], [line('ment under')], [line('glass')]];
+  expect(findInPdf(foldPdf(pages, false), 'experiment under glass')).toEqual([
+    { page: 1, from: 3, to: 10, more: [{ page: 2, from: 0, to: 10 }, { page: 3, from: 0, to: 5 }] },
+  ]);
 });

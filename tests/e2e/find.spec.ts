@@ -49,8 +49,10 @@ test.beforeAll(async () => {
   writeFileSync(join(paper, 'big.txt'), BIG);
   writeFileSync(join(paper, 'marks.tex'), MARKS);
   writeFileSync(join(paper, 'main.pdf'), pdfOf(Array.from({ length: 200 }, (_, i) => [
+    ...(i === 149 ? ['ment is over.', 'A self-', 'made instru-', 'ment.'] : []),
     `Page number ${i + 1} of the invented report.`,
     ...(i === 149 ? ['A long measure-', 'ment of the \u0001eld, with an ef\u0001gy.'] : ['Nothing of note.']),
+    ...(i === 148 ? ['A cross-page experi-'] : []),
     ...(i % 50 === 0 ? ['A marker stands here.'] : []),
   ])));
   page = await app.firstWindow();
@@ -362,6 +364,13 @@ test('a PDF of 200 pages, full screen and in its own window', async () => {
   await expect.poll(() => marked('find-now')).toEqual(['long measure-ment of']);
   await inSight('.pdf-pages');
   await shots('pdf');
+  await words().fill('self-made instrument');
+  await says('1 of 1');
+  await words().fill('cross-page experiment');
+  await says('1 of 1');
+  await expect.poll(async () => (await marked('find-now')).sort()).toEqual(['cross-page experi-', 'ment']);
+  await inSight('.pdf-pages');
+
   await words().fill('marker');
   await says('4 of 4');
   await page.keyboard.press('Enter');

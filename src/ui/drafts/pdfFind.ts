@@ -1,12 +1,9 @@
 /** Find in all pages of a PDF, also those that are not drawn yet. */
 import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { findInPage, foldPage, pdfWords, type Found, type PdfPiece } from '../../core/find';
+import { findInPdf, foldPdf, pdfWords, type PdfMatch, type PdfPiece } from '../../core/find';
 import type { Finder, Matches } from '../parts';
-
-export interface PdfMatch extends Found {
-  page: number;
-}
+export type { PdfMatch } from '../../core/find';
 
 /** Page by page, so that drawing what is on the screen goes on in between. */
 async function readPages(pdf: PDFDocumentProxy, going: () => boolean): Promise<PdfPiece[][]> {
@@ -41,19 +38,18 @@ export function usePdfFind(find: Finder, pdf: PDFDocumentProxy | undefined, page
     return () => { going = false; };
   }, [open, pdf, pages]);
 
-  const hyphens = /[-\u2010\u2011]/.test(words);
-  const folded = useMemo(() => pages?.map((pieces) => foldPage(pieces, capitals, hyphens)), [pages, capitals, hyphens]);
-  const found = useMemo(() => {
-    if (!open || !folded) return [];
-    const wanted = pdfWords(words, capitals);
-    return folded.flatMap((text, i): PdfMatch[] => (wanted.trim() ? findInPage(text, wanted).map((match) => ({ ...match, page: i + 1 })) : []));
-  }, [open, folded, words, capitals]);
+  const folded = useMemo(() => pages && foldPdf(pages, capitals), [pages, capitals]);
+  const found = useMemo(() => open && folded ? findInPdf(folded, pdfWords(words, capitals)) : [], [open, folded, words, capitals]);
   const byPage = useMemo(() => {
     const map = new Map<number, PdfMatch[]>();
-    for (const match of found) {
+    const add = (match: PdfMatch) => {
       const own = map.get(match.page);
       if (own) own.push(match);
       else map.set(match.page, [match]);
+    };
+    for (const match of found) {
+      add(match);
+      match.more?.forEach(add);
     }
     return map;
   }, [found]);
