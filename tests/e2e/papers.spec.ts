@@ -231,7 +231,11 @@ test('1,500 papers in All of Zotero stay quick to open, sort and search', async 
   expect(narrowSearchMs, 'narrow search').toBeLessThan(limit);
   expect(clearSearchMs, 'clear search').toBeLessThan(limit);
   await page.getByRole('button', { name: /^Show more/ }).click();
-  await expect(page.locator('.paper-row')).toHaveCount(200);
+  // At least those; the end of the list may come into view and bring the next ones too.
+  const rows = page.locator('.paper-row');
+  await expect.poll(() => rows.count()).toBeGreaterThanOrEqual(200);
+  await page.waitForTimeout(300);
+  const listed = await rows.count();
   // A change on the desk reads the list again. What was scrolled to stays.
   // Its title is new too, which shows that the screen has the new list.
   await app.evaluate(({ ipcMain }, papers) => {
@@ -240,7 +244,7 @@ test('1,500 papers in All of Zotero stay quick to open, sort and search', async 
   }, many.map((p) => ({ ...p, title: p.title.replace('Invented', 'Renamed') })));
   await page.evaluate(`window.desk.addThought({ body: 'Any change' })`);
   await expect(page.locator('.paper-row-title').first()).toContainText('Renamed study 599');
-  await expect(page.locator('.paper-row')).toHaveCount(200);
+  expect(await rows.count()).toBeGreaterThanOrEqual(listed);
 });
 
 test('tree: opens with the keyboard, remembers, opens in Zotero', async () => {

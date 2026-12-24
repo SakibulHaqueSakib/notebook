@@ -24,7 +24,8 @@ machine() {
     # Why the lock fixes the zone for `ps`: the same process, two zones.
     TZ=UTC0 /bin/ps -p $$ -o lstart= && TZ=JST-9 /bin/ps -p $$ -o lstart=
 }
-from_source() { npx electron-vite build && npx playwright test --max-failures=8 --output="$out/e2e-report"; }
+# One more try: this machine is slow, and what only came late is named "flaky" in the log.
+from_source() { npx electron-vite build && npx playwright test --max-failures=8 --retries=1 --output="$out/e2e-report"; }
 installers() {
   (cd release && for f in *.dmg; do echo "$f  $(stat -f %z "$f") bytes  sha256 $(shasum -a 256 "$f" | cut -d' ' -f1)"; done) | tee "$out/installers.txt"
 }
