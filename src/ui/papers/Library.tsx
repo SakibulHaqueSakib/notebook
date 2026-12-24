@@ -1,5 +1,5 @@
 /** The tree, and next to it the papers on your desk or in one collection. */
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Desk, NoteId, PaperCard, PaperRef, PaperStatus, Twin, ZoteroPaper, ZoteroReading, ZoteroRef } from '../../shared/types';
 import { Button, Empty, ErrorLine, Loading, MenuButton, onPhone, plural, report, Screen, Segmented, Splitter, StageGlyph, STATUS_LABEL, Tag, TwinMark, useApp, useData, usePane, WorkTags } from '../parts';
 import { choices, myNotesDraft, useNewArea, useRowMenu } from '../screens/actions';
@@ -79,7 +79,7 @@ const fromZotero = (z: ZoteroPaper, card: PaperCard | undefined): Item => ({
   ref: { zotero: z.ref },
   id: card?.id ?? z.paperId ?? null,
   zotero: card?.zoteroKeys[0] ?? z.ref,
-  readingKeys: [zoteroKey(z.readingRef ?? z.ref)],
+  readingKeys: [...new Set([zoteroKey(z.ref), ...(z.readingRef ? [zoteroKey(z.readingRef)] : []), ...(card?.zoteroKeys.map(zoteroKey) ?? [])])],
   title: z.title,
   authors: z.authors,
   year: z.year,
@@ -103,6 +103,7 @@ interface Update {
 
 function openedLabel(at: string) {
   const date = new Date(at);
+  if (Number.isNaN(date.getTime())) return '';
   const two = (n: number) => String(n).padStart(2, '0');
   const day = `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
   if (day === today()) return `Opened today ${two(date.getHours())}:${two(date.getMinutes())}`;
@@ -187,34 +188,46 @@ export function Library({ switcher }: { switcher?: ReactNode }) {
 
   const [recent, setRecent] = useState(() => !onPhone && localStorage.getItem(RECENT) === 'true');
   const [openOnly, setOpenOnly] = useState(() => !onPhone && localStorage.getItem(OPEN) === 'true');
-  const [reading, setReading] = useState<ZoteroReading>();
-  const [error, setError] = useState('');
-  const folder = data?.zotero.folder;
+  const [readingState, setReadingState] = useState<{ folder: string; value?: ZoteroReading; error: string } | null>(null);
+  const folder = data?.zotero.folder ?? null;
   const checked = data?.zotero.checkedAt;
-  const previousCheck = useRef(checked);
+  const hasZotero = !onPhone && Boolean(folder);
+  const showZoteroControls = !onPhone && (!data || Boolean(folder));
+  const filterOpen = hasZotero && openOnly;
+  const sortRecent = hasZotero && recent;
+  const active = filterOpen || sortRecent;
+  const currentReading = active && folder && readingState?.folder === folder ? readingState : null;
+  const reading = currentReading?.value;
+  const error = currentReading?.error ?? '';
   useEffect(() => {
-    const pressed = previousCheck.current !== undefined && previousCheck.current !== checked;
-    previousCheck.current = checked;
-    if (onPhone || !folder) return;
-    let request = 0;
+    if (!active || !folder) return;
+    let cancelled = false;
+    let inFlight = false;
     const refresh = async () => {
-      const id = ++request;
-      const result = await desk.getZoteroReading().catch(() => null);
-      if (id !== request) return;
-      setReading(result?.ok ? result.value : undefined);
-      setError(result?.ok ? '' : result?.problem.message ?? 'Could not read Zotero.');
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        const result = await desk.getZoteroReading().catch(() => null);
+        if (cancelled) return;
+        setReadingState({
+          folder,
+          value: result?.ok ? result.value : undefined,
+          error: result?.ok ? '' : result?.problem.message ?? 'Could not read Zotero.',
+        });
+      } finally {
+        inFlight = false;
+      }
     };
-    const active = recent || openOnly;
-    if (active || pressed) void refresh();
+    void refresh();
     const focus = () => void refresh();
-    if (active) window.addEventListener('focus', focus);
+    window.addEventListener('focus', focus);
     return () => {
-      request++;
+      cancelled = true;
       window.removeEventListener('focus', focus);
     };
-  }, [desk, folder, checked, recent, openOnly]);
+  }, [desk, folder, checked, active]);
 
-  const allLibraries = !onPhone && view === ALL_ZOTERO;
+  const allLibraries = hasZotero && view === ALL_ZOTERO;
   const collection = data?.collections.find((c) => collectionId(c.ref) === view);
   const chosen = collection || allLibraries ? view : '';
   const groupId = collection?.ref.groupId ?? null;
@@ -248,23 +261,75 @@ export function Library({ switcher }: { switcher?: ReactNode }) {
     return inCollection.papers.map((z) => fromZotero(z, byId.get(z.paperId)));
   }, [chosen, data, inCollection]);
 
-  const times = new Map(reading?.opened.map(({ ref, at }) => [zoteroKey(ref), at]));
-  const tabs = new Set(reading?.open.map(zoteroKey));
-  const opened = (i: Item) => i.readingKeys.reduce((latest, key) => {
-    const at = times.get(key);
-    return at && at > latest ? at : latest;
-  }, '');
-  const isOpen = (i: Item) => i.readingKeys.some(key => tabs.has(key));
+  const { times, tabs, groups } = useMemo(() => {
+    const times = new Map<string, string>();
+    const tabs = new Set<string>();
+    const groups = new Map<string, ZoteroRef[]>();
+    if (!reading) return { times, tabs, groups };
+    for (const group of reading.copies ?? []) groups.set(zoteroKey(group[0]!), group);
+    for (const { ref, at } of reading.opened) {
+      const lead = zoteroKey(ref);
+      for (const copy of groups.get(lead) ?? [ref]) {
+        const k = zoteroKey(copy);
+        if (!((times.get(k) ?? '') > at)) times.set(k, at);
+      }
+    }
+    for (const ref of reading.open) {
+      const lead = zoteroKey(ref);
+      for (const copy of groups.get(lead) ?? [ref]) tabs.add(zoteroKey(copy));
+    }
+    return { times, tabs, groups };
+  }, [reading]);
 
-  const needle = words.trim().toLowerCase();
-  const shown = items?.filter(
-    (i) =>
-      (!openOnly || isOpen(i)) &&
-      (filter === 'all' || i.status === filter) &&
-      (!needle || [i.title, ...i.authors, ...i.tags, i.citekey, i.venue, i.year ?? ''].join('\n').toLowerCase().includes(needle)),
+  const opened = useCallback(
+    (i: Item) => i.readingKeys.reduce((latest, k) => {
+      const at = times.get(k);
+      return at && at > latest ? at : latest;
+    }, ''),
+    [times],
   );
+  const isOpen = useCallback((i: Item) => i.readingKeys.some((k) => tabs.has(k)), [tabs]);
 
-  if (recent && reading?.recorded) shown?.sort((a, b) => opened(b).localeCompare(opened(a)));
+  const waitingReading = filterOpen && !reading && !error;
+  const readingBlocked = filterOpen && !reading;
+  const needle = words.trim().toLowerCase();
+  const shown = useMemo(() => {
+    if (!items || readingBlocked) return undefined;
+    const filtered = items.filter(
+      (i) =>
+        (!filterOpen || isOpen(i)) &&
+        (filter === 'all' || i.status === filter) &&
+        (!needle || [i.title, ...i.authors, ...i.tags, i.citekey, i.venue, i.year ?? ''].join('\n').toLowerCase().includes(needle)),
+    );
+    if (sortRecent && reading?.recorded) {
+      const stamp = new Map(filtered.map((i) => [i, opened(i)]));
+      filtered.sort((a, b) => {
+        const sa = stamp.get(a)!;
+        const sb = stamp.get(b)!;
+        return sb > sa ? 1 : sb < sa ? -1 : 0;
+      });
+    }
+    return filtered;
+  }, [items, readingBlocked, filterOpen, isOpen, filter, needle, sortRecent, reading?.recorded, opened]);
+
+  const { missingOpen, missingRecent } = useMemo(() => {
+    if (!reading) return { missingOpen: 0, missingRecent: false };
+    let missingOpen = reading.unseenOpen ?? 0;
+    let missingRecent = false;
+    if (allLibraries && data?.zotero.checkedAt && items) {
+      const present = new Set<string>();
+      for (const i of items) for (const k of i.readingKeys) present.add(k);
+      const hasPaper = (ref: ZoteroRef) => (groups.get(zoteroKey(ref)) ?? [ref]).some((c) => present.has(zoteroKey(c)));
+      const missingInAll = reading.open.filter((ref) => !hasPaper(ref)).length;
+      if (missingInAll > missingOpen) missingOpen = missingInAll;
+      if (sortRecent && !filterOpen && reading.recorded) missingRecent = reading.opened.some(({ ref }) => !hasPaper(ref));
+    }
+    return { missingOpen, missingRecent };
+  }, [reading, allLibraries, data?.zotero.checkedAt, items, groups, sortRecent, filterOpen]);
+
+  const unseenOpenText = missingOpen
+    ? `${plural(missingOpen, 'open paper')} ${missingOpen === 1 ? 'was' : 'were'} added in Zotero since the last check. Press Check Zotero to include ${missingOpen === 1 ? 'it' : 'them'}.`
+    : '';
 
   const stale = items?.filter((i) => i.newNotes) ?? [];
   const updateAll = async () => {
@@ -317,6 +382,7 @@ export function Library({ switcher }: { switcher?: ReactNode }) {
               toggle={toggle}
               choose={choose}
               deskCount={cards.length}
+              hasZotero={showZoteroControls}
             />
             <Splitter pane={treePane} orientation="vertical" label="Resize collections sidebar" />
           </>
@@ -324,7 +390,7 @@ export function Library({ switcher }: { switcher?: ReactNode }) {
         <div className="papers-main">
           <div className="papers-toolbar">
             <Segmented as="filters" label="Show by status" options={FILTERS} value={filter} onChange={setFilter} />
-            {!onPhone && (
+            {showZoteroControls && (
               <label className="ai-check-item">
                 <input type="checkbox" className="task-check" checked={openOnly} onChange={(e) => {
                   setOpenOnly(e.target.checked);
@@ -342,7 +408,7 @@ export function Library({ switcher }: { switcher?: ReactNode }) {
               onChange={(e) => setWords(e.target.value)}
               onKeyDown={(e) => e.key === 'Escape' && setWords('')}
             />
-            {!onPhone && (
+            {showZoteroControls && (
               <label className="papers-sort">
                 Sort
                 <select className="select" value={recent ? 'recent' : 'list'} onChange={(e) => {
@@ -368,12 +434,18 @@ export function Library({ switcher }: { switcher?: ReactNode }) {
           {/* Reachable by keyboard, so it can be scrolled. */}
           {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
           <div className="papers-list-scroll" tabIndex={0} onContextMenu={area.onContextMenu}>
-            {!items && !failed && <Loading />}
+            {((!items && !failed) || waitingReading) && <Loading />}
             {failed && <ErrorLine>The papers could not be read.</ErrorLine>}
-            {(recent || openOnly) && error && <ErrorLine>{error}</ErrorLine>}
-            {recent && reading && !reading.recorded && <p className="update-line" role="status">This Zotero does not record it.</p>}
-            {openOnly && reading && !reading.running && (
+            {active && error && <ErrorLine>{error}</ErrorLine>}
+            {sortRecent && reading && !reading.recorded && <p className="update-line" role="status">This Zotero does not record it.</p>}
+            {filterOpen && reading && !reading.running && (
               <p className="update-line" role="status">Zotero is closed. These were open when it closed.</p>
+            )}
+            {filterOpen && unseenOpenText && (shown?.length !== 0 || filter !== 'all' || Boolean(needle)) && (
+              <p className="update-line" role="status">{unseenOpenText}</p>
+            )}
+            {missingRecent && (
+              <p className="update-line" role="status">Newer papers were added in Zotero since the last check. Press Check Zotero to include them.</p>
             )}
             {zotero?.problem && <ErrorLine>{zotero.problem.message}</ErrorLine>}
             {!onPhone && zotero && !zotero.folder && (
@@ -386,13 +458,15 @@ export function Library({ switcher }: { switcher?: ReactNode }) {
             )}
             <ul className="rows">
               {shown?.map((item) => (
-                <Row key={item.key} item={item} mine={!chosen} at={recent ? opened(item) : undefined} open={isOpen(item)} />
+                <Row key={item.key} item={item} mine={!chosen} at={sortRecent ? opened(item) : undefined} open={active && isOpen(item)} />
               ))}
             </ul>
             {shown?.length === 0 && (
               <Empty>
                 {items?.length
-                  ? 'No paper matches.'
+                  ? filterOpen && unseenOpenText && filter === 'all' && !needle
+                    ? unseenOpenText
+                    : 'No paper matches.'
                   : allLibraries
                     ? zotero?.checkedAt ? 'No papers in Zotero.' : 'Press Check Zotero to see all papers.'
                     : collection
