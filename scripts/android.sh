@@ -67,12 +67,24 @@ fi
 port=5580
 export ANDROID_SERIAL="emulator-$port"
 adb="$ANDROID_HOME/platform-tools/adb"
+# adb leaves a server behind that goes on looking for USB devices. End it if it was started here and no one else uses it.
+emulator=""
+adb_server() { (exec 3<>"/dev/tcp/127.0.0.1/${ANDROID_ADB_SERVER_PORT:-5037}") 2>/dev/null; }
+adb_server && had_server=1 || had_server=""
+finish() {
+  if [ -n "$emulator" ]; then
+    # Only the one started here.
+    kill "$emulator" 2>/dev/null || true
+    wait "$emulator" 2>/dev/null || true
+    for _ in 1 2 3 4 5; do "$adb" devices | grep -q "^$ANDROID_SERIAL" || break; sleep 0.2; done
+  fi
+  [ -n "$had_server" ] || "$adb" devices | tail -n +2 | grep -q . || "$adb" kill-server || true
+}
+trap finish EXIT
 if ! "$adb" devices | grep -q "^$ANDROID_SERIAL"; then
   "$ANDROID_HOME/emulator/emulator" -avd notebook-test -port $port -no-window -no-audio -no-boot-anim \
     -no-snapshot -gpu swiftshader_indirect -cores 4 -memory 4096 >release/emulator.log 2>&1 &
   emulator=$!
-  # Only the one started here.
-  trap 'kill $emulator 2>/dev/null; wait $emulator 2>/dev/null || true; for _ in 1 2 3 4 5; do "$adb" devices | grep -q "^$ANDROID_SERIAL" || break; sleep 0.2; done' EXIT
   timeout 180 bash -c "until [ \"\$('$adb' shell getprop sys.boot_completed 2>/dev/null)\" = 1 ]; do sleep 1; done"
 fi
 "$adb" install -r "$apk" >/dev/null
