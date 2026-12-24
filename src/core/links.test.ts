@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanLink, linksIn, withLinks, writeLink } from './links';
+import { cleanLink, linksIn, parseLink, withLinks, writeLink } from './links';
 import { parseNote } from './notes';
 import { changeTask, tasksIn } from './tasks';
 import type { TaskLink } from '../shared/types';
@@ -40,5 +40,14 @@ describe('task links', () => {
     expect(withLinks(line, [{ file: '~/new.py', line: 1 }])).toBe('  - [x] Fix it link:~/new.py:1 due:2030-01-02 done:2030-01-03');
     expect(withLinks(line, [])).toBe('  - [x] Fix it due:2030-01-02 done:2030-01-03');
     expect(changeTask({ noteId: 'n', line: 1, text: '- [ ] Fix link:~/a.py' }, 'due', '2030-01-02')).toBe('- [ ] Fix link:~/a.py due:2030-01-02');
+  });
+
+  it('parses single YAML link entries with spaces, % and Windows drives, refusing unsafe entries', () => {
+    expect(parseLink('~/My Folder/50% plot.py:12')).toEqual({ file: '~/My Folder/50% plot.py', line: 12 });
+    expect(parseLink('C:\\Users\\kim\\My Plots\\fig.py:7')).toEqual({ file: 'C:/Users/kim/My Plots/fig.py', line: 7 });
+    expect(parseLink('desk/w1')).toEqual({ note: 'w1' });
+    for (const bad of ['', 'see link:desk/w1', '\\\\server\\a', '//server/a', '/\\server/a', 'file:///a', '~/a\nb']) {
+      expect(parseLink(bad), bad).toBeNull();
+    }
   });
 });

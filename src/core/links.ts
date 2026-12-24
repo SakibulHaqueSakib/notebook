@@ -23,6 +23,12 @@ function parse(token: string): TaskLink | null {
   return FILE.test(file) && !CONTROL.test(file) ? { file, line: match[2] ? Number(match[2]) : null } : null;
 }
 
+/** One entry from a work note's `links` property: spaces and Windows backslashes allowed, unsafe paths refused. */
+export function parseLink(entry: string): TaskLink | null {
+  if (!entry) return null;
+  return parse(/^(?:[A-Za-z]:|~)\\/.test(entry) ? entry.replace(/\\/g, '/') : entry);
+}
+
 export function writeLink(link: TaskLink): string {
   // The id in the file: the one a second file of a note has on the screens goes when the user has chosen.
   if ('note' in link) return 'link:desk/' + encode(ownId(link.note));

@@ -83,22 +83,56 @@ test('Add… on the work page puts tasks, papers, drafts, notes and files into i
   await box.getByRole('button', { name: 'Done' }).click();
 
   await expect.poll(() => read('Tasks.md')).toMatch(/- \[ \] Order the funnel link:desk\/\S+ due:2030-03-01/);
-  for (const name of ['Counting rain with a funnel', 'Methods report', 'Gauge idea']) await expect(section.getByRole('button', { name: `Linked note ${name}` })).toBeVisible();
-  await expect(section.getByRole('button', { name: 'Linked file plot.py' })).toBeVisible();
+  // Under Belongs to this work, a task does not repeat the open work's own chip, while other work chips stay.
+  await expect(section.locator('.task-row').getByRole('button', { name: 'Linked note Rain gauge chapter' })).toBeHidden();
+  await desk(async (d) => {
+    const other = (await d.listWork()).find((w) => w.title.startsWith('A very long'))!;
+    const task = (await d.listTasks({})).find((t) => t.text === 'Order the funnel')!;
+    await d.setWorkLink(other.id, { task: task.ref }, true);
+  });
+  await expect(section.locator('.task-row').getByRole('button', { name: /^Linked note A very long/ })).toBeVisible();
+  await expect(section.locator('.task-row').getByRole('button', { name: 'Linked note Rain gauge chapter' })).toBeHidden();
+
+  for (const [name, kind] of [
+    ['Counting rain with a funnel', 'papers'],
+    ['Methods report', 'drafts'],
+    ['Gauge idea', 'thoughts'],
+  ] as const) {
+    const chip = section.getByRole('button', { name: `Linked note ${name}` });
+    await expect(chip).toBeVisible();
+    await expect(chip.locator('.kind-icon')).toHaveAttribute('data-kind', kind);
+  }
+  const fileChip = section.getByRole('button', { name: 'Linked file plot.py' });
+  await expect(fileChip).toBeVisible();
+  await expect(fileChip.locator('.kind-icon')).toHaveAttribute('data-kind', 'folder');
   await expect(section.getByRole('button', { name: 'Open Tasks' })).toBeHidden();
   await shot('work-page');
+
+  // A file linked to a work item opens in the viewer.
+  await fileChip.click();
+  await page.getByRole('button', { name: 'Open', exact: true }).filter({ visible: true }).click();
+  const viewer = page.getByRole('dialog', { name: 'plot.py' });
+  await expect(viewer.getByText('rain.plot()')).toBeVisible();
+  await viewer.getByRole('button', { name: 'Close' }).click();
+
+  // Renaming a linked note updates its chip live.
+  await desk(async (d) => {
+    const [thought] = await d.listThoughts();
+    await d.updateThought(thought!.id, { title: 'Gauge idea v2', version: thought!.version });
+  });
+  await expect(section.getByRole('button', { name: 'Linked note Gauge idea v2' })).toBeVisible();
 
   // Ticked here; the board counts it.
   await section.getByRole('checkbox', { name: 'Order the funnel' }).click();
   await expect.poll(() => read('Tasks.md')).toContain('- [x] Order the funnel');
 
-  await section.getByRole('button', { name: 'Linked note Gauge idea' }).click();
+  await section.getByRole('button', { name: 'Linked note Gauge idea v2' }).click();
   await page.getByRole('button', { name: 'Remove from this work' }).filter({ visible: true }).click();
-  await expect(section.getByRole('button', { name: 'Linked note Gauge idea' })).toBeHidden();
+  await expect(section.getByRole('button', { name: 'Linked note Gauge idea v2' })).toBeHidden();
   await section.getByRole('button', { name: 'Actions for Order the funnel' }).click();
   await page.getByRole('menuitem', { name: 'Remove from this work' }).click();
   await expect(section.getByRole('checkbox', { name: 'Order the funnel' })).toBeHidden();
-  await expect.poll(() => read('Tasks.md')).toMatch(/- \[x\] Order the funnel due:2030-03-01/);
+  await expect.poll(() => read('Tasks.md')).toMatch(/- \[x\] Order the funnel link:desk\/\S+ due:2030-03-01/);
   expect(await desk(async (d) => (await d.listThoughts()).length)).toBe(1);
 
   // A note that was deleted stays as a line that can be taken out.
@@ -152,14 +186,16 @@ test('Add to work… in a row’s menu, and the chip that says where it belongs'
   await box.getByRole('button', { name: 'Done' }).click();
   await expect(chip).toHaveCount(2);
 
-  // A task's link to the work is its chip: there is no second one.
+  // A task's link to the work is its chip: there is no second one. Two quick clicks both stick.
   await nav(/^Tasks/);
   await add('Order the funnel');
   await box.getByRole('checkbox', { name: /^Rain gauge/ }).click();
+  await box.getByRole('checkbox', { name: /^Roof survey/ }).click();
   await expect(box.getByRole('checkbox', { name: /^Rain gauge/ })).toBeChecked();
-  await expect(box.getByRole('checkbox', { name: /^Rain gauge/ })).toBeChecked();
+  await expect(box.getByRole('checkbox', { name: /^Roof survey/ })).toBeChecked();
   await box.getByRole('button', { name: 'Done' }).click();
   await expect(page.getByRole('button', { name: 'Linked note Rain gauge chapter' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Linked note Roof survey' })).toBeVisible();
   await expect(chip).toBeHidden();
   await shot('tasks');
 
@@ -167,7 +203,7 @@ test('Add to work… in a row’s menu, and the chip that says where it belongs'
   await expect(chip.first()).toBeVisible();
   await shot('today');
   await nav(/^Work/);
-  await expect(page.getByText('0 / 1 tasks')).toBeVisible();
+  await expect(page.getByText('0 / 1 tasks')).toHaveCount(2);
   await shot('board');
 
   // A paper: from its row, and on its page.

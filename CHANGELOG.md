@@ -17,6 +17,7 @@ All notable changes to Notebook are listed here.
 
 ### Fixed
 
+- Taking the last entry out of a list written by hand at the margin of a note no longer makes that note unreadable.
 - Words can be selected where they are on PDF pages that lie on their side.
 - Dark mode: the grey words on the search result under the mouse are easier to read.
 - macOS: `Shift+F10` opens the menu of the focused row, as on Windows and Linux.

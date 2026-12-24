@@ -72,3 +72,12 @@ test('an empty desk is empty', async () => {
   expect(await desk.listZoteroCollections()).toEqual([]);
   expect(await desk.addTask({ text: 'x' })).toMatchObject({ ok: false, problem: { code: 'noDesk' } });
 });
+
+test('work task counts include tasks linked from elsewhere', async () => {
+  const desk = createFakeDesk();
+  const [work] = await desk.listWork();
+  const loose = (await desk.listTasks({})).find((t) => t.source.kind === 'loose')!;
+  const before = work!.openTasks;
+  expect((await desk.setWorkLink(work!.id, { task: loose.ref }, true)).ok).toBe(true);
+  expect((await desk.listWork()).find((w) => w.id === work!.id)!.openTasks).toBe(before + 1);
+});

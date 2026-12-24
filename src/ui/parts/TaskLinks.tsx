@@ -1,8 +1,8 @@
 /** The files and notes a task links to: chips, the box that adds one, and the read-only view of a file. */
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { linkName, writeLink } from '../../core/links';
+import { linkName, linksTo, writeLink } from '../../core/links';
 import type { Desk, LinkedFile, Note, NoteId, Task, TaskLink } from '../../shared/types';
-import { Button, ErrorLine, Icon, KindIcon, Loading } from './bits';
+import { Button, ErrorLine, Icon, KindIcon, Loading, type IconName } from './bits';
 import { noteRoute, useApp } from './context';
 import { copyText, report, useData } from './data';
 import { Dialog } from './Dialog';
@@ -31,13 +31,24 @@ function useLinked(file: string) {
   return state;
 }
 
+const KIND_ICON: Record<Note['kind'], IconName> = {
+  paper: 'papers',
+  summary: 'papers',
+  draft: 'drafts',
+  work: 'work',
+  meeting: 'meetings',
+  thought: 'thoughts',
+  aiLog: 'ailog',
+  tasks: 'tasks',
+};
+
 /** A chip with its menu. The menu closes on any choice. */
-function Chip({ label, title, name, items, work }: { label: string; title: string; name: string; items: [string, () => void][]; work?: boolean }) {
+function Chip({ label, title, name, items, icon, work }: { label: string; title: string; name: string; items: [string, () => void][]; icon?: IconName; work?: boolean }) {
   const menu = useId();
   return (
     <>
       <button type="button" className={work ? 'link-chip work-tag' : 'link-chip'} title={title} aria-label={label} popoverTarget={menu}>
-        {work ? <KindIcon name="work" /> : <Icon name="link" small />}
+        {icon ? <KindIcon name={icon} /> : <Icon name="link" small />}
         <span className="source-name">{name}</span>
       </button>
       <div id={menu} popover="auto" className="menu-popover link-menu">
@@ -101,8 +112,8 @@ export function FileChip({ link, onRemove, removeLabel = 'Remove link' }: { link
   ];
 
   return (
-    <span className={state && !state.path ? 'link-item is-missing' : 'link-item'}>
-      <Chip label={`Linked file ${nameOf(link)}`} title={link.file} name={nameOf(link)} items={items} />
+    <span className={state && !state.path ? 'link-item is-missing' : 'link-item'} data-kind="none">
+      <Chip label={`Linked file ${nameOf(link)}`} title={link.file} name={nameOf(link)} icon="folder" items={items} />
       <MissingFile state={state} find={find} />
       {viewer}
     </span>
@@ -110,15 +121,9 @@ export function FileChip({ link, onRemove, removeLabel = 'Remove link' }: { link
 }
 
 export function NoteChip({ id, onRemove, removeLabel = 'Remove link' }: { id: string; onRemove: () => void; removeLabel?: string }) {
-  const { desk, go } = useApp();
-  const [note, setNote] = useState<Note | null>();
-  useEffect(() => {
-    let alive = true;
-    void desk.readNote(id).then((found) => alive && setNote(found));
-    return () => {
-      alive = false;
-    };
-  }, [desk, id]);
+  const { go } = useApp();
+  const load = useCallback((d: Desk) => d.readNote(id), [id]);
+  const note = useData(load).data;
   const name = note === null ? 'Not on this desk' : (note?.title ?? '…');
   return (
     <span className="link-item">
@@ -126,6 +131,7 @@ export function NoteChip({ id, onRemove, removeLabel = 'Remove link' }: { id: st
         label={`Linked note ${name}`}
         title={name}
         name={name}
+        icon={note ? KIND_ICON[note.kind] : undefined}
         work={note?.kind === 'work'}
         items={[
           ...(note ? [['Open', () => go(noteRoute(note.kind, note.id, note.paperId))] as [string, () => void]] : []),
@@ -136,15 +142,17 @@ export function NoteChip({ id, onRemove, removeLabel = 'Remove link' }: { id: st
   );
 }
 
-export function TaskLinks({ links, onChange }: { links: TaskLink[]; onChange: (links: TaskLink[]) => void }) {
+export function TaskLinks({ links, onChange, hideWork }: { links: TaskLink[]; onChange: (links: TaskLink[]) => void; hideWork?: NoteId }) {
+  const shown = links.map((link, i) => [link, i] as const).filter(([link]) => !hideWork || !linksTo([link], hideWork));
+  if (!shown.length) return null;
   return (
     <div className="task-links">
-      {links.map((link, i) => {
+      {shown.map(([link, i]) => {
         const remove = () => onChange(links.filter((_, j) => j !== i));
         return 'note' in link ? (
-          <NoteChip key={writeLink(link)} id={link.note} onRemove={remove} />
+          <NoteChip key={`${i}:${writeLink(link)}`} id={link.note} onRemove={remove} />
         ) : (
-          <FileChip key={writeLink(link)} link={link} onRemove={remove} />
+          <FileChip key={`${i}:${writeLink(link)}`} link={link} onRemove={remove} />
         );
       })}
     </div>

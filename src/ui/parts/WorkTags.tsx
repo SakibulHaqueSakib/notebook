@@ -1,8 +1,8 @@
 /** What belongs to a work item: the chip that says so, and the box that puts it there. */
-import { createContext, useContext, type ReactNode } from 'react';
-import { linksTo } from '../../core/links';
+import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
+import { linksIn, linksTo, withLinks } from '../../core/links';
 import { ownId } from '../../core/notes';
-import type { Desk, NoteId, PaperRef, Task, WorkItem, WorkPart, WorkStatus } from '../../shared/types';
+import type { Desk, NoteId, PaperRef, Result, Task, WorkItem, WorkPart, WorkStatus } from '../../shared/types';
 import { AddLine } from '../papers/bits';
 import { Button, KindIcon } from './bits';
 import { noteRoute, useApp } from './context';
@@ -58,6 +58,34 @@ export function AddToWork({ item, onClose }: { item: Belonging; onClose: () => v
     .filter((w) => !self || ownId(w.id) !== ownId(self))
     .sort((a, b) => order(a) - order(b));
   const part: WorkPart = 'task' in item ? { task: item.task.ref } : 'note' in item ? { note: item.note } : { paper: item.paper };
+  // Two quick clicks on a task's checkboxes run in order, carrying the line the first click wrote.
+  const task = 'task' in item ? item.task : null;
+  const taskRef = useRef(task?.ref ?? null);
+  const pending = useRef(0);
+  const queue = useRef(Promise.resolve());
+  useEffect(() => {
+    if (task && !pending.current) taskRef.current = task.ref;
+  }, [task]);
+  const toggle = (workId: NoteId, on: boolean): Promise<Result> => {
+    pending.current++;
+    const run = async (): Promise<Result> => {
+      try {
+        const current = task ? { task: taskRef.current! } : part;
+        const result = await setWorkLink(desk, workId, current, on);
+        if (result.ok && 'task' in current && ownId(current.task.noteId) !== ownId(workId)) {
+          const { links } = linksIn(current.task.text);
+          const nextLinks = on ? [...links, { note: ownId(workId) }] : links.filter((l) => !linksTo([l], workId));
+          taskRef.current = { ...current.task, text: withLinks(current.task.text, nextLinks) };
+        }
+        return result;
+      } finally {
+        pending.current--;
+      }
+    };
+    const next = queue.current.then(run);
+    queue.current = next.then(() => undefined, () => undefined);
+    return next;
+  };
   const has = (w: WorkItem) =>
     'task' in item
       ? linksTo(item.task.links, w.id)
@@ -77,7 +105,7 @@ export function AddToWork({ item, onClose }: { item: Belonging; onClose: () => v
                   type="checkbox"
                   className="task-check"
                   checked={has(w)}
-                  onChange={(e) => void setWorkLink(desk, w.id, part, e.target.checked).then(report)}
+                  onChange={(e) => void toggle(w.id, e.target.checked).then(report)}
                 />
                 <span className="work-choice-title">{w.title}</span>
                 <span className="section-meta">{STAGES[order(w)]![1]}</span>
@@ -89,7 +117,7 @@ export function AddToWork({ item, onClose }: { item: Belonging; onClose: () => v
           label="New work item"
           add={async (title) => {
             const made = await desk.addWork({ title });
-            return made.ok ? setWorkLink(desk, made.value.id, part, true) : made;
+            return made.ok ? toggle(made.value.id, true) : made;
           }}
         />
       </div>

@@ -801,3 +801,69 @@ it('coalesces concurrent Zotero light reads, runs fresh after Check Zotero, and 
     expect(fresh).toMatchObject({ ok: true, value: { open: [{ groupId: null, key: 'NEWPAPER' }], unseenOpen: 1 } });
   } finally { spy.mockRestore(); }
 });
+
+it('handles hand-written work links with spaces, %, Windows drives, comments, CRLF, twins, and concurrent task links', async () => {
+  const desk = createDesk({who:'user'}), root = join(temp,'desk');
+  expect((await desk.createDesk(root)).ok).toBe(true);
+  const workPath = join(root,'Work','Probe.md');
+  await writeFile(workPath,
+    '\uFEFF---\r\nid: w1\r\nstatus: now\r\nlinks:\r\n'
+    + '  - ~/My Folder/50% plot.py:12\r\n'
+    + '  - C:\\Users\\kim\\My Plots\\fig.py:7 # keep\r\n'
+    + '  - see link:desk/injected\r\n'
+    + '---\r\n## To do\r\n',
+  );
+  await writeFile(join(root,'Work','Other.md'), '---\nid: w2\nstatus: next\n---\n## To do\n');
+  // Hand-written links with spaces or Windows backslashes are read whole, and unsafe entries never inject a link.
+  expect((await desk.listWork()).find(w => w.id === 'w1')!.links).toEqual([
+    { file: '~/My Folder/50% plot.py', line: 12 },
+    { file: 'C:/Users/kim/My Plots/fig.py', line: 7 },
+  ]);
+  // Removing the uncommented entry keeps the commented Windows entry, unsafe entry, BOM and CRLF byte for byte.
+  expect((await desk.setWorkLink('w1', { file: '~/My Folder/50% plot.py', line: 12 }, false)).ok).toBe(true);
+  expect(await readFile(workPath, 'utf8')).toBe(
+    '\uFEFF---\r\nid: w1\r\nstatus: now\r\nlinks:\r\n'
+    + '  - C:\\Users\\kim\\My Plots\\fig.py:7 # keep\r\n'
+    + '  - see link:desk/injected\r\n'
+    + '---\r\n## To do\r\n',
+  );
+
+  // Adding or removing the same task twice quickly succeeds without a spurious "changed" error.
+  expect((await desk.addTask({ text: 'Quick task', due: '2030-04-01' })).ok).toBe(true);
+  const t1 = (await desk.listTasks({}))[0]!;
+  expect(await Promise.all([
+    desk.setWorkLink('w1', { task: t1.ref }, true),
+    desk.setWorkLink('w1', { task: t1.ref }, true),
+  ])).toEqual([{ ok: true, value: null }, { ok: true, value: null }]);
+  expect(await readFile(join(root, 'Tasks.md'), 'utf8')).toBe('- [ ] Quick task link:desk/w1 due:2030-04-01\n');
+
+  // updateWork counts tasks from elsewhere too, and a task can belong to several work items.
+  const t2 = (await desk.listTasks({}))[0]!;
+  expect((await desk.setWorkLink('w2', { task: t2.ref }, true)).ok).toBe(true);
+  const updated = await desk.updateWork('w1', { about: 'Rain' });
+  expect(updated.ok && updated.value.openTasks).toBe(1);
+  expect((await desk.listWork()).find(w => w.id === 'w2')!.openTasks).toBe(1);
+
+  // Concurrent removal of the same task succeeds; a task ticked or edited meanwhile is refused.
+  const t3 = (await desk.listTasks({}))[0]!;
+  expect(await Promise.all([
+    desk.setWorkLink('w1', { task: t3.ref }, false),
+    desk.setWorkLink('w1', { task: t3.ref }, false),
+  ])).toEqual([{ ok: true, value: null }, { ok: true, value: null }]);
+  expect(await readFile(join(root, 'Tasks.md'), 'utf8')).toBe('- [ ] Quick task link:desk/w2 due:2030-04-01\n');
+  const beforeTick = (await desk.listTasks({}))[0]!;
+  await writeFile(join(root, 'Tasks.md'), '- [x] Quick task link:desk/w2 due:2030-04-01 done:2030-04-02\n');
+  expect(await desk.setWorkLink('w1', { task: beforeTick.ref }, true)).toMatchObject({ ok: false, problem: { code: 'changed' } });
+  expect(await desk.setWorkLink('w2', { task: beforeTick.ref }, false)).toMatchObject({ ok: false, problem: { code: 'changed' } });
+  expect(await readFile(join(root, 'Tasks.md'), 'utf8')).toBe('- [x] Quick task link:desk/w2 due:2030-04-01 done:2030-04-02\n');
+
+  // Twins: a twin draft holding `work: w1` is cleared when removed; a renamed work item keeps its tasks; a deleted one returns notFound.
+  await writeFile(join(root, 'Drafts', 'A.md'), '---\nid: d1\n---\n## Notes\n');
+  await writeFile(join(root, 'Drafts', 'B.md'), '---\nid: d1\nwork: w1\n---\n## Notes\n');
+  expect((await desk.setWorkLink('w1', { note: 'd1' }, false)).ok).toBe(true);
+  expect((await desk.listDrafts()).every(d => d.work === '')).toBe(true);
+  const renamed = await desk.updateWork('w2', { title: 'Renamed work' });
+  expect(renamed.ok && renamed.value.doneTasks).toBe(1);
+  expect((await desk.removeNote('w2', (await desk.readNote('w2'))!.version)).ok).toBe(true);
+  expect(await desk.setWorkLink('w2', { note: 'd1' }, true)).toMatchObject({ ok: false, problem: { code: 'notFound' } });
+});

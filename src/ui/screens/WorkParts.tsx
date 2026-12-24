@@ -29,7 +29,7 @@ export function BelongsToWork({ item }: { item: WorkItem }) {
   const chip = (link: TaskLink): ReactNode => {
     const remove = () => change(link, false);
     return (
-      <li key={writeLink(link)}>
+      <li key={'note' in link ? `n:${link.note}` : writeLink(link)}>
         {'note' in link ? <NoteChip id={link.note} removeLabel={REMOVE} onRemove={remove} /> : <FileChip link={link} removeLabel={REMOVE} onRemove={remove} />}
       </li>
     );
@@ -41,7 +41,7 @@ export function BelongsToWork({ item }: { item: WorkItem }) {
     ['Notes', (data?.linked ?? []).filter((l) => 'note' in l.link && l.kind !== 'paper' && l.kind !== 'draft').map((l) => chip(l.link))],
     ['Files', (data?.linked ?? []).filter((l) => 'file' in l.link).map((l) => chip(l.link))],
   ];
-  const has = (note: NoteId) => ownId(note) === ownId(id) || linksTo(data?.links, note) || !!data?.named.some((d) => d.id === note);
+  const has = (note: NoteId) => ownId(note) === ownId(id) || linksTo(data?.links, note) || !!data?.named.some((d) => ownId(d.id) === ownId(note));
 
   return (
     <section className="task-section work-parts" data-kind="work" aria-label="Belongs to this work">
@@ -57,7 +57,7 @@ export function BelongsToWork({ item }: { item: WorkItem }) {
           <List>
             {data.mine.map((task) => (
               <li key={`${task.ref.noteId}:${task.ref.line}:${task.text}`}>
-                <TaskRow task={task} staysWhenDone extra={[{ label: REMOVE, run: () => change({ task: task.ref }, false) }]} />
+                <TaskRow task={task} hideWork={id} staysWhenDone extra={[{ label: REMOVE, run: () => change({ task: task.ref }, false) }]} />
               </li>
             ))}
           </List>

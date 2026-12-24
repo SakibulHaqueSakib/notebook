@@ -127,3 +127,19 @@ it('opens a draft PDF window only for an existing draft and PDF, and toggles ful
   await call('shell:setFullScreen', true);
   expect(setFullScreen).toHaveBeenCalledWith(true);
 });
+
+it('allows opening or reading a file linked to a work item, and refuses unlinked files', async () => {
+  const desk = createFakeDesk();
+  const [work] = await desk.listWork();
+  expect((await desk.setWorkLink(work!.id, { file: '/invented/plot.py', line: 4 }, true)).ok).toBe(true);
+  serve(desk);
+  const event = { sender, senderFrame: sender.mainFrame };
+  const call = (channel: string, ...args: unknown[]) => handlers.get(channel)!(event, ...args);
+  // Refused when nothing links to it.
+  expect(await call('shell:readLinkedFile', '/invented/other.py')).toMatchObject({ ok: false, problem: { code: 'notAllowed' } });
+  // Allowed past the link gate when linked to a work item (reaches storage/notFound because the invented file does not exist).
+  const read = await call('shell:readLinkedFile', '/invented/plot.py') as { ok: false; problem: { code: string } };
+  expect(read.problem.code).not.toBe('notAllowed');
+  const open = await call('shell:openFile', '/invented/plot.py', 'show') as { ok: false; problem: { code: string } };
+  expect(open.problem.code).toBe('notFound');
+});

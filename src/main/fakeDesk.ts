@@ -394,7 +394,7 @@ export function createFakeDesk({ empty = false }: FakeDeskOptions = {}): Desk {
     return null;
   }
   const withCounts = (item: WorkItem): WorkItem => {
-    const own = tasks.filter((t) => t.noteId === item.id);
+    const own = tasks.filter((t) => t.noteId === item.id || linksTo(t.links, item.id));
     const doneTasks = own.filter((t) => t.done).length;
     return { ...item, openTasks: own.length - doneTasks, doneTasks };
   };
