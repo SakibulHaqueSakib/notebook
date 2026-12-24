@@ -192,3 +192,22 @@ test('a clash refuses the whole copy before changing other notes', async () => {
   expect(await bringCopy(computer, zip(), null)).toMatchObject({ ok: false });
   expect(await contents(computer)).toEqual(before);
 });
+
+test('copy directory rejects overlapping entries and implausible sizes before reading payloads', async () => {
+  const good = Buffer.from(zipSync({ 'desk.json': marker, 'Tasks.md': Buffer.from('words') }));
+  const first = good.readUInt32LE(good.length - 6);
+  const second = first + 46 + good.readUInt16LE(first + 28) + good.readUInt16LE(first + 30) + good.readUInt16LE(first + 32);
+  for (const [offset, value] of [[second + 42, 0], [second + 24, 513 * 1024 * 1024], [second + 24, 10 * 1024 * 1024]]) {
+    const bytes = Buffer.from(good);
+    bytes.writeUInt32LE(value!, offset!);
+    await writeFile(zip(), bytes);
+    await expect(withCopy(zip(), async () => undefined)).rejects.toThrow();
+  }
+  await put(ctx, 'Thoughts/repeated.md', note('repeat', 'a'.repeat(300_000)));
+  await put(ctx, 'Drafts/versions/d1/example.pdf', '%PDF-1.7\n' + 'a'.repeat(300_000));
+  await saveCopy(ctx, zip());
+  await withCopy(zip(), async copy => {
+    expect((await copy.read('Thoughts/repeated.md'))?.bytes.length).toBeGreaterThan(300_000);
+    expect((await copy.read('Drafts/versions/d1/example.pdf'))?.bytes.length).toBeGreaterThan(300_000);
+  });
+});

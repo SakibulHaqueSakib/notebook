@@ -23,6 +23,8 @@ import type { Result, StoragePreview, Version } from '../shared/types';
 /** A ZIP of this kind counts in 32 bits; room for the names is left. */
 const LIMIT = 4000 * 1024 * 1024;
 const COUNT_LIMIT = 10000;
+const FILE_LIMIT = 512 * 1024 * 1024;
+const DIRECTORY_LIMIT = 64 * 1024 * 1024;
 /** Packed already: pressing them again takes time and saves nothing. */
 const PACKED = /\.(png|jpe?g|webp|pdf|zip|gz)$/i;
 
@@ -144,7 +146,7 @@ export async function saveCopy(ctx: FileContext, destination: string): Promise<v
         const file = await readBytes(ctx.root, name);
         if (!file) throw new Error('A file changed. Try again.');
         total += file.bytes.length;
-        if (total > LIMIT) throw new Error('The desk is too large for a copy.');
+        if (file.bytes.length > FILE_LIMIT || total > LIMIT) throw new Error('The desk is too large for a copy.');
         const { clock } = await recount(ctx, records, present, name, file.version);
         const packed = PACKED.test(name) ? file.bytes : deflateRawSync(file.bytes);
         const stored = packed.length >= file.bytes.length;
@@ -230,7 +232,9 @@ export class Copy implements Remote {
       const count = e.getUint16(10, true), start = e.getUint32(16, true);
       if (e.getUint32(0, true) !== 0x06054b50 || e.getUint32(4, true) || e.getUint16(20, true) ||
         count > COUNT_LIMIT || count !== e.getUint16(8, true) || start + e.getUint32(12, true) !== end) throw invalid();
-      const directory = await Copy.piece(handle, start, end - start), d = view(directory);
+      const length = end - start;
+      if (length < count * 46 || length > Math.min(DIRECTORY_LIMIT, count * (46 + 3 * 65535))) throw invalid();
+      const directory = await Copy.piece(handle, start, length), d = view(directory);
       const entries = new Map<string, Entry>();
       let at = 0, total = 0;
       for (let i = 0; i < count; i++) {
@@ -246,13 +250,21 @@ export class Copy implements Remote {
           clock: readClock(directory.subarray(commentAt, next).toString('utf8')),
         };
         total += entry.size;
-        if (total > LIMIT || entries.has(name) || ignoredPath(name) || !Buffer.from(name).equals(rawName) || kind && kind !== 0x8000 ||
+        if (total > LIMIT || entry.size > FILE_LIMIT || entry.compressed > FILE_LIMIT ||
+          entry.size > 4 * 1024 * 1024 && entry.size > entry.compressed * 1100 || entries.has(name) || ignoredPath(name) || !Buffer.from(name).equals(rawName) || kind && kind !== 0x8000 ||
           entry.flags & ~0x800 || ![0, 8].includes(entry.method) || entry.offset + 30 + entry.compressed > start) throw invalid();
         entries.set(name, entry);
         at = next;
       }
       if (at !== directory.length || !entries.has('desk.json')) throw invalid();
       checkFileNames([...entries.keys()]);
+      let previousEnd = 0;
+      for (const entry of [...entries.values()].sort((a, b) => a.offset - b.offset)) {
+        if (entry.offset < previousEnd || entry.offset + 30 + entry.rawName.length > start) throw invalid();
+        const head = view(await Copy.piece(handle, entry.offset, 30));
+        previousEnd = entry.offset + 30 + entry.rawName.length + head.getUint16(28, true) + entry.compressed;
+        if (previousEnd > start) throw invalid();
+      }
       const marker = JSON.parse((await new Copy(handle, start, entries, '').read('desk.json'))!.bytes.toString('utf8')) as { id?: unknown; version?: unknown } | null;
       refuseNewer(marker?.version);
       if (marker?.version !== 1 || typeof marker.id !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(marker.id)) throw new Error('The copy has no valid desk.');
