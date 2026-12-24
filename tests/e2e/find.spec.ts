@@ -368,8 +368,11 @@ test('a PDF of 200 pages, full screen and in its own window', async () => {
   await says('1 of 1');
   await words().fill('cross-page experiment');
   await says('1 of 1');
-  await expect.poll(async () => (await marked('find-now')).sort()).toEqual(['cross-page experi-', 'ment']);
+  // The rest is on the next page, which is drawn once it is nearly in view: in a low window not yet.
+  await expect.poll(() => marked('find-now')).toContain('cross-page experi-');
   await inSight('.pdf-pages');
+  await page.locator('[data-page="150"]').scrollIntoViewIfNeeded();
+  await expect.poll(() => marked('find-now')).toContain('ment');
 
   await words().fill('marker');
   await says('4 of 4');
