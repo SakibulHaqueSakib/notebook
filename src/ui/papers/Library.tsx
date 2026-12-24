@@ -213,17 +213,17 @@ export function Library({ switcher }: { switcher?: ReactNode }) {
     };
   }, [desk, folder, checked, recent, openOnly]);
 
-  const all = !onPhone && view === ALL_ZOTERO;
+  const allLibraries = !onPhone && view === ALL_ZOTERO;
   const collection = data?.collections.find((c) => collectionId(c.ref) === view);
-  const chosen = collection || all ? view : '';
+  const chosen = collection || allLibraries ? view : '';
   const groupId = collection?.ref.groupId ?? null;
   const key = collection?.ref.key ?? '';
   const loadPapers = useCallback(
     async (d: Desk) => {
       const ref: ZoteroRef = { groupId, key };
-      return { of: chosen, papers: chosen ? await d.listZoteroPapers(all ? null : ref) : [] };
+      return { of: chosen, papers: chosen ? await d.listZoteroPapers(allLibraries ? null : ref) : [] };
     },
-    [groupId, key, chosen, all],
+    [groupId, key, chosen, allLibraries],
   );
   const inCollection = useData(loadPapers).data;
 
@@ -293,9 +293,9 @@ export function Library({ switcher }: { switcher?: ReactNode }) {
   return (
     <Screen
       bare
-      title={all ? 'All of Zotero' : collection?.name ?? 'My papers'}
+      title={allLibraries ? 'All of Zotero' : collection?.name ?? 'My papers'}
       subtitle={
-        all ? 'All libraries' : collection ? `Zotero collection · ${collection.count} items` : 'Papers with imported notes or a status'
+        allLibraries ? 'All libraries' : collection ? `Zotero collection · ${collection.count} items` : 'Papers with imported notes or a status'
       }
       actions={(
         <>
@@ -392,7 +392,7 @@ export function Library({ switcher }: { switcher?: ReactNode }) {
               <Empty>
                 {items?.length
                   ? 'No paper matches.'
-                  : all
+                  : allLibraries
                     ? zotero?.checkedAt ? 'No papers in Zotero.' : 'Press Check Zotero to see all papers.'
                     : collection
                     ? 'No papers in this collection.'

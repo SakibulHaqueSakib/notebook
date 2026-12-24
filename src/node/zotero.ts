@@ -39,13 +39,13 @@ export async function paperPdfs(snapshot: ZoteroSnapshot, keys: ZoteroRef[], lin
   });
 }
 
-/** The data folders set in Zotero's own settings, the profile used last first. */
 function profileRoot() {
   return platform() === 'win32' ? join(process.env.APPDATA || join(homedir(), 'AppData', 'Roaming'), 'Zotero', 'Zotero', 'Profiles')
     : platform() === 'darwin' ? join(homedir(), 'Library', 'Application Support', 'Zotero', 'Profiles')
       : join(homedir(), '.zotero', 'zotero');
 }
 
+// Prefer the most recently used profile when several point to the same library.
 async function zoteroSettingsFolders(profiles = profileRoot()) {
   const found: { folder: string; profile: string; at: number }[] = [];
   for (const name of await readdir(profiles).catch(() => [])) {

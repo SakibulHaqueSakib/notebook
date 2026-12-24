@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addReading, makeZoteroDatabase } from '../fixtures/zotero';
 import { getZoteroReading, sessionAttachments, checkZotero, listZoteroCollections, listZoteroPapers, preparePaperNotes, writePreparedPaperNotes } from '../../src/node/zotero';
 import { withLock } from '../../src/node/files';
@@ -11,12 +11,14 @@ import type { ImportedNote } from '../../src/shared/types';
 
 let folder: string;
 beforeEach(async () => { folder = await mkdtemp(join(tmpdir(), 'td-zotero-test-')); });
-afterEach(async () => { await rm(folder, { recursive: true, force: true }); });
+afterEach(async () => { vi.unstubAllGlobals(); await rm(folder, { recursive: true, force: true }); });
 
 describe('Zotero', () => {
   it('uses the matching profile and newest PDF time across libraries without reading annotations', async () => {
     const db = makeZoteroDatabase(folder);
     try {
+      const ping = vi.fn().mockResolvedValueOnce(new Response('ok')).mockRejectedValue(new Error('Closed'));
+      vi.stubGlobal('fetch', ping);
       addReading(db);
       const checked = await checkZotero(folder);
       if (!checked.ok) throw new Error(checked.problem.message);
@@ -36,11 +38,12 @@ describe('Zotero', () => {
       const one = { groupId: null, key: 'TEST0001' };
       const two = { groupId: null, key: 'TEST0003' };
       expect(await getZoteroReading(folder, profiles)).toMatchObject({ ok: true, value: {
-        recorded: true, open: [one], opened: [{ ref: one, at: new Date(1000000).toISOString() }, { ref: two, at: new Date(800000).toISOString() }],
+        running: true, recorded: true, open: [one], opened: [{ ref: one, at: new Date(1000000).toISOString() }, { ref: two, at: new Date(800000).toISOString() }],
       } });
+      expect(ping).toHaveBeenCalledWith('http://127.0.0.1:23119/connector/ping', expect.objectContaining({ redirect: 'error' }));
       db.exec('ALTER TABLE itemAttachments DROP COLUMN lastRead');
       await writeFile(join(profiles, 'match', 'session.json'), JSON.stringify({ windows: [{ type: 'reader', itemID: 15 }] }));
-      expect(await getZoteroReading(folder, profiles)).toMatchObject({ ok: true, value: { recorded: false, opened: [], open: [two] } });
+      expect(await getZoteroReading(folder, profiles)).toMatchObject({ ok: true, value: { running: false, recorded: false, opened: [], open: [two] } });
       await writeFile(join(profiles, 'match', 'session.json'), '{');
       expect(await getZoteroReading(folder, profiles)).toMatchObject({ ok: true, value: { open: [] } });
     } finally { db.close(); }
