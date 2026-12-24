@@ -1,13 +1,15 @@
 import { useState, type DragEvent } from 'react';
 import type { Task, TaskLink, TaskSourceKind } from '../../shared/types';
 import { sourceLabel } from '../../core/drafts';
-import { Icon, KindIcon, type IconName } from './bits';
+import { Button, KindIcon, type IconName } from './bits';
 import { noteRoute, sourceRouteForDraft, useApp, type Route } from './context';
-import { report } from './data';
+import { notify, report } from './data';
 import { DateInput } from './DateInput';
+import { Dialog } from './Dialog';
 import { flushAll } from './drafts';
 import { shortDate, today } from './format';
 import { focusRow } from './keys';
+import { MenuButton, useMenu } from './Menu';
 import { onPhone } from './phone';
 import { LinkDialog, TaskLinks } from './TaskLinks';
 
@@ -51,7 +53,8 @@ export function TaskRow({
   source?: boolean;
   staysWhenDone?: boolean;
 }) {
-  const { desk, go } = useApp();
+  const { desk, go, quickAdd } = useApp();
+  const [dating, setDating] = useState(false);
   const route = sourceRoute(task.source);
   const at = task.at;
   const place = at && sourceLabel(at, true);
@@ -75,7 +78,6 @@ export function TaskRow({
 
   const [linking, setLinking] = useState(false);
   const [dropping, setDropping] = useState(false);
-  const linkFile = () => setLinking(true);
   const setLinks = async (links: TaskLink[]) => {
     await flushAll();
     report(await desk.setTaskLinks(task.ref, links));
@@ -89,10 +91,31 @@ export function TaskRow({
     if (files.length) void setLinks([...(task.links ?? []), ...files.map((file) => ({ file, line: null }))]);
   };
 
+  const remove = async (row: HTMLElement | null) => {
+    await flushAll();
+    const box = row?.querySelector<HTMLElement>('[data-row]');
+    if (box) void (focusRow(box, 1) || focusRow(box, -1));
+    const result = await desk.removeTask(task.ref);
+    if (!report(result)) return;
+    notify('Task deleted.', { label: 'Undo', run: () => void flushAll().then(() => desk.restoreTask(result.value).then(report)) });
+  };
+
+  const [row, setRow] = useState<HTMLDivElement | null>(null);
+  const menu = useMenu(`Actions for ${task.text}`, [
+    { label: 'Link a file…', run: () => setLinking(true) },
+    { label: 'Set a date…', run: () => setDating(true) },
+    ...(source && route ? [{ label: 'Go to its note', run: () => go(route) }] : []),
+    { line: '' },
+    { label: 'New task', icon: 'tasks', run: () => quickAdd('task') },
+    { label: 'Delete task', danger: true, run: () => void remove(row) },
+  ], 'tasks');
+
   return (
     // Dropping a file is one way; the button does the same by keyboard.
     <div
-      className={`task-row${task.done ? ' is-done' : ''}${dropping ? ' is-drop' : ''}`}
+      ref={setRow}
+      className={`task-row has-menu${task.done ? ' is-done' : ''}${dropping ? ' is-drop' : ''}`}
+      onContextMenu={menu.onContextMenu}
       onDragOver={(e) => {
         if (!takesFiles(e)) return;
         e.preventDefault();
@@ -116,9 +139,6 @@ export function TaskRow({
         ))}
       </span>
       <span className="task-meta">
-        <button type="button" className="task-link-btn" title="Link a file…" aria-label={`Link a file to ${task.text}`} onClick={linkFile}>
-          <Icon name="link" small />
-        </button>
         {at && !canOpen && <span className="section-meta" title={sourceLabel(at)}>{place}</span>}
         {at && canOpen && (
           <button type="button" className="source-link place-link" title={`Show ${sourceLabel(at)}`} onClick={() => go(sourceRouteForDraft(task.source.noteId, { at, quote: task.quote }))}>
@@ -141,9 +161,33 @@ export function TaskRow({
         ) : (
           <DueLabel due={task.due} />
         )}
+        <MenuButton name={task.text} menu={menu} />
       </span>
       {task.links && <TaskLinks links={task.links} onChange={(links) => void setLinks(links)} />}
       {linking && <LinkDialog onClose={() => setLinking(false)} onLink={(link) => void setLinks([...(task.links ?? []), link])} />}
+      {menu.menu}
+      {dating && (
+        <Dialog label="Set a date" onClose={() => setDating(false)}>
+          <div className="modal-header">
+            <h2 className="modal-title">Date for “{task.text}”</h2>
+          </div>
+          <div className="modal-body">
+            <DateInput
+              value={task.due ?? ''}
+              label="Due date"
+              className="input date-btn date-btn--form"
+              onCommit={(due) => {
+                setDating(false);
+                void setDue(due);
+              }}
+            />
+          </div>
+          <div className="modal-footer">
+            <span />
+            <Button onClick={() => setDating(false)}>Close</Button>
+          </div>
+        </Dialog>
+      )}
     </div>
   );
 }

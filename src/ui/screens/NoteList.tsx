@@ -1,7 +1,33 @@
 /** A list of notes beside the open one. */
 import { useState, type ReactNode } from 'react';
 import type { NoteId, Twin } from '../../shared/types';
-import { Button, Empty, ErrorLine, List, Loading, onPhone, plural, Screen, Splitter, TwinMark, useApp, usePane, type ScreenName } from '../parts';
+import { Button, Empty, ErrorLine, List, Loading, MenuButton, onPhone, plural, Screen, Splitter, TwinMark, useApp, usePane } from '../parts';
+import { useNewArea, useRowMenu } from './actions';
+
+const KIND = { thoughts: 'thought', meetings: 'meeting' } as const;
+
+function Row({ screen, item, open, meta }: { screen: keyof typeof KIND; item: { id: NoteId; title: string; twin?: Twin['twin'] }; open: boolean; meta: string }) {
+  const { go } = useApp();
+  const { menu, dialog } = useRowMenu(KIND[screen], item, { open });
+  return (
+    <li className="has-menu has-menu--corner" onContextMenu={menu.onContextMenu}>
+      <button
+        type="button"
+        data-row
+        className={open ? 'note-list-item is-active' : 'note-list-item'}
+        aria-current={open ? 'true' : undefined}
+        onClick={() => go({ screen, id: item.id })}
+      >
+        <span className="note-list-title">{item.title}</span>
+        <span className="note-list-meta num">{meta}</span>
+        <TwinMark of={item} />
+      </button>
+      <MenuButton name={item.title} menu={menu} />
+      {menu.menu}
+      {dialog}
+    </li>
+  );
+}
 
 export function NoteList<T extends Twin & { id: NoteId; title: string }>({
   screen,
@@ -14,7 +40,7 @@ export function NoteList<T extends Twin & { id: NoteId; title: string }>({
   meta,
   children,
 }: {
-  screen: ScreenName;
+  screen: keyof typeof KIND;
   title: string;
   addLabel: string;
   onAdd: () => void;
@@ -32,6 +58,7 @@ export function NoteList<T extends Twin & { id: NoteId; title: string }>({
   // A phone shows the list or a note, never both.
   const id = route.id ?? (onPhone ? undefined : first);
   const open = items?.find((i) => i.id === id);
+  const area = useNewArea(KIND[screen]);
 
   return (
     <Screen
@@ -52,24 +79,13 @@ export function NoteList<T extends Twin & { id: NoteId; title: string }>({
       }
     >
       <div className="split-editor" data-show={route.id || !items?.length ? 'note' : 'list'} style={listPane.varStyle('--list-pane-width')}>
-        <nav className="note-list-pane" aria-label={title}>
+        <nav className="note-list-pane" aria-label={title} onContextMenu={area.onContextMenu}>
           <List>
             {items?.map((item) => (
-              <li key={item.id}>
-                <button
-                  type="button"
-                  data-row
-                  className={item.id === id ? 'note-list-item is-active' : 'note-list-item'}
-                  aria-current={item.id === id ? 'true' : undefined}
-                  onClick={() => go({ screen, id: item.id })}
-                >
-                  <span className="note-list-title">{item.title}</span>
-                  <span className="note-list-meta num">{meta(item)}</span>
-                  <TwinMark of={item} />
-                </button>
-              </li>
+              <Row key={item.id} screen={screen} item={item} open={item.id === id} meta={meta(item)} />
             ))}
           </List>
+          {area.menu}
         </nav>
         <Splitter pane={listPane} orientation="vertical" label={`Resize ${title.toLowerCase()} list`} />
         <div className="editor-pane">

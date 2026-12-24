@@ -164,13 +164,13 @@ for (const [screen, list] of [
     const title = await page.getByRole('textbox', { name: 'Title' }).inputValue();
     const open = async () => {
       await page.getByRole('button', { name: 'More', exact: true }).click();
-      await page.getByRole('button', { name: `Remove ${screen}…` }).click();
+      await page.getByRole('menuitem', { name: `Delete ${screen}…` }).click();
     };
     await open();
     await page.getByRole('button', { name: 'Keep it' }).click();
     expect(await count()).toBe(before);
     await open();
-    await page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
     await expect.poll(count).toBe(before - 1);
     await expect(page.getByRole('textbox', { name: 'Title' })).not.toHaveValue(title);
     await expect(page.getByText('not saved yet')).toHaveCount(0);
@@ -218,7 +218,10 @@ test('words that will not save can be copied', async () => {
   await page.keyboard.press('ControlOrMeta+End');
   await page.keyboard.type('Keep me safe.');
   await page.getByRole('button', { name: 'Show', exact: true }).click();
-  await app.evaluate(({ clipboard }) => clipboard.writeText(''));
-  await page.getByRole('dialog').getByRole('button', { name: 'Copy' }).click();
-  await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toContain('Keep me safe.');
+  // Test apps side by side share one clipboard: another may write in between. Then once more.
+  await expect(async () => {
+    await app.evaluate(({ clipboard }) => clipboard.writeText(''));
+    await page.getByRole('dialog').getByRole('button', { name: 'Copy' }).click();
+    await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText()), { timeout: 1000 }).toContain('Keep me safe.');
+  }).toPass();
 });

@@ -20,6 +20,7 @@ const desk = <T>(run: (desk: Desk, arg: string) => Promise<T>, arg = ''): Promis
   page.evaluate(`(${run.toString()})(window.desk, ${JSON.stringify(arg)})`);
 const nav = (name: RegExp) => page.getByRole('navigation', { name: 'Screens' }).getByRole('button', { name }).click();
 const button = (name: string) => page.getByRole('button', { name, exact: true });
+const item = (name: string) => page.getByRole('menuitem', { name, exact: true });
 const editor = () => page.getByRole('textbox', { name: 'Note text' });
 
 async function shot(name: string) {
@@ -66,10 +67,10 @@ test('bring back a removed meeting, then an older version of it', async () => {
   await desk((d) => d.addMeeting({ title: 'Probe review', body: '## Notes\n\nSeals leak.\n' }));
   await nav(/^Meetings/);
   await button('More').click();
-  await button('Remove meeting…').click();
+  await item('Delete meeting…').click();
   await expect(page.getByRole('dialog')).toContainText('bring it back for 90 days');
   await shot('remove');
-  await page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
   await expect.poll(async () => (await desk((d) => d.listMeetings())).length).toBe(0);
 
   await page.keyboard.press('ControlOrMeta+,');
@@ -90,7 +91,7 @@ test('bring back a removed meeting, then an older version of it', async () => {
   await page.keyboard.type('Added later.');
   await button('More').click();
   await shot('note-menu');
-  await button('Older versions').click();
+  await item('Older versions').click();
   await page.getByRole('button', { name: /^Probe review.*· Changed ·/ }).first().click();
   await expect(page.getByRole('region', { name: 'Preview' })).not.toContainText('Added later.');
   await button('Restore').click();
@@ -153,10 +154,13 @@ test('settings show the setup of this program for each client', async () => {
   await page.keyboard.press('ControlOrMeta+,');
   const setup = mcpSetup('/opt/notebook/Notebook.AppImage');
   for (const [name, text] of [['Claude Code', setup.claudeCode], ['Claude Desktop', setup.claudeDesktop], ['Codex', setup.codex], ['Antigravity', setup.antigravity], ['Other apps', setup.claudeDesktop]] as const) {
-    await app.evaluate(({ clipboard }) => clipboard.writeText(''));
-    await page.getByRole('group', { name: 'Set up' }).getByRole('button', { name, exact: true }).click();
-    await button(`Copy ${name} setup`).click();
-    await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(text);
+    // Test apps side by side share one clipboard: another may write in between. Then once more.
+    await expect(async () => {
+      await app.evaluate(({ clipboard }) => clipboard.writeText(''));
+      await page.getByRole('group', { name: 'Set up' }).getByRole('button', { name, exact: true }).click();
+      await button(`Copy ${name} setup`).click();
+      await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText()), { timeout: 1000 }).toBe(text);
+    }).toPass();
   }
   await page.getByRole('heading', { name: 'AI agents' }).scrollIntoViewIfNeeded();
   await shot('agent-setup');
@@ -175,17 +179,17 @@ test('a work item and a paper are removed and brought back; search finds old wor
   await nav(/^Work/);
   await button('Rig rebuild').click();
   await button('More').click();
-  await button('Remove work…').click();
+  await item('Delete work…').click();
   await expect(page.getByRole('dialog')).toContainText('bring it back for 90 days');
-  await page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
   await expect.poll(async () => (await desk((d) => d.listWork())).length).toBe(0);
 
   await nav(/^Papers/);
   await page.getByRole('button', { name: /Sealed probes/ }).first().click();
   await button('More').click();
-  await button('Remove paper…').click();
+  await item('Delete paper…').click();
   await expect(page.getByRole('dialog')).toContainText('highlights');
-  await page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
   await expect.poll(async () => (await desk((d) => d.listPapers({}))).length).toBe(0);
   expect(existsSync(join(root, 'Highlights', 'sealed.json'))).toBe(false);
 

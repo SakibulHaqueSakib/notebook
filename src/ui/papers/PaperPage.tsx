@@ -27,6 +27,7 @@ import {
   type Saved,
 } from '../parts';
 import { NoteText } from '../parts/NoteText';
+import { myNotesDraft } from '../screens/actions';
 import { NoteMenu } from '../screens/NoteParts';
 import { AddLine, CheckZotero, ImportButton, StatusPicker, ZoteroButton } from './bits';
 import { Highlights } from './Highlights';
@@ -213,7 +214,7 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
   const fromZotero = paper.zoteroKeys.length > 0;
   // Stays the same when the first save creates the paper's file.
   const zotero = paper.zoteroKeys[0];
-  const draftId = `mynotes:${zotero ? `${zotero.groupId ?? 0}/${zotero.key}` : paper.id}`;
+  const draftId = myNotesDraft(zotero, paper.id);
 
   return (
     <section className="screen" aria-label="Paper">

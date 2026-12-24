@@ -27,7 +27,7 @@ Target feel: a calm archival paper-and-ink desktop tool that can be read with ha
 
 ### Kinds and their hues
 
-Put `data-kind` on an element (`tasks papers work drafts meetings thoughts ailog`; `late` for overdue, `none` for quiet) and everything in it takes that hue: `--kind`, `--kind-tile`, `--kind-wash`, `--kind-edge`. `KindIcon` sets it by itself. `<main>` has the open screen's kind. Today and Settings are neutral.
+Put `data-kind` on an element (`tasks papers work drafts meetings thoughts ailog`; `late` for overdue, `none` for quiet) and everything in it takes that hue: `--kind`, `--kind-tile`, `--kind-wash`, `--kind-edge`. `KindIcon` sets it by itself. `<main>` has the open screen's kind; a menu gets its kind from `useMenu`, since it stands outside its row. Today and Settings are neutral.
 
 - **One lightness, one low chroma** (OKLCH 0.47 / 0.085 light, 0.78 / 0.08 dark); only the hue differs. AA as text on all three surfaces.
 - **Not to be taken for a highlight colour.** These are stronger (chroma 0.12 to 0.18, grey apart) and have another form: a wash with a bar on its left, around quoted words. A kind's hue is only ever in an icon tile, a headline, or the top edge or head of a sheet.
@@ -56,7 +56,7 @@ All interactive elements use a `2px solid var(--focus-ring)` (`outline-offset: 2
 | **Extras** | `#tag` in a round outline, `@citekey` in mono, venue in italics, date in tabular figures, count in a round tint | Static |
 | **Inputs & dates** | Native `<input>`, `<select>`, `<textarea>`, `<input type="date">` | Default (`--border-default`), Hover (`--border-strong`), Focus (`--focus-ring`), Invalid (`--danger-border`) |
 | **Task row** | Native checkbox + text + source link chip + due date / `<input type="date">` | Open, Overdue (`!` and `--danger-text` semibold), Due today (`--accent` semibold), Done (strikethrough + `--text-muted`) |
-| **Paper status** | Circle + word: **Planned** (dashed ring), **Reading** (half-filled), **Read** (solid with tick) | In lists only the present one shows, each in its own column; the others, Update notes and Open in Zotero come on hover or focus. Always all on a phone |
+| **Paper status** | Circle + word: **Planned** (dashed ring), **Reading** (half-filled), **Read** (solid with tick) | In the Papers list the present one is a chip in one column, all of one width, with what is new before it. The others, Update notes and Open in Zotero come on a second line on hover or focus; its room is kept, so nothing moves. Always all on a phone |
 | **Work and draft stages** | `StageGlyph` + word. Work, squares: **Later** (dashed), **Next** (outline), **Now** (filled), **Done** (ticked). Drafts, a page that fills: **Writing**, **In review**, **Submitted**, then **Done** (ticked) | Static |
 | **Highlight block** | 8 tokens (`yellow` regular, `orange` definition, `gray` heading, `red` contradicting, `green` positive, `blue` interesting, `purple` negative/confusing, `magenta` positive/confusing): `3px` `--hl-*-bar` + `--hl-*-bg` wash + `--hl-*-text` category | Default, Filtered via legend chip, With optional Zotero comment or figure, Quick actions (`Make task`, `Add to explore`), Page link (`p. N ↗`) |
 | **Work slip** | Flat bordered row inside a board column (`--bg-surface`, no resting shadow) | Default, Hover/Focus (`--border-strong`), Dragging (`--shadow-popover`), Keyboard/button column move (`←` / `→`, disabled at outer columns) |

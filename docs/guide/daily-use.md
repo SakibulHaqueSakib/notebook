@@ -6,6 +6,12 @@ On desktop and laptop computers, you can drag the hairline between sidebars and 
 
 Each kind of thing has its own icon and quiet colour, the same everywhere: tasks, papers, work, drafts, meetings, thoughts and the AI log. A small icon next to a task shows where it comes from. A **!** before a date means it is overdue.
 
+## Menus and adding
+
+- Every thought, meeting, draft, work item, paper and task has a **⋯** button (it shows when you point at the row), and the same menu on a right click. From the keyboard, use `Tab` to reach **⋯**, or press the menu key or `Shift+F10` on the row. It has what you can do with that row: rename, status, **Older versions**, a new one, and **Delete** at the end.
+- In the left bar, point at **Tasks**, **Papers**, **Work**, **Drafts**, **Meetings** or **Thoughts** and press **+** to add one there; the cursor is already in its title. A right click on the name, or on the empty part of a list, offers the same. Papers come from Zotero, so their **+** takes you to your collections.
+- **Delete** asks first, and the note can be brought back for 90 days under **Older versions**. Deleting the open note opens the one next to it.
+
 ## Today
 
 ![Today screen](img/today.png)
@@ -26,10 +32,11 @@ Any `- [ ]` line in any note (outside fenced code) appears in **Tasks**, grouped
 
 - Filter by source: **All**, **Work**, **Meetings**, **Papers**, **AI checks**, **Thoughts**, **Drafts**, or **No note**.
 - Tick a box to finish it (`done:YYYY-MM-DD`). Hover or focus a task to set a due date (`due:YYYY-MM-DD`). Click its source tag to open that note — or its file/line link on a draft edit.
-- **Link a file** to a task (also an edit of a draft): the paperclip on the task, or drop the file on it, or **Link a file…** in Quick add. The same box finds a paper, draft, work item or note on your desk. Give a line number if you want the file to open there.
+- **Link a file** to a task (also an edit of a draft): **⋯ → Link a file…** on the task, or drop the file on it, or **Link a file…** in Quick add. The same box finds a paper, draft, work item or note on your desk. Give a line number if you want the file to open there.
   - A link is a small chip. Press it for **Open**, **Show in folder**, **Copy path** or **Remove link**. Code and text open inside Notebook, read only. Documents such as PDF, Word and pictures open in their usual program. Scripts, programs and other kinds are only shown in their folder, because notes can come from another computer or an AI agent.
   - In the note it is written in the task’s line, for example `- [ ] Fix the axis link:~/code/plot.py:40`. `~` is your home folder; spaces are written `%20`. Files on a server address (`\\server\…`) cannot be linked.
   - On another computer a file may be elsewhere. The chip then says **Not on this computer**: press **Find it…**. The answer stays on that computer, and is offered for other files from the same folder.
+- **⋯ → Delete task** takes only that line out of its note. Press **Undo** in the message at the bottom (or `Ctrl+Z`) while it shows; it is refused if the note has changed since, and the old text is then in **Older versions**.
 - Every date box accepts typing or the calendar button. Type `24 Dec`, `24/12`, `2026-12-24`, `today`, or `tomorrow`, then press `Enter`. Numeric dates are day-first; without a year, Notebook picks the nearest one.
 
 ## Papers
@@ -43,7 +50,7 @@ The left tree shows **My papers** (papers with imported notes, a status, or an A
 - The list shows each paper’s status. Point at a row, or reach it with `Tab`, for the other statuses, **Update notes** and **Open in Zotero**.
 - Set **Planned**, **Reading**, or **Read** in one click (click the chosen status again to clear it), and add your own tags with **+ Tag**.
 - **Import notes** / **Update notes** reads Zotero first, so one press pulls in highlights, comments, pictures, and Zotero tags. Your own **My notes**, **To do**, **Similar papers** (shown on both sides), and **References to explore** live in the paper's Markdown file and are never touched by Zotero updates.
-- **More → Remove paper…** removes the paper, your notes, and its highlights from your desk (recoverable for 90 days; Zotero is not changed).
+- **Delete paper…** (in **⋯**, or **More** on the paper page) removes the paper, your notes, and its highlights from your desk (recoverable for 90 days; Zotero is not changed).
 
 ### Paper page and highlight meanings
 
@@ -79,7 +86,7 @@ Switch to **Graph** in the top bar of **Papers** to see papers and tags as dots.
 
 ## Work
 
-Four columns: **Now**, **Next**, **Later**, and **Done**. Drag a card, use its status menu, or press `←` / `→` while focused on its title. Moving to **Now** sets **Started**; moving to **Done** sets **Finished**. Click a title to edit **About**, **Area**, dates, notes, and tasks. **More → Remove work…** removes the item and its tasks.
+Four columns: **Now**, **Next**, **Later**, and **Done**. Drag a card, use its status menu, or press `←` / `→` while focused on its title. Moving to **Now** sets **Started**; moving to **Done** sets **Finished**. Click a title to edit **About**, **Area**, dates, notes, and tasks. **Delete work…** (in **⋯**, or **More** on the item) removes the item and its tasks.
 
 ## Drafts
 
@@ -98,7 +105,7 @@ Use **Drafts** to track papers, reports, thesis chapters, or slides you write in
 - **Security note:** on Linux with `bubblewrap` installed, LaTeX is walled off so it can read only your draft folder and TeX installation. Elsewhere, the page warns you that an untrusted `.tex` file could read other files, and only you (not an AI agent) can press **Make PDF**.
 - **Versions:** click **Keep a version** to copy the `.tex`, `.bib`, `.sty`, `.cls`, and `.bst` files plus the PDF into `Drafts/versions/` in your desk (up to 50 MB). Kept versions sync and never change; open one or compare the text of two. **Remove** takes one off your desk; its files stay in the app's history folder for 90 days, if there is room (you are asked again if not).
 - **AI agents:** with **Can read and change** access, agents can list drafts, read notes/edits/files, make exact text replacements, tick edits done, and run **Make PDF** (when walled off). Agents cannot change the linked folder, and every file edit can be undone in **AI log**.
-- **More → Remove draft…** removes the draft note, its notes, and its edits from your desk. Your LaTeX folder and kept versions stay.
+- **Delete draft…** (in **⋯**, or **More** on the draft) removes the draft note, its notes, and its edits from your desk. Your LaTeX folder and kept versions stay.
 
 ## Meetings and thoughts
 
@@ -108,7 +115,7 @@ Use **Drafts** to track papers, reports, thesis chapters, or slides you write in
 - Maths between `$…$`, `$$…$$`, `\(…\)`, or `\[…\]` is rendered; in **Write**, the cursor line shows the raw syntax. Prices like `$5` and code stay plain text.
 - Put your cursor on a line and press **Make task** (`Ctrl+Shift+T`) to turn it into a task.
 - Edits save 600 ms after you stop typing, on leaving the field or screen, and on window close. Unsaved text stays in window storage until written to disk.
-- Remove any meeting, thought, work item, paper, or draft from **More → Remove …**. Removing asks once and refuses while that note has unsaved text.
+- Delete any meeting, thought, work item, paper, or draft from its **⋯** or **More** menu. Deleting asks once and refuses while that note has unsaved text.
 
 ### Pictures, clips and links
 
@@ -134,6 +141,8 @@ Pictures can be up to 25 MB and other files up to 200 MB. Files of 50 MB or more
 | `Ctrl+,` | Open Settings |
 | `Ctrl+B` | Fold or expand the left sidebar (desktop) |
 | `Ctrl+Shift+T` | Turn the current editor line into a task |
+| `Shift+F10` or the menu key | Open the menu of the focused row |
+| `Ctrl+Z` | Bring back the task just deleted, while the message shows |
 | `F` / `Esc` | Toggle full screen on a draft PDF / leave full screen |
 | `PageUp` / `PageDown` | Previous / next page in a draft PDF |
 | `Ctrl+` / `Ctrl-` / `Ctrl+0` | Zoom in, zoom out, or fit width in a draft PDF |

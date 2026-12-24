@@ -5,7 +5,7 @@ import { appendFile, mkdir, readFile, readdir, rm } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { appendPaperSection, appendSection, createNote, fileTitle, lines, newline, originalPath, ownId, paperSection, paperSectionText, parseNote, setBody, setProperty, unsetProperty } from '../core/notes';
 import type { ParsedNote, Properties } from '../core/notes';
-import { changeLine, changeTask, tasksIn } from '../core/tasks';
+import { changeLine, changeTask, tasksIn, removeLine } from '../core/tasks';
 import { cleanLink, linksIn, withLinks } from '../core/links';
 import { mergePapers, parseZoteroKey, zoteroKey, zoteroLink } from '../core/papers';
 import { searchNotes } from '../core/search';
@@ -745,6 +745,22 @@ export function createDesk({ who, oneDrive, googleDrive, onSyncChange, trash }: 
       return clean ? taskEdit(ref, withLinks(ref.text, clean)) : badLink();
     },
     async makeTask(ref) { return taskEdit(ref, '- [ ] ' + ref.text); },
+    // In neither list of what agents may call: they cannot delete.
+    async removeTask(ref) { return mutate(async (ctx, idx) => {
+      const n = find(idx, ref.noteId);
+      if (!n) return missing();
+      const gone = tasksIn(n).some(t => t.ref.line === ref.line && t.ref.text === ref.text) ? removeLine(n, ref) : null;
+      if (!gone) return changed();
+      const r = await write(ctx, n.path, gone.raw, n);
+      return r.ok ? ok({ noteId: n.id, at: gone.at, cut: gone.cut, version: versionOf(ctx, r.value) }) : r;
+    }); },
+    async restoreTask({ noteId, at, cut, version }) { return mutate(async (ctx, idx) => {
+      const n = find(idx, noteId);
+      if (!n) return missing();
+      if (!matches(ctx, n, version)) return changed();
+      const r = await write(ctx, n.path, n.raw.slice(0, at) + cut + n.raw.slice(at), n);
+      return r.ok ? ok(null) : r;
+    }, deskIdForVersion(version) ?? undefined); },
     async listWork() { return (await index()).notes.filter(n => n.kind === 'work').map(work); },
     async addWork(w) { return mutate(async ctx => { const r = await add(ctx, 'Work', w.title, { status: w.status ?? 'next', about: w.about ?? '', area: w.area ?? '', started: null, finished: null }, w.body ?? '## To do\n'); return r.ok ? ok(work(visible(ctx, r.value))) : r; }); },
     async updateWork(id, { title, body, version, expected, deskId, ...p }) { return update(id, 'work', p, work, body, title, { version, expected, deskId }); },

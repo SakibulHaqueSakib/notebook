@@ -110,7 +110,7 @@ test('write an edit about a line, make the PDF, tick it and keep a version', asy
       }
       await page.getByRole('button', { name: 'All drafts' }).click();
       expect(await axe(), `${theme} list`).toEqual([]);
-      await page.getByRole('button', { name: /Probe drift/ }).click();
+      await page.getByRole('button', { name: /^Probe drift/ }).click();
     }
 
     // In a separate window the PDF selection can become an edit with its own instruction.
@@ -213,7 +213,7 @@ test('capture file text, take PDF comments in once, and cite a desk highlight', 
   try {
     const page = await app.firstWindow();
     await page.getByRole('navigation', { name: 'Screens' }).getByRole('button', { name: 'Drafts' }).click();
-    await page.getByRole('button', { name: /Probe drift over a season/ }).click();
+    await page.getByRole('button', { name: /^Probe drift over a season/ }).click();
     await page.getByRole('group', { name: 'Show' }).getByRole('button', { name: 'Files' }).click();
     await selectWords(page, '.draft-lines code', 'The probes drifted');
     const bar = page.getByRole('group', { name: 'Selected text' });

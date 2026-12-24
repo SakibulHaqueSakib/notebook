@@ -68,6 +68,35 @@ test('a paper in the list shows its status; the rest comes with the pointer or t
   await expect(other).toHaveCSS('opacity', '1');
 });
 
+test('the statuses stand in one column, and stay there under the pointer', async () => {
+  await nav(/^Papers/);
+  const chips = page.locator('.paper-row .seg-btn[aria-pressed="true"]');
+  await expect(chips.nth(4)).toBeVisible();
+  const places = () => chips.evaluateAll((all) => all.slice(0, 5).map((el) => el.getBoundingClientRect()).map((r) => [r.left, r.width, r.top].map(Math.round)));
+  const before = await places();
+  expect(new Set(before.map(([left, width]) => `${left} ${width}`)).size).toBe(1);
+  // What is new stands before it, on the same line.
+  const row = page.getByRole('listitem').filter({ hasText: 'New highlights' }).first();
+  const tag = (await row.getByText('New highlights').boundingBox())!;
+  const chip = (await row.locator('.seg-btn[aria-pressed="true"]').boundingBox())!;
+  expect(tag.x + tag.width).toBeLessThan(chip.x);
+  expect(Math.abs(tag.y + tag.height / 2 - chip.y - chip.height / 2)).toBeLessThan(3);
+  await row.hover();
+  await expect(row.getByRole('button', { name: 'Update notes' })).toHaveCSS('opacity', '1');
+  expect(await places()).toEqual(before);
+});
+
+test('a menu has the hue of what it is about', async () => {
+  const bar = page.getByRole('navigation', { name: 'Screens' });
+  await bar.getByRole('button', { name: /^Meetings/ }).click({ button: 'right' });
+  await expect(page.getByRole('menu', { name: 'New meeting' })).toHaveAttribute('data-kind', 'meetings');
+  expect(await css(page.getByRole('menuitem', { name: 'New meeting' }).locator('.kind-icon'), 'color')).toBe(await css(bar.getByRole('button', { name: /^Meetings/ }).locator('.kind-icon'), 'color'));
+  await page.keyboard.press('Escape');
+  await nav(/^Tasks/);
+  await page.locator('.task-row').first().click({ button: 'right', position: { x: 200, y: 10 } });
+  await expect(page.getByRole('menu')).toHaveAttribute('data-kind', 'tasks');
+});
+
 for (const look of ['calm', 'clear']) {
   test(`axe finds nothing in the ${look} look`, async () => {
     test.setTimeout(120_000);

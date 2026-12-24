@@ -68,7 +68,7 @@ test('both files of a note are listed with a mark, and the user chooses by keybo
 
   await nav(/^Thoughts/);
   const list = page.getByRole('navigation', { name: 'Thoughts' });
-  await expect(list.getByRole('button')).toHaveCount(2);
+  await expect(list.locator('[data-row]')).toHaveCount(2);
   await expect(list.getByText('In two files: Cable results')).toBeVisible();
   await list.getByRole('button', { name: /^Cable tests/ }).click();
   await expect(page.getByRole('textbox', { name: 'Note text' })).toContainText('Written on the train.');

@@ -17,9 +17,12 @@ html.phone {
   body { overscroll-behavior: none; }
 
   /* Anything that can be pressed is at least 48 px, also what is drawn smaller. */
-  .btn, .seg-btn, .legend-chip, .nav-item, .sync-pill, .rail-search-btn, .cmdk-item, .link-choice, .tree-btn { min-height: var(--touch); }
+  .btn, .seg-btn, .legend-chip, .nav-item, .sync-pill, .rail-search-btn, .cmdk-item, .link-choice, .tree-btn, .menu-item { min-height: var(--touch); }
   .btn { min-width: var(--touch); padding-inline: 14px; }
   .rail-add-btn { width: var(--touch); height: var(--touch); }
+  .row-menu { width: var(--touch); height: var(--touch); }
+  .has-menu--corner > .note-list-item, .has-menu--corner > .draft-row, .has-menu--corner > .work-slip-title { padding-right: var(--touch); }
+  .nav-add { width: var(--touch); height: var(--touch); top: 0; }
   button.list-row { min-height: var(--touch); align-items: center; }
   .btn-sm { font-size: var(--text-sm); }
   .input, .select, .textarea, .quick-capture-input, .cmdk-input, .editor-title-input, .add-line .input, .work-slip-foot select {
@@ -41,7 +44,7 @@ html.phone {
   .task-meta { grid-column: 2; flex-wrap: wrap; gap: 0 var(--space-2); margin-top: -10px; }
   .task-meta:empty { display: none; }
   .task-text { padding-block: 12px 0; }
-  .task-row:not(:has(.task-meta > *)) .task-text { padding-bottom: 12px; }
+  .task-row:not(:has(.task-meta > :not(.row-menu))) .task-text { padding-bottom: 12px; }
   .task-meta > .due-badge { padding: 10px 0; }
   .task-meta > .source-link + .due-badge { padding: 0; }
   .ai-check-item { min-height: var(--touch); margin: 0; font-size: var(--text-sm); }
@@ -54,9 +57,14 @@ html.phone {
 
   /* Nothing to point with: what shows on hover shows always. */
   .date-btn.is-empty:not(.date-btn--form) { opacity: 1; }
-  .task-link-btn { opacity: 1; min-width: var(--touch); min-height: var(--touch); align-items: center; justify-content: center; }
   .link-chip { min-height: var(--touch); }
   .task-links { grid-column: 2; padding-bottom: 8px; }
+  .row-menu, .nav-add { opacity: 1; }
+  .rail .nav-row.has-add .nav-count { margin-right: var(--touch); }
+  /* In the corner of a task, beside its words, so that it takes no line of its own. */
+  .task-row { position: relative; }
+  .task-row .row-menu { position: absolute; top: 0; right: 0; height: var(--touch); }
+  .task-text { padding-right: var(--touch); }
   .input-date { height: var(--touch); font-size: var(--text-xs); }
   .date-text { width: 9ch; }
   .date-text:not(.input-date) { width: 14ch; }
@@ -124,17 +132,19 @@ html.phone {
     /* The bar at the bottom: the first four screens and More. */
     .rail { grid-row: 2; flex-direction: row; padding: 0; border: 0; border-top: 1px solid var(--border-subtle); overflow: visible; }
     .rail-brand, .rail-add-btn, .rail-nav .nav-count { display: none; }
-    .rail:not(.is-open) :is(.rail-actions, .rail-footer, .rail-nav .nav-item:nth-child(n + 5)) { display: none; }
+    .rail:not(.is-open) :is(.rail-actions, .rail-footer, .rail-nav .nav-row:nth-child(n + 5), .nav-add) { display: none; }
     .rail-more { display: flex; }
     .rail:not(.is-open) {
       .rail-nav { flex: 4; flex-direction: row; gap: 0; }
+      .nav-row { display: flex; flex: 1; min-width: 0; }
+      .nav-row.has-add .nav-count { margin: 0; }
       .nav-item { position: relative; flex: 1; flex-direction: column; justify-content: center; gap: 3px; min-width: 0; height: 56px; padding: 0; border-radius: 0; font-size: 12px; }
       .nav-item .icon { width: 20px; height: 20px; }
       /* A finger leaves the hover behind. */
       .nav-item:not([aria-current='page']):hover { background: transparent; }
       .nav-item[aria-current='page'] { background: transparent; color: var(--accent); box-shadow: inset 0 2px var(--accent); }
       /* The open screen is one of those behind More. */
-      .rail-nav:not(:has(.nav-item:nth-child(-n + 4)[aria-current='page'])) ~ .rail-more { color: var(--accent); box-shadow: inset 0 2px var(--accent); }
+      .rail-nav:not(:has(.nav-row:nth-child(-n + 4) [aria-current='page'])) ~ .rail-more { color: var(--accent); box-shadow: inset 0 2px var(--accent); }
     }
 
     /* More: the whole menu as a sheet over the page. */

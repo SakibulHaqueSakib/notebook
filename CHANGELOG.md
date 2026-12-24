@@ -6,10 +6,13 @@ All notable changes to Notebook are listed here.
 
 ### Added
 
+- **A menu on every row**: **⋯** or a right click on thoughts, meetings, drafts, work items, papers and tasks, with rename, status, older versions, a new one and **Delete**.
+- **+** next to each screen in the left bar, and **New …** on a right click there or on the empty part of a list. The new one opens with the cursor in its title.
+- **Delete a task**, with **Undo**.
 - Paste, drop or choose pictures, clips and files in desktop notes. Pictures and clips show in the editor, and attachments travel with sync and desk copies.
 - Paste a web address to make a link, or select words first to use them as the link text.
 - Vault import copies simple local picture embeds. Settings can move unused attachments to the system bin.
-- **Link a file to a task or edit**: the paperclip on a task, a file dropped on it, or **Link a file…** in Quick add. A link can have a line number, and can point at a paper, draft, work item or note instead. In the note it is written `link:~/code/plot.py:40`.
+- **Link a file to a task or edit**: **⋯ → Link a file…** on a task, a file dropped on it, or **Link a file…** in Quick add. A link can have a line number, and can point at a paper, draft, work item or note instead. In the note it is written `link:~/code/plot.py:40`.
 - A linked file has **Open**, **Show in folder**, **Copy path** and **Remove link**. Code and text are shown in the app, read only, at the line. Scripts, programs and unknown types are never handed to the system.
 - A file that is elsewhere on another computer says **Not on this computer**; **Find it…** is remembered on that computer only.
 - AI agents see a task’s linked paths and can set them (`set_task_links`). Notebook does not read the files for them.
@@ -22,6 +25,8 @@ All notable changes to Notebook are listed here.
 - **A look that can be read at a glance.** Every screen, section and group has a headline of its own size, and sections stand apart as sheets. Tasks, papers, work, drafts, meetings, thoughts and the AI log each have an icon and a quiet hue, the same everywhere.
 - Tabs, filters and buttons look different from each other. Statuses have shapes: circles for papers, squares for work, a filling page for drafts. An overdue date has a **!**.
 - **Papers** shows the present status on each row. The other statuses, **Update notes** and **Open in Zotero** come when you point at the row or reach it with the keyboard.
+- **Remove** is now called **Delete**.
+- Deleting the open note opens the one next to it.
 - A desk folder that was moved by hand, or is on a disk that is not connected, is said at start, with **Find it…** and **Try again**.
 - “Storage holds a different desk” now says what it means, shows which notes the other desk lacks, and offers **Open that desk here**.
 - The folder suggested for a new desk is always a free one (**Notebook**, **Notebook 2**, …).

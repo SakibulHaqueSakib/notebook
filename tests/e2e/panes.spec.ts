@@ -50,13 +50,17 @@ test('drag a border, restart, it is remembered; keyboard and fold work on separa
       await expect(page.getByRole('heading', { level: 1, name: 'Meetings' })).toBeVisible();
       const listSep = page.getByRole('separator', { name: 'Resize meetings list' });
       const listBefore = (await page.locator('.note-list-pane').boundingBox())!.width;
-      const lBox = (await listSep.boundingBox())!;
-      await page.mouse.move(lBox.x + lBox.width / 2, lBox.y + lBox.height / 2);
-      await page.mouse.down();
-      await page.mouse.move(lBox.x + lBox.width / 2 + 70, lBox.y + lBox.height / 2, { steps: 8 });
-      await page.mouse.up();
-      const listAfter = (await page.locator('.note-list-pane').boundingBox())!.width;
-      expect(listAfter).toBeGreaterThan(listBefore + 45);
+      // Test apps side by side share one X pointer: a stray event of it ends a drag. Then once more.
+      await expect(async () => {
+        await listSep.dblclick(); // the standard width again
+        const lBox = (await listSep.boundingBox())!;
+        await page.mouse.move(lBox.x + lBox.width / 2, lBox.y + lBox.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(lBox.x + lBox.width / 2 + 70, lBox.y + lBox.height / 2, { steps: 8 });
+        await page.mouse.up();
+        const listAfter = (await page.locator('.note-list-pane').boundingBox())!.width;
+        expect(listAfter).toBeGreaterThan(listBefore + 45);
+      }).toPass();
     } finally {
       await run.close();
     }

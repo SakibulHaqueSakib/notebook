@@ -70,13 +70,16 @@ test('agents, setup text, legend, theme', async () => {
   await access.getByRole('button', { name: 'Can read', exact: true }).click();
   await expect.poll(async () => (await settings()).agentAccess).toBe('read');
 
-  await app.evaluate(({ clipboard }) => clipboard.writeText(''));
-  const setup = await desk((d) => d.getAgentSetup());
-  for (const [name, text] of [['Claude Code', setup.claudeCode], ['Claude Desktop', setup.claudeDesktop], ['Codex', setup.codex], ['Antigravity', setup.antigravity], ['Other apps', setup.claudeDesktop]] as const) {
-    await page.getByRole('group', { name: 'Set up' }).getByRole('button', { name, exact: true }).click();
-    await button(`Copy ${name} setup`).click();
-    await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(text);
-  }
+  // Test apps side by side share one clipboard: another may write in between. Then once more.
+  await expect(async () => {
+    await app.evaluate(({ clipboard }) => clipboard.writeText(''));
+    const setup = await desk((d) => d.getAgentSetup());
+    for (const [name, text] of [['Claude Code', setup.claudeCode], ['Claude Desktop', setup.claudeDesktop], ['Codex', setup.codex], ['Antigravity', setup.antigravity], ['Other apps', setup.claudeDesktop]] as const) {
+      await page.getByRole('group', { name: 'Set up' }).getByRole('button', { name, exact: true }).click();
+      await button(`Copy ${name} setup`).click();
+      await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText()), { timeout: 1000 }).toBe(text);
+    }
+  }).toPass();
 
   const yellow = page.getByRole('textbox', { name: 'Meaning of yellow' });
   await yellow.fill('worth quoting');
