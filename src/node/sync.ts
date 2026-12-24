@@ -200,7 +200,7 @@ export interface SyncOptions {
   agreed?: (local: Snapshot, remote: Snapshot) => Promise<Record<string, Version>>;
   target?: StorageTarget | null;
   /** Called on state changes and after each completed file. */
-  onChange?: () => void;
+  onChange?: (state: SyncState) => void;
   onProgress?: (completed: number, total: number, phase: 'scan' | 'apply') => void;
   /** Optional provider factory for OneDrive or tests. */
   remote?: (target: StorageTarget) => Remote;
@@ -228,7 +228,7 @@ export class SyncService {
   }
   private update(patch: Partial<SyncState>): void {
     this.state = { ...this.state, ...patch };
-    this.options.onChange?.();
+    this.options.onChange?.(this.state);
   }
   private remote(target: StorageTarget): Remote {
     if (this.options.remote) return this.options.remote(target);

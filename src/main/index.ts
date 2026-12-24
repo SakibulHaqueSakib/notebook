@@ -35,6 +35,29 @@ if (nodeMode) {
       const devUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL'];
       let mainWindow: InstanceType<typeof BrowserWindow> | null = null;
       const pdfWindows = new Map<string, InstanceType<typeof BrowserWindow>>();
+      let syncing = false;
+      let askingToClose = false;
+      let closeApproved = false;
+
+      function confirmClose(event: { preventDefault(): void }, close: () => void): void {
+        const window = mainWindow;
+        if (!window || !syncing || closeApproved) return;
+        event.preventDefault();
+        if (askingToClose) return;
+        askingToClose = true;
+        void dialog.showMessageBox(window, {
+          type: 'question',
+          message: 'Sync is still sending changes.',
+          buttons: ['Wait', 'Close anyway'],
+          defaultId: 0,
+          cancelId: 0,
+        }).then(({ response }) => {
+          if (response === 1 && !window.isDestroyed()) {
+            closeApproved = true;
+            close();
+          }
+        }).catch(error => console.error(error)).finally(() => { askingToClose = false; });
+      }
 
       function createWindow(): void {
         const window = new BrowserWindow({
@@ -47,6 +70,8 @@ if (nodeMode) {
           webPreferences: webPreferences(join(__dirname, '../preload/index.js')),
         });
         mainWindow = window;
+        closeApproved = false;
+        window.on('close', event => confirmClose(event, () => window.close()));
         window.once('ready-to-show', () => window.show());
         window.on('closed', () => {
           if (mainWindow === window) mainWindow = null;
@@ -124,13 +149,17 @@ if (nodeMode) {
         const env = (import.meta as ImportMeta & { env: Record<string, string | undefined> }).env;
         const googleId = env.MAIN_VITE_NOTEBOOK_GOOGLE_CLIENT_ID;
         const googleDrive = googleId ? new GoogleDriveAuth(googleId, env.MAIN_VITE_NOTEBOOK_GOOGLE_CLIENT_SECRET ?? '', tokenStorage, url => shell.openExternal(url)) : undefined;
-        serve(process.env.NOTEBOOK_FAKE === '1' ? createFakeDesk() : createDesk({ who: 'user', oneDrive, googleDrive }), { openPdfWindow });
+        const desk = process.env.NOTEBOOK_FAKE === '1' ? createFakeDesk() : createDesk({
+          who: 'user', oneDrive, googleDrive, onSyncChange: active => { syncing = active; },
+        });
+        serve(desk, { openPdfWindow });
         createWindow();
         app.on('activate', () => {
           if (!mainWindow || mainWindow.isDestroyed()) createWindow();
         });
       });
 
+      app.on('before-quit', event => confirmClose(event, () => app.quit()));
       app.on('window-all-closed', () => {
         if (process.platform !== 'darwin') app.quit();
       });

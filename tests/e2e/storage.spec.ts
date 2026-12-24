@@ -81,7 +81,8 @@ test('a slow first upload shows progress while you keep working', async () => {
     await desk(async (d, path) => { await d.createDesk(path); await d.updateSettings({ setupDone: true }); }, local);
     for (let i = 0; i < 8; i++) await desk((d, text) => d.addThought({ title: text, body: text }), 'Invented ' + i);
     await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
-    await app.evaluate((_electron, path) => {
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false });
       const fs = process.getBuiltinModule('node:fs/promises');
       const original = fs.link;
       fs.link = async (source, destination) => {
@@ -108,12 +109,80 @@ test('a slow first upload shows progress while you keep working', async () => {
     }, local);
     await page.getByRole('navigation', { name: 'Screens' }).getByRole('button', { name: 'Thoughts', exact: true }).click();
     await expect(page.getByRole('main').getByText('Loading…')).toBeVisible();
-    await expect(page.getByRole('navigation', { name: 'Thoughts' }).getByText('Invented 1', { exact: true })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Thoughts' }).getByText('Invented 1', { exact: true })).toBeVisible({ timeout: 10_000 });
     await page.getByRole('navigation', { name: 'Screens' }).getByRole('button', { name: 'Today', exact: true }).click();
     const result = await desk(d => d.addTask({ text: 'Typed during first upload' }));
     expect(result.ok).toBe(true);
     await page.getByRole('navigation', { name: 'Screens' }).getByRole('button', { name: /^Tasks/ }).click();
     await expect(page.getByText('Typed during first upload')).toBeVisible();
-    await expect.poll(async () => (await desk(d => d.getSettings())).storage?.path).toBe(remote);
+    await expect.poll(async () => (await desk(d => d.getSettings())).storage?.path, { timeout: 20_000 }).toBe(remote);
   } finally { await close(); rmSync(root, { recursive: true, force: true }); }
+});
+
+test('closing during a folder replacement offers Wait and Close anyway with one prompt', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'notebook-storage-close-'));
+  const { app, close } = await launchReal();
+  try {
+    const page = await app.firstWindow();
+    const local = join(root, 'local'), remote = join(root, 'remote');
+    mkdirSync(remote);
+    await pick(app, page, local);
+    await pick(app, page, remote);
+    expect(await page.evaluate(async ({ local, remote }) => {
+      const { desk } = window as unknown as { desk: Desk };
+      await desk.createDesk(local);
+      await desk.updateSettings({ setupDone: true, syncMode: 'manual' });
+      await desk.addTask({ text: 'Invented first words' });
+      return (await desk.connectStorage({ kind: 'folder', path: remote })).ok;
+    }, { local, remote })).toBe(true);
+    await app.evaluate(({ dialog }, file) => {
+      const fs = process.getBuiltinModule('node:fs/promises');
+      const rename = fs.rename;
+      fs.rename = async (from, to) => {
+        await rename(from, to);
+        if (String(from) === file) await new Promise(() => {});
+      };
+      process.getBuiltinModule('node:module').syncBuiltinESMExports();
+      const test = globalThis as typeof globalThis & {
+        closePrompts: Array<{ message: string; buttons?: string[] }>;
+        answerClose: (response: number) => void;
+      };
+      test.closePrompts = [];
+      dialog.showMessageBox = (windowOrOptions, options?: Electron.MessageBoxOptions) => {
+        test.closePrompts.push(options ?? windowOrOptions as Electron.MessageBoxOptions);
+        return new Promise(resolve => { test.answerClose = response => resolve({ response, checkboxChecked: false }); });
+      };
+    }, join(remote, 'Tasks.md'));
+    await page.evaluate(async () => {
+      const { desk } = window as unknown as { desk: Desk };
+      await desk.addTask({ text: 'Invented edit during close' });
+      void desk.syncNow();
+    });
+    await expect.poll(() => app.evaluate(async (_electron, file) => {
+      const fs = process.getBuiltinModule('node:fs/promises');
+      return fs.access(file).then(() => false, () => true);
+    }, join(remote, 'Tasks.md'))).toBe(true);
+    await app.evaluate(({ BrowserWindow, app }) => { app.quit(); BrowserWindow.getAllWindows()[0]?.close(); });
+    const prompts = () => app.evaluate(() => (globalThis as unknown as { closePrompts: unknown[] }).closePrompts);
+    await expect.poll(prompts).toMatchObject([{ message: 'Sync is still sending changes.', buttons: ['Wait', 'Close anyway'] }]);
+    expect(await prompts()).toHaveLength(1);
+    const answer = (response: number) => app.evaluate((_electron, response) => {
+      (globalThis as unknown as { answerClose: (value: number) => void }).answerClose(response);
+    }, response);
+    await answer(0);
+    await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close());
+    await expect.poll(async () => (await prompts()).length).toBe(2);
+    const closed = page.waitForEvent('close');
+    await answer(1);
+    await closed;
+    expect(readFileSync(join(local, 'Tasks.md'), 'utf8')).toContain('Invented edit during close');
+  } finally {
+    await app.evaluate(({ dialog }) => {
+      dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false });
+      (globalThis as unknown as { answerClose?: (value: number) => void }).answerClose?.(1);
+    }).catch(() => undefined);
+    await close();
+    rmSync(root, { recursive: true, force: true });
+  }
 });

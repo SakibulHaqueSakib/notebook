@@ -70,7 +70,12 @@ const asShown = (value: unknown) => Array.isArray(value) ? value.join(', ') : ty
 /** `linked`: `path` is inside a draft's folder outside the desk, not inside the desk. */
 interface ActivityRecord extends Activity { before: string | null; after: string | null; renamedFrom?: string; linked?: { draft: string; root: string } }
 
-export function createDesk({ who, oneDrive, googleDrive }: { who: 'user' | 'agent'; oneDrive?: OneDriveAuth; googleDrive?: GoogleDriveAuth }): Desk {
+export function createDesk({ who, oneDrive, googleDrive, onSyncChange }: {
+  who: 'user' | 'agent';
+  oneDrive?: OneDriveAuth;
+  googleDrive?: GoogleDriveAuth;
+  onSyncChange?: (active: boolean) => void;
+}): Desk {
   const listeners = new Set<() => void>();
   // Keep the versions actually read by a screen so external edits can be compared property by property.
   const observed = new Map<string, ParsedNote>();
@@ -105,6 +110,7 @@ export function createDesk({ who, oneDrive, googleDrive }: { who: 'user' | 'agen
     }
   }
   let sync: SyncService | undefined;
+  const activeSyncs = new Set<SyncService>();
   let syncKey = '';
   const syncIdentity = (ctx: FileContext | null, settings: WorkspaceSettings) =>
     JSON.stringify([ctx, settings.storage, settings.deviceName, settings.syncMode]);
@@ -117,7 +123,18 @@ export function createDesk({ who, oneDrive, googleDrive }: { who: 'user' | 'agen
     if (!sync || key !== syncKey) {
       sync?.stop();
       syncKey = key;
-      sync = new SyncService(ctx && { ...ctx, why: 'sync' }, { deviceName: settings.deviceName, manual: settings.syncMode === 'manual', target: settings.storage, onChange: notify, oneDrive: oneDrive ? target => oneDrive.remote(target.path) : undefined, googleDrive: googleDrive ? target => googleDrive.remote(target.path) : undefined });
+      const service = new SyncService(ctx && { ...ctx, why: 'sync' }, {
+        deviceName: settings.deviceName, manual: settings.syncMode === 'manual', target: settings.storage,
+        onChange: state => {
+          if (state.status === 'syncing') activeSyncs.add(service);
+          else activeSyncs.delete(service);
+          onSyncChange?.(activeSyncs.size > 0);
+          notify();
+        },
+        oneDrive: oneDrive ? target => oneDrive.remote(target.path) : undefined,
+        googleDrive: googleDrive ? target => googleDrive.remote(target.path) : undefined,
+      });
+      sync = service;
       if (who === 'user' && settings.storage) sync.start();
     }
     return sync;
