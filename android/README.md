@@ -8,8 +8,9 @@ to the three documents chosen in Files. Their provider handles the network. Docu
 directly to and from private files. No document bytes pass through the WebView during transfer.
 
 Set `VITE_NOTEBOOK_ONEDRIVE_CLIENT_ID` in the build environment to include OneDrive sign-in, Net and
-the sole permission `INTERNET`. Use the same environment for Vite and Gradle. To run the online tests,
-build the debug APK with this variable set to a test ID. `npm run android:test` supplies one for the emulator.
+the sole permission `INTERNET`. `android.sh` checks in each finished
+APK that it asks for exactly that. `npm run android:test` builds one with the network but without an account; `documents.spec.ts`
+has a computer's desk service on the other side of the three files.
 
 `src/android/online.ts` is the way out:
 

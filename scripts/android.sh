@@ -29,11 +29,11 @@ check_permissions() {
 }
 
 if [ "$1" = build ]; then
-  # Online tests use the emulator's own provider. Public and ordinary debug builds stay offline.
+  prepare_web
+  # The tests also need what goes online (online.spec.ts), but not an account in the page: it would take their answers.
   if [[ "${npm_lifecycle_event:-}" = android:test ]]; then
     export VITE_NOTEBOOK_ONEDRIVE_CLIENT_ID="${VITE_NOTEBOOK_ONEDRIVE_CLIENT_ID:-emulator-test}"
   fi
-  prepare_web
   (cd android && ./gradlew --quiet assembleDebug)
   cp android/build/outputs/apk/debug/*.apk "$apk"
   check_permissions "$apk"
