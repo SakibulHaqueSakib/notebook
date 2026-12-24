@@ -482,6 +482,60 @@ test('where there is nothing to find in, it is the search of the app', async () 
   await expect(page.getByRole('combobox', { name: 'File', exact: true })).toHaveValue('chapters/intro.tex');
 });
 
+test('focus moves between a draft file, notes, a field, a menu and a dialog', async () => {
+  await openDraft('Files');
+  const file = page.locator('.draft-file');
+  const notes = page.locator('.draft-notes');
+  await page.locator('.draft-lines').focus();
+  await page.keyboard.press('ControlOrMeta+f');
+  await expect(file.locator('.find-bar input').first()).toBeFocused();
+  await words().fill('probe');
+  await notes.locator('.cm-content').focus();
+  await page.keyboard.press('ControlOrMeta+f');
+  await expect(bar()).toHaveCount(1);
+  await expect(notes.locator('.find-bar input').first()).toBeFocused();
+  await page.keyboard.press('Escape');
+  await page.locator('.edit-text').focus();
+  await page.keyboard.press('ControlOrMeta+f');
+  await expect(notes.locator('.find-bar input').first()).toBeFocused();
+  await page.keyboard.press('Escape');
+  await notes.getByRole('button', { name: 'Add reference' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+f');
+  await expect(bar()).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await goTo('Meetings');
+  await page.getByRole('button', { name: /^Lab hour/ }).click({ button: 'right' });
+  await expect(page.getByRole('menu')).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+f');
+  await expect(bar()).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await goTo('Tasks');
+  await page.locator('.task-row').first().locator('button').first().focus();
+  await page.keyboard.press('ControlOrMeta+f');
+  await expect(page.getByRole('combobox', { name: /Search notes/ })).toBeFocused();
+  await page.keyboard.press('Escape');
+});
+
+test('the first marked word stays below the bar at phone width', async () => {
+  await goTo('Meetings');
+  await page.getByRole('button', { name: /^Lab hour/ }).click();
+  await page.locator('.cm-content').focus();
+  await page.keyboard.press('ControlOrMeta+Home');
+  await page.keyboard.press('ControlOrMeta+f');
+  await words().fill('sensor');
+  await says(/^1 of /);
+  const style = await page.addStyleTag({ content: readFileSync('src/ui/phone.css', 'utf8') });
+  await page.evaluate(() => document.documentElement.classList.add('phone'));
+  await page.setViewportSize({ width: 360, height: 760 });
+  await inSight('.editor-pane');
+  await expect.poll(() => bar().evaluate((el) => el.clientHeight)).toBeLessThanOrEqual(172);
+  await style.evaluate((node) => node.remove());
+  await page.evaluate(() => document.documentElement.classList.remove('phone'));
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await page.keyboard.press('Escape');
+});
+
 test('typing in a large note with thousands of matches and formulae', async () => {
   await page.evaluate((body) => window.desk!.addMeeting({ title: 'Large example', body }), BIG + '$glass$.\n\n'.repeat(100));
   await goTo('Meetings');

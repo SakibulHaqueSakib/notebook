@@ -4093,12 +4093,14 @@ html[data-resizing='row'] * {
 ::highlight(find-now) {
   background-color: var(--find-now-bg);
   color: var(--find-now-text);
-  text-decoration: underline 3px var(--find-now-line, transparent);
+  text-decoration: underline 3px var(--find-now-line, var(--find-now-text));
 }
 .cm-editor .cm-searchMatch {
   background: var(--find-bg) !important;
 }
 .cm-editor .cm-searchMatch-selected {
   background: var(--find-now-bg) !important;
+  outline: 2px solid var(--find-now-text);
+  text-decoration: underline 2px;
   color: var(--find-now-text);
 }

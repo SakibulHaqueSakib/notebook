@@ -37,7 +37,7 @@ interface Place extends Pick<Surface, 'step'> {
   now: () => Find | undefined;
   inBar: () => boolean;
   show: () => void;
-  close: () => void;
+  close: (focus?: boolean) => void;
 }
 /** What is on the screen to find in. */
 const places = new Set<Place>();
@@ -114,13 +114,15 @@ function makeFinder(setFind: (change: (old: Find) => Find) => void, lines: boole
   const finder = {
     set: (part: Partial<Pick<Find, 'words' | 'capitals' | 'instead'>>) => setFind((old) => ({ ...old, ...part, start: null, seek: old.seek + ('instead' in part ? 0 : 1) })),
     show: () => {
+      // Moving from a file to a note must not pull the focus back to the file.
+      for (const other of places) if (other !== place && other.now()?.open) other.close(false);
       const picked = inBar() ? null : selected(root(), lines);
       wanted = true;
       setFind((old) => (picked ? { ...old, ...picked, open: true, seek: old.seek + 1 } : { ...old, open: true, start: null }));
     },
-    close: () => {
+    close: (focus = true) => {
       setFind((old) => ({ ...old, open: false }));
-      surface?.home();
+      if (focus) surface?.home();
     },
     step: (by: 1 | -1) => surface?.step(by),
     /** Put the cursor in the bar, if that was asked for and it is on screen. */
@@ -191,7 +193,7 @@ export function FindBar({ find, matches: { count, at }, replace, more, children 
         <span className="find-count num" role="status">{said}</span>
         <span className="find-more">
           {more}
-          <Button small variant="ghost" aria-label="Close find" title={onPhone ? undefined : 'Close (Esc)'} onClick={find.close}>×</Button>
+          <Button small variant="ghost" aria-label="Close find" title={onPhone ? undefined : 'Close (Esc)'} onClick={() => find.close()}>×</Button>
         </span>
       </div>
       {replace && (
