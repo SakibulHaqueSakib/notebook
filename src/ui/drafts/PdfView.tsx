@@ -5,7 +5,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type { DraftCapture, DraftSource } from '../../shared/types';
 import { PdfComments, type PdfOrigin, type PdfPlace } from './PdfComments';
 import { markQuote, rangeForQuote, SelectionBar, selectWithKeys, textOffset, type SelectionActions } from './Selection';
-import { Button, Empty, ErrorLine, onPhone, useApp } from '../parts';
+import { spotOn, type PdfSpot } from './latexPlace';
+import { Button, Empty, ErrorLine, MAC, onPhone, useApp, useMenu } from '../parts';
 
 let worker: PDFWorker | undefined;
 
@@ -68,7 +69,10 @@ export function PdfView({
   save,
   onEdit,
   onNotes,
+  onLatex,
 }: SelectionActions & {
+  /** Show the LaTeX of a spot. */
+  onLatex?: (spot: PdfSpot) => Promise<boolean>;
   data: Uint8Array;
   name: string;
   onNewWindow?: () => void;
@@ -278,6 +282,36 @@ export function PdfView({
     return { at: { ...origin, page: number, heading, offset: textOffset(layer, range), ...spanning }, quote };
   };
 
+  /** Of a spot in the window; full screen ends once it is found. */
+  const showLatex = async (x: number, y: number) => {
+    const box = pageBoxes().find((p) => {
+      const edge = p.getBoundingClientRect();
+      return y <= edge.bottom && x >= edge.left && x <= edge.right && y >= edge.top;
+    });
+    if (doc && box && onLatex && (await onLatex(await spotOn(doc.pdf, box, x, y))) && fullRef.current) setFullMode(false);
+  };
+  const pressed = useRef({ x: 0, y: 0 });
+  const menu = useMenu('Page', onLatex ? [{ label: 'Show LaTeX', run: () => void showLatex(pressed.current.x, pressed.current.y) }] : [], 'drafts');
+
+  // The hand says that a click opens the LaTeX, for as long as Ctrl is held.
+  useEffect(() => {
+    if (!onLatex) return;
+    const box = scroller.current!;
+    const look = (event: KeyboardEvent | MouseEvent) => box.classList.toggle('is-latex', MAC ? event.metaKey : event.ctrlKey);
+    const off = () => box.classList.remove('is-latex');
+    addEventListener('keydown', look);
+    addEventListener('keyup', look);
+    box.addEventListener('mousemove', look);
+    addEventListener('blur', off);
+    return () => {
+      off();
+      removeEventListener('keydown', look);
+      removeEventListener('keyup', look);
+      box.removeEventListener('mousemove', look);
+      removeEventListener('blur', off);
+    };
+  }, [onLatex]);
+
   const step = useCallback(
     (by: 1 | -1) => {
       const next = by > 0 ? ZOOM.find((z) => z > scale + 0.01) : [...ZOOM].reverse().find((z) => z < scale - 0.01);
@@ -408,17 +442,32 @@ export function PdfView({
       {/* Reachable by keyboard, so it can be scrolled with the arrows. */}
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex, jsx-a11y/no-noninteractive-element-interactions */}
       <div className="pdf-pages" ref={scroller} onScroll={onScroll} tabIndex={0} role="region" aria-label="PDF pages"
+        onClick={(event) => {
+          // Dragging with Ctrl held selects, as ever.
+          if (onLatex && (MAC ? event.metaKey : event.ctrlKey) && window.getSelection()?.isCollapsed !== false) void showLatex(event.clientX, event.clientY);
+        }}
+        onContextMenu={(event) => {
+          // From the keyboard: what is in the middle.
+          const edge = event.currentTarget.getBoundingClientRect();
+          pressed.current = event.button === 2 || event.ctrlKey ? { x: event.clientX, y: event.clientY } : { x: (edge.left + edge.right) / 2, y: (edge.top + edge.bottom) / 2 };
+          menu.onContextMenu(event);
+        }}
         onKeyDown={event => selectWithKeys(event, scroller.current?.querySelector(`[data-page="${page}"] .textLayer`))}>
         {doc &&
           Array.from({ length: doc.pdf.numPages }, (_, i) => (
             <Page key={i} pdf={doc.pdf} number={i + 1} scale={scale} drawn={drawn ?? scale} width={doc.width} height={doc.height} show={show} />
           ))}
       </div>
+      {menu.menu}
       {!onPhone && <SelectionBar root={scroller} sourceFor={selectionSource}
         onEdit={onEdit && (source => {
           if (full && !standalone) setFullMode(false);
           onEdit(source);
-        })} onNotes={onNotes} />}
+        })} onNotes={onNotes} onLatex={onLatex && ((range) => {
+          // The first letter: a selection starts in the word it is about.
+          const first = [...range.getClientRects()].find((rect) => rect.width > 0);
+          if (first) void showLatex(first.left + 1, (first.top + first.bottom) / 2);
+        })} />}
       {comments && doc && save && <PdfComments pdf={doc.pdf} origin={origin} onClose={() => setComments(false)} save={save} />}
     </div>
   );

@@ -1,8 +1,9 @@
 /** Fetch a PDF from the desk and show it. */
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import type { DraftNote, DraftSource } from '../../shared/types';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { DraftNote, DraftSource, PdfWord } from '../../shared/types';
 import { Button, Dialog, Empty, onPhone, report, useApp } from '../parts';
 import { saveCaptures } from './capture';
+import type { PdfSpot } from './latexPlace';
 import type { PdfOrigin, PdfPlace } from './PdfComments';
 
 // pdf.js is large: loaded with the first PDF.
@@ -10,7 +11,7 @@ const PdfView = lazy(async () => ({ default: (await import('./PdfView')).PdfView
 
 /** `version` changes when the file does; the old pages stay until the new ones are there. */
 export function Pdf({
-  id, kept, file, copy, version, standalone = false, draft, onEdit, place, quote, takeComments,
+  id, kept, file, copy, version, standalone = false, draft, onEdit, onLatex, place, quote, takeComments,
 }: {
   id: string;
   kept: string | null;
@@ -20,6 +21,8 @@ export function Pdf({
   standalone?: boolean;
   draft?: DraftNote;
   onEdit?: (source: DraftSource) => void;
+  /** Go to a line of the LaTeX. */
+  onLatex?: (found: { file: string; line: number }, word?: PdfWord) => void;
   place?: PdfPlace;
   quote?: string;
   takeComments?: boolean;
@@ -30,6 +33,14 @@ export function Pdf({
   const [editing, setEditing] = useState<DraftSource>();
   const origin = useMemo<PdfOrigin>(() => ({ kind: 'pdf', kept: kept ?? undefined, file: file ?? undefined, copy }), [kept, file, copy]);
   const show = useMemo(() => place && { at: place, quote }, [place, quote]);
+
+  const latex = useRef(onLatex);
+  useEffect(() => { latex.current = onLatex; });
+  const find = useCallback(async ({ page, x, y, word }: PdfSpot) => {
+    const found = await desk.findDraftLine(id, file, page, x, y);
+    if (report(found)) latex.current?.(found.value, word);
+    return found.ok;
+  }, [desk, id, file]);
 
   useEffect(() => {
     let alive = true;
@@ -53,6 +64,8 @@ export function Pdf({
         takeComments={takeComments}
         onEdit={draft ? onEdit ?? setEditing : undefined}
         onNotes={draft ? source => void saveCaptures(desk, draft, [{ ...source, notes: true }]) : undefined}
+        // A kept version and a marked-up copy have no SyncTeX data, and are not the text as it is now.
+        onLatex={onLatex && !onPhone && !kept && !copy ? find : undefined}
         save={draft ? entries => saveCaptures(desk, draft, entries) : undefined}
         onNewWindow={!standalone && !onPhone && !copy ? () => void shell.openDraftPdfWindow(id, kept, file).then(report) : undefined}
       />

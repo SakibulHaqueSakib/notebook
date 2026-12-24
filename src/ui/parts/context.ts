@@ -1,6 +1,6 @@
 /** What every screen needs: the desk, the app-only calls, and where we are. */
 import { createContext, useContext } from 'react';
-import type { Desk, DraftSource, EditPlace, NoteId, NoteKind, PaperRef, Shell } from '../../shared/types';
+import type { Desk, DraftSource, EditPlace, NoteId, NoteKind, PaperRef, PdfWord, Shell } from '../../shared/types';
 
 export type ScreenName = 'today' | 'tasks' | 'papers' | 'work' | 'meetings' | 'thoughts' | 'ailog' | 'drafts' | 'settings';
 
@@ -11,6 +11,8 @@ export interface Route {
   /** A file of the open draft to show, at that line. */
   place?: EditPlace;
   quote?: string;
+  /** The word clicked on in the PDF, to mark near that line. */
+  word?: PdfWord;
   /** The open paper (`papers`). */
   paper?: PaperRef;
   /** Show the graph, with this paper in the middle (`papers`). */

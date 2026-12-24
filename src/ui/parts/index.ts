@@ -12,6 +12,7 @@ export * from './keys';
 export * from './LazyEditor';
 export * from './List';
 export * from './look';
+export * from './mainWindow';
 export * from './Menu';
 export * from './noteDrafts';
 export * from './phone';

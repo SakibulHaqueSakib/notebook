@@ -479,6 +479,65 @@ li:last-child > .draft-row {
   text-decoration: underline;
 }
 
+/* The same text, being changed. */
+.draft-file-edit {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.draft-file-edit > .conflict-box,
+.draft-file-edit > [role='alert'] {
+  margin: var(--space-2) var(--space-3);
+}
+.draft-file-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.draft-file-text {
+  flex: 1;
+  min-height: 0;
+}
+.draft-file-text .cm-editor {
+  height: 100%;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
+.draft-file-text .cm-editor.cm-focused {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.draft-file-text .cm-scroller {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1.7;
+}
+.draft-file-text .cm-content {
+  caret-color: var(--text-primary);
+}
+.draft-file-text .cm-cursor {
+  border-left-color: var(--text-primary);
+}
+.draft-file-text .cm-gutters {
+  background: var(--bg-surface);
+  border-right: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+}
+.draft-file-text .cm-activeLine,
+.draft-file-text .cm-activeLineGutter {
+  background: var(--accent-soft);
+}
+/* The chosen words lie under the marked line, so the line lets them through. */
+.draft-file-text .cm-activeLine {
+  background: color-mix(in srgb, var(--accent-soft) 60%, transparent);
+}
+.draft-file-text .cm-activeLineGutter {
+  color: var(--text-primary);
+}
+
 .draft-versions {
   flex: 1;
   overflow: auto;
@@ -664,6 +723,10 @@ li:last-child > .draft-row {
   overflow: auto;
   padding: var(--space-3);
   background: var(--bg-canvas);
+}
+/* Ctrl is held: a click opens the LaTeX. */
+.pdf-pages.is-latex :is(.pdf-page-box, .textLayer span) {
+  cursor: pointer;
 }
 /* A page is paper: white in both themes, like the file itself. */
 .pdf-page-box {

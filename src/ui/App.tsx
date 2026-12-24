@@ -15,6 +15,7 @@ import {
   noteDraftFor,
   notify,
   onPhone,
+  onShowInMain,
   Splitter,
   useApp,
   useData,
@@ -203,6 +204,8 @@ export function App({ desk, shell }: { desk: Desk; shell: Shell }) {
       window.removeEventListener('unhandledrejection', failed);
     };
   }, [desk]);
+
+  useEffect(() => onShowInMain(go), [go]);
 
   // The phone's Back button asks this (MainActivity.java).
   useEffect(() => {

@@ -1,6 +1,6 @@
 /** One draft: title, details, edits and notes on one side; PDF, files or kept versions on the other. */
 import { useCallback, useRef, useState, type FormEvent } from 'react';
-import type { Desk, DraftPage, DraftSource, EditPlace, NoteId, Result, WorkItem } from '../../shared/types';
+import type { Desk, DraftPage, DraftSource, EditPlace, NoteId, PdfWord, Result, WorkItem } from '../../shared/types';
 import {
   Button,
   DateInput,
@@ -26,6 +26,7 @@ import {
   useApp,
   useData,
   usePane,
+  useUnsaved,
 } from '../parts';
 import { NoteMenu } from '../screens/NoteParts';
 import { Files } from './Files';
@@ -41,15 +42,17 @@ interface View {
   place: EditPlace | null;
   kept: string | null;
   quote?: string;
+  word?: PdfWord;
   takeComments?: boolean;
 }
 
-function fromPlace(place: EditPlace | undefined, quote?: string): View {
+function fromPlace(place: EditPlace | undefined, quote?: string, word?: PdfWord): View {
   return {
     tab: place && (!place.kind || place.kind === 'file') ? 'files' : 'pdf',
     place: place ?? null,
     kept: place && 'kept' in place ? place.kept ?? null : null,
     quote,
+    word,
   };
 }
 
@@ -62,7 +65,7 @@ export function DraftPageView({ id }: { id: NoteId }) {
   const work = useData(loadWork).data;
   const cols = usePane('draft:cols', { mode: 'ratio', defaultSize: 0.34, min: 250, otherMin: 360 });
   const leftSplit = usePane('draft:leftSplit', { mode: 'ratio', defaultSize: 0.48, min: 140, otherMin: 150 });
-  const [view, setView] = useState<View>(() => fromPlace(route.place, route.quote));
+  const [view, setView] = useState<View>(() => fromPlace(route.place, route.quote, route.word));
   const [source, setSource] = useState<DraftSource | null>(null);
   const [reference, setReference] = useState<'edit' | 'notes'>();
   const addEdit = (picked: DraftSource) => {
@@ -77,7 +80,7 @@ export function DraftPageView({ id }: { id: NoteId }) {
   const [followed, setFollowed] = useState(route);
   if (route !== followed) {
     setFollowed(route);
-    if (route.place) setView(fromPlace(route.place, route.quote));
+    if (route.place) setView(fromPlace(route.place, route.quote, route.word));
   }
 
   const kept = onPhone && page?.versions.find((v) => v.name === view.kept);
@@ -323,6 +326,7 @@ function Right({ page, view, setView, onEdit, onNotes }: { page: DraftPage; view
   const picker = useRef<HTMLInputElement>(null);
   const [asked, setAsked] = useState(false);
   const [keeping, setKeeping] = useState(false);
+  const unsaved = useUnsaved().some((key) => key.includes(`:file:${id}:`));
   const making = asked || page.building;
   const kept = page.versions.find((v) => v.name === view.kept);
   const pdfPlace = view.place?.kind === 'pdf' ? view.place : undefined;
@@ -346,8 +350,9 @@ function Right({ page, view, setView, onEdit, onNotes }: { page: DraftPage; view
     setAsked(true);
     const result = await desk.makeDraftPdf(id);
     setAsked(false);
-    if (report(result)) notify(result.value.ok ? 'PDF made.' : 'LaTeX reported problems.');
+    if (report(result)) notify((result.value.ok ? 'PDF made.' : 'LaTeX reported problems.') + (unsaved ? ' Words that you have not saved are not in it.' : ''));
   };
+  const toLatex = (place: EditPlace, word?: PdfWord) => setView({ tab: 'files', kept: null, place, word });
   const set = (files: Parameters<Desk['setDraftFiles']>[1]) => void desk.setDraftFiles(id, files).then(report);
   const done = (result: Promise<Result>) => void result.then(report);
   const problems = page.build?.problems ?? [];
@@ -493,12 +498,12 @@ function Right({ page, view, setView, onEdit, onNotes }: { page: DraftPage; view
         {view.tab === 'pdf' &&
           (chosenPdf || pdfPlace?.file || kept?.hasPdf || (!kept && page.pdf) ? (
             <Pdf id={id} kept={kept?.name ?? null} file={pdfPlace?.file ?? null} copy={chosenPdf}
-              version={chosenPdf ?? kept?.name ?? page.pdf?.version ?? ''} place={pdfPlace} quote={view.quote} takeComments={view.takeComments} draft={page.draft} onEdit={onEdit} />
+              version={chosenPdf ?? kept?.name ?? page.pdf?.version ?? ''} place={pdfPlace} quote={view.quote} takeComments={view.takeComments} draft={page.draft} onEdit={onEdit} onLatex={toLatex} />
           ) : (
             <Empty>{kept ? 'This version has no PDF.' : page.found ? 'No PDF yet. Press Make PDF.' : 'No PDF yet. Choose a LaTeX folder above, then press Make PDF.'}</Empty>
           ))}
         {view.tab === 'files' && (
-          <Files page={page} kept={view.kept} place={filePlace} quote={view.quote} onOpen={(place) => setView({ ...view, place, quote: undefined })} onEdit={onEdit} onNotes={onNotes} />
+          <Files page={page} kept={view.kept} place={filePlace} quote={view.quote} word={view.word} onOpen={(place) => setView({ ...view, place, quote: undefined, word: undefined })} onLatex={toLatex} onEdit={onEdit} onNotes={onNotes} />
         )}
         {view.tab === 'versions' && <Versions page={page} onShow={(name, tab) => setView({ tab, kept: name, place: null })} />}
       </div>
