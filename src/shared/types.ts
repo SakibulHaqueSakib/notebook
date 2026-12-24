@@ -335,6 +335,26 @@ export type SummaryKind = 'notes' | 'fullText';
 export interface PaperSummary { text: string; at: string; source: string; outOfDate: boolean }
 /** `own`: there is an environment the app installed, which Remove takes away. */
 export interface DoclingStatus { installing: boolean; working: boolean; progress: string; installed: boolean; version: string | null; own: boolean }
+/** The LaTeX on this computer. */
+export interface LatexStatus {
+  /** It can make a PDF. */
+  ready: boolean;
+  /** Where the one in use is; if none can be used, where parts of one are. */
+  folder: string | null;
+  /** The one in use was installed by the app. */
+  own: boolean;
+  /** The app installed one, whole or half, which Remove takes away. */
+  installed: boolean;
+  /** Parts not found. `synctex` alone only stops the way from the PDF to its LaTeX. */
+  missing: string[];
+  canInstall: boolean;
+  /** Bytes. */
+  download: number;
+  disk: number;
+  installing: boolean;
+  progress: string;
+  problem: string | null;
+}
 export interface PaperTextSource {
   state: 'working' | 'ready';
   source: string;
@@ -799,6 +819,13 @@ export interface Desk extends DraftDesk {
   cancelDocling(): Promise<Result>;
   removeDocling(): Promise<Result>;
   doclingStatus(): Promise<DoclingStatus>;
+  latexStatus(): Promise<LatexStatus>;
+  /** Only if the user has none that works. Ends when it is there. For the user only, like the next three. */
+  installLatex(): Promise<Result>;
+  /** Add `synctex`, or a file that LaTeX did not find, to the LaTeX that the app installed. */
+  installLatexPart(part: string): Promise<Result>;
+  cancelLatex(): Promise<Result>;
+  removeLatex(): Promise<Result>;
   listAiRequests(): Promise<AiRequest[]>;
   getPaperNotes(ref: PaperRef): Promise<Result<PaperNotesSource>>;
   savePaperSummary(ref: PaperRef, of: SummaryKind, source: string, text: string): Promise<Result<{ waiting: boolean }>>;

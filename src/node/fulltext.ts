@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { basename, delimiter, dirname, join, resolve } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { promisify } from 'node:util';
+import { checkRoom, download, plainReason, unpack, type Download } from './download';
 import { deskStateDir, hashBytes, rename, stateDir, withLock } from './files';
 
 const cancelPath = () => join(stateDir(), 'docling-cancel');
@@ -12,6 +13,22 @@ const modelDir = () => join(stateDir(), 'docling-models');
 const env = () => join(stateDir(), 'docling');
 const marker = () => join(env(), 'notebook-installed');
 const VERSION = '2.159.2';
+/** uv, which installs docling, when the user has none. All it fetches stays in here, and goes with Remove. */
+const uvDir = () => join(stateDir(), 'uv');
+const ownUv = () => join(uvDir(), process.platform === 'win32' ? 'uv.exe' : 'uv');
+const uv = (system: string, sha256: string, bytes: number): Download =>
+  ({ url: 'https://github.com/astral-sh/uv/releases/download/0.14.0/uv-' + system, sha256, bytes, disk: 60e6 });
+/** From github.com/astral-sh/uv. A new version needs its new hashes. */
+export const UV: Partial<Record<string, Download>> = {
+  'win32-x64': uv('x86_64-pc-windows-msvc.zip', '4599e5fcab7f4eb1c1524c2ead0a95f825971b5d32015cdc22477193b4b7e27f', 15809813),
+  'win32-arm64': uv('aarch64-pc-windows-msvc.zip', '8499027486706f43a068b484e8ff22cc2eafe84d9207da46de848832544ff404', 16033577),
+  'darwin-x64': uv('x86_64-apple-darwin.tar.gz', '07fdb9ee2c47f75a690aa112499a47795d16f4d4c6003e1fb039d129a7f75f45', 17705571),
+  'darwin-arm64': uv('aarch64-apple-darwin.tar.gz', '9f29a3f22aff771cb5695eb5e3f77e359177e6d09ea0278b0aa3928ec6b63fb1', 14761448),
+  'linux-x64': uv('x86_64-unknown-linux-gnu.tar.gz', '5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9', 17300110),
+  'linux-arm64': uv('aarch64-unknown-linux-gnu.tar.gz', '8c02faed8eca1fba99194a9ee56c4795ff78d894bb28559cc2898257d7a88fef', 16372297),
+};
+/** Docling with its Python, packages and models. */
+const DISK = 9e9;
 export const NOT_INSTALLED = 'Docling is not installed. Ask the user to press Install Docling in Settings';
 const SCAN = 'This PDF is a scan without text, so there is nothing to read. Tell the user and save no summary of it.';
 const exists = (path: string) => access(path).then(() => true, () => false);
@@ -20,6 +37,7 @@ const beside = (program: string) => join(dirname(program), process.platform === 
 const executable = (name: string) => join(env(), process.platform === 'win32' ? 'Scripts' : 'bin', name + (process.platform === 'win32' ? '.exe' : ''));
 let child: ReturnType<typeof spawn> | undefined;
 let installing = false;
+let fetching: AbortController | undefined;
 let progress = '';
 let conversion: { key: string; done: Promise<unknown> } | undefined;
 function stop(proc: ReturnType<typeof spawn> | undefined) {
@@ -33,7 +51,7 @@ async function run(command: string, args: string[], timeout: number, offline = f
   await new Promise<void>((resolve, reject) => {
     const proc = spawn(command, args, {
       windowsHide: true,
-      env: { ...process.env, PYTHONUTF8: '1', HF_HUB_DISABLE_TELEMETRY: '1', HF_HUB_DISABLE_SYMLINKS_WARNING: '1', ...(offline ? { HF_HUB_OFFLINE: '1', TRANSFORMERS_OFFLINE: '1', USE_HUB_KERNELS: 'NO' } : {}) },
+      env: { ...process.env, PYTHONUTF8: '1', HF_HUB_DISABLE_TELEMETRY: '1', HF_HUB_DISABLE_SYMLINKS_WARNING: '1', ...(command === ownUv() ? { UV_CACHE_DIR: join(uvDir(), 'cache'), UV_PYTHON_INSTALL_DIR: join(uvDir(), 'python'), UV_PYTHON_INSTALL_REGISTRY: '0', UV_PYTHON_INSTALL_BIN: '0' } : {}), ...(offline ? { HF_HUB_OFFLINE: '1', TRANSFORMERS_OFFLINE: '1', USE_HUB_KERNELS: 'NO' } : {}) },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     child = proc;
@@ -68,7 +86,7 @@ function ownVersion(program: string) {
   return version;
 }
 export async function fullTextStatus(custom?: string | null) {
-  const own = await exists(env());
+  const own = await exists(env()) || await exists(uvDir());
   const mine = custom ? null : await readFile(marker(), 'utf8').catch(() => null);
   const installed = custom ? await exists(custom) : mine !== null;
   const version = custom && installed ? await ownVersion(custom) : mine;
@@ -86,6 +104,7 @@ export async function fullTextStatus(custom?: string | null) {
 export async function cancelFullText() {
   await mkdir(stateDir(), { recursive: true });
   await writeFile(cancelPath(), '');
+  fetching?.abort();
   stop(child);
 }
 /** uv is often not on the PATH of an app started from the Dock or a menu. */
@@ -98,7 +117,27 @@ async function findUv() {
   for (const folder of [...(process.env.PATH ?? '').split(delimiter).map(d => d.replace(/^"(.*)"$/, '$1')), ...extra]) {
     if (folder && await exists(join(folder, name))) return join(folder, name);
   }
-  throw new Error('Install uv from https://docs.astral.sh/uv/getting-started/installation/ and try again.');
+  return await exists(ownUv()) ? ownUv() : null;
+}
+/** Its name appears only when all of it is there. */
+export async function fetchUv(from = UV[process.platform + '-' + process.arch]): Promise<string> {
+  if (!from) throw new Error('Install uv from https://docs.astral.sh/uv/getting-started/installation/ and try again.');
+  const mine = fetching = new AbortController();
+  const temp = join(uvDir(), 'new');
+  try {
+    await rm(temp, { recursive: true, force: true });
+    await mkdir(temp, { recursive: true });
+    const packed = join(temp, 'download' + (from.url.endsWith('.zip') ? '.zip' : '.tar.gz'));
+    await download(from, packed, mine.signal, text => { progress = 'uv. ' + text; });
+    await unpack(packed, temp, mine.signal);
+    const found = (await readdir(temp, { recursive: true })).find(name => basename(name) === basename(ownUv()));
+    if (!found) throw new Error('uv could not be unpacked.');
+    await rename(join(temp, found), ownUv());
+    return ownUv();
+  } finally {
+    fetching = undefined;
+    await rm(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(() => undefined);
+  }
 }
 export async function installDocling() {
   if (child || installing) throw new Error('Full paper reading is busy.');
@@ -108,22 +147,25 @@ export async function installDocling() {
     await mkdir(stateDir(), { recursive: true });
     await withLock('__docling__', async () => {
       await rm(cancelPath(), { force: true });
-      const uv = await findUv();
+      await checkRoom(stateDir(), DISK);
+      const uv = await findUv() ?? await fetchUv();
       await run(uv, ['venv', '--clear', '--python', '3.12', env()], 600_000);
       // onnxruntime: the model files of docling's other OCR engine no longer load in torch.
       await run(uv, ['pip', 'install', '--python', executable('python'), 'docling==' + VERSION, 'onnxruntime==1.32.0'], 3_600_000);
       await run(executable('docling-tools'), ['models', 'download', 'layout', 'tableformer', 'code_formula', 'rapidocr', '--rapidocr-backend-lang', 'onnxruntime:ch', '--output-dir', modelDir()], 3_600_000);
       await writeFile(marker(), VERSION);
+      // Several GB, and of no more use.
+      if (uv === ownUv()) await rm(join(uvDir(), 'cache'), { recursive: true, force: true }).catch(() => undefined);
     });
   } catch (error) {
-    throw new Error('Could not install Docling. ' + (error instanceof Error ? error.message : String(error)));
+    throw new Error('Could not install Docling. ' + plainReason(error));
   } finally { installing = false; }
 }
 export async function removeDocling() {
   if (child || installing) throw new Error('Full paper reading is busy.');
   await mkdir(stateDir(), { recursive: true });
   await withLock('__docling__', async () => {
-    for (const path of [env(), modelDir(), statusPath()]) await rm(path, { recursive: true, force: true });
+    for (const path of [marker(), env(), modelDir(), uvDir(), statusPath()]) await rm(path, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   });
 }
 

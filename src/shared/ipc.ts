@@ -1,3 +1,4 @@
+import { LATEX_PART } from './latex';
 import { isMediaPath, MEDIA_CHUNK } from './media';
 /**
  * The typed channel list. One entry per `Desk` and `Shell` method: the zod schema of its
@@ -160,6 +161,11 @@ export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
   cancelDocling: nothing,
   removeDocling: nothing,
   doclingStatus: nothing,
+  latexStatus: nothing,
+  installLatex: nothing,
+  installLatexPart: z.tuple([z.string().regex(LATEX_PART)]),
+  cancelLatex: nothing,
+  removeLatex: nothing,
   listAiRequests: z.tuple([]),
   getPaperNotes: z.tuple([paperRef]),
   savePaperSummary: z.tuple([paperRef, z.enum(['notes', 'fullText']), z.string().regex(/^[a-f0-9]{64}$/), id]),
