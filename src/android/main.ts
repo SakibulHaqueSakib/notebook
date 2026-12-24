@@ -3,7 +3,7 @@
  * files. It gives the screens `window.desk` and `window.shell`, as the preload bridge does there.
  */
 import './globals';
-import './online';
+import { phoneFetch, REDIRECT, secrets, signInAnswer, signInBrowser } from './online';
 import { createDesk } from '../node/desk';
 import { mediaFile } from '../node/media';
 import { isPicture, mediaLimit, mediaMime, mediaReadOnly } from '../shared/media';
@@ -43,7 +43,15 @@ function came(): void {
 came();
 
 const clientId = ((import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env?.VITE_NOTEBOOK_ONEDRIVE_CLIENT_ID ?? '').trim();
-const oneDrive = clientId ? new PhoneOneDriveAuth(clientId) : undefined;
+const oneDrive = clientId
+  ? new PhoneOneDriveAuth(clientId, {
+      storage: secrets,
+      openBrowser: signInBrowser,
+      signInAnswer,
+      redirectUri: REDIRECT,
+      fetch: phoneFetch,
+    })
+  : undefined;
 let lifecycle: { resume(): Promise<void>; leave(): Promise<void>; online(): Promise<void> } | undefined;
 
 const service = createDesk({

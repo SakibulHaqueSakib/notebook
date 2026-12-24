@@ -55,6 +55,13 @@ export const bridge: Phone = {
   pick: () => undefined,
   came: () => '',
   send: () => undefined,
+  netBody: () => false,
+  net: () => undefined,
+  netStop: () => undefined,
+  signIn: () => false,
+  signedIn: () => '',
+  seal: () => '!EKEY',
+  unseal: () => '!EKEY',
   look: () => undefined,
 };
 Object.assign(globalThis, { phone: bridge });

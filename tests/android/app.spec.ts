@@ -1,40 +1,23 @@
 /** The main path on a phone: start, write, tick, be stopped by Android at the worst moment, and find everything again. */
-import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { _android, expect, test, type AndroidDevice, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { APP_ID } from '../../src/shared/app';
 import { createDesk } from '../../src/node/desk';
 import type { Desk, Result, Shell } from '../../src/shared/types';
+import { adb, disconnect, files, inApp, kill, open, press } from './device';
 import { writeDesk } from './seed';
 
 type AppWindow = typeof globalThis & { desk: Desk; shell: Shell; goBack: () => boolean };
-const serial = process.env['ANDROID_SERIAL']!;
-const adb = (command: string) =>
-  execFileSync(`${process.env['ANDROID_HOME']}/platform-tools/adb`, ['-s', serial, 'shell', command], { encoding: 'utf8' });
-const files = (...command: string[]) => execFileSync(`${process.env['ANDROID_HOME']}/platform-tools/adb`, ['-s', serial, ...command], { maxBuffer: 32 * 1024 * 1024 });
-const inApp = (command: string) => adb(`run-as ${APP_ID} sh -c '${command}'`);
-
-let device: AndroidDevice | undefined;
 let page: Page;
-async function start(): Promise<void> {
-  adb(`am start -W -n ${APP_ID}/.MainActivity`);
-  await device?.close().catch(() => undefined);
-  device = (await _android.devices()).find((d) => d.serial() === serial)!;
-  page = await (await device.webView({ pkg: APP_ID })).page();
-  page.setDefaultTimeout(10_000);
-}
-/** As Android does it: without a word to the app. */
-function kill(): void {
-  adb(`run-as ${APP_ID} kill -9 $(pidof ${APP_ID}); while pidof ${APP_ID} || dumpsys activity activities 2>/dev/null | grep "topResumedActivity.*${APP_ID}" >/dev/null; do sleep 0.1; done`);
-}
+const start = async () => { page = await open(); };
 const bar = (name: string) => page.locator('.rail').getByRole('button', { name: new RegExp(`^${name}`) }).click();
 const menu = async (name: string) => { await bar('More'); await bar(name); };
 const back = () => adb('input keyevent KEYCODE_BACK');
 
 test.beforeAll(() => { adb(`pm clear ${APP_ID}`); });
-test.afterAll(async () => { await device?.close(); });
+test.afterAll(disconnect);
 
 test('a desk on the phone keeps everything, also when the app is killed', async () => {
   await start();
@@ -287,15 +270,6 @@ test('a desk of 100 papers opens, with its highlights and pictures', async () =>
   expect(await picture.locator('img').evaluate((img: HTMLImageElement) => img.decode().then(() => img.naturalWidth))).toBe(1);
 });
 
-/** Press something in one of Android's own screens, such as the file picker. */
-async function press(words: string): Promise<void> {
-  await expect(async () => {
-    const seen = adb('uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; cat /sdcard/ui.xml').split('<node ');
-    const found = seen.find((node) => new RegExp(`(text|content-desc)="${words}"`).test(node) && node.includes('enabled="true"'));
-    const [left, top, right, bottom] = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(found ?? '')!.slice(1).map(Number) as [number, number, number, number];
-    adb(`input tap ${(left + right) / 2} ${(top + bottom) / 2}`);
-  }).toPass({ timeout: 20_000, intervals: [300] });
-}
 const onPhone = <T, A>(run: (desk: Desk, arg: A) => Promise<T>, arg: A): Promise<T> =>
   page.evaluate(`(${run.toString()})(window.desk, ${JSON.stringify(arg)})`);
 const value = <T>(result: Result<T>): T => {

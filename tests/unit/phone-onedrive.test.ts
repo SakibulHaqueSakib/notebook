@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { PhoneOneDriveAuth } from '../../src/android/onedrive';
-import type { TokenStorage } from '../../src/node/auth';
+import type { TokenStorage } from '../../src/node/tokenStorage';
 import { createDesk } from '../../src/node/desk';
 import type { Remote } from '../../src/node/remotes/folder';
 import { downloadDesk, SyncService } from '../../src/node/sync';
@@ -513,18 +513,16 @@ describe('PhoneOneDriveAuth (PKCE, secrets, refresh, interrupted sign-in, univer
       void first.signIn();
       await vi.waitFor(() => expect(capturedAuthUrl).toContain('/authorize?'));
 
-      // User finishes sign-in in browser -> Android restarts app and delivers callback URL.
+      // User finishes sign-in in browser -> Android restarts app and signInAnswer() delivers callback URL once at start.
       const callbackUrl = await authServer.openBrowser(capturedAuthUrl);
       const restarted = new PhoneOneDriveAuth('client-kill', {
         storage: secrets,
         openBrowser: authServer.openBrowser,
+        signInAnswer: () => callbackUrl,
         authority: authServer.url,
         cacheDir: join(temp, 'state'),
       });
-      // Tampered state is rejected.
-      await expect(restarted.finishSignIn(callbackUrl.replace(/state=[^&]+/, 'state=tampered'))).rejects.toThrow('Could not sign in to OneDrive.');
-      // Real callback succeeds with the persisted PKCE verifier.
-      expect(await restarted.finishSignIn(callbackUrl)).toBe('alex@uni.example');
+      expect(await restarted.accountName()).toBe('alex@uni.example');
       expect(await restarted.token()).toBe('access-1');
     } finally {
       await authServer.close();

@@ -3,10 +3,11 @@ import type { AccountInfo } from '@azure/msal-node';
 import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { atomicWrite, stateDir } from './files';
-import { isAdminApprovalError, type OneDriveAccount, type TokenStorage } from './auth';
+import { isAdminApprovalError, type OneDriveAccount } from './auth';
 import { OneDriveRemote } from './remotes/onedrive';
+import type { TokenStorage } from './tokenStorage';
 
-export type { OneDriveAccount, TokenStorage } from './auth';
+export type { OneDriveAccount, TokenStorage };
 
 const scopes = ['Files.ReadWrite', 'offline_access'];
 

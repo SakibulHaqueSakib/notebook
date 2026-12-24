@@ -3,11 +3,26 @@
 A window (`MainActivity.java`) with the same screens as the desktop, and a few plain file calls
 (`Bridge.java`); `Copies.java` fetches and hands out ZIP copies of the desk through Android's file
 picker and share sheet. The desk service (`src/node`) runs unchanged in the page; `src/android` stands in
-for the Node modules it uses. No permissions and no libraries.
+for the Node modules it uses. No libraries, and one permission: `INTERNET`, for the storage the user signs in to.
+
+`src/android/online.ts` is the way out:
+
+- `fetch` (`Net.java`): only by `https` and only to the hosts in `Hosts.java`, checked again at every redirect. A new
+  storage service adds its hosts there. The page itself still loads nothing from the network.
+- `signInBrowser` (`SignIn.java`): the sign-in page in the phone's browser; it comes back as `app.notebook://signin`.
+- `secrets` (`Secrets.java`): encrypts with a key in the Android Keystore.
+
+There is no background service. When the user leaves the app, a sync goes on for some seconds; then Android cuts the
+app's network, soon pauses the app, and may stop it (Android 16 in the emulator: within 10 to 20 seconds, paused within
+40). A sync can be cut at any point: requests end as if offline, and the next sync goes on from there.
+
+The debug app may also talk to `http://10.0.2.2`, the computer that runs the emulator. A release may not
+(`TEST_HOST` in `build.gradle`; `android.sh release` checks the finished APK).
 
     npm run android:build          # release/notebook-debug.apk
     bash scripts/android.sh release # release/notebook-<version>.apk (signed when ANDROID_KEYSTORE_* are set)
     npm run android:test           # drives it in an emulator without a window
+    bash scripts/android.sh test online.spec  # one test file, with the app built before
 
 Needed once: Java 17 or later, and the Android SDK in `~/Android/Sdk` (or `ANDROID_HOME`):
 

@@ -5,10 +5,10 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { isAdminApprovalError, type OneDriveAccount, type TokenStorage } from '../node/auth';
+import { isAdminApprovalError, type OneDriveAccount } from '../node/auth';
 import { atomicWrite, stateDir } from '../node/files';
 import { OneDriveRemote } from '../node/remotes/onedrive';
-import { phoneFetch, REDIRECT, secrets, signInBrowser } from './online';
+import type { TokenStorage } from '../node/tokenStorage';
 
 const AUTHORITY = 'https://login.microsoftonline.com/common/oauth2/v2.0';
 const GRAPH = 'https://graph.microsoft.com/v1.0';
@@ -43,8 +43,9 @@ interface TokenResponse {
 }
 
 export interface PhoneOneDriveOptions {
-  storage?: TokenStorage;
-  openBrowser?: (url: string) => Promise<string>;
+  storage: TokenStorage;
+  openBrowser: (url: string) => Promise<string>;
+  signInAnswer?: () => string | null;
   redirectUri?: string;
   authority?: string;
   graph?: string;
@@ -90,19 +91,21 @@ export class PhoneOneDriveAuth implements OneDriveAccount {
   private readonly ready: Promise<void>;
   private readonly storage: TokenStorage;
   private readonly openBrowser: (url: string) => Promise<string>;
+  private readonly getSignInAnswer: () => string | null;
   private readonly redirectUri: string;
   private readonly authority: string;
   private readonly graph: string;
   private readonly http: typeof fetch;
   private readonly cacheDir?: string;
 
-  constructor(private readonly clientId: string, options: PhoneOneDriveOptions = {}) {
-    this.storage = options.storage ?? secrets;
-    this.openBrowser = options.openBrowser ?? signInBrowser;
-    this.redirectUri = options.redirectUri ?? REDIRECT;
+  constructor(private readonly clientId: string, options: PhoneOneDriveOptions) {
+    this.storage = options.storage;
+    this.openBrowser = options.openBrowser;
+    this.getSignInAnswer = options.signInAnswer ?? (() => null);
+    this.redirectUri = options.redirectUri ?? 'app.notebook://signin';
     this.authority = (options.authority ?? AUTHORITY).replace(/\/$/, '');
     this.graph = (options.graph ?? GRAPH).replace(/\/$/, '');
-    this.http = options.fetch ?? phoneFetch;
+    this.http = options.fetch ?? ((...args) => globalThis.fetch(...args));
     this.cacheDir = options.cacheDir;
     const tag = createHash('sha256').update(clientId).digest('hex').slice(0, 32);
     const dir = options.cacheDir ?? stateDir();
@@ -128,6 +131,14 @@ export class PhoneOneDriveAuth implements OneDriveAccount {
         }
       }
     } catch { /* Sign in again if the cache is missing or unreadable. */ }
+    // Ask once at start: a sign-in may have returned after Android stopped the app behind the browser.
+    try {
+      const answer = this.getSignInAnswer();
+      if (answer) {
+        const pending = await this.readPending();
+        if (pending) await this.complete(answer, [pending]);
+      }
+    } catch { /* Leave the user able to retry sign-in cleanly. */ }
   }
 
   private async saveTokens(): Promise<void> {

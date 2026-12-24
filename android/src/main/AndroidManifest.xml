@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  No permissions, not even INTERNET: nothing in this app can reach the network.
+  INTERNET, the only permission: to sync with the storage the user signs in to. Only Net.java uses it, only by
+  https and only to the hosts in Hosts.java. The page itself loads nothing from outside the app (MainActivity).
+  The two android.webkit lines keep Android's WebView from reporting on its own.
   allowBackup: notes do not go into Google's backup of the phone.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.INTERNET" />
   <application
       android:label="@string/app_name"
       android:icon="@mipmap/icon"
@@ -12,6 +15,8 @@
       android:fullBackupContent="false"
       android:dataExtractionRules="@xml/no_cloud_backup"
       android:supportsRtl="false">
+    <meta-data android:name="android.webkit.WebView.MetricsOptOut" android:value="true" />
+    <meta-data android:name="android.webkit.WebView.EnableSafeBrowsing" android:value="false" />
     <!-- The page stays loaded when the phone turns, folds, changes theme, overlays, font or gets a keyboard. -->
     <activity
         android:name=".MainActivity"
@@ -38,6 +43,13 @@
         <data android:scheme="content" />
         <data android:mimeType="application/zip" />
         <data android:mimeType="application/x-zip-compressed" />
+      </intent-filter>
+      <!-- The way back from signing in, in the phone's browser. -->
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="app.notebook" android:host="signin" />
       </intent-filter>
     </activity>
   </application>

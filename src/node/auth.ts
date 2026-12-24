@@ -1,10 +1,5 @@
 import type { OneDriveRemote } from './remotes/onedrive';
-
-export interface TokenStorage {
-  available(): Promise<boolean>;
-  encrypt(text: string): Promise<Buffer>;
-  decrypt(bytes: Buffer): Promise<string>;
-}
+export type { TokenStorage } from './tokenStorage';
 
 /** Shared OneDrive account interface for desktop (MSAL) and Android (direct PKCE). */
 export interface OneDriveAccount {

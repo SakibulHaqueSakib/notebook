@@ -30,7 +30,10 @@ const phone: Plugin = {
   },
   transformIndexHtml: {
     order: 'pre',
-    handler: (html) => html.replace('<script type="module"', '<script type="module" src="../android/main.ts"></script>\n    $&'),
+    handler: (html) => html
+      // What Net.java got for `phoneFetch` comes from the app's own address.
+      .replace("connect-src 'none'", "connect-src 'self'")
+      .replace('<script type="module"', '<script type="module" src="../android/main.ts"></script>\n    $&'),
   },
 };
 

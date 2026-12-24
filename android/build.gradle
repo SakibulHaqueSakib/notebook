@@ -41,7 +41,15 @@ android {
       }
     }
   }
-  buildFeatures { resValues = true }
+  // The computer that runs the emulator, for the tests. Only the debug app may talk to it.
+  buildTypes {
+    debug { buildConfigField 'String', 'TEST_HOST', '"10.0.2.2"' }
+    release { buildConfigField 'String', 'TEST_HOST', '""' }
+  }
+  buildFeatures {
+    resValues = true
+    buildConfig = true
+  }
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_17
     targetCompatibility = JavaVersion.VERSION_17
