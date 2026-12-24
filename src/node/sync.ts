@@ -801,6 +801,9 @@ export class SyncService {
         }));
         await withLock(ctx.deskId, async () => {
           let baseChanged = !!moving.length && !this.options.agreed;
+          // Whatever failed may have arrived all the same.
+          const failed = moving.filter(([rel]) => results[batch.findIndex(p => p.rel === rel)]?.status === 'rejected');
+          if (failed.length && !this.options.agreed) base.moving = Object.fromEntries(failed);
           for (const [i, result] of results.entries()) {
             if (result.status !== 'fulfilled') continue;
             const p = batch[i]!;

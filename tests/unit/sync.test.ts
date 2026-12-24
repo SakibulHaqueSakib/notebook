@@ -799,3 +799,27 @@ test('a slow media upload starts after the note is sent', async () => {
   expect(sawClip).toBe(true);
   expect((await readBytes(remoteRoot, clip))?.bytes.toString()).toBe('invented clip bytes');
 });
+
+test('stopped after a file was sent or brought, and typed on: no conflict with one\'s own words', async () => {
+  await put(ctx, 'a.md', 'first');
+  await put(ctx, 'b.md', 'first');
+  await setup();
+  for (const [rel, stop] of [['a.md', 'remote replace'], ['b.md', 'local replace']] as const) {
+    if (rel === 'a.md') await put(ctx, rel, 'second');
+    else await fs.writeFile(path.join(remoteRoot, rel), 'second');
+    const stopped = service({ target: target(), manual: true, afterStep: step => { if (step === stop) throw new Error('stopped'); } });
+    expect((await stopped.syncNow()).ok).toBe(false);
+    await put(ctx, rel, 'second and more');
+    const sync = service({ target: target(), manual: true });
+    expect(await sync.syncNow()).toMatchObject({ ok: true, value: { conflicts: 0 } });
+    expect((await readBytes(remoteRoot, rel))?.bytes.toString()).toBe('second and more');
+  }
+});
+
+test('two computers that send the same words at once make no conflict', async () => {
+  await fs.writeFile(path.join(remoteRoot, 'a.md'), 'before');
+  const expected = await readBytes(remoteRoot, 'a.md');
+  const remote = new FolderRemote(remoteRoot, async step => { if (step === 'remote trash prepare') await fs.writeFile(path.join(remoteRoot, 'a.md'), 'same'); });
+  expect(await remote.replace('a.md', bytes('same'), expected)).toBe(true);
+  expect(await listFolder(remoteRoot)).toEqual(['a.md']);
+});
