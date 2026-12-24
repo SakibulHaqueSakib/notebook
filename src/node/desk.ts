@@ -24,7 +24,7 @@ import type { OneDriveAuth } from './onedriveAuth';
 import type { GoogleDriveAuth } from './googledriveAuth';
 import { FolderRemote } from './remotes/folder';
 import * as fulltext from './fulltext';
-import { bringCopy, previewCopy, saveCopy } from './copies';
+import { bringCopy, countRestore, previewCopy, saveCopy } from './copies';
 import * as zotero from './zotero';
 import * as vaultImport from './vaultImport';
 import type { ZoteroSnapshot } from './zotero';
@@ -577,6 +577,7 @@ export function createDesk({ who, oneDrive, googleDrive }: { who: 'user' | 'agen
         }
         const saved = await replaceFile(ctx, path, bytes, current?.version ?? null);
         if (!saved.ok) return saved;
+        await countRestore(ctx, path, current?.version ?? null, saved.value);
         if (old.kind === 'paper') {
           await restoreHighlights(ctx, entries, old, path);
           for (const of of summaryKinds) {

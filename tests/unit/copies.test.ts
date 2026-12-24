@@ -230,3 +230,26 @@ test('a version received through storage and removed stays removed', async () =>
   await saveCopy(phone, zip());
   expect(await bring(on('computer'))).toEqual([1, 0]);
 });
+
+test('a deliberate restore travels even when the overwritten version arrived through storage', async () => {
+  const computer = on('computer');
+  await saveSettings({ folder: computer.root });
+  const desk = createDesk({ who: 'user' });
+  const created = await desk.addThought({ title: 'idea', body: 'first' });
+  if (!created.ok) throw new Error(created.problem.message);
+  await saveCopy(computer, zip());
+  const phone = on('phone');
+  await mkdir(phone.root, { recursive: true });
+  // The phone obtained its own counts after receiving the note through storage.
+  await put(phone, 'desk.json', marker.toString());
+  await put(phone, 'Thoughts/idea.md', note(created.value.id, 'second'));
+  await saveCopy(phone, zip());
+  on('computer');
+  await put(computer, 'Thoughts/idea.md', note(created.value.id, 'second'));
+  const history = await desk.listHistory(created.value.id);
+  expect((await desk.restoreVersion(history[0]!.id)).ok).toBe(true);
+  await saveCopy(computer, zip());
+  on('phone');
+  expect(await bring(phone)).toEqual([1, 0]);
+  expect((await readBytes(phone.root, 'Thoughts/idea.md'))?.bytes.toString()).toContain('first');
+});

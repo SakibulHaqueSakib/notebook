@@ -37,6 +37,7 @@ interface Known {
   clock: Clock;
   /** The note in it, to recognise it under another name. */
   id?: string;
+  restoredFrom?: Version;
 }
 interface Records { me: string; files: Map<string, Known>; pending?: { rel: string; known: Known; from?: string } }
 
@@ -118,6 +119,19 @@ async function recount(ctx: FileContext, { me, files }: Records, present: Readon
   return now;
 }
 
+/** A deliberate restore counts even when its bytes match the last saved copy. Called under the desk lock. */
+export async function countRestore(ctx: FileContext, rel: string, before: Version | null, after: Version): Promise<void> {
+  const records = await readRecords(ctx.deskId);
+  await recover(ctx, records);
+  const known = records.files.get(rel);
+  records.files.set(rel, {
+    hash: after, clock: counted(known?.clock, records.me),
+    id: await noteId(rel, name => readBytes(ctx.root, name)),
+    restoredFrom: before ?? undefined,
+  });
+  await saveRecords(ctx.deskId, records);
+}
+
 // ---------- The ZIP ----------
 
 const view = (bytes: Uint8Array) => new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
@@ -147,11 +161,11 @@ export async function saveCopy(ctx: FileContext, destination: string): Promise<v
         if (!file) throw new Error('A file changed. Try again.');
         total += file.bytes.length;
         if (file.bytes.length > FILE_LIMIT || total > LIMIT) throw new Error('The desk is too large for a copy.');
-        const { clock } = await recount(ctx, records, present, name, file.version);
+        const { clock, restoredFrom } = await recount(ctx, records, present, name, file.version);
         const packed = PACKED.test(name) ? file.bytes : deflateRawSync(file.bytes);
         const stored = packed.length >= file.bytes.length;
         const data = stored ? file.bytes : packed;
-        const rawName = Buffer.from(name), comment = Buffer.from(JSON.stringify(clock));
+        const rawName = Buffer.from(name), comment = Buffer.from(JSON.stringify(restoredFrom ? { clock, restoredFrom } : clock));
         // The directory's entry; bytes 6 to 32 of it are also the head before the file itself.
         const entry = new Uint8Array(46), e = view(entry);
         e.setUint32(0, 0x02014b50, true);
@@ -196,7 +210,7 @@ export async function saveCopy(ctx: FileContext, destination: string): Promise<v
   });
 }
 
-interface Entry { rawName: Buffer; flags: number; method: number; crc: number; compressed: number; size: number; offset: number; clock?: Clock }
+interface Entry { rawName: Buffer; flags: number; method: number; crc: number; compressed: number; size: number; offset: number; clock?: Clock; restoredFrom?: Version }
 
 /** A copy, as the storage that a first connection reads. It never changes. */
 export class Copy implements Remote {
@@ -244,10 +258,21 @@ export class Copy implements Remote {
         if (next > directory.length) throw invalid();
         const rawName = directory.subarray(at + 46, nameEnd), name = rawName.toString('utf8');
         const kind = d.getUint32(at + 38, true) >>> 16 & 0xf000;
+        const comment = directory.subarray(commentAt, next).toString('utf8');
+        let restoredFrom: Version | undefined, clock = readClock(comment);
+        if (!clock) {
+          try {
+            const restored = JSON.parse(comment) as { clock?: Clock; restoredFrom?: Version } | null;
+            if (typeof restored?.restoredFrom === 'string' && /^[a-f0-9]{64}$/.test(restored.restoredFrom)) {
+              clock = readClock(JSON.stringify(restored.clock));
+              if (clock) restoredFrom = restored.restoredFrom;
+            }
+          } catch { /* An ordinary ZIP comment carries no counts. */ }
+        }
         const entry: Entry = {
           rawName, flags: d.getUint16(at + 8, true), method: d.getUint16(at + 10, true), crc: d.getUint32(at + 16, true),
           compressed: d.getUint32(at + 20, true), size: d.getUint32(at + 24, true), offset: d.getUint32(at + 42, true),
-          clock: readClock(directory.subarray(commentAt, next).toString('utf8')),
+          clock, restoredFrom,
         };
         total += entry.size;
         if (total > LIMIT || entry.size > FILE_LIMIT || entry.compressed > FILE_LIMIT ||
@@ -363,7 +388,7 @@ function joining(ctx: FileContext | null, copy: Copy, records: Records, renames:
       if (!ctx) return;
       await recover(ctx, records);
       const known = records.files.get(rel);
-      records.pending = { rel, known: { hash: file.version, clock: merged(known?.clock, copy.entries.get(rel)?.clock ?? { [records.me]: 1 }), id: await noteId(rel, async () => file) } };
+      records.pending = { rel, known: { hash: file.version, clock: merged(known?.clock, copy.entries.get(rel)?.clock ?? { [records.me]: 1 }), id: await noteId(rel, async () => file), restoredFrom: copy.entries.get(rel)?.restoredFrom } };
       await saveRecords(ctx.deskId, records);
     },
     async afterCopyConflict(rel, file) {
@@ -391,7 +416,7 @@ function joining(ctx: FileContext | null, copy: Copy, records: Records, renames:
       for (const [rel, theirs] of remote) {
         const mine = local.get(rel), known = records.files.get(rel)?.clock, clock = copy.entries.get(rel)?.clock;
         if (mine && mine.version !== theirs.version) {
-          const last = later(known, clock);
+          const last = later(known, clock) ?? (copy.entries.get(rel)?.restoredFrom === mine.version ? 'theirs' : null);
           if (last === 'theirs') base[rel] = mine.version;
           if (last === 'mine' || !last && (old(rel, theirs.version) || beside(rel, theirs.version))) kept.add(rel);
           if (!last && !/^Highlights\/[^/]+\.json$/.test(rel)) chosen.add(rel);
@@ -434,7 +459,7 @@ export async function bringCopy(ctx: FileContext | null, file: string, folder: s
       const result = await downloadDesk(copy, folder, versions);
       if (!result.ok) return result;
       files.clear();
-      for (const [rel, hash] of Object.entries(versions)) files.set(rel, { hash, clock: copy.entries.get(rel)?.clock ?? { [me]: 1 }, id: await noteId(rel, read) });
+      for (const [rel, hash] of Object.entries(versions)) files.set(rel, { hash, clock: copy.entries.get(rel)?.clock ?? { [me]: 1 }, id: await noteId(rel, read), restoredFrom: copy.entries.get(rel)?.restoredFrom });
       await withLock(copy.deskId, () => saveRecords(copy.deskId, records));
       return ok(result.value.root);
     }
@@ -474,8 +499,8 @@ export async function bringCopy(ctx: FileContext | null, file: string, folder: s
       if (rel === 'desk.json') continue;
       const known = files.get(rel), seen = merged(known?.clock, clock);
       if (!agreed[rel]) complete = false;
-      else if (known) files.set(rel, { hash: kept.has(rel) ? known.hash : agreed[rel], clock: chosen.has(rel) ? counted(seen, me) : seen, id: known.id });
-      else if (!kept.has(rel)) files.set(rel, { hash: agreed[rel], clock: clock ?? { [me]: 1 }, id: await noteId(rel, read) });
+      else if (known) files.set(rel, { hash: kept.has(rel) ? known.hash : agreed[rel], clock: chosen.has(rel) ? counted(seen, me) : seen, id: known.id, restoredFrom: known.restoredFrom });
+      else if (!kept.has(rel)) files.set(rel, { hash: agreed[rel], clock: clock ?? { [me]: 1 }, id: await noteId(rel, read), restoredFrom: copy.entries.get(rel)?.restoredFrom });
     }
     await withLock(ctx.deskId, () => saveRecords(ctx.deskId, records));
     return complete ? ok(ctx.root) : { ok: false, problem: { code: 'changed', message: 'A note changed meanwhile. Bring in the copy again.' } };
