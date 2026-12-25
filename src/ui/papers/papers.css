@@ -99,6 +99,7 @@ html:not(.phone) .papers-toolbar .btn-sm { height: 28px; }
 .paper-why { margin: 0 0 var(--space-3); font-size: var(--text-sm); color: var(--text-secondary); max-width: 720px; }
 .paper-body-grid > * { min-width: 0; }
 .tag-remove { margin-left: 4px; padding: 0 2px; border: 0; background: transparent; color: inherit; cursor: pointer; }
+.zotero-related { margin-bottom: var(--space-3); }
 .zotero-tags { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .zotero-tags-label { font-size: var(--text-xs); color: var(--text-muted); }
 .tag-zotero { padding: 0 8px; border-radius: var(--radius-pill); background: transparent; border-color: var(--border-subtle); color: var(--text-muted); }
