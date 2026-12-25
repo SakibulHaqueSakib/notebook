@@ -219,13 +219,9 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
       });
     } catch (error) { return fail('storage', error instanceof Error ? error.message : 'Could not save.'); }
   }
-  // One after the other, in the order asked: the lock does not keep it.
+  const turn = (way: Way, id: string | null) => mutate((ctx, idx) => steps.turn(ctx, idx, way, id, async path => !await existsCaseInsensitive(ctx, path)));
+  /** Undo and redo go one after the other, in the order asked: the lock does not keep it. */
   let turning: Promise<unknown> = Promise.resolve();
-  const turn = (way: Way, id: string | null) => {
-    const done = turning.then(() => mutate((ctx, idx) => steps.turn(ctx, idx, way, id, async path => !await existsCaseInsensitive(ctx, path))));
-    turning = done;
-    return done;
-  };
   const activityFile = (ctx: FileContext) => join(deskStateDir(ctx.deskId), 'activity.jsonl');
   async function activity(ctx: FileContext, path: string, id: string | null, before: string | null, after: string | null, renamedFrom?: string, extra?: Pick<ActivityRecord, 'summary' | 'linked'>) {
     if (who !== 'agent') return;
@@ -1430,7 +1426,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
         if (who === 'agent') return () => { throw new AgentAccessError(); };
         return method;
       }
-      return async (...args: unknown[]) => {
+      const call = async (...args: unknown[]) => {
         await place.finishMove({ trash });
         const settings = await readSettings();
         invalidateZotero(settings.zoteroFolder);
@@ -1443,6 +1439,12 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
           }
         }
         return (method as (...args: unknown[]) => unknown)(...args);
+      };
+      if (property !== 'undo' && property !== 'redo') return call;
+      return (...args: unknown[]) => {
+        const done = turning.then(() => call(...args));
+        turning = done.catch(() => undefined);
+        return done;
       };
     },
   });
