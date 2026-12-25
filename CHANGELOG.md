@@ -8,6 +8,10 @@ All notable changes to Notebook are listed here.
 
 - **Full access for AI agents** in **Settings → AI agents** (not offered on first run): lets agents also remove notes and tasks, edit every note, update tasks, meetings and papers, and add drafts with their folders (inside your home folder, never hidden) and keep draft versions. Everything removed is kept in **Older versions** and can be undone in **AI log**. Stays on until you switch back; settings, storage, sync approvals, conflicts, restoring older versions and undo stay user-only.
 
+### Changed
+
+- Today, Papers and Settings open faster on Android, especially with many highlights and pictures.
+
 ### Fixed
 
 - Sync with OneDrive through the Linux file manager no longer stops with “EXDEV: cross-device link not permitted” when an early version left an unfinished folder in the storage’s trash.

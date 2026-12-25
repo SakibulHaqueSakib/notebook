@@ -48,7 +48,25 @@ async function leftBySync(deskId: string): Promise<string[]> {
   catch { return []; }
 }
 export interface WorkspaceIndex { notes: ParsedNote[]; broken: BrokenFile[] }
+// Only Android sees every write, including those made by Java (forget in android/fs.ts).
+export const phoneRevision = (watch as typeof watch & { revision?: () => number }).revision;
+const parsed = new WeakMap<Buffer, ParsedNote | null>();
+let reading: { root: string; revision: number; index: Promise<WorkspaceIndex> } | undefined;
+
 export async function indexWorkspace(ctx: FileContext): Promise<WorkspaceIndex> {
+  if (!phoneRevision) return scan(ctx);
+  const revision = phoneRevision();
+  if (reading?.root !== ctx.root || reading.revision !== revision) {
+    const index = scan(ctx).finally(() => {
+      if (reading?.index === index) reading = undefined;
+    });
+    reading = { root: ctx.root, revision, index };
+  }
+  // Each caller owns its notes, including arrays and other nested properties.
+  return structuredClone(await reading.index);
+}
+
+async function scan(ctx: FileContext): Promise<WorkspaceIndex> {
   const paths = ['Tasks.md'];
   for (const folder of folders) {
     try {
@@ -63,9 +81,14 @@ export async function indexWorkspace(ctx: FileContext): Promise<WorkspaceIndex> 
       try {
         const data = await readBytes(ctx.root, path);
         if (!data) return;
-        const raw = data.bytes.toString('utf8');
-        const note = Buffer.from(raw).equals(data.bytes) ? parseNote(path, raw, data.version) : null;
-        if (note) notes.push(note);
+        let note = parsed.get(data.bytes);
+        if (note === undefined || (note && note.path !== path)) {
+          const raw = data.bytes.toString('utf8');
+          note = Buffer.from(raw).equals(data.bytes) ? parseNote(path, raw, data.version) : null;
+          if (phoneRevision) parsed.set(data.bytes, note);
+        }
+        // Twin ids and settling belong to this scan alone.
+        if (note) notes.push(phoneRevision ? { ...note } : note);
         else broken.push({ path, message: 'Cannot read properties.' });
       } catch { broken.push({ path, message: 'Cannot read file.' }); }
     }));

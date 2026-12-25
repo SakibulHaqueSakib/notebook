@@ -3,15 +3,19 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import * as fs from 'node:fs/promises';
 import path, { join } from 'node:path';
 import { documentCall, documentDone, documentProgress, documentsChosen } from '../../src/android/documents';
-import { known } from '../../src/android/fs';
+import { phone as nativePhone } from '../../src/android/native';
+import * as androidFiles from '../../src/android/fs';
+import * as sha from '../../src/android/sha256';
+import * as notes from '../../src/core/notes';
+import * as files from '../../src/node/files';
 import { phoneSync } from '../../src/android/phoneSync';
 import { BOX_NAMES, type BoxPart } from '../../src/node/box';
 import { createDesk } from '../../src/node/desk';
 import { saveSettings } from '../../src/node/settings';
 import { SyncService } from '../../src/node/sync';
-import { openWorkspace } from '../../src/node/workspace';
+import { indexWorkspace, newWorkspace, openWorkspace, phoneRevision } from '../../src/node/workspace';
 import { bridge } from '../android/bridge';
-import { dir, must, pair, store, type Computer } from './computers';
+import { dir, must, pair, paper, store, type Computer } from './computers';
 
 /** Documents.java over this computer's files: an address is a path. */
 const android = {
@@ -33,6 +37,7 @@ const storage = {
   setItem: (key: string, value: string) => saved.set(key, value),
 } as unknown as Storage;
 // As on the phone, nothing is asked twice there: what Java writes has to be told.
+const { known } = androidFiles;
 known.set = (key, value) => (key.includes('/state-phone') ? Map.prototype.set.call(known, key, value) as typeof known : known);
 beforeEach(() => {
   saved.clear();
@@ -201,3 +206,172 @@ test('words for what went wrong, and "later" is the same as offline', async () =
   android.away.add(uri);
   await expect(documentCall('fetch', { uri, name: 'Invented.zip' }, join(dir, 'in'))).rejects.toMatchObject({ code: 'ENETDOWN' });
 });
+
+// Only the phone project uses the byte cache through the desk service.
+async function setup() {
+  onPhone();
+  const state = join(dir, 'state-phone');
+  await fs.mkdir(state);
+  const ctx = await newWorkspace(join(state, 'desk'));
+  await saveSettings({ folder: ctx.root, deskId: ctx.deskId, deviceName: 'phone', syncMode: 'manual' });
+  return { ctx, desk: createDesk({ who: 'user', phoneBox: phoneSync(storage).box }) };
+}
+
+const phoneTest = test.runIf(!!phoneRevision);
+phoneTest('one screen shares a scan and unchanged bytes need no new hash or parse', async () => {
+  const { desk, ctx } = await setup();
+  const path = join(ctx.root, 'Highlights/old.json');
+  const imported = (tag: string, paperId = 'p1') => JSON.stringify({ paperId, tags: [tag], annotations: [{ page: 2, link: 'invalid' }] });
+  await fs.writeFile(join(ctx.root, 'Papers/old.md'), paper('Sky'));
+  await fs.writeFile(path, imported('sky'));
+  for (let i = 2; i <= 50; i++) {
+    await fs.writeFile(join(ctx.root, 'Papers/sky' + i + '.md'), paper('Sky ' + i).replace('id: p1', 'id: p' + i));
+    await fs.writeFile(join(ctx.root, 'Highlights/sky' + i + '.json'), imported('cloud', 'p' + i));
+  }
+  const parse = vi.spyOn(notes, 'parseNote');
+  const hash = vi.spyOn(sha, 'sha256Bytes');
+  const json = vi.spyOn(JSON, 'parse');
+  const reads = vi.spyOn(files, 'readBytes');
+  const annotations = () => json.mock.calls.filter(([text]) => text.includes('"annotations"'));
+  try {
+    await desk.getZoteroStatus();
+    expect(reads.mock.calls.some(([, rel]) => rel === 'Tasks.md')).toBe(false);
+    await desk.listPapers({});
+    expect(parse).toHaveBeenCalledTimes(51);
+    expect(annotations()).toHaveLength(50);
+    expect(hash).toHaveBeenCalled();
+    vi.clearAllMocks();
+    // Keep this burst in one frame, independent of the test machine's speed.
+    vi.spyOn(performance, 'now').mockReturnValue(0);
+    // Today, the left bar and the work tags.
+    await Promise.all([
+      desk.overview(), desk.listTasks({}), desk.listPapers({}), desk.listWork(), desk.getSettings(), desk.getSyncState(), desk.getSyncState(),
+      desk.overview(), desk.listBrokenFiles(), desk.listTasks({ includeDone: true }), desk.listWork(), desk.listPapers({}),
+    ]);
+    expect(reads.mock.calls.filter(([, rel]) => rel === 'Tasks.md')).toHaveLength(1);
+    const page = await desk.getPaper({ id: 'p1' });
+    page!.imported!.annotations[0]!.link = 'changed';
+    page!.paper.zoteroTags!.push('changed');
+    expect((await desk.getPaper({ id: 'p1' }))?.imported).toMatchObject({ tags: ['sky'], annotations: [{ link: '' }] });
+    expect(hash).not.toHaveBeenCalled();
+    expect(parse).not.toHaveBeenCalled();
+    expect(annotations()).toHaveLength(0);
+
+    await fs.writeFile(path, imported('sea'));
+    androidFiles.forget(path);
+    expect((await desk.getPaperGraph()).papers[0]?.zoteroTags).toEqual(['sea']);
+    expect(annotations()).toHaveLength(1);
+    expect(hash).toHaveBeenCalledTimes(1);
+    expect(parse).not.toHaveBeenCalled();
+  } finally { vi.restoreAllMocks(); }
+});
+
+phoneTest('twins and changes to a returned note belong only to that index', async () => {
+  const { ctx } = await setup();
+  const path = join(ctx.root, 'Papers/second.md');
+  const raw = paper('Sky', 'tags: [air]\n');
+  await fs.writeFile(path, raw);
+  await fs.writeFile(join(ctx.root, 'Papers/first.md'), raw);
+  const [a, b] = await Promise.all([indexWorkspace(ctx), indexWorkspace(ctx)]);
+  const second = a.notes.find(n => n.path === 'Papers/second.md')!;
+  expect(second.id).not.toBe('p1');
+  expect(second.twin).toBe('second.md');
+  expect(second.settling).toBe(false);
+  (second.properties['tags'] as string[]).push('edited');
+  expect(b.notes.find(n => n.path === second.path)?.properties['tags']).toEqual(['air']);
+  await androidFiles.rm(join(ctx.root, 'Papers/first.md'));
+  const only = (await indexWorkspace(ctx)).notes.find(n => n.path === second.path)!;
+  expect(only.id).toBe('p1');
+  expect(only.twin).toBeUndefined();
+  expect(only.settling).toBeUndefined();
+  expect(only.properties['tags']).toEqual(['air']);
+});
+
+phoneTest('an in-flight scan cannot hide a Java write, a desk edit or a sync batch', async () => {
+  const { desk, ctx } = await setup();
+  const path = join(ctx.root, 'Tasks.md');
+  await androidFiles.writeFile(path, '- [ ] Old');
+  const read = files.readBytes;
+  const spy = vi.spyOn(files, 'readBytes');
+  let started: () => void, resume: () => void;
+  const waiting = new Promise<void>(resolve => { started = resolve; });
+  const released = new Promise<void>(resolve => { resume = resolve; });
+  spy.mockImplementationOnce(async (root, rel) => {
+    const old = await read(root, rel);
+    started();
+    await released;
+    return old;
+  });
+  const pending = indexWorkspace(ctx);
+  try {
+    await waiting;
+    await fs.writeFile(path, '- [ ] New');
+    androidFiles.forget(path);
+    const next = indexWorkspace(ctx);
+    resume!();
+    expect((await next).notes[0]?.raw).toBe('- [ ] New');
+  } finally {
+    resume!();
+    await pending;
+    spy.mockRestore();
+  }
+  must(await desk.addTask({ text: 'Local' }));
+  expect((await desk.listTasks({})).map(t => t.text)).toContain('Local');
+  must(await desk.connectStorage(store()));
+  await fs.writeFile(join(store().path, 'Tasks.md'), '- [ ] Remote');
+  const changed = vi.fn();
+  const stop = desk.subscribe(changed);
+  try {
+    await desk.getSyncState();
+    vi.spyOn(performance, 'now').mockReturnValue(100);
+    changed.mockClear();
+    must(await desk.syncNow());
+    expect(changed).toHaveBeenCalledTimes(2);
+    expect(await desk.listTasks({})).toMatchObject([{ text: 'Remote' }]);
+  } finally { stop(); vi.restoreAllMocks(); }
+});
+
+phoneTest('opening Settings twice keeps pictures in Java and rechecks only replacements', async () => {
+  const { desk, ctx } = await setup();
+  const folder = join(ctx.root, 'Highlights/pictures');
+  await fs.mkdir(folder, { recursive: true });
+  const path = join(folder, '0.png');
+  await fs.writeFile(path, 'original');
+  must(await desk.connectStorage(store()));
+  for (let i = 1; i < 100; i++) await fs.writeFile(join(folder, i + '.png'), 'invented');
+  androidFiles.forget(folder);
+  const hash = vi.spyOn(nativePhone(), 'hash');
+  const read = vi.spyOn(nativePhone(), 'read');
+  const hashes = () => hash.mock.calls.filter(([p]) => p.startsWith(folder + '/')).map(([p]) => p);
+  const settings = async () => {
+    const [sync] = await Promise.all([
+      desk.getSyncState(), desk.getSettings(), desk.getZoteroStatus(), desk.getAgentSetup(),
+      desk.phoneStatus(), desk.getSyncState(), desk.getSyncState(), desk.getSyncState(),
+    ]);
+    return sync.waiting;
+  };
+  try {
+    expect(await settings()).toBe(99);
+    expect(await settings()).toBe(99);
+    expect(hashes()).toHaveLength(100);
+    expect(new Set(hashes()).size).toBe(100);
+    expect(read.mock.calls.some(([p]) => p.startsWith(folder + '/'))).toBe(false);
+
+    await fs.writeFile(join(store().path, 'Highlights/pictures/0.png'), 'incoming');
+    hash.mockClear();
+    must(await desk.syncNow());
+    expect(await settings()).toBe(0);
+    expect(hashes()).toContain(path);
+
+    await androidFiles.writeFile(path, 'attached');
+    hash.mockClear();
+    expect(await settings()).toBe(1);
+    expect(hashes()).toEqual([path]);
+
+    await fs.writeFile(path, 'incoming');
+    androidFiles.forget(path);
+    hash.mockClear();
+    expect(await settings()).toBe(0);
+    expect(hashes()).toEqual([path]);
+  } finally { vi.restoreAllMocks(); }
+}, 60_000);

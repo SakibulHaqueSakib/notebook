@@ -536,7 +536,7 @@ export class SyncService {
       try { remote = this.remote(this.target); } catch { /* Use the last local base. */ }
       try {
         const base = await this.loadBase(remote);
-        const local = await snapshot(await listFolder(ctx.root), rel => readBytes(ctx.root, rel));
+        const local = await scanLocal(ctx.root, await listFolder(ctx.root));
         const names = new Set([...local.keys(), ...Object.keys(base.files)]);
         names.delete('desk.json');
         // A removal that waits, or a newer version in the storage, shows only in what the last run left.

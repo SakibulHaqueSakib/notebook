@@ -30,9 +30,11 @@ function remember<T>(call: string, path: string, read: () => T, keep: (value: T)
   if (keep(value)) known.set(key, value);
   return value;
 }
+let revision = 0;
 /** `path` is about to change, and with it the folder it is in and all that is under it. Also for what Java writes here (documents.ts). */
 export function forget(path: string): void {
-  for (const at of [path, dirname(path)]) for (const call of ['stat', 'list', 'read']) known.delete(`${call}:${at}`);
+  revision++;
+  for (const at of [path, dirname(path)]) for (const call of ['stat', 'list', 'read', 'hash']) known.delete(`${call}:${at}`);
   for (const key of known.keys()) if (key.includes(`:${path}/`)) known.delete(key);
 }
 let rested = 0;
@@ -58,6 +60,9 @@ export const constants = { O_RDONLY: 0, O_NOFOLLOW: 0, O_NONBLOCK: 0 };
 export function watch() {
   return { on() { /* Never fails. */ }, close() { /* Nothing to stop. */ } };
 }
+
+// An index in progress can serve another reader until the first change.
+watch.revision = () => revision;
 
 export async function lstat(path: string) {
   const [kind, size, ctimeMs, mtimeMs, dev, ino] = result(remember('stat', path, () => phone().stat(path)), 'lstat', path).split(' ');
@@ -104,7 +109,7 @@ export async function open(path: string, flags: number | 'r' | 'wx' | 'w') {
     /** Not in Node: readVersion (files.ts) takes it instead of reading the file. */
     async sha256() {
       await rest();
-      return result(phone().hash(path), 'open', path);
+      return remember('hash', path, () => result(phone().hash(path), 'open', path));
     },
     async read(into: Uint8Array, offset: number, length: number, position: number) {
       await rest();
