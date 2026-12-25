@@ -7,7 +7,7 @@ import { PdfComments, type PdfOrigin, type PdfPlace } from './PdfComments';
 import { markQuote, rangeForQuote, SelectionBar, selectWithKeys, textOffset, type SelectionActions } from './Selection';
 import { spotOn, type PdfSpot } from './latexPlace';
 import { usePdfFind, type PdfMatch } from './pdfFind';
-import { Button, Empty, ErrorLine, FindBar, FindButton, MAC, markFound, onPhone, rangesIn, reveal, textNodes, useApp, useFind, useMenu } from '../parts';
+import { Button, Empty, ErrorLine, FindBar, FindButton, MAC, markFound, notify, onPhone, rangesIn, reveal, textNodes, useApp, useFind, useMenu } from '../parts';
 
 let worker: PDFWorker | undefined;
 
@@ -67,6 +67,7 @@ export function PdfView({
   origin,
   show,
   takeComments,
+  pageEdit,
   save,
   onEdit,
   onNotes,
@@ -81,6 +82,7 @@ export function PdfView({
   origin: PdfOrigin;
   show?: { at: PdfPlace; quote?: string };
   takeComments?: boolean;
+  pageEdit?: boolean;
   save?: (entries: DraftCapture[]) => Promise<boolean>;
 }) {
   const { shell } = useApp();
@@ -248,11 +250,34 @@ export function PdfView({
     if (!scroller.current!.querySelector(`[data-page="${n}"] .textLayer`)) goTo(n);
   }, () => scroller.current!.focus({ preventScroll: true }));
 
+  // The PDF may have changed since the edit was written: its words are now on another page, or gone.
+  const [moved, setMoved] = useState<{ from: NonNullable<typeof show>; to: NonNullable<typeof show> }>();
+  const target = moved && moved.from === show ? moved.to : show;
+  useEffect(() => {
+    const quote = show && (show.at.first ?? show.quote);
+    if (!doc || !quote) return;
+    let alive = true;
+    void pageWith(doc.pdf, quote, show.at.page).then((n) => {
+      if (!alive) return;
+      if (n === undefined) notify('These words have changed since.');
+      else if (n !== show.at.page) setMoved({ from: show, to: { ...show, at: { ...show.at, page: n, offset: undefined } } });
+    }, () => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [doc, show]);
+
   useLayoutEffect(() => {
     // Updating the page field together with the scroll keeps both at the linked page.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (show) goTo(show.at.page);
-  }, [show, goTo]);
+    if (target) goTo(target.at.page);
+  }, [target, goTo]);
+
+  /** The edit box is beside the PDF, so full screen ends first. */
+  const takeEdit = useCallback((source: DraftSource) => {
+    if (full && !standalone) setFullMode(false);
+    onEdit?.(source);
+  }, [full, standalone, setFullMode, onEdit]);
 
   const selectionSource = (range: Range, quote: string): DraftSource | undefined => {
     const element = (node: Node) => node instanceof Element ? node : node.parentElement;
@@ -414,6 +439,9 @@ export function PdfView({
           </Button>
         </span>
         <FindButton find={find} />
+        {pageEdit && doc && onEdit && (
+          <Button small className="pdf-page-edit" onClick={() => takeEdit({ at: { ...origin, page } })}>Add edit on this page</Button>
+        )}
         {!onPhone && (
           <span className="pdf-window-actions">
             <Button
@@ -456,16 +484,13 @@ export function PdfView({
         onKeyDown={event => selectWithKeys(event, scroller.current?.querySelector(`[data-page="${page}"] .textLayer`))}>
         {doc &&
           Array.from({ length: doc.pdf.numPages }, (_, i) => (
-            <Page key={i} pdf={doc.pdf} number={i + 1} zoom={zoom} area={boxSize} heldScale={drawn} width={doc.width} height={doc.height} show={show}
+            <Page key={i} pdf={doc.pdf} number={i + 1} zoom={zoom} area={boxSize} heldScale={drawn} width={doc.width} height={doc.height} show={target}
               found={byPage.get(i + 1)} now={match?.page === i + 1 ? match : match?.more?.find((part) => part.page === i + 1)} />
           ))}
       </div>
       {menu.menu}
-      {!onPhone && <SelectionBar root={scroller} sourceFor={selectionSource}
-        onEdit={onEdit && (source => {
-          if (full && !standalone) setFullMode(false);
-          onEdit(source);
-        })} onNotes={onNotes} onLatex={onLatex && ((range) => {
+      {(!onPhone || onEdit || onNotes) && <SelectionBar root={scroller} sourceFor={selectionSource}
+        onEdit={onEdit && takeEdit} onNotes={onNotes} onLatex={onLatex && ((range) => {
           // The first letter: a selection starts in the word it is about.
           const first = [...range.getClientRects()].find((rect) => rect.width > 0);
           if (first) void showLatex(first.left + 1, (first.top + first.bottom) / 2);
@@ -597,6 +622,17 @@ function Page({ pdf, number, zoom, area, heldScale, width, height, show, found, 
       style={{ width: size.width * scale, height: size.height * scale, ['--total-scale-factor' as string]: scale * (96 / 72) }}
     />
   );
+}
+
+/** The page that has these words: the one they were on, else the first other one. */
+async function pageWith(pdf: PDFDocumentProxy, words: string, first: number): Promise<number | undefined> {
+  const needle = words.replace(/\s/g, '');
+  for (const n of [first, ...Array.from({ length: pdf.numPages }, (_, i) => i + 1)]) {
+    if (n > pdf.numPages) continue;
+    const { items } = await (await pdf.getPage(n)).getTextContent();
+    if (items.map((item) => ('str' in item ? item.str : '')).join('').replace(/\s/g, '').includes(needle)) return n;
+  }
+  return undefined;
 }
 
 /** Embedded bookmarks supply headings when the PDF has them. */

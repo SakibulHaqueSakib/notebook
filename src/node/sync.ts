@@ -2,12 +2,13 @@ import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { platform } from 'node:os';
-import { atomicWrite, deskStateDir, emptyFolder, hashBytes, historyEntries, isMissing, readBytes, readVersion, replaceFile, removeFile, withLock } from './files';
+import { atomicWrite, deskStateDir, dropGenerated, emptyFolder, hashBytes, historyEntries, isMissing, readBytes, readVersion, replaceFile, removeFile, withLock } from './files';
 import type { FileContext } from './files';
 import { checkFileFolder, checkFileNames, checkNames, conflictPath, FOLDER_BATCH_SIZE, FolderRemote, listFolder, nameClashes } from './remotes/folder';
 import type { Remote, RemoteFile } from './remotes/folder';
 import { closeFence, kindOf, originalPath, parseNote } from '../core/notes';
-import { removalLimit, syncPlan } from '../core/syncPlan';
+import { sharedPdf } from '../core/draftPdf';
+import { matchesPdf, removalLimit, syncPlan } from '../core/syncPlan';
 import type { ConflictChoice, Result, StoragePreview, StorageTarget, SyncConflict, SyncState, Version } from '../shared/types';
 import { mediaUsed } from '../core/media';
 import { asOwnNote, isPaper, listTwins, resolveTwin, stillWanted, withoutRenames, type ReadSide } from './sameNote';
@@ -73,7 +74,8 @@ async function snapshot(names: string[], read: (rel: string) => Promise<RemoteFi
   return new Map(entries);
 }
 const isMedia = (rel: string) => rel.startsWith('Media/');
-const mediaLast = (a: string, b: string) => Number(isMedia(a)) - Number(isMedia(b));
+const isLarge = (rel: string) => isMedia(rel) || !!sharedPdf(rel);
+const largeLast = (a: string, b: string) => Number(isLarge(a)) - Number(isLarge(b));
 /** Only what each file is, not its content: on a phone this is done after every few words. */
 async function scanLocal(root: string, names: string[]): Promise<Snapshot> {
   checkNames(names);
@@ -95,6 +97,7 @@ function deskId(file: RemoteFile | null): string | null {
 }
 const version = (file: RemoteFile | null) => file?.version ?? null;
 const action = (p: Plan) => syncPlan(p.rel, p.base, version(p.local), version(p.remote));
+const generated = (p: Plan) => !!p.base && matchesPdf(p.rel, p.base);
 const removes = (p: Plan) => ['removeLocal', 'removeRemote'].includes(action(p));
 /** Removals last: a renamed note is there under its new name before the old one goes. A paper before what belongs to it. */
 const phase = (p: Plan) => !removes(p) ? 0 : isPaper(p.rel) ? 1 : 2;
@@ -217,7 +220,7 @@ export async function downloadDesk(
     const ctx = { root: staging, deskId: id };
     return await withLock(id + '-sync', async () => {
       await remote.recover?.();
-      const names = (await remote.list()).sort(mediaLast);
+      const names = (await remote.list()).sort(largeLast);
       checkNames(names);
       const hints = copied ? undefined : await remote.hints?.(names, true);
       let manifest: DownloadManifest = { identity, files: {} };
@@ -286,7 +289,7 @@ export async function downloadDesk(
           files.set(rel, meta);
           completed++;
           if (wrote) dirty++;
-          if (wrote && (isMedia(rel) || dirty >= 10)) {
+          if (wrote && (isLarge(rel) || dirty >= 10)) {
             await saveManifest();
             dirty = 0;
           }
@@ -366,6 +369,7 @@ export interface SyncOptions {
   phoneFiles?: () => Remote;
   /** On a computer: the three files beside the desk's storage, once phone sync is set up. */
   box?: ComputerBox;
+  beforeRun?: () => Promise<void>;
   target?: StorageTarget | null;
   /** From the service before this one, when only a setting changed. */
   lastSyncAt?: string | null;
@@ -505,7 +509,7 @@ export class SyncService {
           cached.version === base?.files[rel]) {
         return [rel, { bytes: NOTHING, version: cached.version }] as const;
       }
-      if (isMedia(rel) && remote instanceof FolderRemote) {
+      if (isLarge(rel) && remote instanceof FolderRemote) {
         const version = await readVersion(remote.root, rel);
         if (!version) throw new Error('Storage file changed during scan: ' + rel);
         return [rel, { bytes: NOTHING, version }] as const;
@@ -514,9 +518,9 @@ export class SyncService {
       if (!file || hashBytes(file.bytes) !== file.version) throw new Error('Storage file changed during scan: ' + rel);
       return [rel, { ...file, bytes: NOTHING }] as const;
     };
-    const entries = await parallel(readableRemote.filter(rel => !isMedia(rel)), read,
+    const entries = await parallel(readableRemote.filter(rel => !isLarge(rel)), read,
       done => this.progress(done, readableRemote.length, 'scan'));
-    for (const rel of readableRemote.filter(isMedia)) {
+    for (const rel of readableRemote.filter(isLarge)) {
       entries.push(await read(rel));
       this.progress(entries.length, readableRemote.length, 'scan');
     }
@@ -674,6 +678,7 @@ export class SyncService {
   private settled: Record<string, Version> | null = null;
   /** A run, and on a computer the files for the phone after it (box.ts). */
   private async run(remote: Remote, force = true, scheduled = false): Promise<Result<SyncState>> {
+    try { await this.options.beforeRun?.(); } catch { /* A draft may be unavailable. Sync the rest. */ }
     let result = await this.once(remote, force, scheduled);
     while (result.ok && this.state.status === 'idle' && await remote.finish?.()) result = await this.once(remote, false);
     const box = this.options.box, beside = box && remote.beside?.();
@@ -730,17 +735,17 @@ export class SyncService {
       const missing = remote.confirmMissing ? await remote.confirmMissing(p.rel) : !await readRemote(remote, p.rel);
       if (!missing) throw new Error('Storage listing missed ' + p.rel);
     });
-    const removalPlans = list.filter(removes);
+    const removalPlans = list.filter(p => removes(p) && !generated(p));
     // Large files after the notes.
     const work = list.filter(p => action(p) !== 'equal' || p.base !== version(p.local))
-      .sort((a, b) => phase(a) - phase(b) || mediaLast(a.rel, b.rel));
+      .sort((a, b) => phase(a) - phase(b) || largeLast(a.rel, b.rel));
     const count = work.filter(p => action(p) !== 'equal').length;
     const verb = work.every(p => ['equal', 'upload', 'removeRemote'].includes(action(p))) ? 'Sending'
       : work.every(p => ['equal', 'download', 'removeLocal'].includes(action(p))) ? 'Receiving' : 'Syncing';
     const approved = this.approval;
     this.approval = null;
     // The many files of kept draft versions must not raise how much may go without asking.
-    const limit = removalLimit(list.filter(p => !p.rel.startsWith('Drafts/versions/')).length);
+    const limit = removalLimit(list.filter(p => !p.rel.startsWith('Drafts/versions/') && !generated(p)).length);
     const asked = removalPlans.length > limit && !removalPlans.every(p => approved?.has(removal(p))) ? await withoutRenames(removalPlans, list, read) : [];
     if (asked.length > limit) {
       const runId = randomUUID();
@@ -767,15 +772,15 @@ export class SyncService {
       const batch: Plan[] = [];
       do {
         const p = work[index]!;
-        if (batch.length && (isMedia(p.rel) || action(p) === 'conflict' || phase(p) !== phase(batch[0]!))) break;
+        if (batch.length && (isLarge(p.rel) || action(p) === 'conflict' || phase(p) !== phase(batch[0]!))) break;
         index++;
         batch.push(p);
-        if (isMedia(p.rel) || action(p) === 'conflict') break;
+        if (isLarge(p.rel) || action(p) === 'conflict') break;
       } while (index < work.length && batch.length < AT_ONCE);
       if (batch.length) {
         // Recheck large files without holding the desk's write lock while reading.
         const readLocal = () => Promise.all(batch.map(p => readBytes(ctx.root, p.rel)));
-        const localFiles = isMedia(batch[0]!.rel) ? await readLocal() : await withLock(ctx.deskId, readLocal);
+        const localFiles = isLarge(batch[0]!.rel) ? await readLocal() : await withLock(ctx.deskId, readLocal);
         const moving = batch.flatMap((p, i) => {
           const next = action(p), coming = next === 'download';
           const to = coming ? version(p.remote) : next === 'upload' ? version(localFiles[i]!) : null;
@@ -885,7 +890,8 @@ export class SyncService {
       await this.step('local replace');
     };
     const remoteWrite = async (rel: string, bytes: Buffer, expected: RemoteFile | null) => {
-      await atomicWrite(path.join(deskStateDir(ctx.deskId), 'history', hashBytes(bytes)), bytes);
+      const hash = hashBytes(bytes);
+      if (!matchesPdf(rel, hash)) await atomicWrite(path.join(deskStateDir(ctx.deskId), 'history', hash), bytes);
       if (!await remote.replace(rel, bytes, expected, hint => sent.set(rel, hint))) throw new Error('Storage file changed: ' + rel);
       if (!(remote instanceof FolderRemote)) {
         const hint = (await remote.hints?.([rel]).catch(() => undefined))?.[rel];
@@ -905,17 +911,20 @@ export class SyncService {
       case 'removeLocal':
         await withLock(ctx.deskId, async () => {
           // A note may have begun to use it since the scan.
+          if (generated(p)) return dropGenerated(ctx, p.rel, p.local!.version);
           if (isMedia(p.rel) && await usedHere(ctx.root, p.rel, this.uses)) throw new Moved();
           written(await removeFile({ ...ctx, why: 'removed' }, p.rel, p.local!.version));
         });
         await this.step('local remove');
         agreed = null;
         break;
-      case 'removeRemote':
-        if (!await remote.remove(p.rel, p.remote!)) throw new Error('Storage file changed: ' + p.rel);
+      case 'removeRemote': {
+        const removed = generated(p) && remote.discard ? await remote.discard(p.rel, p.remote!) : await remote.remove(p.rel, p.remote!);
+        if (!removed) throw new Error('Storage file changed: ' + p.rel);
         await this.step('remote remove');
         agreed = null;
         break;
+      }
       case 'highlights': {
         const local = p.local!;
         const other = p.remote!;
@@ -966,7 +975,7 @@ export class SyncService {
       }
     }
     // A save during the transfer is newer than what was agreed: the next pass sends it.
-    if ((isMedia(p.rel) ? await readVersion(ctx.root, p.rel) : version(await readBytes(ctx.root, p.rel))) !== agreed) this.localChanged();
+    if ((isLarge(p.rel) ? await readVersion(ctx.root, p.rel) : version(await readBytes(ctx.root, p.rel))) !== agreed) this.localChanged();
     return agreed;
   }
   async listConflicts(): Promise<SyncConflict[]> {

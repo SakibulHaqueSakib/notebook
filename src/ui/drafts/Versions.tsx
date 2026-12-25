@@ -52,7 +52,7 @@ export function Versions({ page, onShow }: { page: DraftPage; onShow: (kept: str
   const from = there(chosen.from) ?? versions[1]?.name;
   const to = there(chosen.to) ?? versions[0]?.name;
 
-  if (!versions.length) return <Empty>No kept versions yet. {onPhone ? 'Keep one on your computer: it comes over with the desk.' : '“Keep a version” saves the LaTeX files and the PDF as they are now.'}</Empty>;
+  if (!versions.length) return <Empty>No kept versions yet. {!page.found ? 'Keep one on the computer with the LaTeX folder: it comes over with the desk.' : '“Keep a version” saves the LaTeX files and the PDF as they are now.'}</Empty>;
 
   const compare = () => {
     if (!from || !to) return;

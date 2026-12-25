@@ -1,9 +1,19 @@
+import { sharedPdf } from './draftPdf.ts';
 import type { Version } from '../shared/types';
 
 export type SyncAction = 'equal' | 'upload' | 'download' | 'removeLocal' | 'removeRemote' | 'conflict' | 'highlights';
 
+export function matchesPdf(path: string, version: Version): boolean {
+  const pdf = sharedPdf(path);
+  return !!pdf && version.startsWith(pdf.hash);
+}
+
 export function syncPlan(path: string, base: Version | null, local: Version | null, remote: Version | null): SyncAction {
   if (local === remote) return 'equal';
+  if (local && remote) {
+    if (matchesPdf(path, local)) return 'upload';
+    if (matchesPdf(path, remote)) return 'download';
+  }
   if (local === base) return remote === null ? 'removeLocal' : 'download';
   if (remote === base) return local === null ? 'removeRemote' : 'upload';
   if (local === null) return 'download';

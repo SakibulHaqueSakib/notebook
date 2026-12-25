@@ -14,6 +14,7 @@
 import * as fs from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
+import { sharedPdf } from '../core/draftPdf';
 import { ignoredPath } from '../core/syncPlan';
 import { besideOf } from './copies';
 import { atomicWrite, deskStateDir, hashBytes, inside, isMissing, readBytes, readHistory, readVersion, removeFile, safePath, stateDir, withLock, type FileContext } from './files';
@@ -427,7 +428,7 @@ class BoxRemote implements Remote {
     else this.view.delete(rel);
     return true;
   }
-  /** The bytes are in local history already (sync.ts). */
+  /** Sync keeps outgoing changes in history. A generated PDF is read from the desk. */
   replace(rel: string, bytes: Buffer, expected: RemoteFile | null): Promise<boolean> { return this.change(rel, hashBytes(bytes), expected?.version ?? null); }
   remove(rel: string, expected: RemoteFile): Promise<boolean> { return this.change(rel, null, expected.version); }
 
@@ -524,7 +525,7 @@ interface ComputerState {
   notes: { number: number; tag: string; key: string; taken: number } | null;
   read: SeenStamps;
   /** `size`: of what was written while the storage still showed the old size and time. */
-  pictures: { stamp: string; size?: string; versions: Version[] } | null;
+  pictures: { stamp: string; size?: string; versions: Version[]; pdfs?: string[] } | null;
   /** The phones' changes that are on this desk: up to this number, and the last of each phone. */
   taken: number;
   takenBy: Record<string, number>;
@@ -832,22 +833,23 @@ export class ComputerBox {
         state.notes = { number, tag, key, taken: state.taken };
         await this.save(state, 'box noted');
       }
-      if (large.size || !stamps.has(BOX_NAMES.pictures)) {
-        const stamp = stamps.get(BOX_NAMES.pictures), known = state.pictures;
-        if (known?.size && stamp?.startsWith(known.size)) state.pictures = { stamp, versions: known.versions };
-        if (!stamp || state.pictures?.stamp !== stamp) {
+      // Even the last shared PDF must leave the archive when it leaves the desk.
+      const stamp = stamps.get(BOX_NAMES.pictures), known = state.pictures;
+      if (large.size || !stamp || known?.stamp !== stamp || !known.pdfs || known.pdfs.length || state.storing === 'pictures') {
+        if (known?.size && stamp?.startsWith(known.size)) state.pictures = { stamp, versions: known.versions, pdfs: known.pdfs };
+        if (!stamp || state.pictures?.stamp !== stamp || !state.pictures.pdfs) {
           if (stamp) saying('Looking at the pictures for the phone…');
           const box = stamp ? await this.look(beside, 'pictures') : null;
           if (!box && this.wait(state, 'pictures', stamp)) { await this.save(state); return 'done'; }
-          state.pictures = box && { stamp: stamp!, versions: box.versions() };
+          state.pictures = box && { stamp: stamp!, versions: box.versions(), pdfs: Object.keys(box.index.files).filter(rel => sharedPdf(rel)) };
           if (box) delete state.odd.pictures;
         }
         const there = new Set(state.pictures?.versions);
-        if (!state.pictures || state.storing === 'pictures' || [...large].some(rel => !there.has(files[rel]!))) {
+        if (!state.pictures || state.storing === 'pictures' || state.pictures.pdfs?.some(rel => !large.has(rel)) || [...large].some(rel => !there.has(files[rel]!))) {
           saying('Writing the pictures for the phone…');
           const names = [...large], inside: Files = Object.fromEntries(names.map(rel => [rel, files[rel]!]));
           const stored = await store('pictures', { v: 1, part: 'pictures', desk: ctx.deskId, number: state.last.number, tag: randomUUID(), files: inside }, names);
-          state.pictures = { ...stored, versions: Object.values(inside) };
+          state.pictures = { ...stored, versions: Object.values(inside), pdfs: names.filter(rel => sharedPdf(rel)) };
         }
         await this.save(state, 'box pictures');
       }

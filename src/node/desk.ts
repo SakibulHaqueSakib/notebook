@@ -159,6 +159,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
       box = ctx && !phoneBox ? new ComputerBox(ctx) : null;
       let lastProgress = -Infinity;
       const service = new SyncService(ctx && { ...ctx, why: 'sync' }, {
+        beforeRun: ctx && !phoneBox ? () => drafts.shareAll() : undefined,
         box: box ?? undefined,
         phoneFiles: phoneBox && (() => phoneBox.remote(ctx, settings.deviceName)),
         deviceName: settings.deviceName, manual: settings.syncMode === 'manual', target: settings.storage, lastSyncAt,
@@ -676,6 +677,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
   }
   const drafts = draftService({
     who, context, index, mutate, write, add, update, matches, visible, notify,
+    onShared: () => { sync?.localChanged(); },
     linkedActivity: async (ctx, n, root, file, before, after) => { await activity(ctx, file, n.id, before, after, undefined, { summary: `Changed ${file} in ${n.title}`, linked: { draft: n.id, root } }); },
   });
   const desk: Desk = {
@@ -906,6 +908,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
           }
           gone.push(target);
         }
+        if (n.kind === 'draft') await drafts.dropShared(ctx, n.id).catch(() => undefined);
         return ok(null);
       }, deskIdForVersion(version) ?? undefined, true);
     },

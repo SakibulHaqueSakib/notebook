@@ -1,3 +1,4 @@
+import { sharedPdfPath } from '../../src/core/draftPdf';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { expect, test } from 'vitest';
@@ -14,6 +15,8 @@ test('real process kills after each durable sync step converge and retain each v
     await fs.mkdir(ctx.root);
     await fs.mkdir(remoteRoot);
     await fs.writeFile(path.join(ctx.root, 'desk.json'), marker);
+    const pdf = (text: string) => sharedPdfPath('draft', new Date('2031-01-01'), 'desk', hashBytes(bytes(text)));
+    await put(ctx, pdf('first'), 'first');
     await put(ctx, 'a.md', 'base');
     await put(ctx, 'b.md', 'obsolete');
     await put(ctx, 'c.md', 'original');
@@ -30,6 +33,8 @@ test('real process kills after each durable sync step converge and retain each v
     const peerDeskState = path.join(peerState, 'desks', ctx.deskId);
     await fs.mkdir(peerDeskState);
     await fs.copyFile(path.join(deskStateDir(ctx.deskId), 'base.json'), path.join(peerDeskState, 'base.json'));
+    await put(ctx, pdf('second'), 'second');
+    await fs.unlink(path.join(ctx.root, pdf('first')));
     await put(ctx, 'a.md', 'local edit');
     await fs.writeFile(path.join(remoteRoot, 'a.md'), 'remote edit');
     await del(ctx, 'b.md');
@@ -80,6 +85,7 @@ test('real process kills after each durable sync step converge and retain each v
       const { SyncService } = await import('../../src/node/sync');
       const second = new SyncService(peer, { deviceName: 'peer', target: target() });
       expect(await second.syncNow()).toMatchObject({ ok: true });
+      if (!await readBytes(remoteRoot, pdf('first'))) expect(await readBytes(peer.root, pdf('second'))).toBeTruthy();
       for (const rel of ['a.md', 'c.md', 'd.md', 'Highlights/f.json']) {
         expect(await readBytes(peer.root, rel), rel).not.toBeNull();
         expect(await readBytes(remoteRoot, rel), rel).not.toBeNull();
@@ -88,6 +94,10 @@ test('real process kills after each durable sync step converge and retain each v
     const resumed = service({ target: target() });
     expect((await resumed.syncNow()).ok).toBe(true);
     await equalFolders(ctx.root, remoteRoot);
+    expect(await readBytes(remoteRoot, pdf('first'))).toBeNull();
+    expect(await readBytes(remoteRoot, pdf('second'))).toBeTruthy();
+    expect(await readHistory(ctx, hashBytes(bytes('first')))).toBeNull();
+    expect(await readBytes(remoteRoot, '.notebook-trash/' + hashBytes(bytes('first')))).toBeNull();
     const conflicts = await resumed.listConflicts();
     expect(conflicts).toHaveLength(1);
     expect(conflicts[0]).toMatchObject({ text: 'remote edit', copyText: 'local edit' });
