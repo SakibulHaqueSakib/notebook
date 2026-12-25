@@ -2,7 +2,7 @@
 
 All notable changes to Notebook are listed here.
 
-## 0.6.0 — unreleased
+## 0.6.0 — 2026-12-25
 
 ### Added
 
