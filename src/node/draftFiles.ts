@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { ignoredPath } from '../core/syncPlan';
-import { atomicWrite, deskStateDir, isMissing, readBytes, validateRelative } from './files';
+import { atomicWrite, deskStateDir, isMissing, readBytes, safePath, validateRelative } from './files';
 import type { DraftFileEntry, LatexEngine, NoteId, Version } from '../shared/types';
 
 export const MAX_FILES = 2000;
@@ -55,6 +55,27 @@ export async function listProject(root: string, { stat = true } = {}): Promise<{
 }
 
 export class Unreadable extends Error {}
+
+const PDF_HEAD = Buffer.from('%PDF-');
+/** Starts with `%PDF-` and ends with `%%EOF` in its last 2 KB. */
+export const isWholePdf = (bytes: Buffer): boolean =>
+  bytes.subarray(0, PDF_HEAD.length).equals(PDF_HEAD) && bytes.subarray(Math.max(0, bytes.length - 2048)).includes('%%EOF');
+
+/** Read a PDF only if it is whole, within `limit`, and did not change size or time while being read. */
+export async function readStablePdf(
+  root: string,
+  rel: string,
+  before: { size: number; mtimeMs: number },
+  limit: number,
+): Promise<{ bytes: Buffer; version: Version } | null> {
+  if (before.size > limit) return null;
+  const full = await safePath(root, rel);
+  const data = await readBytes(root, rel);
+  if (!data || data.bytes.length > limit || data.bytes.length !== before.size) return null;
+  const after = await fs.lstat(full).catch(() => null);
+  if (!after?.isFile() || after.size !== before.size || after.mtimeMs !== before.mtimeMs) return null;
+  return isWholePdf(data.bytes) ? data : null;
+}
 
 /** A text file of the folder, guarded like a desk file: no links, nothing outside. */
 export async function readProjectText(root: string, rel: string): Promise<{ text: string; version: Version; bytes: Buffer; utf8: boolean }> {

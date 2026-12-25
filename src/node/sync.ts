@@ -382,6 +382,8 @@ export interface SyncOptions {
   afterCopyConflict?: (rel: string, file: RemoteFile) => Promise<void>;
   /** Test interruption hook, called after each durable mutation. */
   afterStep?: (step: string) => void | Promise<void>;
+  /** Awaited at the start of each sync run; errors are ignored. */
+  beforeRun?: () => Promise<void>;
 }
 
 export class SyncService {
@@ -674,6 +676,7 @@ export class SyncService {
   private settled: Record<string, Version> | null = null;
   /** A run, and on a computer the files for the phone after it (box.ts). */
   private async run(remote: Remote, force = true, scheduled = false): Promise<Result<SyncState>> {
+    await this.options.beforeRun?.().catch(() => undefined);
     let result = await this.once(remote, force, scheduled);
     while (result.ok && this.state.status === 'idle' && await remote.finish?.()) result = await this.once(remote, false);
     const box = this.options.box, beside = box && remote.beside?.();
