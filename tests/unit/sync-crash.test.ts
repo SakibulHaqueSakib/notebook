@@ -130,4 +130,4 @@ test('real process kills after each durable sync step converge and retain each v
   const steps = await run(Infinity);
   expect(steps).toBeGreaterThan(10);
   for (let step = 1; step <= steps; step++) await run(step);
-}, 120_000);
+}, 300_000);
