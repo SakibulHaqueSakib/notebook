@@ -42,8 +42,9 @@ test('drag a border, restart, it is remembered; keyboard and fold work on separa
       await page.mouse.move(cx + 80, cy, { steps: 8 });
       await page.mouse.up();
 
-      const railAfter = (await page.locator('.rail').boundingBox())!.width;
-      expect(railAfter).toBeGreaterThan(railBefore + 50);
+      const railWidth = async () => (await page.locator('.rail').boundingBox())!.width;
+      await expect.poll(railWidth).toBeGreaterThan(railBefore + 50);
+      const railAfter = await railWidth();
 
       // Meetings list border is also draggable and remembered per screen.
       await page.getByRole('navigation', { name: 'Screens' }).getByRole('button', { name: /^Meetings/ }).click();
