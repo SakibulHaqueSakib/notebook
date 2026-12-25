@@ -1390,6 +1390,8 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
       try {
         const ctx = await context();
         if (!ctx) return fail('noDesk', 'Open a desk first.');
+        // A PDF made outside the app goes into the copy too.
+        if (!phoneBox) await drafts.shareAll().catch(() => undefined);
         await saveCopy(ctx, file);
         return ok(null);
       } catch (error) { return fail('storage', reason(error)); }

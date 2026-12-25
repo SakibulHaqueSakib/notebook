@@ -67,15 +67,25 @@ function fromPlace(place: EditPlace | undefined, quote?: string, word?: PdfWord)
 const loadWork = (desk: Desk) => desk.listWork();
 const loadSettings = (desk: Desk) => desk.getSettings();
 
+/** A time in the middle of a sentence. */
+const then = (at: string) => moment(at).replace(/^(Today|Yesterday)/, (day) => day.toLowerCase());
+
+/** Said above the PDF where the LaTeX folder is. */
+function othersGet({ at, from, tooBig, notWhole, state }: NonNullable<DraftPage['shared']>): string {
+  if (tooBig) return 'Other devices do not get this PDF: it is over 50 MB.';
+  if (notWhole) return 'Other devices do not get this PDF: the file is not complete.';
+  if (state === 'waiting' || !at) return 'Other devices get this PDF with the next sync.';
+  return state === 'same' ? `Other devices get this PDF · ${moment(at)}` : `Other devices have a newer PDF, from ${from}, of ${then(at)}.`;
+}
+
 /** Said above the PDF on a device that has the PDF and not the LaTeX. */
 function PdfOnly({ pdf, onChoose }: { pdf: NonNullable<DraftPage['pdf']>; onChoose?: () => void }) {
-  const at = moment(pdf.at).replace(/^(Today|Yesterday)/, (day) => day.toLowerCase());
   return (
     <div className="draft-callout draft-only">
       <div className="draft-missing">
         <strong>PDF only on this device</strong>
         <span className="draft-callout-desc">
-          The LaTeX files stay on {pdf.from}. You see its PDF of {at}. Select words in the PDF to add an edit: it goes back with the next sync.
+          The LaTeX files stay on {pdf.from}. You see its PDF of {then(pdf.at)}. Select words in the PDF to add an edit: it goes back with the next sync.
         </span>
       </div>
       {onChoose && (
@@ -593,11 +603,7 @@ function Right({ page, view, setView, onEdit, onNotes }: { page: DraftPage; view
         </div>
       )}
       {tab === 'pdf' && !kept && !chosenPdf && !pdfPlace?.file && page.pdf && page.shared && storage && (
-        <p className="draft-notice">
-          {page.shared.tooBig
-            ? 'Other devices do not get this PDF: it is over 50 MB.'
-            : `Other devices get this PDF${page.shared.at ? ` · ${moment(page.shared.at)}` : ' with the next sync.'}`}
-        </p>
+        <p className="draft-notice">{othersGet(page.shared)}</p>
       )}
       <div className="draft-view">
         {tab === 'pdf' &&
