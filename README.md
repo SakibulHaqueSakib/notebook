@@ -17,12 +17,12 @@ Markdown files in a folder of your own; everything works offline.
 
 - **Papers**: highlights, comments and pictures from your Zotero, next to your own notes, with the tags, related papers and BibTeX. Planned, Reading or Read in one click, and a graph of papers and tags.
 - **Tasks** from every note in one list, with links to the files and code they are about.
-- **Drafts**: your LaTeX files and PDF, with edits and notes taken straight from the text or from comments in the PDF.
+- **Drafts**: your LaTeX files and PDF, with edits and notes taken straight from the text or from comments in the PDF. Your other devices get the newest PDF to read and mark; the LaTeX stays on its computer.
 - **Pictures, clips and files** pasted into any note.
 - **Sync** through a folder you already have (OneDrive, Dropbox, Nextcloud, a network drive), or by hand with one ZIP file. When two computers change the same note, both versions are kept.
 - **AI agents** (Claude, Codex, Gemini and others) can read or help with your desk, only if you allow it. It is off at first.
 
-**Status:** 0.5.1 is the first full release. The software comes as it is, so keep a backup: **Settings → Save a copy**.
+**Status:** 1.0.0. The software comes as it is, so keep a backup: **Settings → Save a copy**.
 
 [Getting started](docs/guide/start.md) · [Daily use](docs/guide/daily-use.md) · [Sync and safety](docs/guide/sync-and-safety.md) · [Privacy](docs/guide/privacy.md) · [AI agents](docs/agents.md) · [What changed](CHANGELOG.md)
 
