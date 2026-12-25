@@ -5,7 +5,7 @@ Markdown files in a folder of your own; everything works offline.
 
 ![Today: what to do now, papers, work and what AI did](docs/guide/img/today.png)
 
-- **Papers**: highlights, comments and pictures from your Zotero, next to your own notes. Planned, Reading or Read in one click, and a graph of papers and tags.
+- **Papers**: highlights, comments and pictures from your Zotero, next to your own notes, with the tags, related papers and BibTeX. Planned, Reading or Read in one click, and a graph of papers and tags.
 - **Tasks** from every note in one list, with links to the files and code they are about.
 - **Drafts**: your LaTeX files and PDF, with edits and notes taken straight from the text or from comments in the PDF.
 - **Pictures, clips and files** pasted into any note.
