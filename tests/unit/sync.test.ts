@@ -379,6 +379,30 @@ test('recovery clears abandoned files owned by this desk and keeps other writers
   expect(remaining).not.toContain('pending-legacy');
 });
 
+test('an old leftover that the storage cannot rename does not stop the sync', async () => {
+  await put(ctx, 'a.md', 'before');
+  await put(ctx, 'b.md', 'to remove');
+  await setup();
+  const leftover = path.join(remoteRoot, '.notebook-trash', 'pending-legacy');
+  await fs.mkdir(leftover, { recursive: true });
+  await fs.writeFile(path.join(leftover, 'move.json'), JSON.stringify({ rel: 'c.md', expected: hashBytes(bytes('old')) }));
+  await fs.utimes(leftover, new Date(0), new Date(0));
+  await put(ctx, 'a.md', 'after');
+  await del(ctx, 'b.md');
+  // A OneDrive mount of GNOME renames files, but no folders.
+  const real = mutableFs.rename;
+  const spy = vi.spyOn(mutableFs, 'rename').mockImplementation(async (from, to) => {
+    if (String(from).startsWith(remoteRoot) && (await fs.lstat(from)).isDirectory()) throw Object.assign(new Error('EXDEV: cross-device link not permitted, rename'), { code: 'EXDEV' });
+    return real(from, to);
+  });
+  syncBuiltinESMExports();
+  try {
+    expect(await service({ target: target() }).syncNow()).toMatchObject({ ok: true });
+  } finally { spy.mockRestore(); syncBuiltinESMExports(); }
+  expect(await fs.readFile(path.join(remoteRoot, 'a.md'), 'utf8')).toBe('after');
+  await expect(fs.lstat(path.join(remoteRoot, 'b.md'))).rejects.toMatchObject({ code: 'ENOENT' });
+});
+
 test('another computer can sync first after a replacement stops with the original name missing', async () => {
   await put(ctx, 'a.md', 'before');
   await setup();

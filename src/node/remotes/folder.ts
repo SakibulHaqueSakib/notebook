@@ -411,8 +411,9 @@ export class FolderRemote implements Remote {
     // Rename the whole directory first. A legacy writer can no longer move
     // into the old path, and any data moved there first travels with it.
     const claimed = '.notebook-trash/pending-recovery-' + this.token();
+    // Tidying up must never stop a sync: a OneDrive mount refuses to rename folders (EXDEV). What it held is already safe.
     try { await rename(pending, await safePath(this.root, claimed)); }
-    catch (error) { if (isMissing(error)) return; throw error; }
+    catch { return; }
     await this.finishTrash(claimed);
     await this.clearIfEmpty(claimed);
   }
