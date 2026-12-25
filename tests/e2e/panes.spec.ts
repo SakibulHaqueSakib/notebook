@@ -227,10 +227,12 @@ test('draft PDF gets most space, goes full screen and back, and opens a locked-d
     expect(app.windows()).toHaveLength(3);
     await keptWin.close();
     await expect.poll(() => app.windows().length).toBe(2);
+    // Electron itself may still be closing it, and it has the same title.
+    await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && !w.webContents?.isDestroyed()).length)).toBe(2);
 
     // Security on the second window: sandboxed, no Node globals, strict CSP, no navigation, no window.open.
     const prefs = await app.evaluate(({ BrowserWindow }) => {
-      const second = BrowserWindow.getAllWindows().find((w) => w.getTitle().includes('Second window test'))!;
+      const second = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && w.getTitle().includes('Second window test'))!;
       const contents = second.webContents as unknown as { getLastWebPreferences(): Record<string, unknown> };
       return contents.getLastWebPreferences();
     });
@@ -246,7 +248,7 @@ test('draft PDF gets most space, goes full screen and back, and opens a locked-d
     ).toBe(false);
 
     await app.evaluate(({ BrowserWindow }) => {
-      const second = BrowserWindow.getAllWindows().find((w) => w.getTitle().includes('Second window test'))!;
+      const second = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && w.getTitle().includes('Second window test'))!;
       const attempts: boolean[] = [];
       Object.assign(globalThis, { pdfNavAttempts: attempts });
       second.webContents.on('will-navigate', (event) => attempts.push(event.defaultPrevented));

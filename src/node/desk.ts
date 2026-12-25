@@ -160,6 +160,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
       let lastProgress = -Infinity;
       const service = new SyncService(ctx && { ...ctx, why: 'sync' }, {
         beforeRun: ctx && !phoneBox ? () => drafts.shareAll() : undefined,
+        afterRun: ctx && !phoneBox ? () => drafts.dropOrphans(ctx) : undefined,
         box: box ?? undefined,
         phoneFiles: phoneBox && (() => phoneBox.remote(ctx, settings.deviceName)),
         deviceName: settings.deviceName, manual: settings.syncMode === 'manual', target: settings.storage, lastSyncAt,
@@ -524,7 +525,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
     const notes = papersByKey(idx, snapshot);
     const related = data.related.filter(p => p?.ref && zoteroLink(p.ref)).map(p => {
       const note = notes.get(zoteroKey(p.ref));
-      return { ...p, id: note?.id ?? null, status: note ? nullable(note, 'status') as PaperCard['status'] : null };
+      return { ...p, ref: { ...p.ref }, authors: Array.isArray(p.authors) ? p.authors.slice() : [], id: note?.id ?? null, status: note ? nullable(note, 'status') as PaperCard['status'] : null };
     });
     return { related, bibtex: data.bibtex ?? '' };
   }

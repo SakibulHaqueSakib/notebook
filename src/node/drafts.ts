@@ -303,10 +303,12 @@ export function draftService(deps: DraftDeps) {
       seen.add(own);
       await shareDraft(ctx, n.id, links[own], deviceName, true).catch(() => undefined);
     }
-    await dropOrphans(ctx, idx).catch(() => undefined);
   }
-  /** Remove the shared PDFs of drafts that are gone: a sync or a crash can leave them behind. */
-  async function dropOrphans(ctx: FileContext, idx: WorkspaceIndex): Promise<void> {
+  /**
+   * Remove the shared PDFs of drafts that are gone: a sync or a crash can leave them behind. Gives whether any went.
+   * Only right after a sync that left nothing: before it, a draft that is not here may still be on its way.
+   */
+  async function dropOrphans(ctx: FileContext): Promise<boolean> {
     const dirs = await fs.readdir(await safePath(ctx.root, 'Drafts/pdf')).catch(() => []);
     const orphans = ({ notes, broken }: WorkspaceIndex) => {
       // A draft that cannot be read now is not gone.
@@ -314,9 +316,11 @@ export function draftService(deps: DraftDeps) {
       const there = new Set(notes.filter(n => n.kind === 'draft').map(n => ownId(n.id)));
       return dirs.filter(dir => !there.has(dir));
     };
-    if (!orphans(idx).length) return;
-    await withLock(ctx.deskId, async () => {
-      for (const id of orphans(await indexWorkspace(ctx))) await dropShared(ctx, id);
+    if (!dirs.length || !orphans(await indexWorkspace(ctx)).length) return false;
+    return withLock(ctx.deskId, async () => {
+      let dropped = false;
+      for (const id of orphans(await indexWorkspace(ctx))) dropped = await dropShared(ctx, id) || dropped;
+      return dropped;
     });
   }
   /** What other devices have, next to the PDF shown here. Says what `shareDraft` will do. */
@@ -334,13 +338,15 @@ export function draftService(deps: DraftDeps) {
     if (newest && hash === newest.info.hash) return { ...theirs, state: 'same' };
     return { ...theirs, state: goesOut(newest, stat.mtimeMs, shareCache.get(ctx.deskId + '\0' + ownId(id))) ? 'waiting' : 'other' };
   }
-  async function dropShared(ctx: FileContext, id: NoteId): Promise<void> {
+  async function dropShared(ctx: FileContext, id: NoteId): Promise<boolean> {
     shareCache.delete(ctx.deskId + '\0' + ownId(id));
     const entries = await listShared(ctx, id);
-    if (!entries.length) return;
+    if (!entries.length) return false;
     const plain: FileContext = { root: ctx.root, deskId: ctx.deskId };
-    for (const entry of entries) await dropGenerated(plain, entry.rel).catch(() => undefined);
+    let dropped = false;
+    for (const entry of entries) dropped = !!(await dropGenerated(plain, entry.rel).catch(() => null))?.ok || dropped;
     await fs.rmdir(await safePath(ctx.root, sharedDir(id))).catch(() => undefined);
+    return dropped;
   }
   /** The SyncTeX data of a PDF, if it is not from an earlier run. The newer one, should there be two. */
   async function synctexOf({ root, rel }: { root: string; rel: string }) {
@@ -781,5 +787,5 @@ export function draftService(deps: DraftDeps) {
     return () => { stopped = true; state?.(); stops.forEach(stop => stop()); };
   }
 
-  return { desk, folderOf, watch, shareAll, dropShared };
+  return { desk, folderOf, watch, shareAll, dropOrphans, dropShared };
 }

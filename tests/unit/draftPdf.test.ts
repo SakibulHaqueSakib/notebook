@@ -387,10 +387,8 @@ test('a shared PDF whose draft is gone leaves every device, but not while a draf
   const second = pdfBytes('made after the draft was deleted');
   must(await b.use().removeNote(id, (await b.use().getDraft(id))!.draft.version));
   await b.sync();
-  // A makes a newer PDF before it hears of it: the sync shares it and removes the note.
+  // A makes a newer PDF before it hears of it: the sync shares it, removes the note, and then the PDF as well.
   await put('main.pdf', second, later);
-  await a.sync();
-  expect(await pdfFiles(a.ctx.root, id)).toEqual([sharedPdfPath(id, later, 'a', hashBytes(second))]);
   await a.sync();
   await b.sync();
   for (const root of [a.ctx.root, b.ctx.root, store().path]) expect(await pdfFiles(root, id)).toEqual([]);
@@ -406,6 +404,22 @@ test('a shared PDF whose draft is gone leaves every device, but not while a draf
   await fs.rm(path.join(a.ctx.root, 'Drafts/Unreadable.md'));
   await a.sync();
   expect(await pdfFiles(a.ctx.root, 'nobody')).toEqual([mine]);
+});
+
+test('a draft that is not on this computer for a moment keeps its shared PDF everywhere', async () => {
+  const { a, b, id } = await oneDraft('coming');
+  await b.sync();
+  const [shared] = await pdfFiles(b.ctx.root, id);
+  // Gone here by an outside hand, changed there: the sync brings the draft back. Its PDF must still be there.
+  must(await a.use().updateDraft(id, { status: 'review' }));
+  await a.sync();
+  const note = (await listFolder(b.ctx.root)).find(rel => /^Drafts\/[^/]+\.md$/.test(rel))!;
+  await fs.rm(path.join(b.ctx.root, note));
+  await b.sync();
+  expect(await b.use().getDraft(id)).toMatchObject({ draft: { status: 'review', pdfOnly: true } });
+  for (const root of [b.ctx.root, store().path]) expect(await pdfFiles(root, id)).toEqual([shared]);
+  await a.sync();
+  expect(await pdfFiles(a.ctx.root, id)).toEqual([shared]);
 });
 
 test('a sync walks the LaTeX folder only when it must, and reads a PDF that is not whole once', async () => {

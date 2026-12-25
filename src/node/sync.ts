@@ -370,6 +370,8 @@ export interface SyncOptions {
   /** On a computer: the three files beside the desk's storage, once phone sync is set up. */
   box?: ComputerBox;
   beforeRun?: () => Promise<void>;
+  /** After a run that left nothing, so both sides agree. True: something was removed here, to be sent. */
+  afterRun?: () => Promise<boolean>;
   target?: StorageTarget | null;
   /** From the service before this one, when only a setting changed. */
   lastSyncAt?: string | null;
@@ -682,6 +684,7 @@ export class SyncService {
     try { await this.options.beforeRun?.(); } catch { /* A draft may be unavailable. Sync the rest. */ }
     let result = await this.once(remote, force, scheduled);
     while (result.ok && this.state.status === 'idle' && await remote.finish?.()) result = await this.once(remote, false);
+    if (result.ok && this.settled && await this.options.afterRun?.().catch(() => false)) result = await this.once(remote, false);
     const box = this.options.box, beside = box && remote.beside?.();
     if (!box || !beside) return result;
     for (let round = 0; result.ok && this.settled; round++) {
