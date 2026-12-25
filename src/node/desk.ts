@@ -197,6 +197,8 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
     return { ...idx, notes: idx.notes.map(n => visible(ctx, n)) };
   }
   const steps = new UndoList();
+  /** Saved while they are typed: their own field undoes them. */
+  const TYPED = new Set(['about', 'area', 'venue', 'with']);
   /** `undoable`: done with a click, so the user can take it back. Typed words are not: their editor does that. */
   async function mutate<T>(fn: (ctx: FileContext, idx: WorkspaceIndex) => Promise<Result<T>>, deskId?: string, undoable = false): Promise<Result<T>> {
     try {
@@ -209,14 +211,21 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
         owners = null;
         const wrote: Written[] = [];
         const kept: FileContext = undoable ? { ...ctx, wrote: (path, before, after) => { wrote.push({ path, before, after }); } } : ctx;
-        const result = await fn(who === 'agent' ? { ...ctx, why: 'agent' } : kept, await indexWorkspace(ctx));
+        const idx = await indexWorkspace(ctx);
+        const result = await fn(who === 'agent' ? { ...ctx, why: 'agent' } : kept, idx);
         owners = null;
-        if (result.ok) { steps.add(ctx.deskId, wrote); notify(); sync?.localChanged(); }
+        if (result.ok) { steps.add(ctx.root, idx, wrote); notify(); sync?.localChanged(); }
         return result;
       });
     } catch (error) { return fail('storage', error instanceof Error ? error.message : 'Could not save.'); }
   }
-  const turn = (way: Way, id: string | null) => mutate((ctx, idx) => steps.turn(ctx, idx, way, id, async path => !await existsCaseInsensitive(ctx, path)));
+  // One after the other, in the order asked: the lock does not keep it.
+  let turning: Promise<unknown> = Promise.resolve();
+  const turn = (way: Way, id: string | null) => {
+    const done = turning.then(() => mutate((ctx, idx) => steps.turn(ctx, idx, way, id, async path => !await existsCaseInsensitive(ctx, path))));
+    turning = done;
+    return done;
+  };
   const activityFile = (ctx: FileContext) => join(deskStateDir(ctx.deskId), 'activity.jsonl');
   async function activity(ctx: FileContext, path: string, id: string | null, before: string | null, after: string | null, renamedFrom?: string, extra?: Pick<ActivityRecord, 'summary' | 'linked'>) {
     if (who !== 'agent') return;
@@ -315,7 +324,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
       }
       const result = await patch(ctx, n, props, body, title);
       return result.ok ? ok(convert(visible(ctx, result.value), idx)) : result;
-    }, body?.deskId ?? edit?.deskId ?? deskIdForVersion(body?.version ?? edit?.version ?? '') ?? undefined, !body && title === undefined);
+    }, body?.deskId ?? edit?.deskId ?? deskIdForVersion(body?.version ?? edit?.version ?? '') ?? undefined, !body && title === undefined && !Object.keys(props).some(key => TYPED.has(key)));
   }
   const summaryPath = (path: string, of: SummaryKind) => 'Summaries/' + path.split('/').at(-1)!.replace(/\.md$/, of === 'notes' ? ' (notes).md' : ' (full text).md');
   const latexJob = async (act: () => unknown): Promise<Result> => {
@@ -830,7 +839,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
     }, undefined, true); },
     // Nor these.
     async undoState() {
-      const ctx = await context(), all = ctx && steps.of(ctx.deskId);
+      const ctx = await context(), all = ctx && steps.of(ctx.root);
       const newest = (way: Way) => { const step = all?.[way].at(-1); return step ? { id: step.id, name: step.name } : null; };
       return { undo: newest('undo'), redo: newest('redo') };
     },
@@ -1373,7 +1382,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
       if (!downloaded.ok) return downloaded;
       const settings = await saveSettings({ folder: downloaded.value.root, deskId: downloaded.value.deskId, storage: target }, expected);
       if (!settings) return changed();
-      steps.of(downloaded.value.deskId);
+      steps.of(downloaded.value.root);
       await watchCurrent();
       await syncService();
       notify();
@@ -1407,7 +1416,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
         await rm(join(deskStateDir(ctx.deskId), 'base.json'), { force: true });
       }
       const settings = (await saveSettings({ folder: ctx.root, deskId: ctx.deskId, storage: keep ? before.storage : null }))!;
-      steps.of(ctx.deskId);
+      steps.of(ctx.root);
       await watchCurrent(); await syncService(); notify(); return ok(settings);
     } catch(error) { return fail('storage',reason(error)); }
   }

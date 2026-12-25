@@ -2,7 +2,7 @@
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
-import { Annotation, EditorState, Text } from '@codemirror/state';
+import { Annotation, EditorState, Text, Transaction } from '@codemirror/state';
 import { drawSelection, EditorView, keymap } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 import { useEffect, useRef, useState } from 'react';
@@ -173,7 +173,8 @@ export function Editor({ saved, label, onMakeTask, ...spec }: Props) {
     while (end < old.length - start && end < next.length - start && old.at(-1 - end) === next.at(-1 - end)) end++;
     editor.dispatch({
       changes: { from: start, to: old.length - end, insert: Text.of(next.slice(start, next.length - end).split('\n')) },
-      annotations: fromDesk.of(true),
+      // Not typed here, so not for this editor's undo.
+      annotations: [fromDesk.of(true), Transaction.addToHistory.of(false)],
     });
   }, [draft.text]);
 

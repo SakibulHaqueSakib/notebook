@@ -214,7 +214,7 @@ it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('takes back 
 
 it('keeps the newest steps', () => {
   const list = new UndoList();
-  for (let i = 0; i <= UNDO_STEPS; i++) list.add('d', [{ path: 'Tasks.md', before: Buffer.from(String(i)), after: Buffer.from('x') }]);
+  for (let i = 0; i <= UNDO_STEPS; i++) list.add('d', { notes: [], broken: [] }, [{ path: 'Tasks.md', before: Buffer.from(String(i)), after: Buffer.from('x') }]);
   expect(list.of('d').undo).toHaveLength(UNDO_STEPS);
   expect(list.of('d').undo[0]!.files[0]!.before!.toString()).toBe('1');
 });

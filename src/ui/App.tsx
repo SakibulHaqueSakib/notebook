@@ -136,7 +136,7 @@ function Frame() {
       const again = event.shiftKey ? key === 'z' : key === 'y';
       if (!again && (event.shiftKey || key !== 'z')) return;
       // Text fields, editors and dialogs keep their own.
-      if ((event.target as Element).closest?.('input:not([type=checkbox], [type=radio]), textarea, [contenteditable=true]') || document.querySelector('dialog[open]')) return;
+      if ((event.target as Element).closest?.('input:not([type=checkbox], [type=radio]), textarea, [contenteditable=true]') || document.querySelector('dialog[open], :popover-open')) return;
       event.preventDefault();
       void (again ? redo(desk) : undo(desk));
     };

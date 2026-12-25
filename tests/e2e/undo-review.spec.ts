@@ -1,4 +1,4 @@
-/** Failing UI tests for real faults found during the undo/redo review. On the real desk. */
+/** Faults of undo and redo that a review found, in the screens. On the real desk. */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -132,7 +132,7 @@ test('Ctrl+Z undoes a click in note A instead of reverting unsaved words in note
     await page.keyboard.press('ControlOrMeta+z');
     await expect(page.locator('.toast')).toContainText('Undone');
     expect(readFileSync(fileA, 'utf8')).toContain('status: next');
-    expect(readFileSync(fileB, 'utf8')).toContain('about: Rain study');
+    expect(readFileSync(fileB, 'utf8')).toMatch(/^about: "?Rain study"?$/m);
   } finally {
     await close();
   }
