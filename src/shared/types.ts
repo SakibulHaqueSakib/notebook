@@ -1149,8 +1149,12 @@ export interface DraftPage {
   pdfFile: string | null;
   /** What `getDraftPdf(id, null, null)` gives now; `version` changes when it does. */
   pdf: { version: string; at: IsoDateTime; made: boolean; /** The device whose PDF this is, when it came with the desk. */ from?: string } | null;
-  /** Where the LaTeX folder is: the PDF that other devices get. `tooBig`: over the limit, so they keep the one before. */
-  shared?: { at: IsoDateTime | null; tooBig: boolean };
+  /**
+   * Where the LaTeX folder is: what other devices have. `at` and `from`: their newest PDF.
+   * `same`: it is the one shown here; `waiting`: the one shown goes with the next sync; `other`: theirs is newer.
+   * `tooBig` (over 50 MB) and `notWhole`: the one shown is not sent.
+   */
+  shared?: { at: IsoDateTime | null; from?: string; tooBig: boolean; notWhole?: boolean; state: 'same' | 'waiting' | 'other' };
   build: DraftBuild | null;
   building: boolean;
   /** LaTeX runs walled off from the rest of the computer. Without that only the user may run it. */

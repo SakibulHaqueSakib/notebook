@@ -20,7 +20,7 @@ To stop, go to **Settings → Sync → Stop syncing with the phone** on the comp
 
 ## The PDFs of your drafts
 
-The computer that has a draft's LaTeX folder copies its PDF into your desk, after **Make PDF** and at the start of a sync, so that your other devices can read it. The LaTeX files stay in your folder. Each draft has one such PDF, the newest, up to 50 MB; a computer with an older copy of the folder does not put an old PDF back. These copies can be made again, so the one they replace is not kept in **Older versions** and you are not asked to approve its removal. Deleting a draft takes its copy along.
+The computer that has a draft's LaTeX folder copies its PDF into your desk, after **Make PDF**, at the start of a sync and before **Save a copy**, so that your other devices can read it. The LaTeX files stay in your folder. Each draft has one such PDF, the newest, up to 50 MB; a computer with an older copy of the folder does not put an old PDF back, but one you make there with **Make PDF** counts as the newest. These copies can be made again, so the one they replace is not kept in **Older versions** and you are not asked to approve its removal. Deleting a draft takes its copy along; a copy that a late sync leaves behind goes with a sync after that.
 
 ## Storage settings
 

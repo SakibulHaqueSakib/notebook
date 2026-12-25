@@ -20,6 +20,8 @@ test.beforeAll(() => { adb(`pm clear ${APP_ID}`); });
 test.afterAll(disconnect);
 
 test('a desk on the phone keeps everything, also when the app is killed', async () => {
+  // Eight cold starts: GitHub's emulator takes ten seconds and more for each.
+  test.setTimeout(300_000);
   await start();
   await page.getByRole('button', { name: 'Start a new desk' }).click();
 

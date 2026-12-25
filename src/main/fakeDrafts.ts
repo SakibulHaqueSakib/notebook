@@ -88,7 +88,7 @@ export function fakeDrafts({ empty, tasksOf, addEdit, changed, nextId }: FakeToo
         draft: counted(draft), edits: tasksOf(id), folder: linked ? '/demo/Paper' : null, found: linked,
         files: linked ? [{ file: 'main.tex', size: tex.text.length, text: true }] : [], moreFiles: false, main: linked ? 'main.tex' : null,
         engine: 'pdflatex', pdfFile: null, pdf: linked ? { version: 'demo-paper', at, made: true } : only,
-        ...(linked && { shared: { at, tooBig: false } }), build: null, building: false, boxed: true, versions: linked ? versions : [],
+        ...(linked && { shared: { at, tooBig: false, state: 'same' as const } }), build: null, building: false, boxed: true, versions: linked ? versions : [],
       };
       return page;
     },

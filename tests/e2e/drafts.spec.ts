@@ -1,6 +1,6 @@
 /** Drafts in the built app with the real desk and a real LaTeX: the main path. */
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, truncateSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
@@ -377,6 +377,60 @@ test('a draft without the folder here: its PDF is said to be all there is, and c
     await expect(page.getByText('Keep one on the computer with the LaTeX folder', { exact: false })).toBeVisible();
   } finally {
     await close();
+  }
+});
+
+test('under the PDF: what other devices get', async () => {
+  // Another test here may have asked for the fake desk: this one needs the real one.
+  const fake = process.env['NOTEBOOK_FAKE'];
+  delete process.env['NOTEBOOK_FAKE'];
+  const { app, close } = await launch();
+  if (fake !== undefined) process.env['NOTEBOOK_FAKE'] = fake;
+  const root = mkdtempSync(join(tmpdir(), 'notebook-drafts-words-'));
+  try {
+    const paper = join(root, 'Paper'), local = join(root, 'desk'), remote = join(root, 'remote');
+    mkdirSync(paper);
+    mkdirSync(remote);
+    const put = (file: string, text: string, at: string, size?: number) => {
+      writeFileSync(join(paper, file), text);
+      if (size) truncateSync(join(paper, file), size);
+      utimesSync(join(paper, file), new Date(at), new Date(at));
+    };
+    writeFileSync(join(paper, 'main.tex'), MAIN);
+    put('old.pdf', '%PDF-1.4\nold\n%%EOF\n', '2026-01-01T10:00:00Z');
+    put('main.pdf', '%PDF-1.4\nfirst\n%%EOF\n', '2026-01-02T10:00:00Z');
+    const page = await app.firstWindow();
+    for (const folder of [local, remote, paper]) await pick(app, page, folder);
+    await page.evaluate(async ({ local, remote }) => {
+      const desk = window.desk!;
+      await desk.createDesk(local);
+      await desk.updateSettings({ setupDone: true, syncMode: 'manual' });
+      await desk.connectStorage({ kind: 'folder', path: remote });
+      await desk.addDraft({ title: 'Invented words' });
+    }, { local, remote });
+    await page.getByRole('navigation', { name: 'Screens' }).getByRole('button', { name: 'Drafts' }).click();
+    await page.getByRole('button', { name: /^Invented words/ }).click();
+    await page.getByRole('button', { name: 'Choose folder' }).click();
+    const says = (words: string | RegExp) => expect(page.getByText(words, { exact: true })).toBeVisible();
+    const sync = () => page.evaluate(() => window.desk!.syncNow().then(() => undefined));
+    const choose = (pdf: string | null) => page.evaluate(async (pdf) => {
+      const [draft] = await window.desk!.listDrafts();
+      await window.desk!.setDraftFiles(draft!.id, { pdf });
+    }, pdf);
+
+    await says('Other devices get this PDF with the next sync.');
+    await sync();
+    await says(/^Other devices get this PDF · .+/);
+    await choose('old.pdf');
+    await says(/^Other devices have a newer PDF, from .+, of .+\.$/);
+    await choose(null);
+    put('main.pdf', '%PDF-1.4\nhalf', '2026-01-03T10:00:00Z');
+    await says('Other devices do not get this PDF: the file is not complete.');
+    put('main.pdf', '%PDF-1.4\n', '2026-01-04T10:00:00Z', 51 * 1024 * 1024);
+    await says('Other devices do not get this PDF: it is over 50 MB.');
+  } finally {
+    await close();
+    rmSync(root, { recursive: true, force: true });
   }
 });
 

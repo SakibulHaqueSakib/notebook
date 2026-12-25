@@ -61,20 +61,23 @@ const PDF_HEAD = Buffer.from('%PDF-');
 export const isWholePdf = (bytes: Buffer): boolean =>
   bytes.subarray(0, PDF_HEAD.length).equals(PDF_HEAD) && bytes.subarray(Math.max(0, bytes.length - 2048)).includes('%%EOF');
 
-/** Read a PDF only if it is whole, within `limit`, and did not change size or time while being read. */
+/**
+ * Read a PDF within `limit` that did not change size or time while being read.
+ * False: the file held still and is not a whole PDF. Null: it could not be read as it was.
+ */
 export async function readStablePdf(
   root: string,
   rel: string,
   before: { size: number; mtimeMs: number },
   limit: number,
-): Promise<{ bytes: Buffer; version: Version } | null> {
+): Promise<{ bytes: Buffer; version: Version } | false | null> {
   if (before.size > limit) return null;
   const full = await safePath(root, rel);
   const data = await readBytes(root, rel);
   if (!data || data.bytes.length > limit || data.bytes.length !== before.size) return null;
   const after = await fs.lstat(full).catch(() => null);
   if (!after?.isFile() || after.size !== before.size || after.mtimeMs !== before.mtimeMs) return null;
-  return isWholePdf(data.bytes) ? data : null;
+  return isWholePdf(data.bytes) && data;
 }
 
 /** A text file of the folder, guarded like a desk file: no links, nothing outside. */
