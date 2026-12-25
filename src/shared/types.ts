@@ -48,6 +48,15 @@ export interface BodyEdit {
   version: Version;
 }
 
+/** Targeted change to any note: rename, replace exact text once, or both. */
+export interface NoteEdit {
+  version: Version;
+  title?: string;
+  /** Must occur exactly once in the body. Give together with `newText`. */
+  oldText?: string;
+  newText?: string;
+}
+
 // ---------- Notes ----------
 
 export type NoteKind = 'thought' | 'meeting' | 'work' | 'paper' | 'aiLog' | 'tasks' | 'summary' | 'draft';
@@ -787,7 +796,9 @@ export interface Desk extends DraftDesk {
   overview(): Promise<Overview>;
   search(query: string): Promise<SearchHit[]>;
   readNote(id: NoteId): Promise<Note | null>;
-  /** User only, never an agent tool. The file goes to local history. */
+  /** Rename or replace exact text once in any note. Agents need Full access. */
+  editNote(id: NoteId, edit: NoteEdit): Promise<Result<Note>>;
+  /** The file goes to local history. Agents need Full access and can be undone in the AI log. */
   removeNote(id: NoteId, version: Version): Promise<Result>;
 
   // Older versions: user only, never an agent tool
@@ -809,7 +820,7 @@ export interface Desk extends DraftDesk {
   setTaskLinks(ref: LineRef, links: TaskLink[]): Promise<Result<Task>>;
   /** "Make task" on a line of a meeting or thought: the line becomes `- [ ] text`. */
   makeTask(ref: LineRef): Promise<Result<Task>>;
-  /** Take out this one line. Not for agents. */
+  /** Take out this one line. Agents need Full access. */
   removeTask(ref: LineRef): Promise<Result>;
 
   // Undo of what was done with a click: user only, never an agent tool

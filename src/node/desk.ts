@@ -86,8 +86,10 @@ async function matchInFolder(root: string, rel: string): Promise<string | null> 
 const byNewest = <T>(items: T[], date: (item: T) => string) => items.sort((a,b) => date(b).localeCompare(date(a)));
 /** A property as the one-line field on a screen shows it. */
 const asShown = (value: unknown) => Array.isArray(value) ? value.join(', ') : typeof value === 'string' ? value : '';
-/** `linked`: `path` is inside a draft's folder outside the desk, not inside the desk. */
-interface ActivityRecord extends Activity { before: string | null; after: string | null; renamedFrom?: string; linked?: { draft: string; root: string } }
+/** `linked`: `path` is inside a draft's folder outside the desk, not inside the desk. `also`: extra files removed with a paper. */
+interface ActivityRecord extends Activity { before: string | null; after: string | null; renamedFrom?: string; linked?: { draft: string; root: string }; also?: { path: string; before: string }[] }
+const isRemoval = (r: ActivityRecord) => r.after === null && !!r.before && !r.linked && !r.renamedFrom;
+const removalFiles = (r: ActivityRecord) => [{ path: r.path, before: r.before! }, ...(r.also ?? [])];
 
 export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange, onLifecycle, trash }: {
   who: 'user' | 'agent';
@@ -223,7 +225,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
   /** Undo and redo go one after the other, in the order asked: the lock does not keep it. */
   let turning: Promise<unknown> = Promise.resolve();
   const activityFile = (ctx: FileContext) => join(deskStateDir(ctx.deskId), 'activity.jsonl');
-  async function activity(ctx: FileContext, path: string, id: string | null, before: string | null, after: string | null, renamedFrom?: string, extra?: Pick<ActivityRecord, 'summary' | 'linked'>) {
+  async function activity(ctx: FileContext, path: string, id: string | null, before: string | null, after: string | null, renamedFrom?: string, extra?: Partial<Pick<ActivityRecord, 'summary' | 'linked' | 'also'>>) {
     if (who !== 'agent') return;
     const record: ActivityRecord = { id: randomUUID(), at: new Date().toISOString(), summary: 'Changed ' + path, path, noteId: id, before, after, undone: false, canUndo: true, renamedFrom, ...extra };
     await mkdir(deskStateDir(ctx.deskId), { recursive: true });
@@ -769,25 +771,71 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
       return searchNotes(idx.notes.filter(n => n.kind !== 'summary' || summaryPaper.has(n.id)), query)
         .map(hit => hit.kind === 'summary' ? { ...hit, paperId: summaryPaper.get(hit.id) } : hit);
     },
-    async removeNote(id, version) {
-      if (who === 'agent') return fail('notAllowed', 'Agents cannot remove notes.');
-      return mutate(async (ctx, idx) => { const n = find(idx, id); if (!n) return missing(); if (!matches(ctx, n, version)) return changed();
-        // The other file of this note keeps what belongs to it.
-        if (n.twin) return removeFile(ctx, n.path, n.version);
-        if (n.kind === 'paper') for (const of of summaryKinds) {
-          const summary = paperSummary(idx, n, of);
-          if (summary) { const removed = await removeFile(ctx, summary.path, summary.version); if (!removed.ok) return removed; }
+    async editNote(id, { version, title, oldText, newText }) {
+      const hasOld = oldText !== undefined;
+      if (hasOld !== (newText !== undefined)) return fail('invalid', 'Give both old_text and new_text, or neither.');
+      if (title === undefined && !hasOld) return fail('invalid', 'Give a new title, text to replace, or both.');
+      if (title !== undefined && !title.trim()) return fail('invalid', 'Give a title.');
+      return mutate(async (ctx, idx) => {
+        const n = find(idx, id);
+        if (!n) return missing();
+        if (!matches(ctx, n, version)) return changed();
+        if (title !== undefined && (n.kind === 'tasks' || n.kind === 'summary' || n.kind === 'paper')) {
+          return fail('invalid', n.kind === 'paper' ? 'A paper’s title comes from Zotero.' : 'This note cannot be renamed.');
         }
-        const data = n.kind === 'paper' ? await ownedHighlights(ctx, n) : null;
-        if (data) {
-          const path = data.path;
-          const removed = await removeFile(ctx, path, data.version);
-          if (!removed.ok) return removed;
+        let body: BodyEdit | undefined;
+        if (hasOld) {
+          const windows = !n.body.includes(oldText) && n.body.includes('\r\n');
+          const [before, after] = [oldText, newText!].map(t => windows ? t.replace(/\r?\n/g, '\r\n') : t) as [string, string];
+          const at = before ? n.body.indexOf(before) : n.body ? -1 : 0;
+          if (at < 0) return fail('changed', 'That text is not in the note.');
+          if (before && n.body.indexOf(before, at + 1) >= 0) return fail('invalid', 'That text occurs more than once. Include more of the lines around it.');
+          body = { text: n.body.slice(0, at) + after + n.body.slice(at + before.length), version };
+        }
+        const result = await patch(ctx, n, {}, body, title);
+        return result.ok ? ok(noteView(visible(ctx, result.value))) : result;
+      }, deskIdForVersion(version) ?? undefined);
+    },
+    async removeNote(id, version) {
+      if (ownId(id) === LOOSE_TASKS_ID) return fail('invalid', 'Tasks.md cannot be removed.');
+      return mutate(async (ctx, idx) => {
+        const n = find(idx, id);
+        if (!n) return missing();
+        if (!matches(ctx, n, version)) return changed();
+        // The other file of this note keeps what belongs to it.
+        if (n.twin) {
           const result = await removeFile(ctx, n.path, n.version);
-          if (!result.ok) await replaceFile(ctx, path, data.bytes, null);
+          if (result.ok) await activity(ctx, n.path, n.id, n.version, null, undefined, { summary: 'Removed ' + n.title });
           return result;
         }
-        return removeFile(ctx, n.path, n.version); }, deskIdForVersion(version) ?? undefined, true);
+        const also: { path: string; before: string }[] = [];
+        const rollback = async () => {
+          for (const prev of [...also].reverse()) {
+            const bytes = await readHistory(ctx, prev.before).catch(() => null);
+            if (bytes) await replaceFile(ctx, prev.path, bytes, null).catch(() => undefined);
+          }
+        };
+        if (n.kind === 'paper') {
+          for (const of of summaryKinds) {
+            const summary = paperSummary(idx, n, of);
+            if (summary) {
+              const r = await removeFile(ctx, summary.path, summary.version);
+              if (!r.ok) { await rollback(); return r; }
+              also.push({ path: summary.path, before: summary.version });
+            }
+          }
+          const data = await ownedHighlights(ctx, n);
+          if (data) {
+            const r = await removeFile(ctx, data.path, data.version);
+            if (!r.ok) { await rollback(); return r; }
+            also.push({ path: data.path, before: data.version });
+          }
+        }
+        const result = await removeFile(ctx, n.path, n.version);
+        if (!result.ok) { await rollback(); return result; }
+        await activity(ctx, n.path, n.id, n.version, null, undefined, { summary: 'Removed ' + n.title, ...(also.length ? { also } : {}) });
+        return result;
+      }, deskIdForVersion(version) ?? undefined, true);
     },
     async listTasks(filter) {
       const { notes: all } = await index();
@@ -824,7 +872,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
       return clean ? taskEdit(ref, withLinks(ref.text, clean)) : badLink();
     },
     async makeTask(ref) { return taskEdit(ref, '- [ ] ' + ref.text); },
-    // In neither list of what agents may call: they cannot delete.
+    // Needs Full access for agents.
     async removeTask(ref) { return mutate(async (ctx, idx) => {
       const n = find(idx, ref.noteId);
       if (!n) return missing();
@@ -833,7 +881,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
       const r = await write(ctx, n.path, gone, n);
       return r.ok ? ok(null) : r;
     }, undefined, true); },
-    // Nor these.
+    // User only.
     async undoState() {
       const ctx = await context(), all = ctx && steps.of(ctx.root);
       const newest = (way: Way) => { const step = all?.[way].at(-1); return step ? { id: step.id, name: step.name } : null; };
@@ -1150,8 +1198,17 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
     async listActivity() {
       const ctx = await context(); if (!ctx) return [];
       return Promise.all((await records(ctx)).reverse().map(async r => {
-        const place = await placeOf(ctx, r);
-        const canUndo = !!place && !r.undone && (!r.before || await readHistory(ctx,r.before) !== null) && ((await readBytes(place.root,r.path).catch(() => null))?.version ?? null) === r.after && (!r.renamedFrom || !await existsCaseInsensitive(ctx,r.renamedFrom));
+        let canUndo = false;
+        if (!r.undone) {
+          if (isRemoval(r)) {
+            const checks = await Promise.all(removalFiles(r).map(async f =>
+              !(await existsCaseInsensitive(ctx, f.path).catch(() => true)) && (await readHistory(ctx, f.before).catch(() => null)) !== null));
+            canUndo = checks.every(Boolean);
+          } else {
+            const place = await placeOf(ctx, r);
+            canUndo = !!place && !!r.after && (!r.before || await readHistory(ctx,r.before) !== null) && ((await readBytes(place.root,r.path).catch(() => null))?.version ?? null) === r.after && (!r.renamedFrom || !await existsCaseInsensitive(ctx,r.renamedFrom));
+          }
+        }
         return { id:r.id, at:r.at, summary:r.summary,path:r.path,noteId:r.noteId,undone:r.undone,canUndo };
       }));
     },
@@ -1159,6 +1216,25 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
       if (who === 'agent') return fail('notAllowed','Only the user can undo changes.');
       return mutate(async ctx => {
         const entries = await records(ctx); const r = entries.find(e => e.id === id); if (!r || r.undone) return missing();
+        if (isRemoval(r)) {
+          const toWrite: { path: string; bytes: Buffer }[] = [];
+          for (const f of removalFiles(r)) {
+            if (await existsCaseInsensitive(ctx, f.path)) return changed();
+            const bytes = await readHistory(ctx, f.before).catch(() => null);
+            if (!bytes) return missing();
+            toWrite.push({ path: f.path, bytes });
+          }
+          const written: { path: string; version: string }[] = [];
+          for (const f of toWrite) {
+            const saved = await replaceFile(ctx, f.path, f.bytes, null);
+            if (!saved.ok) {
+              for (const prev of written.reverse()) await removeFile(ctx, prev.path, prev.version).catch(() => undefined);
+              return saved;
+            }
+            written.push({ path: f.path, version: saved.value });
+          }
+          r.undone = true; await atomicWrite(activityFile(ctx),Buffer.from(entries.map(e=>JSON.stringify(e)).join('\n')+'\n')); return ok(null);
+        }
         if (r.linked) {
           const place = await placeOf(ctx, r);
           const bytes = r.before && await readHistory(ctx, r.before);
@@ -1418,6 +1494,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
   }
   const reads = new Set<keyof Desk>(['listDrafts', 'getDraft', 'readDraftFile', 'overview', 'search', 'readNote', 'listTasks', 'listWork', 'listMeetings', 'listThoughts', 'listPapers', 'getPaper', 'getPaperGraph', 'getWorkGraph', 'listAiRequests', 'getPaperNotes', 'getPaperText', 'getHighlightPicture', 'getZoteroStatus', 'getZoteroReading', 'listZoteroCollections', 'listZoteroPapers', 'listAiLog', 'listBrokenFiles', 'listActivity', 'getSyncState', 'listConflicts']);
   const writes = new Set<keyof Desk>(['editDraftFile', 'makeDraftPdf', 'addTask', 'setTaskDone', 'setTaskDue', 'setTaskLinks', 'makeTask', 'addWork', 'updateWork', 'setWorkLink', 'addMeeting', 'updateMeeting', 'addThought', 'updateThought', 'updatePaper', 'savePaperSummary', 'saveMyNotes', 'addPaperNote', 'addToExplore', 'removeToExplore', 'setSimilar', 'importPaperNotes', 'logDone', 'syncNow']);
+  const full = new Set<keyof Desk>(['removeNote', 'removeTask', 'editNote', 'addDraft', 'updateDraft', 'linkDraftFolder', 'setDraftFiles', 'keepDraftVersion']);
   return new Proxy(desk, {
     get(target, property: keyof Desk) {
       if (typeof target[property] !== 'function') return undefined;
@@ -1433,7 +1510,9 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
         if (who === 'agent') {
           const read = reads.has(property) || property === 'checkZotero';
           const write = writes.has(property);
-          if ((!read && !write) || settings.agentAccess === 'off' || (write && settings.agentAccess !== 'write')) {
+          const needFull = full.has(property);
+          if (needFull && settings.agentAccess !== 'full') return fail('notAllowed', 'Turn on Full access for agents in Settings.');
+          if ((!read && !write && !needFull) || settings.agentAccess === 'off' || (write && settings.agentAccess !== 'write' && settings.agentAccess !== 'full')) {
             if (reads.has(property) || property === 'getSettings') throw new AgentAccessError();
             return fail('notAllowed', 'Change agent access in Settings.');
           }

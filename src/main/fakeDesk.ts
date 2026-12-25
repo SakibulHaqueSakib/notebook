@@ -657,6 +657,34 @@ export function createFakeDesk({ empty = false, noCloud = false, removals = fals
       const note = findNote(id);
       return note ? { ...note, media: mediaInNote(note.body, note.path) } : null;
     },
+    editNote: async (id, { version, title, oldText, newText }) => {
+      const hasOld = oldText !== undefined;
+      if (hasOld !== (newText !== undefined)) return fail('invalid', 'Give both old_text and new_text, or neither.');
+      if (title === undefined && !hasOld) return fail('invalid', 'Give a new title, text to replace, or both.');
+      const note = findNote(id);
+      if (!note) return gone();
+      if (version !== note.version) return stale();
+      if (title !== undefined && (note.kind === 'tasks' || note.kind === 'summary' || note.kind === 'paper')) return fail('invalid', 'This note cannot be renamed.');
+      let body = note.body;
+      if (hasOld) {
+        const at = oldText ? body.indexOf(oldText) : body ? -1 : 0;
+        if (at < 0) return stale();
+        if (oldText && body.indexOf(oldText, at + 1) >= 0) return fail('invalid', 'That text occurs more than once.');
+        body = body.slice(0, at) + newText! + body.slice(at + oldText.length);
+      }
+      const next = bump();
+      for (const items of [work, meetings, thoughts, drafts.drafts]) {
+        const item = items.find((i) => i.id === id);
+        if (item) {
+          if (title !== undefined) item.title = title;
+          if (hasOld) item.body = body;
+          item.version = next;
+          return changed(findNote(id)!);
+        }
+      }
+      if (note.kind === 'paper') { myNotes.set(id, body); return changed(findNote(id)!); }
+      return changed({ ...note, body, version: next });
+    },
     removeNote: async (id, version) => {
       for (const items of [work, meetings, thoughts]) {
         const index = items.findIndex((i) => i.id === id);

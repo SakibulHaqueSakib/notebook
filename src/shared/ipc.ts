@@ -69,6 +69,7 @@ export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
   overview: nothing,
   search: z.tuple([str]),
   readNote: z.tuple([id]),
+  editNote: z.tuple([id, z.strictObject({ version: str, title: id.optional(), oldText: str.optional(), newText: str.optional() })]),
   removeNote: z.tuple([id, str]),
   listHistory: z.tuple([id.nullable()]),
   searchHistory: z.tuple([z.array(str)]),
