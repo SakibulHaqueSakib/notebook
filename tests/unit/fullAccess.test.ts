@@ -540,6 +540,17 @@ describe('review fixes for removal and undo', () => {
     expect(await readFile(paperPath, 'utf8')).toBe(paperRaw);
     expect(await user.listActivity()).toEqual([]);
 
+    // 3c: the last removal reports a failure after its file is already gone -> that file comes back too.
+    fileHooks.removeFile = async (actual, ctx, rel, expected) => {
+      const result = await actual(ctx, rel, expected);
+      return rel === 'Papers/fail.md' ? { ok: false, problem: { code: 'storage', message: 'late' } } : result;
+    };
+    expect(await tools.remove_note.call({ id: 'p-fail', version: note.version })).toMatchObject({ ok: false, problem: { code: 'storage' } });
+    fileHooks.removeFile = null;
+    expect(await readFile(paperPath, 'utf8')).toBe(paperRaw);
+    expect(await readFile(sumPath, 'utf8')).toBe(sumRaw);
+    expect(await user.listActivity()).toEqual([]);
+
     // 3c (rollback fails): record stays so the user can press Undo to finish restoring what went.
     fileHooks.removeFile = (actual, ctx, rel, expected) =>
       rel === 'Papers/fail.md' ? Promise.resolve({ ok: false, problem: { code: 'storage', message: 'read only' } }) : actual(ctx, rel, expected);

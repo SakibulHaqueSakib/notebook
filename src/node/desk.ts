@@ -865,6 +865,10 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
           const r = await removeFile(removeCtx, target.path, target.version);
           if (!r.ok) {
             let restoredAll = true;
+            // It can fail after the file is already out of its place.
+            const left = await readBytes(ctx.root, target.path).catch(() => undefined);
+            if (left === null) gone.push(target);
+            else if (!left) restoredAll = false;
             for (const prev of [...gone].reverse()) {
               const bytes = await readHistory(ctx, prev.version).catch(() => null);
               const put = bytes && hashBytes(bytes) === prev.version
