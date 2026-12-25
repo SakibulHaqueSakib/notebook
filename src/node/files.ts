@@ -469,3 +469,9 @@ async function removeChecked(ctx: FileContext, rel: string, expected: Version, g
     return { ok: true, value: null };
   } catch (error) { return error instanceof FileChanged ? changed() : failed(error); }
 }
+/** Remove a generated shared PDF without history. Refuses any other path. */
+export async function dropGenerated(ctx: FileContext, rel: string): Promise<void> {
+  const m = /^Drafts\/pdf\/([^/]+)\/(\d{4}-\d{2}-\d{2}) (\d{2})(\d{2})(\d{2}) ([^/]{1,30}) ([a-f0-9]{12})\.pdf$/.exec(rel);
+  if (!m || Number.isNaN(Date.parse(`${m[2]}T${m[3]}:${m[4]}:${m[5]}.000Z`))) throw new Error('Not a generated file: ' + rel);
+  await fs.rm(await safePath(ctx.root, rel), { force: true });
+}

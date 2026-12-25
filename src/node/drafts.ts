@@ -7,14 +7,15 @@ import { pdfCopy } from '../shared/draftSource';
 import { diffLines, hunks } from '../core/diff';
 import { splitLines } from '../core/texFile';
 import { captureSources, draftNotes, setDraftNotes } from '../core/drafts';
+import { sharedPdf, sharedPdfPath, type SharedPdf } from '../core/draftPdf';
 import { ownId, setBody, type ParsedNote, type Properties } from '../core/notes';
 import { tasksIn } from '../core/tasks';
-import { buildDir, draftsStateDir, editable, findMain, generated, hiddenPath, isFolder, KEPT, listProject, MAX_FILES, MAX_TEXT, readLinks, readProjectText, Unreadable, writeLinks, type Link } from './draftFiles';
-import { atomicWrite, hashBytes, historyRoom, inside, readBytes, removeFile, replaceFile, safePath, stateDir, validateRelative, withLock, type FileContext } from './files';
+import { buildDir, draftsStateDir, editable, findMain, generated, hiddenPath, isFolder, KEPT, listProject, MAX_FILES, MAX_TEXT, readLinks, readProjectText, readStablePdf, Unreadable, writeLinks, type Link } from './draftFiles';
+import { atomicWrite, dropGenerated, hashBytes, historyRoom, inside, readBytes, readVersion, removeFile, replaceFile, safePath, stateDir, validateRelative, withLock, type FileContext } from './files';
 import { askSynctex, CannotBuild, makePdf, realpath, sandbox } from './latex';
 import { checkNames, listFolder } from './remotes/folder';
 import { readSettings } from './settings';
-import { watchWorkspace, type WorkspaceIndex } from './workspace';
+import { indexWorkspace, watchWorkspace, type WorkspaceIndex } from './workspace';
 import type { BodyEdit, DraftBuild, DraftDesk, DraftNote, DraftPage, FileDiff, KeptVersion, NoteId, ProblemCode, PropertyEdit, Result } from '../shared/types';
 
 const KEPT_LIMIT = 50 * 1024 * 1024;
@@ -31,6 +32,11 @@ const versionsPath = (twin: NoteId) => {
   if (!/^[a-zA-Z0-9_-]+$/.test(id)) throw new Error('The id of this draft cannot be used as a folder name.');
   return 'Drafts/versions/' + id;
 };
+const sharedDir = (twin: NoteId) => {
+  const id = ownId(twin);
+  if (!/^[a-zA-Z0-9_-]+$/.test(id)) throw new Error('The id of this draft cannot be used as a folder name.');
+  return 'Drafts/pdf/' + id;
+};
 
 /** What the desk service gives this part of itself. */
 export interface DraftDeps {
@@ -45,16 +51,18 @@ export interface DraftDeps {
   visible: (ctx: FileContext, n: ParsedNote) => ParsedNote;
   /** Note an agent's change of a file in a linked folder, so it can be undone. */
   linkedActivity: (ctx: FileContext, draft: ParsedNote, root: string, file: string, before: string, after: string) => Promise<void>;
+  onShared?: () => void;
   notify: () => void;
 }
 
-export function draftNote(n: ParsedNote): DraftNote {
+export function draftNote(n: ParsedNote, pdfOnly = false): DraftNote {
   const text = (key: string) => typeof n.properties[key] === 'string' ? n.properties[key] : '';
   const tasks = tasksIn(n);
   return {
     id: n.id, twin: n.twin, title: n.title, kind: (text('kind') || 'other') as DraftNote['kind'], status: (text('status') || 'writing') as DraftNote['status'],
     venue: text('venue'), due: text('due') || null, work: text('work'), body: draftNotes(n.body), version: n.version,
     openEdits: tasks.filter(t => !t.done).length, doneEdits: tasks.filter(t => t.done).length,
+    ...(pdfOnly && { pdfOnly: true }),
   };
 }
 
@@ -96,7 +104,7 @@ export function draftService(deps: DraftDeps) {
   }
   const stamp = async (file: string) => {
     const stat = await fs.lstat(file).catch(() => null);
-    return stat?.isFile() ? { at: stat.mtime.toISOString(), time: stat.mtimeMs, version: stat.mtimeMs + ':' + stat.size } : null;
+    return stat?.isFile() ? { at: stat.mtime.toISOString(), time: stat.mtimeMs, size: stat.size, version: stat.mtimeMs + ':' + stat.size } : null;
   };
   /** The draft's PDF: the one the user chose, else the newer of the made one and the one beside the main file. */
   async function currentPdf(ctx: FileContext, id: NoteId, folder: string | null, link: Link | undefined, main: string | null) {
@@ -105,8 +113,167 @@ export function draftService(deps: DraftDeps) {
       ? await safePath(folder, chosen).then(async full => ({ file: chosen, full, ...await stamp(full) }), () => null) : null;
     const madeFile = path.join(buildDir(ctx.deskId, link?.buildKey ?? ownId(id)), 'draft.pdf');
     const made = await stamp(madeFile);
-    if (theirs?.version && (link?.pdf || !made || theirs.time! > made.time)) return { root: folder!, rel: theirs.file, at: theirs.at!, version: theirs.version, made: false };
-    return made ? { root: path.dirname(madeFile), rel: 'draft.pdf', at: made.at, version: made.version, made: true } : null;
+    if (theirs?.version && (link?.pdf || !made || theirs.time! > made.time)) return { root: folder!, rel: theirs.file, at: theirs.at!, size: theirs.size!, version: theirs.version, made: false };
+    return made ? { root: path.dirname(madeFile), rel: 'draft.pdf', at: made.at, size: made.size, version: made.version, made: true } : null;
+  }
+
+  type SharedEntry = { rel: string; info: SharedPdf };
+  const wholeCache = new Map<string, { time: number; size: number }>();
+  const shareCache = new Map<string, { full: string; time: number; size: number; newest: string | null; shared?: string }>();
+  /** Valid shared PDF files for this draft, newest by name first. Unreadable names are ignored. */
+  async function listShared(ctx: FileContext, id: NoteId): Promise<SharedEntry[]> {
+    let dir: string;
+    try { dir = sharedDir(id); } catch { return []; }
+    const names = await fs.readdir(await safePath(ctx.root, dir)).catch(() => []);
+    const own = ownId(id);
+    const found: SharedEntry[] = [];
+    for (const name of names) {
+      const rel = dir + '/' + name;
+      const info = sharedPdf(rel);
+      if (info && info.draft === own) found.push({ rel, info });
+    }
+    return found.sort((a, b) => a.rel < b.rel ? 1 : a.rel > b.rel ? -1 : 0);
+  }
+  async function isWholeShared(ctx: FileContext, entry: SharedEntry): Promise<boolean> {
+    try {
+      const full = await safePath(ctx.root, entry.rel);
+      const stat = await fs.lstat(full);
+      if (!stat.isFile() || stat.size > PDF_LIMIT) return false;
+      const cached = wholeCache.get(full);
+      if (cached && cached.time === stat.mtimeMs && cached.size === stat.size) return true;
+      const version = await readVersion(ctx.root, entry.rel);
+      if (!version || !version.startsWith(entry.info.hash)) return false;
+      if (wholeCache.size > 2048) wholeCache.clear();
+      wholeCache.set(full, { time: stat.mtimeMs, size: stat.size });
+      return true;
+    } catch { return false; }
+  }
+  async function latestWholeShared(ctx: FileContext, id: NoteId): Promise<SharedEntry | null> {
+    for (const entry of await listShared(ctx, id)) {
+      if (await isWholeShared(ctx, entry)) return entry;
+    }
+    return null;
+  }
+  async function withPdfOnly(ctx: FileContext, d: DraftNote, links?: Record<NoteId, Link>): Promise<DraftNote> {
+    const folder = links ? links[ownId(d.id)]?.folder : (await linkOf(ctx, d.id))?.folder;
+    if (folder && await isFolder(folder)) return d;
+    return await latestWholeShared(ctx, d.id) ? { ...d, pdfOnly: true } : d;
+  }
+  async function shareDraft(ctx: FileContext, id: NoteId, givenLink?: Link, givenDevice?: string, fromSync = false): Promise<void> {
+    const own = ownId(id);
+    const link = givenLink ?? await linkOf(ctx, id);
+    const folder = link?.folder && await isFolder(link.folder) ? link.folder : null;
+    if (!folder) return;
+    let dir: string;
+    try { dir = sharedDir(id); } catch { return; }
+    const listed = link?.pdf ? null : await listProject(folder, { stat: false }).catch(() => null);
+    const main = link?.pdf ? null : listed ? await mainOf(folder, link!, listed.files) : null;
+    const pdf = await currentPdf(ctx, id, folder, link, main);
+    if (!pdf) return;
+
+    const full = await safePath(pdf.root, pdf.rel);
+    const before = await fs.lstat(full).catch(() => null);
+    if (!before?.isFile()) return;
+
+    const existing = await listShared(ctx, id);
+    const newest = await latestWholeShared(ctx, id);
+    const key = ctx.deskId + '\0' + own;
+    const prev = shareCache.get(key);
+
+    // Tidy older shared PDFs left behind if an earlier run stopped between writing the new one and dropping them.
+    const tidy = async () => {
+      if (existing.length <= 1 || !newest || newest.rel !== existing[0]!.rel) return;
+      await withLock(ctx.deskId, async () => {
+        const now = await listShared(ctx, id);
+        if (now.length <= 1 || !await isWholeShared(ctx, now[0]!)) return;
+        const plain: FileContext = { root: ctx.root, deskId: ctx.deskId };
+        for (const old of now.slice(1)) await dropGenerated(plain, old.rel).catch(() => undefined);
+      });
+    };
+    const remember = (shared?: string, newestRel: string | null = newest?.rel ?? null) => {
+      if (shareCache.size > 2048) shareCache.clear();
+      shareCache.set(key, { full, time: before.mtimeMs, size: before.size, newest: newestRel, shared });
+    };
+
+    if (before.size > KEPT_LIMIT) {
+      remember(prev?.shared);
+      await tidy();
+      return;
+    }
+    if (existing.length <= 1 && prev && prev.full === full && prev.time === before.mtimeMs && prev.size === before.size && prev.newest === (newest?.rel ?? null)) {
+      return;
+    }
+
+    const newestAt = newest ? Date.parse(newest.info.at) : -Infinity;
+    const pdfSec = Math.floor(before.mtimeMs / 1000) * 1000;
+    const newerOwn = !!newest && prev?.shared === newest.rel && before.mtimeMs > prev.time;
+    if (newest && pdfSec <= newestAt && !newerOwn) {
+      remember(prev?.shared);
+      await tidy();
+      return;
+    }
+
+    const data = await readStablePdf(pdf.root, pdf.rel, before, KEPT_LIMIT);
+    if (!data) return;
+
+    const hash12 = data.version.slice(0, 12);
+    if (newest && newest.info.hash === hash12) {
+      remember(prev?.shared);
+      await tidy();
+      return;
+    }
+
+    const at = newest && pdfSec <= newestAt ? new Date(newestAt + 1000) : new Date(before.mtimeMs);
+    const device = givenDevice ?? (await readSettings()).deviceName;
+    const rel = sharedPdfPath(own, at, device, data.version);
+    validateRelative(rel);
+
+    let wrote = false;
+    await withLock(ctx.deskId, async () => {
+      const active = await context();
+      if (!active || active.deskId !== ctx.deskId || active.root !== ctx.root) return;
+      if (!(await indexWorkspace(ctx)).notes.some(n => n.kind === 'draft' && ownId(n.id) === own)) return;
+      const now = await listShared(ctx, id);
+      const currentNewest = await latestWholeShared(ctx, id);
+      const nowAt = currentNewest ? Date.parse(currentNewest.info.at) : -Infinity;
+      const nowSec = Math.floor(at.getTime() / 1000) * 1000;
+      if (currentNewest && (nowSec <= nowAt || currentNewest.info.hash === hash12)) return;
+      const allNames = (await fs.readdir(await safePath(ctx.root, dir)).catch(() => [])).map(name => dir + '/' + name);
+      checkNames([...allNames, rel]);
+      const plain: FileContext = { root: ctx.root, deskId: ctx.deskId };
+      const saved = await replaceFile(plain, rel, data.bytes, null);
+      if (!saved.ok) return;
+      wrote = true;
+      for (const old of now) {
+        if (old.rel < rel) await dropGenerated(plain, old.rel).catch(() => undefined);
+      }
+    });
+    if (wrote) {
+      remember(rel, rel);
+      notify();
+      if (!fromSync) deps.onShared?.();
+    }
+  }
+  async function shareAll(): Promise<void> {
+    const ctx = await context();
+    if (!ctx) return;
+    const [links, { deviceName }, idx] = await Promise.all([readLinks(ctx.deskId), readSettings(), indexWorkspace(ctx)]);
+    const seen = new Set<string>();
+    for (const n of idx.notes) {
+      if (n.kind !== 'draft') continue;
+      const own = ownId(n.id);
+      if (seen.has(own) || !links[own]) continue;
+      seen.add(own);
+      await shareDraft(ctx, n.id, links[own], deviceName, true).catch(() => undefined);
+    }
+  }
+  async function dropShared(ctx: FileContext, id: NoteId): Promise<void> {
+    shareCache.delete(ctx.deskId + '\0' + ownId(id));
+    const entries = await listShared(ctx, id);
+    if (!entries.length) return;
+    const plain: FileContext = { root: ctx.root, deskId: ctx.deskId };
+    for (const entry of entries) await dropGenerated(plain, entry.rel).catch(() => undefined);
+    await fs.rmdir(await safePath(ctx.root, sharedDir(id))).catch(() => undefined);
   }
   /** The SyncTeX data of a PDF, if it is not from an earlier run. The newer one, should there be two. */
   async function synctexOf({ root, rel }: { root: string; rel: string }) {
@@ -144,7 +311,11 @@ export function draftService(deps: DraftDeps) {
 
   const desk: DraftDesk = {
     async listDrafts() {
-      return (await deps.index()).notes.filter(n => n.kind === 'draft').map(draftNote).sort((a, b) => a.title.localeCompare(b.title));
+      const ctx = await context();
+      if (!ctx) return [];
+      const [idx, links] = await Promise.all([deps.index(), readLinks(ctx.deskId)]);
+      const list = await Promise.all(idx.notes.filter(n => n.kind === 'draft').map(n => withPdfOnly(ctx, draftNote(n), links)));
+      return list.sort((a, b) => a.title.localeCompare(b.title));
     },
     async addDraft({ title }) {
       return mutate(async ctx => {
@@ -154,13 +325,17 @@ export function draftService(deps: DraftDeps) {
     },
     async updateDraft(id, { title, body, version, expected, deskId, ...props }) {
       if (props.work) props.work = ownId(props.work);
-      if (!body) return deps.update(id, 'draft', props, draftNote, undefined, title, { version, expected, deskId });
+      if (!body) {
+        const r = await deps.update(id, 'draft', props, draftNote, undefined, title, { version, expected, deskId });
+        const ctx = r.ok ? await context() : null;
+        return r.ok && ctx ? ok(await withPdfOnly(ctx, r.value)) : r;
+      }
       return mutate(async (ctx, idx) => {
         const n = note(idx, id);
         if (!n) return gone();
         if (!deps.matches(ctx, n, body.version)) return fail('changed', 'The note changed. Reload and try again.');
         const r = await deps.write(ctx, n.path, setBody(n, setDraftNotes(n.body, body.text)), n);
-        return r.ok ? ok(draftNote(deps.visible(ctx, r.value))) : r;
+        return r.ok ? ok(await withPdfOnly(ctx, draftNote(deps.visible(ctx, r.value)))) : r;
       }, body.deskId);
     },
     async getDraft(id) {
@@ -170,10 +345,20 @@ export function draftService(deps: DraftDeps) {
       const folder = link && await folderOf(ctx, id);
       const listed = folder ? await listProject(folder).catch(() => null) : null;
       const main = folder && listed ? await mainOf(folder, link, listed.files) : null;
-      const pdf = await currentPdf(ctx, id, folder ?? null, link, main);
+      const sharedEntry = await latestWholeShared(ctx, id);
+      if (listed) {
+        const pdf = await currentPdf(ctx, id, folder ?? null, link, main);
+        return {
+          draft: draftNote(n), edits: tasksIn(n), folder: link?.folder ?? null, found: true, files: listed.files, moreFiles: !!listed.more,
+          main, engine: link?.engine ?? 'pdflatex', pdfFile: link?.pdf ?? null, pdf: pdf && { version: pdf.version, at: pdf.at, made: pdf.made },
+          shared: { at: sharedEntry?.info.at ?? null, tooBig: !!pdf && pdf.size > KEPT_LIMIT },
+          build: await lastBuild(ctx, id, link), building: building.has(ownId(id)), boxed: !!await sandbox(), versions: await versions(ctx, id),
+        };
+      }
       return {
-        draft: draftNote(n), edits: tasksIn(n), folder: link?.folder ?? null, found: !!listed, files: listed?.files ?? [], moreFiles: !!listed?.more,
-        main, engine: link?.engine ?? 'pdflatex', pdfFile: link?.pdf ?? null, pdf: pdf && { version: pdf.version, at: pdf.at, made: pdf.made },
+        draft: draftNote(n, !!sharedEntry), edits: tasksIn(n), folder: link?.folder ?? null, found: false, files: [], moreFiles: false,
+        main: null, engine: link?.engine ?? 'pdflatex', pdfFile: link?.pdf ?? null,
+        pdf: sharedEntry && { version: sharedEntry.info.hash, at: sharedEntry.info.at, made: false, from: sharedEntry.info.device },
         build: await lastBuild(ctx, id, link), building: building.has(ownId(id)), boxed: !!await sandbox(), versions: await versions(ctx, id),
       };
     },
@@ -293,6 +478,7 @@ export function draftService(deps: DraftDeps) {
         // The app and an agent may build at once, so each has its own working folder.
         const build = await makePdf({ folder, desk: ctx.root, main, engine: link.engine ?? 'pdflatex', subfolders, dir: path.join(dir, who), pdf: path.join(dir, 'draft.pdf'), signal: controller.signal });
         await atomicWrite(path.join(dir, 'result.json'), Buffer.from(JSON.stringify(build)));
+        if (build.ok) await shareDraft(ctx, id, link).catch(() => undefined);
         return ok(build);
       } catch (error) {
         return fail(error instanceof CannotBuild ? 'invalid' : 'storage', error instanceof Error ? error.message : 'Could not make the PDF.');
@@ -340,6 +526,16 @@ export function draftService(deps: DraftDeps) {
         if (copy !== undefined) return pdfCopy.safeParse(copy).success ? (await readBytes(path.join(draftsStateDir(ctx.deskId), 'pdf-copies'), copy + '.pdf'))?.bytes ?? null : null;
         if (kept !== null) return (await manifest(ctx, id, kept))?.hasPdf ? keptBytes(ctx, id, kept, 'draft.pdf') : null;
         const folder = link ? await folderOf(ctx, id) : null;
+        if (!folder && file === null) {
+          for (const entry of await listShared(ctx, id)) {
+            const full = await safePath(ctx.root, entry.rel).catch(() => null);
+            const stat = full ? await fs.lstat(full).catch(() => null) : null;
+            if (!stat?.isFile() || stat.size > PDF_LIMIT) continue;
+            const data = await readBytes(ctx.root, entry.rel).catch(() => null);
+            if (data && data.version.startsWith(entry.info.hash)) return data.bytes;
+          }
+          return null;
+        }
         let from: { root: string; rel: string } | null = null;
         if (file !== null) from = folder && /\.pdf$/i.test(file) && !hiddenPath(file) ? { root: folder, rel: file } : null;
         else {
@@ -514,5 +710,5 @@ export function draftService(deps: DraftDeps) {
     return () => { stopped = true; state?.(); stops.forEach(stop => stop()); };
   }
 
-  return { desk, folderOf, watch };
+  return { desk, folderOf, watch, shareAll, dropShared };
 }
