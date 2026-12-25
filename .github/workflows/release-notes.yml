@@ -1,0 +1,27 @@
+# Pushing the branch `release-notes` writes the text of the release page of this version again, from its
+# files as they are now: after a file was added, or when the text was changed.
+name: release-notes
+on:
+  push:
+    branches: [release-notes]
+
+permissions:
+  contents: write
+
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag=v$(node -p "require('./package.json').version")
+          gh release download "$tag" --dir release-files
+          bash scripts/release.sh notes "$tag" release-files release-notes.md
+          gh release edit "$tag" --notes-file release-notes.md

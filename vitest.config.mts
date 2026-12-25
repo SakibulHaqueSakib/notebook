@@ -1,4 +1,4 @@
-import { mkdtempSync, realpathSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defineConfig, type Plugin } from 'vitest/config';
@@ -20,11 +20,18 @@ const testTimeout = process.env['CI'] || process.platform === 'win32' ? 60_000 :
 
 /** For a test that names no state folder of its own, or writes after it is over: never the one of this computer's user. */
 const env = { NOTEBOOK_STATE: mkdtempSync(join(tmpdir(), 'notebook-tests-')) };
+/** On a Mac the temporary folder is behind a link. On Linux too, so that a test that mixes up its two names fails here. */
+function linkedTemp(): { TMPDIR?: string } {
+  if (process.platform !== 'linux') return {};
+  mkdirSync(join(env.NOTEBOOK_STATE, 'tmp'));
+  symlinkSync(join(env.NOTEBOOK_STATE, 'tmp'), join(env.NOTEBOOK_STATE, 'link'));
+  return { TMPDIR: join(env.NOTEBOOK_STATE, 'link') };
+}
 
 export default defineConfig({
   test: {
     projects: [
-      { test: { name: 'computer', env, testTimeout, setupFiles: ['tests/unit/patience.ts'], include: ['src/**/*.test.{ts,tsx}', 'tests/unit/**/*.test.{ts,tsx}', 'tests/android/**/*.test.ts'] } },
+      { test: { name: 'computer', env: { ...env, ...linkedTemp() }, testTimeout, setupFiles: ['tests/unit/patience.ts'], include: ['src/**/*.test.{ts,tsx}', 'tests/unit/**/*.test.{ts,tsx}', 'tests/android/**/*.test.ts'] } },
       // A phone's paths begin with `/`: Windows has none to try them on.
       ...(process.platform === 'win32' ? [] : [{
         plugins: [phone],

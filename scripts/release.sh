@@ -3,6 +3,7 @@
 #   release.sh check   <tag> [package.json] [CHANGELOG.md]
 #   release.sh notes   <tag> <files-dir> <out-notes> [CHANGELOG.md]
 #   release.sh publish <tag> <files-dir> <notes-file>
+#   release.sh readme  <tag> [README.md]      the download table, from the file names on standard input
 #   release.sh report  <tag> <reports-dir> <files-dir> <out-dir> <release-status>
 set -euo pipefail
 
@@ -96,34 +97,51 @@ cmd_check() {
   echo "Version check ok: $tag matches $pkg ($version) and $changelog."
 }
 
+REPO=https://github.com/SakibulHaqueSakib/notebook
+WHICH='**Not sure which one?** Windows: **Settings → System → About → System type** says x64 or ARM. Mac: **Apple menu → About This Mac** says Apple M… or Intel. Linux: `uname -m` says `x86_64` (Intel or AMD) or `aarch64` (ARM). Notebook needs a 64-bit computer.'
+
+# One row for each device, with a link to its file. File names on standard input; a row without its file says so.
+table() {
+  local tag=$1 names device which ends kind name link
+  names=$(cat)
+  echo '| Device | Which one | Download |'
+  echo '|---|---|---|'
+  while IFS='|' read -r device which ends kind; do
+    name=$(grep -F -- "$ends" <<<"$names" | head -1 || true)
+    link='Not in this version yet'
+    [ -z "$name" ] || link="[**$kind**]($REPO/releases/download/$tag/$name)"
+    echo "| $device | $which | $link |"
+  done <<'ROWS'
+**Windows**|Most laptops and PCs (Intel or AMD)|-x64.exe|Installer (.exe)
+**Windows**|Snapdragon and other ARM PCs|-arm64.exe|Installer (.exe)
+**Mac**|Apple chip (M1 and later)|-arm64.dmg|Disk image (.dmg)
+**Mac**|Intel|-x64.dmg|Disk image (.dmg)
+**Ubuntu, Debian**|Intel or AMD|-amd64.deb|Package (.deb)
+**Ubuntu, Debian, Raspberry Pi OS**|ARM|-arm64.deb|Package (.deb)
+**Other Linux**|Intel or AMD|-x86_64.AppImage|AppImage
+**Other Linux**|ARM|-arm64.AppImage|AppImage
+**Android phone**|Android 11 or later|.apk|App (.apk)
+ROWS
+}
+
+cmd_readme() {
+  local tag=${1:?tag required} readme=${2:-README.md}
+  NEW=$(table "$tag") node -e '
+    const fs = require("node:fs"), [, file] = process.argv, text = fs.readFileSync(file, "utf8");
+    const part = /(<!-- downloads -->\n)[^]*?(<!-- \/downloads -->)/;
+    if (!part.test(text)) throw new Error("No download table in " + file);
+    fs.writeFileSync(file, text.replace(part, (_, a, b) => a + process.env.NEW + "\n" + b));
+  ' "$readme"
+}
+
 cmd_notes() {
   local tag=${1:?tag required}
   local files_dir=${2:?files dir required}
   local out=${3:?output file required}
   local changelog=${4:-CHANGELOG.md}
   local version=${tag#v}
-  local deb appimage exe dmg_arm64 dmg_x64 apk changes sums
+  local dmg_arm64 dmg_x64 apk changes sums
 
-  deb=$(one_file "$files_dir" '*-amd64.deb')
-  appimage=$(one_file "$files_dir" '*-x86_64.AppImage')
-  exe=$(one_file "$files_dir" '*-x64.exe')
-  local arm_deb arm_appimage arm_exe windows linux
-  arm_deb=$(one_file "$files_dir" '*-arm64.deb' optional)
-  arm_appimage=$(one_file "$files_dir" '*-arm64.AppImage' optional)
-  arm_exe=$(one_file "$files_dir" '*-arm64.exe' optional)
-
-  windows="- **Windows**: Most laptops (Intel or AMD) use x64 (\`$exe\`)."
-  if [ -n "$arm_exe" ]; then
-    windows+=" For Snapdragon, choose arm64 (\`$arm_exe\`)."
-  fi
-  linux="- **Linux**: For Intel or AMD, choose amd64 (\`$deb\`) or x86_64 (\`$appimage\`)."
-  if [ -n "$arm_deb$arm_appimage" ]; then
-    linux+=" For Raspberry Pi and other ARM computers, choose arm64:"
-    if [ -n "$arm_deb" ]; then linux+=" \`$arm_deb\`"; fi
-    if [ -n "$arm_deb" ] && [ -n "$arm_appimage" ]; then linux+=" or"; fi
-    if [ -n "$arm_appimage" ]; then linux+=" \`$arm_appimage\`"; fi
-    linux+="."
-  fi
   local mac="- **macOS**: not in this version yet; its tests did not finish."
   if list_installers "$files_dir" | grep -q '\.dmg$'; then
     dmg_arm64=$(one_file "$files_dir" '*-arm64.dmg')
@@ -153,12 +171,11 @@ cmd_notes() {
   )
 
   cat >"$out" <<EOF
-### Which file do I need?
+### Download
 
-$windows
-$linux
+$(list_installers "$files_dir" | table "$tag")
 
-Notebook needs a 64-bit computer.
+$WHICH
 
 ### Install
 
@@ -280,6 +297,7 @@ case "${1:-}" in
   check)   shift; cmd_check "$@" ;;
   notes)   shift; cmd_notes "$@" ;;
   publish) shift; cmd_publish "$@" ;;
+  readme)  shift; cmd_readme "$@" ;;
   report)  shift; cmd_report "$@" ;;
-  *) echo "Usage: $0 {check|notes|publish|report} ..." >&2; exit 2 ;;
+  *) echo "Usage: $0 {check|notes|publish|readme|report} ..." >&2; exit 2 ;;
 esac

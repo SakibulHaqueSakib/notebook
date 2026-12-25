@@ -26,6 +26,8 @@ jobs:
   linux:
     if: inputs.release || github.event_name != 'push' || github.ref_name == 'main'
     runs-on: ubuntu-latest
+    # What passed goes out; what failed follows.
+    continue-on-error: ${{ inputs.release == true }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
@@ -77,6 +79,8 @@ jobs:
   windows:
     if: inputs.release || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref_name == 'windows')
     runs-on: windows-latest
+    # What passed goes out; what failed follows.
+    continue-on-error: ${{ inputs.release == true }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7

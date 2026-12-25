@@ -26,6 +26,7 @@ test.skipIf(process.platform === 'win32')('release.sh notes names the APK and ha
   execFileSync('bash', ['scripts/release.sh', 'notes', 'v0.3.0', files, notes, changelog]);
   const text = readFileSync(notes, 'utf8');
   expect(text).toContain('The computer installers are not signed yet.');
+  expect(text).toContain('| **Android phone** | Android 11 or later | [**App (.apk)**](https://github.com/SakibulHaqueSakib/notebook/releases/download/v0.3.0/notebook-0.3.0.apk) |');
   expect(text).toContain('- **Android**: `notebook-0.3.0.apk`');
   expect(text).toMatch(/[0-9a-f]{64} {2}notebook-0\.3\.0\.apk/);
 });
@@ -35,7 +36,8 @@ test.skipIf(process.platform === 'win32')('release.sh notes omits Android cleanl
   execFileSync('bash', ['scripts/release.sh', 'notes', 'v0.3.0', files, notes, changelog]);
   const text = readFileSync(notes, 'utf8');
   expect(text).toContain('These installers are not signed yet.');
-  expect(text).not.toContain('Android');
+  expect(text).toContain('| **Android phone** | Android 11 or later | Not in this version yet |');
+  expect(text).not.toContain('- **Android**');
   expect(text).not.toContain('.apk');
   expect(text).not.toContain('arm64');
 });
@@ -72,11 +74,8 @@ test.skipIf(process.platform === 'win32').each([
   execFileSync('bash', ['scripts/release.sh', 'notes', 'v0.3.0', files, notes, changelog]);
   const text = readFileSync(notes, 'utf8');
   const [guide = '', hashes = ''] = text.split('### SHA-256');
-  expect(guide).toMatch(/^### Which file.*\n\n- \*\*Windows\*\*.*Intel or AMD.*x64\.exe/);
-  expect(guide).toMatch(/Linux.*amd64\.deb.*x86_64\.AppImage/);
-  expect(guide).toMatch(/macOS.*arm64\.dmg.*x64\.dmg/);
-  expect(guide.includes('Snapdragon')).toBe(extensions.includes('exe'));
-  expect(guide.includes('Raspberry Pi')).toBe(extensions.some(ext => ext !== 'exe'));
+  expect(guide).toMatch(/^### Download\n\n\| Device/);
+  for (const name of ['x64.exe', 'amd64.deb', 'x86_64.AppImage', 'arm64.dmg', 'x64.dmg']) expect(guide).toContain(`/releases/download/v0.3.0/notebook-0.3.0-${name})`);
 
   // Exercise publish without contacting GitHub.
   writeFileSync(join(dir, 'gh'), '#!/bin/sh\nif [ "$2" = view ]; then exit 1; fi\nprintf "%s\\n" "$@"\n', { mode: 0o755 });
@@ -90,4 +89,25 @@ test.skipIf(process.platform === 'win32').each([
     expect(hashes.includes(name)).toBe(arm.includes(name));
     if (arm.includes(name)) expect(hashes).toContain(`${createHash('sha256').update(name).digest('hex')}  ${name}`);
   }
+});
+
+test.skipIf(process.platform === 'win32')('a release without the files of a system that failed says so and still names the others', () => {
+  const { files, changelog, notes } = seedInstallers(true);
+  rmSync(join(files, 'notebook-0.3.0-x64.exe'));
+  const make = () => {
+    execFileSync('bash', ['scripts/release.sh', 'notes', 'v0.3.0', files, notes, changelog]);
+    return readFileSync(notes, 'utf8');
+  };
+  expect(make()).toMatch(/\*\*Windows\*\* \| Most laptops.*Not in this version yet \|\n[^]*Intel or AMD \| \[.*amd64\.deb/);
+  rmSync(join(files, 'notebook-0.3.0-amd64.deb'));
+  rmSync(join(files, 'notebook-0.3.0-x86_64.AppImage'));
+  expect(make()).toMatch(/\*\*Other Linux\*\* \| Intel or AMD \| Not in this version yet/);
+
+  const readme = join(dir, 'README.md');
+  writeFileSync(readme, 'Before $& \n<!-- downloads -->\nold\n<!-- /downloads -->\nAfter\n');
+  execFileSync('bash', ['scripts/release.sh', 'readme', 'v0.3.0', readme], { input: 'notebook-0.3.0-x64.dmg\nnotebook-0.3.0-arm64.exe\n' });
+  const page = readFileSync(readme, 'utf8');
+  expect(page).toMatch(/^Before \$& \n<!-- downloads -->\n\| Device[^]*<!-- \/downloads -->\nAfter\n$/);
+  expect(page).not.toContain('old');
+  expect(page).toMatch(/\*\*Mac\*\* \| Intel \| \[.*\/v0\.3\.0\/notebook-0\.3\.0-x64\.dmg\)/);
 });
