@@ -5,7 +5,8 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { gzipSync, inflateSync } from 'node:zlib';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
+import { tools } from '../../src/agent/tools';
 import { createDesk } from '../../src/node/desk';
 import { buildDir } from '../../src/node/draftFiles';
 import { historyEntries } from '../../src/node/files';
@@ -61,7 +62,7 @@ afterAll(async () => {
   await fs.rm(dir, { recursive: true, force: true });
 });
 
-test('only the user links a folder, and only one that holds nothing of the app', async () => {
+test('write access cannot link a folder, and the user must choose one outside the app', async () => {
   expect(await agent.linkDraftFolder(id, paper)).toMatchObject({ ok: false, problem: { code: 'notAllowed' } });
   for (const bad of [deskRoot, dir, path.join(deskRoot, 'Drafts'), path.parse(dir).root]) {
     expect(await user.linkDraftFolder(id, bad), bad).toMatchObject({ ok: false });
@@ -220,6 +221,72 @@ test('a kept version never changes, opens again and can be compared', async () =
   expect(await user.keepDraftVersion(id, 'big')).toMatchObject({ ok: false, problem: { message: expect.stringContaining('at most 50 MB') as string } });
   await write('extra.sty', '% small again\n');
   expect((await user.getDraft(id))!.versions).toHaveLength(2);
+});
+
+test('draft tools check Full access on every call and the user can undo a property change', async () => {
+  vi.stubEnv('HOME', dir);
+  vi.stubEnv('USERPROFILE', dir);
+  const draft = value(await user.addDraft({ title: 'Field report' }));
+  const args = { id: draft.id };
+  const add = () => tools.add_draft.call({ title: 'Survey', folder: '~/Paper' });
+  const update = () => tools.update_draft.call({ ...args, status: 'review' });
+  const link = () => tools.link_draft_folder.call({ ...args, folder: paper });
+  const files = () => tools.set_draft_files.call({ ...args, main: 'main.tex', engine: 'xelatex' });
+  const keep = () => tools.keep_draft_version.call({ ...args, label: 'First' });
+  async function refused() {
+    for (const call of [add, update, link, files, keep]) {
+      expect(await call()).toMatchObject({ ok: false, problem: { code: 'notAllowed', message: expect.stringContaining('Full access') as string } });
+    }
+  }
+  try {
+    await refused();
+    value(await user.updateSettings({ agentAccess: 'full' }));
+    const created = value(await add()) as { id: string };
+    expect((await user.getDraft(created.id))?.folder).toBe(paper);
+    expect(await tools.update_draft.call(args)).toMatchObject({ ok: false, problem: { code: 'invalid' } });
+    expect(value(await update())).toMatchObject({ status: 'review' });
+    const change = (await user.listActivity()).find(a => a.noteId === draft.id)!;
+    value(await user.undoActivity(change.id));
+    expect((await user.getDraft(draft.id))?.draft.status).toBe('writing');
+    value(await link());
+    expect((await user.listAiLog()).map(entry => entry.done)).toEqual(expect.arrayContaining([
+      'Linked ~/Paper to the draft Survey', `Linked ${paper} to the draft Field report`,
+    ]));
+    value(await files());
+    expect(await user.getDraft(draft.id)).toMatchObject({ main: 'main.tex', engine: 'xelatex' });
+    const version = value(await keep()) as { name: string };
+    expect(await agent.removeDraftVersion(draft.id, version.name, true)).toMatchObject({ ok: false, problem: { code: 'notAllowed' } });
+    expect((await user.getDraft(draft.id))?.versions).toMatchObject([{ label: 'First' }]);
+  } finally {
+    vi.unstubAllEnvs();
+    value(await user.updateSettings({ agentAccess: 'write' }));
+  }
+  await refused();
+});
+
+test('a refused folder leaves the draft unlinked and reports both when adding it', async () => {
+  const outside = await fs.mkdtemp(path.join(tmpdir(), 'outside-home-'));
+  const hidden = path.join(dir, '.ssh');
+  await fs.mkdir(hidden);
+  await fs.symlink(hidden, path.join(dir, 'alias'), 'junction');
+  vi.stubEnv('HOME', dir);
+  vi.stubEnv('USERPROFILE', dir);
+  try {
+    value(await user.updateSettings({ agentAccess: 'full' }));
+    const result = value(await tools.add_draft.call({ title: 'Unlinked', folder: '~/.ssh' }));
+    expect(result).toMatchObject({ title: 'Unlinked', folderProblem: { code: 'invalid' } });
+    const { id } = result as { id: string };
+    for (const folder of ['Paper', '~/.ssh', '~/alias', outside, dir, path.join(deskRoot, 'Drafts')]) {
+      expect(await tools.link_draft_folder.call({ id, folder }), folder).toMatchObject({ ok: false, problem: { code: 'invalid' } });
+      expect((await user.getDraft(id))?.folder).toBeNull();
+    }
+    expect(await agent.linkDraftFolder(id, hidden)).toMatchObject({ ok: false });
+    expect((await user.listAiLog()).some(entry => entry.done.includes('Unlinked'))).toBe(false);
+  } finally {
+    vi.unstubAllEnvs();
+    value(await user.updateSettings({ agentAccess: 'write' }));
+    await fs.rm(outside, { recursive: true, force: true });
+  }
 });
 
 test('a kept version can be removed: into history, or for good only when asked again', async () => {

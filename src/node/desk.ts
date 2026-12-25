@@ -1418,6 +1418,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
   }
   const reads = new Set<keyof Desk>(['listDrafts', 'getDraft', 'readDraftFile', 'overview', 'search', 'readNote', 'listTasks', 'listWork', 'listMeetings', 'listThoughts', 'listPapers', 'getPaper', 'getPaperGraph', 'getWorkGraph', 'listAiRequests', 'getPaperNotes', 'getPaperText', 'getHighlightPicture', 'getZoteroStatus', 'getZoteroReading', 'listZoteroCollections', 'listZoteroPapers', 'listAiLog', 'listBrokenFiles', 'listActivity', 'getSyncState', 'listConflicts']);
   const writes = new Set<keyof Desk>(['editDraftFile', 'makeDraftPdf', 'addTask', 'setTaskDone', 'setTaskDue', 'setTaskLinks', 'makeTask', 'addWork', 'updateWork', 'setWorkLink', 'addMeeting', 'updateMeeting', 'addThought', 'updateThought', 'updatePaper', 'savePaperSummary', 'saveMyNotes', 'addPaperNote', 'addToExplore', 'removeToExplore', 'setSimilar', 'importPaperNotes', 'logDone', 'syncNow']);
+  const full = new Set<keyof Desk>(['removeNote', 'removeTask', 'addDraft', 'updateDraft', 'linkDraftFolder', 'setDraftFiles', 'keepDraftVersion']);
   return new Proxy(desk, {
     get(target, property: keyof Desk) {
       if (typeof target[property] !== 'function') return undefined;
@@ -1433,7 +1434,9 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
         if (who === 'agent') {
           const read = reads.has(property) || property === 'checkZotero';
           const write = writes.has(property);
-          if ((!read && !write) || settings.agentAccess === 'off' || (write && settings.agentAccess !== 'write')) {
+          if (full.has(property)) {
+            if (settings.agentAccess !== 'full') return fail('notAllowed', 'Turn on Full access for agents in Settings.');
+          } else if ((!read && !write) || settings.agentAccess === 'off' || (write && settings.agentAccess !== 'write' && settings.agentAccess !== 'full')) {
             if (reads.has(property) || property === 'getSettings') throw new AgentAccessError();
             return fail('notAllowed', 'Change agent access in Settings.');
           }

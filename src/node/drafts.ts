@@ -178,18 +178,21 @@ export function draftService(deps: DraftDeps) {
       };
     },
     async linkDraftFolder(id, chosen) {
-      if (who === 'agent') return userOnly();
+      if (who === 'agent' && !path.isAbsolute(chosen)) return fail('invalid', 'Give the full path to the draft folder.');
       return mutate(async (ctx, idx) => {
         if (!note(idx, id)) return gone();
-        const real = (file: string) => realpath(file).catch(() => path.resolve(file));
+        const real = (file: string) => realpath(file).catch(() => who === 'agent' ? null : path.resolve(file));
         const folder = await real(chosen);
-        if (!await isFolder(folder)) return fail('notFound', 'That folder is not there.');
+        if (!folder || !await isFolder(folder)) return fail('notFound', 'That folder is not there.');
         const home = await real(homedir());
+        if (!home || (who === 'agent' && (!inside(folder, home) || hiddenPath(path.relative(home, folder).split(path.sep).join('/'))))) {
+          return fail('invalid', 'Choose a visible folder inside your home folder.');
+        }
         if (folder === path.parse(folder).root || inside(home, folder)) return fail('invalid', 'Choose the folder of this one paper, not your whole home folder.');
         const storage = (await readSettings()).storage;
         for (const own of [ctx.root, stateDir(), ...(storage?.kind === 'folder' ? [storage.path] : [])]) {
           const other = await real(own);
-          if (inside(folder, other) || inside(other, folder)) return fail('invalid', 'Choose a folder outside your desk, its storage and the app’s own files.');
+          if (!other || inside(folder, other) || inside(other, folder)) return fail('invalid', 'Choose a folder outside your desk, its storage and the app’s own files.');
         }
         const links = await readLinks(ctx.deskId);
         const own = ownId(id);
@@ -203,7 +206,6 @@ export function draftService(deps: DraftDeps) {
       });
     },
     async setDraftFiles(id, { main, pdf, engine }) {
-      if (who === 'agent') return userOnly();
       return mutate(async ctx => {
         const links = await readLinks(ctx.deskId), link = links[ownId(id)];
         const folder = await folderOf(ctx, id);
@@ -390,7 +392,6 @@ export function draftService(deps: DraftDeps) {
       } catch (error) { return fail(error instanceof CannotBuild ? 'invalid' : 'storage', error instanceof Error ? error.message : 'Could not find the LaTeX.'); }
     },
     async keepDraftVersion(id, label) {
-      if (who === 'agent') return userOnly();
       const page = await desk.getDraft(id);
       if (!page) return gone();
       const found = await open(id);
