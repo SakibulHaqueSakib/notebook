@@ -66,7 +66,8 @@ export function TaskRow({
   const route = sourceRoute(task.source);
   const at = task.at;
   const place = at && sourceLabel(at, true);
-  const canOpen = at && (!onPhone || at.kind === 'paper' || (at.kind === 'pdf' && at.kept));
+  // The phone shows the draft's PDF and kept versions; another PDF of the folder or a marked-up copy it has not.
+  const canOpen = at && (!onPhone || at.kind === 'paper' || (at.kind === 'pdf' && !at.copy && !at.file));
   const overdue = !task.done && !!task.due && task.due < today();
 
   const tick = (box: HTMLInputElement, done: boolean) => {

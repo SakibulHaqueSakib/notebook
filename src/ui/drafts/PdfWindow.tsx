@@ -61,11 +61,11 @@ function Body({ draftId, kept, file }: { draftId: NoteId; kept: string | null; f
         </div>
       )}
       {hasPdf ? (
-        <Pdf id={draftId} kept={kept} file={file} version={version} draft={page.draft} standalone
-          onLatex={(place, word) => {
+        <Pdf id={draftId} kept={kept} file={file} version={version} draft={page.draft} standalone pageEdit={!page.found}
+          onLatex={page.found ? (place, word) => {
             showInMain({ screen: 'drafts', id: draftId, place, word });
             void shell.showMainWindow();
-          }} />
+          } : undefined} />
       ) : (
         <div className="screen-scroll">
           <Empty>{kept !== null ? 'This version has no PDF.' : 'No PDF yet.'}</Empty>

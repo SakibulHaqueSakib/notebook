@@ -2,11 +2,14 @@
 
 All notable changes to Notebook are listed here.
 
-## 0.6.0 — 2026-12-25
+## 1.0.0 — unreleased
 
 ### Added
 
 - **Full access for AI agents** in **Settings → AI agents** (not offered on first run): lets agents also remove notes and tasks, edit every note, update tasks, meetings and papers, and add drafts with their folders (inside your home folder, never hidden) and keep draft versions. Everything removed is kept in **Older versions** and can be undone in **AI log**. Stays on until you switch back; settings, storage, sync approvals, conflicts, restoring older versions and undo stay user-only.
+- **Drafts on your other devices:** the newest PDF of each draft now comes with the desk. **PDFs of drafts start to sync** to your storage and your phone's files; the LaTeX files stay on their computer. A PDF over 50 MB is not sent.
+- A device without the LaTeX folder says **PDF only on this device**, and the list of drafts tags it. There you can read the PDF and add edits from selected words, also by touch on the phone, or about a whole page with **Add edit on this page**.
+- An edit whose words have moved to another page opens there. If they are gone, Notebook says so.
 
 ### Fixed
 

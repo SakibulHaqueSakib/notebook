@@ -13,6 +13,8 @@ This page describes what Notebook sends over the network and what it stores on y
 
 Network access happens only when you use these features:
 
+**The PDF of a draft now goes to your storage with the desk; its LaTeX files do not.** (A version you save with **Keep a version** holds both, and syncs, as before.) This is also so for copies by hand and the three files of a phone.
+
 ### 1. Storage you connect
 
 - **Synced folder**: Notebook only reads and writes the local folder you picked. Whatever tool syncs that folder sends files under its own rules.
@@ -53,7 +55,7 @@ Once installed, PDF reading runs offline on this computer — Notebook never upl
 
 | Location | What is inside | Encrypted? |
 | --- | --- | --- |
-| **Your desk folder** (you choose it) | Plain Markdown notes (`Thoughts`, `Meetings`, `Work`, `Papers`, `Summaries`, `Drafts`, `AI log`, `Tasks.md`), `Drafts/versions/`, `Highlights/*.json` (including `legend.json`), `Highlights/pictures/*`, `desk.json`. | No (plain files) |
+| **Your desk folder** (you choose it) | Plain Markdown notes (`Thoughts`, `Meetings`, `Work`, `Papers`, `Summaries`, `Drafts`, `AI log`, `Tasks.md`), `Drafts/pdf/`, `Drafts/versions/`, `Highlights/*.json` (including `legend.json`), `Highlights/pictures/*`, `desk.json`. | No (plain files) |
 | **App state folder** (`settings.json`) | Paths to your desk, Zotero, Docling, and connected storage; device name; theme; sync mode; agent access level. | No |
 | **App state folder** (`links.json`) | Where you found a task’s linked file that was not on this computer. | No |
 | **App state folder** (`desks/<deskId>/`) | Local history (`history/`, `history.jsonl`, 90 days / up to 500 MB), sync base (`base.json`), vault import hashes (`import.json`), agent undo log (`activity.jsonl`), draft folder links and build output (`drafts/`), local Docling output (`fulltext/`), lock file. | No |
