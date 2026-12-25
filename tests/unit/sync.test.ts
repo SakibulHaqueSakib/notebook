@@ -3,15 +3,101 @@ import * as fs from 'node:fs/promises';
 import mutableFs from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
-import { hashBytes, pruneHistory, readBytes, readHistory } from '../../src/node/files';
+import { sharedPdfPath } from '../../src/core/draftPdf';
+import { dropGenerated, historyEntries, hashBytes, pruneHistory, readBytes, readHistory } from '../../src/node/files';
 import { FolderRemote, listFolder } from '../../src/node/remotes/folder';
 import type { Remote, RemoteFile } from '../../src/node/remotes/folder';
+import { indexWorkspace } from '../../src/node/workspace';
 import { createDesk } from '../../src/node/desk';
 import { saveSettings } from '../../src/node/settings';
 import { lines, parseNote } from '../../src/core/notes';
 import { tasksIn } from '../../src/core/tasks';
 import { downloadDesk, SyncService } from '../../src/node/sync';
 import { bytes, ctx, del, dir, marker, put, remoteRoot, service, setup, target, equalFolders } from './syncDesk';
+
+const pdf = (text: string) => sharedPdfPath('report', new Date('2031-01-01'), 'desk', hashBytes(bytes(text)));
+
+test('prepare PDFs before each scan, even on connection, and continue after a failed build', async () => {
+  let runs = 0;
+  const sync = service({ beforeRun: async () => {
+    if (++runs === 2) throw new Error('no build');
+    await put(ctx, pdf('built'), 'built');
+  } });
+  expect((await sync.connectStorage(target())).ok).toBe(true);
+  expect(await readBytes(remoteRoot, pdf('built'))).toBeTruthy();
+  await put(ctx, 'Tasks.md', 'next');
+  expect((await sync.syncNow()).ok).toBe(true);
+  expect(runs).toBe(2);
+  await equalFolders(ctx.root, remoteRoot);
+});
+
+test('shared PDFs disappear without history on either side, with no removal prompt', async () => {
+  const names = Array.from({ length: 30 }, (_, i) => pdf('build ' + i));
+  for (const [i, rel] of names.entries()) await put(ctx, rel, 'build ' + i);
+  const sync = await setup();
+  expect(await indexWorkspace(ctx)).toMatchObject({ notes: [], broken: [] });
+  for (const [i, rel] of names.entries()) {
+    if (i % 2) await dropGenerated(ctx, rel);
+    else await fs.unlink(path.join(remoteRoot, rel));
+  }
+  expect(await sync.syncNow()).toMatchObject({ ok: true, value: { status: 'idle' } });
+  await equalFolders(ctx.root, remoteRoot);
+  expect(await listFolder(ctx.root)).toEqual(['desk.json']);
+  expect(await historyEntries(ctx)).toEqual([]);
+  for (let i = 0; i < names.length; i++) {
+    const hash = hashBytes(bytes('build ' + i));
+    expect(await readHistory(ctx, hash)).toBeNull();
+    expect(await readBytes(remoteRoot, '.notebook-trash/' + hash)).toBeNull();
+  }
+  for (let i = 0; i < 30; i++) await put(ctx, 'note' + i + '.md', 'note ' + i);
+  await sync.syncNow();
+  for (let i = 0; i < 30; i++) await fs.unlink(path.join(remoteRoot, 'note' + i + '.md'));
+  expect(await sync.syncNow()).toMatchObject({ ok: true, value: { status: 'needsApproval' } });
+  expect((await sync.getSyncState()).removals?.paths).toHaveLength(30);
+});
+
+test('other files and wrong hashes keep the usual protection', async () => {
+  const personal = 'Drafts/pdf/x/notes.pdf', damaged = pdf('expected');
+  await put(ctx, personal, 'personal');
+  await put(ctx, damaged, 'other bytes');
+  const sync = await setup();
+  const remote = new FolderRemote(remoteRoot);
+  const userFile = (await remote.read(personal))!;
+  expect(await remote.discard(personal, userFile)).toBe(true);
+  expect(await readBytes(remoteRoot, '.notebook-trash/' + userFile.version)).toEqual(userFile);
+  for (const rel of [personal, damaged]) {
+    await expect(dropGenerated(ctx, rel)).rejects.toThrow();
+    if (rel === damaged) await fs.unlink(path.join(remoteRoot, rel));
+  }
+  expect((await sync.syncNow()).ok).toBe(true);
+  expect((await historyEntries(ctx)).map(entry => entry.path).sort()).toEqual([damaged, personal].sort());
+  expect(await readHistory(ctx, hashBytes(bytes('personal')))).toEqual(bytes('personal'));
+});
+
+test('the hash in the PDF name repairs either side, even when the damaged side changed last', async () => {
+  const rel = pdf('whole');
+  await put(ctx, rel, 'whole');
+  const sync = await setup();
+  for (const root of [ctx.root, remoteRoot]) {
+    await fs.writeFile(path.join(root, rel), 'bad');
+    expect((await sync.syncNow()).ok).toBe(true);
+    expect((await readBytes(root, rel))?.bytes.toString()).toBe('whole');
+    await equalFolders(ctx.root, remoteRoot);
+    expect(await sync.listConflicts()).toEqual([]);
+  }
+});
+
+test('a peer that uses ordinary removal converges with shared PDF cleanup', async () => {
+  const rel = pdf('older');
+  await put(ctx, rel, 'older');
+  const sync = await setup();
+  const folder = new FolderRemote(remoteRoot);
+  expect(await folder.remove(rel, (await folder.read(rel))!)).toBe(true);
+  for (let i = 0; i < 3; i++) expect((await sync.syncNow()).ok).toBe(true);
+  expect(await readBytes(ctx.root, rel)).toBeNull();
+  expect(await readBytes(remoteRoot, rel)).toBeNull();
+  expect(await readHistory(ctx, hashBytes(bytes('older')))).toBeNull();
+});
 
 test('first preview is read only; first connection keeps both versions; later conflict resolution syncs', async () => {
   await put(ctx, 'a.md', 'local');

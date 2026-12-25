@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { open, readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { atomicWrite, hashBytes, stateDir, validateRelative } from '../files';
-import { ignoredPath } from '../../core/syncPlan';
+import { ignoredPath, matchesPdf } from '../../core/syncPlan';
 import { besideName, checkFileFolder } from './folder';
 import type { Beside, Remote, RemoteFile } from './folder';
 
@@ -320,6 +320,19 @@ export class OneDriveRemote implements Remote {
         });
       }
       return (await this.read(rel))?.version === hashBytes(bytes);
+    } catch (error) { if (changed(error)) return false; throw error; }
+  }
+  async discard(rel: string, expected: RemoteFile): Promise<boolean> {
+    if (!matchesPdf(rel, expected.version)) return this.remove(rel, expected);
+    try {
+      const current = await this.read(rel);
+      if (!current || current.version !== expected.version || expected.revision && current.revision !== expected.revision) return false;
+      const item = await this.item(rel);
+      if (!item?.eTag || item.eTag !== current.revision) return false;
+      await this.request('/me/drive/items/' + encodeURIComponent(item.id), {
+        method: 'DELETE', headers: { 'If-Match': item.eTag },
+      });
+      return !await this.item(rel);
     } catch (error) { if (changed(error)) return false; throw error; }
   }
   async remove(rel: string, expected: RemoteFile): Promise<boolean> {

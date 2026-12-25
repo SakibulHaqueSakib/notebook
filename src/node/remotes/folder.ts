@@ -2,7 +2,7 @@ import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { atomicWrite, deskStateDir, fileHint, hashBytes, isMissing, readBytes, readVersion, rename, safePath, validateRelative, publishTemp, writeStagingFile } from '../files';
-import { ignoredPath } from '../../core/syncPlan';
+import { ignoredPath, matchesPdf } from '../../core/syncPlan';
 import type { Version } from '../../shared/types';
 
 export interface RemoteFile {
@@ -26,6 +26,7 @@ export interface Remote {
   /** Preserve any replaced bytes before publishing. Return false if the expected version changed. */
   replace(rel: string, bytes: Buffer, expected: RemoteFile | null, verifiedHint?: (hint: string) => void): Promise<boolean>;
   remove(rel: string, expected: RemoteFile): Promise<boolean>;
+  discard?(rel: string, expected: RemoteFile): Promise<boolean>;
   /** Known without reading the file, and the same until this object is done with. */
   version?(rel: string): Version | undefined;
   /** Was this version here once, and has another taken its place? */
@@ -202,7 +203,7 @@ async function copyInto(from: string, to: string): Promise<void> {
 }
 
 /** `wanted`: what was to take its place. Two computers may bring the same words from a phone at once: no conflict. */
-type Move = { rel: string; expected: Version; at: string; wanted?: Version };
+type Move = { rel: string; expected: Version; at: string; discard?: boolean; wanted?: Version };
 
 export class FolderRemote implements Remote {
   readonly id: string;
@@ -287,6 +288,10 @@ export class FolderRemote implements Remote {
     if (!prepared && !metaFile) return false;
     const meta = prepared ?? JSON.parse(metaFile!.bytes.toString('utf8')) as Move;
     validateRelative(meta.rel);
+    if (meta.discard && moved.version === meta.expected && matchesPdf(meta.rel, moved.version)) {
+      await this.clearPending(staging);
+      return true;
+    }
     const trashRel = '.notebook-trash/' + moved.version;
     const trash = await safePath(this.root, trashRel);
     // When the moved bytes are the expected version, the pending data itself
@@ -417,9 +422,9 @@ export class FolderRemote implements Remote {
     await this.finishTrash(claimed);
     await this.clearIfEmpty(claimed);
   }
-  private async stageOld(rel: string, expected: RemoteFile, staging: string, wanted?: Version): Promise<{ meta: Move; moved: RemoteFile } | null> {
+  private async stageOld(rel: string, expected: RemoteFile, staging: string, wanted?: Version, discard = false): Promise<{ meta: Move; moved: RemoteFile } | null> {
     const stagePath = await safePath(this.root, staging + '/data');
-    const meta: Move = { rel, expected: expected.version, at: new Date().toISOString(), wanted };
+    const meta: Move = { rel, expected: expected.version, at: new Date().toISOString(), wanted, discard };
     await writeStagingFile(path.join(path.dirname(stagePath), 'move.json'), Buffer.from(JSON.stringify(meta)));
     await this.afterStep?.('remote trash prepare');
     try { await rename(await safePath(this.root, rel), stagePath); }
@@ -470,11 +475,14 @@ export class FolderRemote implements Remote {
       return true;
     } finally { await fs.rm(temp, { force: true }); }
   }
-  async remove(rel: string, expected: RemoteFile): Promise<boolean> {
+  discard(rel: string, expected: RemoteFile): Promise<boolean> {
+    return this.remove(rel, expected, true);
+  }
+  async remove(rel: string, expected: RemoteFile, discard = false): Promise<boolean> {
     const current = await this.read(rel);
     if (current?.version !== expected.version) return false;
     const staging = '.notebook-trash/pending-' + expected.version + '-' + this.token();
-    const old = await this.stageOld(rel, expected, staging);
+    const old = await this.stageOld(rel, expected, staging, undefined, discard);
     return !!old && await this.finishTrash(staging, old.meta, false, old.moved) && !await this.read(rel);
   }
 }

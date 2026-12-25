@@ -2,11 +2,12 @@ import { expect, test, vi } from 'vitest';
 import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { unzipSync, zipSync } from 'fflate';
+import { sharedPdfPath } from '../../src/core/draftPdf';
 import { bringCopy, previewCopy, saveCopy, withCopy } from '../../src/node/copies';
 import { createDesk } from '../../src/node/desk';
 import { saveSettings } from '../../src/node/settings';
 import { ctx, del, dir, marker, put, remoteRoot, service, setup, target } from './syncDesk';
-import { deskStateDir, readBytes, type FileContext } from '../../src/node/files';
+import { hashBytes, deskStateDir, readBytes, type FileContext } from '../../src/node/files';
 import { listFolder } from '../../src/node/remotes/folder';
 
 test('manual mode waits, counts edits and only sends when asked', async () => {
@@ -25,6 +26,20 @@ test('manual mode waits, counts edits and only sends when asked', async () => {
   expect((await manual.syncNow()).ok).toBe(true);
   expect((await manual.getSyncState()).waiting).toBe(0);
   expect((await readBytes(remoteRoot, 'Tasks.md'))?.bytes.toString()).toBe('local words');
+});
+
+test('a shared PDF travels in a copy and repairs damaged bytes without a conflict', async () => {
+  const computer = on('computer');
+  const version = hashBytes(Buffer.from('whole'));
+  const rel = sharedPdfPath('report', new Date('2031-01-01'), 'desk', version);
+  await put(computer, rel, 'whole');
+  await saveCopy(computer, zip());
+  const phone = on('phone');
+  expect(await bringCopy(null, zip(), phone.root)).toMatchObject({ ok: true });
+  expect((await readBytes(phone.root, rel))?.version).toBe(version);
+  await put(phone, rel, 'damaged');
+  expect(await bring(phone)).toEqual([1, 0]);
+  expect(await contents(phone)).toEqual(await contents(computer));
 });
 
 const zip = () => join(dir, 'copy.zip');
