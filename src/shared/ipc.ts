@@ -51,7 +51,7 @@ export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
       syncMode: z.enum(['automatic', 'manual']).optional(),
       deviceName: id.optional(),
       theme: z.enum(['system', 'light', 'dark']).optional(),
-      agentAccess: z.enum(['off', 'read', 'write']).optional(),
+      agentAccess: z.enum(['off', 'read', 'write', 'full']).optional(),
       legend: z.record(color, str).optional(),
       zoteroFolder: id.nullable().optional(),
       linkedPdfFolder: id.nullable().optional(),

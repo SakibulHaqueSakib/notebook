@@ -627,7 +627,8 @@ export interface Activity {
 // ---------- Settings, sync ----------
 
 export type Theme = 'system' | 'light' | 'dark';
-export type AgentAccess = 'off' | 'read' | 'write';
+/** `full`: also remove notes and manage drafts. Only the user switches it on. */
+export type AgentAccess = 'off' | 'read' | 'write' | 'full';
 
 /** Where the desk syncs to. `path` is a local folder, or a folder inside OneDrive. */
 export type StorageTarget = { kind: 'folder'; path: string } | { kind: 'onedrive'; path: string } | { kind: 'googledrive'; path: string }
