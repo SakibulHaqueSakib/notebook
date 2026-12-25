@@ -67,6 +67,8 @@ test('a desk on the phone keeps everything, also when the app is killed', async 
           if (saved.ok) ({ version } = saved.value);
         }
       }, wait).catch(() => undefined);
+      // Some saves first, however slow the phone; then the kill, each time at another moment.
+      await expect.poll(() => [...said].filter((text) => text.startsWith(`Task ${wait}-`)).length, { timeout: 20_000 }).toBeGreaterThan(2);
       await page.waitForTimeout(wait);
       kill();
       await start();
