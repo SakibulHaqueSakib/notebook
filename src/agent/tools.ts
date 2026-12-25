@@ -117,7 +117,7 @@ export const tools = {
       .refine(args => (args.old_text !== undefined) === (args.new_text !== undefined), 'Give both old_text and new_text, or neither.')
       .refine(args => args.title !== undefined || args.old_text !== undefined, 'Give a new title, text to replace, or both.'),
     args => desk.editNote(args.id, { version: args.version, title: args.title, oldText: args.old_text, newText: args.new_text })),
-  remove_note: fullTool('Remove a note by id and version (from read_note or a list); Tasks.md cannot be removed. The removed note goes to Older versions and the user can undo it. Remove only what the user asked for.',
+  remove_note: fullTool('Remove a note by id and version (from read_note); Tasks.md cannot be removed. The removed note goes to Older versions and the user can undo it. Remove only what the user asked for.',
     z.strictObject({ id, version: str }), args => desk.removeNote(args.id, args.version)),
   list_tasks: tool('List tasks, with the files and notes each links to. Use the full ref from a result to change a task.',
     taskFilter.extend(pageFields), async ({ offset, limit, ...filter }) => ok(page(await desk.listTasks(filter), { offset, limit }))),

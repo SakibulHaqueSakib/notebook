@@ -15,7 +15,7 @@ import { deskGraph } from '../core/deskGraph';
 import { annotationLink } from '../core/highlights';
 import { deskIdForVersion, LOOSE_TASKS_ID } from '../shared/app';
 import type { Summary, SummaryKind, PaperNotesSource, Activity, AiLogEntry, BodyEdit, Desk, ImportedNote, LineRef, TaskLink, Meeting, Note, NotesImport, OldVersion, PaperCard, PaperPage, PaperRef, ProblemCode, PropertyEdit, ReferenceToExplore, Result, Task, Thought, WorkItem, WorkspaceSettings } from '../shared/types';
-import { atomicWrite, deskStateDir, historyEntries, isMissing, readBytes, readHistory, removeFile, replaceFile, safePath, withLock, safeName as name } from './files';
+import { atomicWrite, deskStateDir, hashBytes, historyEntries, isMissing, readBytes, readHistory, removeFile, replaceFile, safePath, withLock, safeName as name } from './files';
 import type { FileContext, HistoryEntry } from './files';
 import { mcpSetup } from '../agent/setup';
 import { addEditLine, editEntry } from '../core/drafts';
@@ -225,12 +225,31 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
   /** Undo and redo go one after the other, in the order asked: the lock does not keep it. */
   let turning: Promise<unknown> = Promise.resolve();
   const activityFile = (ctx: FileContext) => join(deskStateDir(ctx.deskId), 'activity.jsonl');
-  async function activity(ctx: FileContext, path: string, id: string | null, before: string | null, after: string | null, renamedFrom?: string, extra?: Partial<Pick<ActivityRecord, 'summary' | 'linked' | 'also'>>) {
-    if (who !== 'agent') return;
+  async function activity(ctx: FileContext, path: string, id: string | null, before: string | null, after: string | null, renamedFrom?: string, extra?: Partial<Pick<ActivityRecord, 'summary' | 'linked' | 'also'>>): Promise<string | null> {
+    if (who !== 'agent') return null;
     const record: ActivityRecord = { id: randomUUID(), at: new Date().toISOString(), summary: 'Changed ' + path, path, noteId: id, before, after, undone: false, canUndo: true, renamedFrom, ...extra };
     await mkdir(deskStateDir(ctx.deskId), { recursive: true });
     // The leading newline ends any line a crash cut off.
     await appendFile(activityFile(ctx), '\n' + JSON.stringify(record) + '\n');
+    return record.id;
+  }
+  async function planRemovalUndo(ctx: FileContext, idx: WorkspaceIndex, r: ActivityRecord): Promise<Result<{ path: string; bytes: Buffer }[]>> {
+    if (r.noteId && idx.notes.some(n => ownId(n.id) === ownId(r.noteId!) && n.path !== r.path)) return changed();
+    const toWrite: { path: string; bytes: Buffer }[] = [];
+    for (const f of removalFiles(r)) {
+      const matched = await matchInFolder(ctx.root, f.path).catch(() => undefined);
+      if (matched === undefined || (matched && matched !== f.path)) return changed();
+      const current = await readBytes(ctx.root, f.path).catch(() => undefined);
+      if (current === undefined) return changed();
+      if (current) {
+        if (current.version !== f.before) return changed();
+        continue;
+      }
+      const bytes = await readHistory(ctx, f.before).catch(() => null);
+      if (!bytes || hashBytes(bytes) !== f.before) return missing();
+      toWrite.push({ path: f.path, bytes });
+    }
+    return toWrite.length ? ok(toWrite) : changed();
   }
   async function records(ctx: FileContext): Promise<ActivityRecord[]> {
     try {
@@ -396,6 +415,23 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
     const path = (await highlightOwners(ctx).catch(() => null))?.get(ownId(n.id));
     const data = path ? await readBytes(ctx.root, path).catch(() => null) : null;
     return path && data && importedData(data.bytes, ownId(n.id)) ? { ...data, path } : null;
+  }
+  /** Like `ownedHighlights`, but throws storage errors instead of hiding them. */
+  async function strictHighlights(ctx: FileContext, n: ParsedNote) {
+    const preferred = highlightsPath(n.path);
+    const matched = await matchInFolder(ctx.root, preferred) ?? preferred;
+    const first = await readBytes(ctx.root, matched);
+    if (first && importedData(first.bytes, ownId(n.id))) return { ...first, path: matched };
+    let names: string[];
+    try { names = await readdir(await safePath(ctx.root, 'Highlights')); }
+    catch (error) { if (isMissing(error)) return null; throw error; }
+    for (const file of names.sort()) {
+      if (!file.endsWith('.json') || file.includes('(conflict ') || file === 'legend.json') continue;
+      const rel = 'Highlights/' + file;
+      const data = await readBytes(ctx.root, rel);
+      if (data && importedData(data.bytes, ownId(n.id))) return { ...data, path: rel };
+    }
+    return null;
   }
   async function imported(ctx: FileContext, n: ParsedNote): Promise<ImportedNote | null> {
     const data = await ownedHighlights(ctx, n);
@@ -618,7 +654,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
   }
   const drafts = draftService({
     who, context, index, mutate, write, add, update, matches, visible, notify,
-    linkedActivity: (ctx, n, root, file, before, after) => activity(ctx, file, n.id, before, after, undefined, { summary: `Changed ${file} in ${n.title}`, linked: { draft: n.id, root } }),
+    linkedActivity: async (ctx, n, root, file, before, after) => { await activity(ctx, file, n.id, before, after, undefined, { summary: `Changed ${file} in ${n.title}`, linked: { draft: n.id, root } }); },
   });
   const desk: Desk = {
     ...drafts.desk,
@@ -785,8 +821,9 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
         }
         let body: BodyEdit | undefined;
         if (hasOld) {
-          const windows = !n.body.includes(oldText) && n.body.includes('\r\n');
-          const [before, after] = [oldText, newText!].map(t => windows ? t.replace(/\r?\n/g, '\r\n') : t) as [string, string];
+          const crlf = n.body.includes('\r\n');
+          const before = crlf && !n.body.includes(oldText) ? oldText.replace(/\r?\n/g, '\r\n') : oldText;
+          const after = crlf ? newText!.replace(/\r?\n/g, '\r\n') : newText!;
           const at = before ? n.body.indexOf(before) : n.body ? -1 : 0;
           if (at < 0) return fail('changed', 'That text is not in the note.');
           if (before && n.body.indexOf(before, at + 1) >= 0) return fail('invalid', 'That text occurs more than once. Include more of the lines around it.');
@@ -801,40 +838,49 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
       return mutate(async (ctx, idx) => {
         const n = find(idx, id);
         if (!n) return missing();
+        if (who === 'agent' && n.twin) return fail('notAllowed', 'This note is in two files. The user chooses which one to keep, in Settings → Sync conflicts.');
         if (!matches(ctx, n, version)) return changed();
         // The other file of this note keeps what belongs to it.
-        if (n.twin) {
-          const result = await removeFile(ctx, n.path, n.version);
-          if (result.ok) await activity(ctx, n.path, n.id, n.version, null, undefined, { summary: 'Removed ' + n.title });
-          return result;
-        }
-        const also: { path: string; before: string }[] = [];
-        const rollback = async () => {
-          for (const prev of [...also].reverse()) {
-            const bytes = await readHistory(ctx, prev.before).catch(() => null);
-            if (bytes) await replaceFile(ctx, prev.path, bytes, null).catch(() => undefined);
-          }
-        };
+        if (n.twin) return removeFile(ctx, n.path, n.version);
+        const companions: { path: string; version: string }[] = [];
         if (n.kind === 'paper') {
           for (const of of summaryKinds) {
             const summary = paperSummary(idx, n, of);
-            if (summary) {
-              const r = await removeFile(ctx, summary.path, summary.version);
-              if (!r.ok) { await rollback(); return r; }
-              also.push({ path: summary.path, before: summary.version });
-            }
+            if (summary) companions.push({ path: summary.path, version: summary.version });
           }
-          const data = await ownedHighlights(ctx, n);
-          if (data) {
-            const r = await removeFile(ctx, data.path, data.version);
-            if (!r.ok) { await rollback(); return r; }
-            also.push({ path: data.path, before: data.version });
-          }
+          let hi: { path: string; version: string } | null;
+          try { hi = await strictHighlights(ctx, n); }
+          catch (error) { return fail('storage', reason(error)); }
+          if (hi) companions.push({ path: hi.path, version: hi.version });
         }
-        const result = await removeFile(ctx, n.path, n.version);
-        if (!result.ok) { await rollback(); return result; }
-        await activity(ctx, n.path, n.id, n.version, null, undefined, { summary: 'Removed ' + n.title, ...(also.length ? { also } : {}) });
-        return result;
+        const also = companions.map(({ path, version: before }) => ({ path, before }));
+        let recordId: string | null = null;
+        try {
+          recordId = await activity(ctx, n.path, n.id, n.version, null, undefined, { summary: 'Removed ' + n.title, ...(also.length ? { also } : {}) });
+        } catch (error) { return fail('storage', reason(error)); }
+        // Keep agent-removed files protected in history like the user's own removals.
+        const removeCtx: FileContext = { ...ctx, why: 'removed' };
+        const gone: { path: string; version: string }[] = [];
+        for (const target of [...companions, { path: n.path, version: n.version }]) {
+          const r = await removeFile(removeCtx, target.path, target.version);
+          if (!r.ok) {
+            let restoredAll = true;
+            for (const prev of [...gone].reverse()) {
+              const bytes = await readHistory(ctx, prev.version).catch(() => null);
+              const put = bytes && hashBytes(bytes) === prev.version
+                ? await replaceFile(ctx, prev.path, bytes, null).catch(() => fail('storage', ''))
+                : fail('notFound', '');
+              if (!put.ok) restoredAll = false;
+            }
+            if (recordId && restoredAll) {
+              const kept = (await records(ctx)).filter(e => e.id !== recordId);
+              await atomicWrite(activityFile(ctx), Buffer.from(kept.length ? kept.map(e => JSON.stringify(e)).join('\n') + '\n' : '')).catch(() => undefined);
+            }
+            return r;
+          }
+          gone.push(target);
+        }
+        return ok(null);
       }, deskIdForVersion(version) ?? undefined, true);
     },
     async listTasks(filter) {
@@ -1197,13 +1243,13 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
     async logDone(e) { return mutate(async ctx => { const r = await add(ctx,'AI log',e.done,{ when: new Date().toISOString(), done: e.done, check: e.check ?? '', project: e.project ?? '' }, e.check ? '- [ ] '+e.check+'\n' : ''); return r.ok ? ok(ai(r.value)) : r; }); },
     async listActivity() {
       const ctx = await context(); if (!ctx) return [];
-      return Promise.all((await records(ctx)).reverse().map(async r => {
+      const list = await records(ctx);
+      const idx = list.some(r => !r.undone && isRemoval(r)) ? await indexWorkspace(ctx) : null;
+      return Promise.all(list.reverse().map(async r => {
         let canUndo = false;
         if (!r.undone) {
           if (isRemoval(r)) {
-            const checks = await Promise.all(removalFiles(r).map(async f =>
-              !(await existsCaseInsensitive(ctx, f.path).catch(() => true)) && (await readHistory(ctx, f.before).catch(() => null)) !== null));
-            canUndo = checks.every(Boolean);
+            canUndo = (await planRemovalUndo(ctx, idx!, r)).ok;
           } else {
             const place = await placeOf(ctx, r);
             canUndo = !!place && !!r.after && (!r.before || await readHistory(ctx,r.before) !== null) && ((await readBytes(place.root,r.path).catch(() => null))?.version ?? null) === r.after && (!r.renamedFrom || !await existsCaseInsensitive(ctx,r.renamedFrom));
@@ -1214,18 +1260,13 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
     },
     async undoActivity(id) {
       if (who === 'agent') return fail('notAllowed','Only the user can undo changes.');
-      return mutate(async ctx => {
+      return mutate(async (ctx, idx) => {
         const entries = await records(ctx); const r = entries.find(e => e.id === id); if (!r || r.undone) return missing();
         if (isRemoval(r)) {
-          const toWrite: { path: string; bytes: Buffer }[] = [];
-          for (const f of removalFiles(r)) {
-            if (await existsCaseInsensitive(ctx, f.path)) return changed();
-            const bytes = await readHistory(ctx, f.before).catch(() => null);
-            if (!bytes) return missing();
-            toWrite.push({ path: f.path, bytes });
-          }
+          const plan = await planRemovalUndo(ctx, idx, r);
+          if (!plan.ok) return plan;
           const written: { path: string; version: string }[] = [];
-          for (const f of toWrite) {
+          for (const f of plan.value) {
             const saved = await replaceFile(ctx, f.path, f.bytes, null);
             if (!saved.ok) {
               for (const prev of written.reverse()) await removeFile(ctx, prev.path, prev.version).catch(() => undefined);

@@ -191,8 +191,8 @@ export function draftService(deps: DraftDeps) {
         if (folder === path.parse(folder).root || inside(home, folder)) return fail('invalid', 'Choose the folder of this one paper, not your whole home folder.');
         const storage = (await readSettings()).storage;
         for (const own of [ctx.root, stateDir(), ...(storage?.kind === 'folder' ? [storage.path] : [])]) {
-          const other = await real(own);
-          if (!other || inside(folder, other) || inside(other, folder)) return fail('invalid', 'Choose a folder outside your desk, its storage and the app’s own files.');
+          const other = await realpath(own).catch(() => path.resolve(own));
+          if (inside(folder, other) || inside(other, folder)) return fail('invalid', 'Choose a folder outside your desk, its storage and the app’s own files.');
         }
         const links = await readLinks(ctx.deskId);
         const own = ownId(id);

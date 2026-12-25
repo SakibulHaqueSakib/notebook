@@ -5,9 +5,25 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeZoteroDatabase } from '../fixtures/zotero';
 import { summaryInstructions, tools } from '../../src/agent/tools';
 import { createDesk } from '../../src/node/desk';
-import { deskStateDir, hashBytes } from '../../src/node/files';
+import { deskStateDir, hashBytes, historyEntries, pruneHistory } from '../../src/node/files';
 import { LOOSE_TASKS_ID } from '../../src/shared/app';
 import type { Result } from '../../src/shared/types';
+
+type FilesMod = typeof import('../../src/node/files');
+const fileHooks = vi.hoisted(() => ({
+  readBytes: null as ((actual: FilesMod['readBytes'], ...args: Parameters<FilesMod['readBytes']>) => ReturnType<FilesMod['readBytes']>) | null,
+  removeFile: null as ((actual: FilesMod['removeFile'], ...args: Parameters<FilesMod['removeFile']>) => ReturnType<FilesMod['removeFile']>) | null,
+  replaceFile: null as ((actual: FilesMod['replaceFile'], ...args: Parameters<FilesMod['replaceFile']>) => ReturnType<FilesMod['replaceFile']>) | null,
+}));
+vi.mock('../../src/node/files', async importOriginal => {
+  const actual = await importOriginal<FilesMod>();
+  return {
+    ...actual,
+    readBytes: (...args: Parameters<FilesMod['readBytes']>) => fileHooks.readBytes ? fileHooks.readBytes(actual.readBytes, ...args) : actual.readBytes(...args),
+    removeFile: (...args: Parameters<FilesMod['removeFile']>) => fileHooks.removeFile ? fileHooks.removeFile(actual.removeFile, ...args) : actual.removeFile(...args),
+    replaceFile: (...args: Parameters<FilesMod['replaceFile']>) => fileHooks.replaceFile ? fileHooks.replaceFile(actual.replaceFile, ...args) : actual.replaceFile(...args),
+  };
+});
 
 let temp: string;
 let root: string;
@@ -28,6 +44,9 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  fileHooks.readBytes = null;
+  fileHooks.removeFile = null;
+  fileHooks.replaceFile = null;
   vi.unstubAllEnvs();
   await rm(temp, { recursive: true, force: true });
 });
@@ -52,6 +71,10 @@ describe('full access gate, tools and descriptions', () => {
       expect(tools[name].description.endsWith('Needs Full access.'), name).toBe(true);
     }
     expect(tools.list_notes.description.endsWith('Needs Full access.')).toBe(false);
+    expect(tools.remove_note.description).toMatch(/from read_note\)/);
+    expect(tools.remove_note.description).not.toMatch(/or a list/i);
+    expect(tools.edit_note.description).toMatch(/from read_note\)/);
+    expect(tools.edit_note.description).not.toMatch(/or a list/i);
     expect(tools.remove_note.description).toMatch(/Older versions/);
     expect(tools.remove_note.description).toMatch(/undo/);
     expect(tools.remove_note.description).toMatch(/only what the user asked/i);
@@ -410,5 +433,211 @@ describe('edit_note across all note kinds', () => {
     expect(await tools.edit_note.call({ id: 's-edit', version: sumNote.version, title: 'Other summary' })).toMatchObject({ ok: false, problem: { code: 'invalid' } });
     must(await tools.edit_note.call({ id: 's-edit', version: sumNote.version, old_text: 'Summary body line.', new_text: 'Edited summary line.' }));
     expect((await user.getPaper({ id: 'p-edit' }))!.summaries?.notes).toMatchObject({ text: 'Edited summary line.\n', source: sourceHash });
+  });
+
+  it('gives multi-line new_text CRLF when replacing a single line in a CRLF body', async () => {
+    const { user } = await setupDesk();
+    const thought = must(await user.addThought({ title: 'Windows lines', body: 'A\r\nB\r\n' }));
+    must(await user.updateSettings({ agentAccess: 'full' }));
+    const edited = must(await tools.edit_note.call({
+      id: thought.id, version: thought.version, old_text: 'A', new_text: 'X\nY',
+    })) as { body: string };
+    expect(edited.body).toBe('X\r\nY\r\nB\r\n');
+    expect(await readFile(join(root, 'Thoughts', 'Windows lines.md'), 'utf8')).toContain('X\r\nY\r\nB\r\n');
+  });
+});
+
+describe('review fixes for removal and undo', () => {
+  it('refuses agent removal of either twin id while allowing user removal', async () => {
+    const { user, agent } = await setupDesk();
+    const raw = '---\nid: twin-1\ndate: 2030-01-01\n---\nSame note.\n';
+    await writeFile(join(root, 'Thoughts', 'One.md'), raw);
+    await writeFile(join(root, 'Thoughts', 'Two.md'), raw);
+    const thoughts = await user.listThoughts();
+    expect(thoughts).toHaveLength(2);
+    const [first, second] = thoughts as [typeof thoughts[0], typeof thoughts[0]];
+
+    must(await user.updateSettings({ agentAccess: 'full' }));
+    const msg = 'This note is in two files. The user chooses which one to keep, in Settings → Sync conflicts.';
+    expect(await agent.removeNote(first.id, first.version)).toMatchObject({ ok: false, problem: { code: 'notAllowed', message: msg } });
+    expect(await agent.removeNote(second.id, second.version)).toMatchObject({ ok: false, problem: { code: 'notAllowed', message: msg } });
+    expect(await user.listActivity()).toEqual([]);
+    expect(await user.listThoughts()).toHaveLength(2);
+
+    // User can still remove a twin.
+    must(await user.removeNote(second.id, second.version));
+    expect(await user.listThoughts()).toHaveLength(1);
+  });
+
+  it('stores agent-removed note and companions in history with reason removed so pruneHistory keeps them', async () => {
+    const { user } = await setupDesk();
+    const deskId = (await user.getSettings()).deskId!;
+    const paperRaw = '---\nid: p-hist\ntitle: Protected Paper\nstatus: reading\n---\n## My notes\nKeep.\n';
+    const hiRaw = JSON.stringify({ paperId: 'p-hist', importedAt: '2030-01-01T00:00:00Z', tags: [], annotations: [] });
+    const sumRaw = '---\nid: s-hist\npaper: p-hist\nof: notes\nat: 2030-01-02T00:00:00Z\nsource: ' + 'e'.repeat(64) + '\n---\nSummary.\n';
+    await writeFile(join(root, 'Papers', 'hist.md'), paperRaw);
+    await writeFile(join(root, 'Highlights', 'hist.json'), hiRaw);
+    await writeFile(join(root, 'Summaries', 'hist (notes).md'), sumRaw);
+
+    must(await user.updateSettings({ agentAccess: 'full' }));
+    const note = (await user.readNote('p-hist'))!;
+    must(await tools.remove_note.call({ id: 'p-hist', version: note.version }));
+
+    const ctx = { root, deskId };
+    const entries = await historyEntries(ctx);
+    for (const rel of ['Papers/hist.md', 'Highlights/hist.json', 'Summaries/hist (notes).md']) {
+      expect(entries.find(e => e.path === rel)?.why, rel).toBe('removed');
+    }
+
+    // Even if another file takes the name and pruneHistory runs with limit 0, removed versions stay.
+    await writeFile(join(root, 'Papers', 'hist.md'), '---\nid: other\ntitle: Other\nstatus: planned\n---\n');
+    await pruneHistory(ctx, 0);
+    for (const raw of [paperRaw, hiRaw, sumRaw]) {
+      const h = hashBytes(Buffer.from(raw));
+      expect(await readFile(join(deskStateDir(deskId), 'history', h), 'utf8')).toBe(raw);
+    }
+  });
+
+  it('stops on highlights storage error, writes record before deletion, rolls back or keeps record on failure', async () => {
+    const { user } = await setupDesk();
+    const deskId = (await user.getSettings()).deskId!;
+    const paperPath = join(root, 'Papers', 'fail.md');
+    const hiPath = join(root, 'Highlights', 'fail.json');
+    const sumPath = join(root, 'Summaries', 'fail (notes).md');
+    const paperRaw = '---\nid: p-fail\ntitle: Fail Paper\nstatus: reading\n---\n## My notes\n';
+    const hiRaw = JSON.stringify({ paperId: 'p-fail', importedAt: '2030-01-01T00:00:00Z', tags: [], annotations: [] });
+    const sumRaw = '---\nid: s-fail\npaper: p-fail\nof: notes\nat: 2030-01-02T00:00:00Z\nsource: ' + 'f'.repeat(64) + '\n---\nSum.\n';
+    await writeFile(paperPath, paperRaw);
+    await writeFile(hiPath, hiRaw);
+    await writeFile(sumPath, sumRaw);
+    must(await user.updateSettings({ agentAccess: 'full' }));
+
+    // 3a: storage error reading highlights aborts before any deletion or activity record.
+    const note = (await user.readNote('p-fail'))!;
+    fileHooks.readBytes = (actual, r, rel, ...rest) =>
+      rel.startsWith('Highlights/') ? Promise.reject(new Error('disk error')) : actual(r, rel, ...rest);
+    expect(await tools.remove_note.call({ id: 'p-fail', version: note.version })).toMatchObject({ ok: false, problem: { code: 'storage' } });
+    fileHooks.readBytes = null;
+    expect(await readFile(sumPath, 'utf8')).toBe(sumRaw);
+    expect(await readFile(paperPath, 'utf8')).toBe(paperRaw);
+    expect(await user.listActivity()).toEqual([]);
+
+    // 3b: activity append fails -> nothing is removed.
+    await mkdir(join(deskStateDir(deskId), 'activity.jsonl'), { recursive: true });
+    expect(await tools.remove_note.call({ id: 'p-fail', version: note.version })).toMatchObject({ ok: false, problem: { code: 'storage' } });
+    await rm(join(deskStateDir(deskId), 'activity.jsonl'), { recursive: true, force: true });
+    expect(await readFile(sumPath, 'utf8')).toBe(sumRaw);
+    expect(await readFile(hiPath, 'utf8')).toBe(hiRaw);
+    expect(await readFile(paperPath, 'utf8')).toBe(paperRaw);
+
+    // 3c (rollback succeeds): removing paper fails after companions were removed -> companions restored AND record removed.
+    fileHooks.removeFile = (actual, ctx, rel, expected) =>
+      rel === 'Papers/fail.md' ? Promise.resolve({ ok: false, problem: { code: 'storage', message: 'read only' } }) : actual(ctx, rel, expected);
+    expect(await tools.remove_note.call({ id: 'p-fail', version: note.version })).toMatchObject({ ok: false, problem: { code: 'storage' } });
+    fileHooks.removeFile = null;
+    expect(await readFile(sumPath, 'utf8')).toBe(sumRaw);
+    expect(await readFile(hiPath, 'utf8')).toBe(hiRaw);
+    expect(await readFile(paperPath, 'utf8')).toBe(paperRaw);
+    expect(await user.listActivity()).toEqual([]);
+
+    // 3c (rollback fails): record stays so the user can press Undo to finish restoring what went.
+    fileHooks.removeFile = (actual, ctx, rel, expected) =>
+      rel === 'Papers/fail.md' ? Promise.resolve({ ok: false, problem: { code: 'storage', message: 'read only' } }) : actual(ctx, rel, expected);
+    fileHooks.replaceFile = () => Promise.resolve({ ok: false, problem: { code: 'storage', message: 'rollback failed' } });
+    expect(await tools.remove_note.call({ id: 'p-fail', version: note.version })).toMatchObject({ ok: false, problem: { code: 'storage' } });
+    fileHooks.removeFile = null;
+    fileHooks.replaceFile = null;
+
+    await expect(readFile(sumPath)).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(readFile(hiPath)).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(await readFile(paperPath, 'utf8')).toBe(paperRaw);
+
+    const [act] = await user.listActivity();
+    expect(act).toMatchObject({ summary: 'Removed Fail Paper', canUndo: true, undone: false });
+    must(await user.undoActivity(act!.id));
+    expect(await readFile(sumPath, 'utf8')).toBe(sumRaw);
+    expect(await readFile(hiPath, 'utf8')).toBe(hiRaw);
+    expect(await readFile(paperPath, 'utf8')).toBe(paperRaw);
+  });
+
+  it('finishes a half-failed undo on retry and refuses undo when nothing is gone', async () => {
+    const { user } = await setupDesk();
+    const paperPath = join(root, 'Papers', 'retry.md');
+    const hiPath = join(root, 'Highlights', 'retry.json');
+    const paperRaw = '---\nid: p-retry\ntitle: Retry Paper\nstatus: reading\n---\n## My notes\n';
+    const hiRaw = JSON.stringify({ paperId: 'p-retry', importedAt: '2030-01-01T00:00:00Z', tags: [], annotations: [] });
+    await writeFile(paperPath, paperRaw);
+    await writeFile(hiPath, hiRaw);
+    must(await user.updateSettings({ agentAccess: 'full' }));
+
+    const note = (await user.readNote('p-retry'))!;
+    must(await tools.remove_note.call({ id: 'p-retry', version: note.version }));
+    const [act] = await user.listActivity();
+
+    // First undo writes paper, fails on highlights, and rollback of paper also fails.
+    fileHooks.replaceFile = (actual, ctx, rel, bytes, expected) =>
+      rel === 'Highlights/retry.json' ? Promise.resolve({ ok: false, problem: { code: 'storage', message: 'disk full' } }) : actual(ctx, rel, bytes, expected);
+    fileHooks.removeFile = () => Promise.resolve({ ok: false, problem: { code: 'storage', message: 'cannot rollback' } });
+    expect(await user.undoActivity(act!.id)).toMatchObject({ ok: false, problem: { code: 'storage' } });
+    fileHooks.replaceFile = null;
+    fileHooks.removeFile = null;
+
+    // Paper is already back at exact version `before`, highlights still gone -> Undo works on retry.
+    expect(await readFile(paperPath, 'utf8')).toBe(paperRaw);
+    await expect(readFile(hiPath)).rejects.toMatchObject({ code: 'ENOENT' });
+    expect((await user.listActivity())[0]!.canUndo).toBe(true);
+    must(await user.undoActivity(act!.id));
+    expect(await readFile(hiPath, 'utf8')).toBe(hiRaw);
+
+    // If every file is already back at version `before`, nothing is gone -> canUndo false & changed.
+    const w = must(await user.addWork({ title: 'All back', body: 'Words\n' }));
+    const wPath = join(root, 'Work', 'All back.md');
+    const wRaw = await readFile(wPath, 'utf8');
+    must(await tools.remove_note.call({ id: w.id, version: w.version }));
+    const [wAct] = await user.listActivity();
+    await writeFile(wPath, wRaw);
+    expect((await user.listActivity())[0]!.canUndo).toBe(false);
+    expect(await user.undoActivity(wAct!.id)).toMatchObject({ ok: false, problem: { code: 'changed' } });
+  });
+
+  it('refuses undo when a note with the same own id exists at another path', async () => {
+    const { user } = await setupDesk();
+    const w = must(await user.addWork({ title: 'Came back', body: 'Original.\n' }));
+    const origPath = join(root, 'Work', 'Came back.md');
+    const origRaw = await readFile(origPath, 'utf8');
+    must(await user.updateSettings({ agentAccess: 'full' }));
+    must(await tools.remove_note.call({ id: w.id, version: w.version }));
+    const [act] = await user.listActivity();
+
+    // Same note id comes back at a different path (e.g. via sync or Older versions).
+    await writeFile(join(root, 'Work', 'Came back elsewhere.md'), origRaw);
+    expect((await user.listActivity())[0]!.canUndo).toBe(false);
+    expect(await user.undoActivity(act!.id)).toMatchObject({ ok: false, problem: { code: 'changed' } });
+    await expect(readFile(origPath)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('refuses undo and marks canUndo false when history bytes are damaged', async () => {
+    const { user } = await setupDesk();
+    const deskId = (await user.getSettings()).deskId!;
+    const paperPath = join(root, 'Papers', 'dmg.md');
+    const hiPath = join(root, 'Highlights', 'dmg.json');
+    const paperRaw = '---\nid: p-dmg\ntitle: Damaged\nstatus: planned\n---\n## My notes\n';
+    const hiRaw = JSON.stringify({ paperId: 'p-dmg', importedAt: '2030-01-01T00:00:00Z', tags: [], annotations: [] });
+    await writeFile(paperPath, paperRaw);
+    await writeFile(hiPath, hiRaw);
+    must(await user.updateSettings({ agentAccess: 'full' }));
+
+    const note = (await user.readNote('p-dmg'))!;
+    must(await tools.remove_note.call({ id: 'p-dmg', version: note.version }));
+    const [act] = await user.listActivity();
+
+    // Corrupt the history blob for highlights without removing the file.
+    const hiHash = hashBytes(Buffer.from(hiRaw));
+    await writeFile(join(deskStateDir(deskId), 'history', hiHash), 'corrupted bytes');
+
+    expect((await user.listActivity())[0]!.canUndo).toBe(false);
+    expect(await user.undoActivity(act!.id)).toMatchObject({ ok: false, problem: { code: 'notFound' } });
+    await expect(readFile(paperPath)).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(readFile(hiPath)).rejects.toMatchObject({ code: 'ENOENT' });
   });
 });

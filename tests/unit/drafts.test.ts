@@ -6,8 +6,10 @@ import { promisify } from 'node:util';
 import { gzipSync, inflateSync } from 'node:zlib';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
+import { draftTools } from '../../src/agent/draftTools';
 import { tools } from '../../src/agent/tools';
 import { createDesk } from '../../src/node/desk';
+import { readSettings, saveSettings } from '../../src/node/settings';
 import { buildDir } from '../../src/node/draftFiles';
 import { historyEntries } from '../../src/node/files';
 import { allowedToolFolder, texRoot, findProgram, makePdf, parseLog, sandbox } from '../../src/node/latex';
@@ -286,6 +288,62 @@ test('a refused folder leaves the draft unlinked and reports both when adding it
     vi.unstubAllEnvs();
     value(await user.updateSettings({ agentAccess: 'write' }));
     await fs.rm(outside, { recursive: true, force: true });
+  }
+});
+
+test('linking a draft folder as an agent still works when the storage mount is disconnected', async () => {
+  vi.stubEnv('HOME', dir);
+  vi.stubEnv('USERPROFILE', dir);
+  const prevStorage = (await readSettings()).storage;
+  const draft = value(await user.addDraft({ title: 'Offline storage draft' }));
+  try {
+    value(await user.updateSettings({ agentAccess: 'full' }));
+    await saveSettings({ storage: { kind: 'folder', path: path.join(dir, 'disconnected-mount') } });
+    expect(await agent.linkDraftFolder(draft.id, paper)).toMatchObject({ ok: true });
+    expect((await user.getDraft(draft.id))?.folder).toBe(paper);
+    // Still refuses a folder that contains the disconnected storage path.
+    await saveSettings({ storage: { kind: 'folder', path: path.join(paper, 'nested-storage') } });
+    expect(await agent.linkDraftFolder(draft.id, paper)).toMatchObject({ ok: false, problem: { code: 'invalid' } });
+  } finally {
+    await saveSettings({ storage: prevStorage });
+    value(await user.updateSettings({ agentAccess: 'write' }));
+    vi.unstubAllEnvs();
+  }
+});
+
+test('draftTools.link returns ok with logProblem when saving the AI log fails', async () => {
+  vi.stubEnv('HOME', dir);
+  vi.stubEnv('USERPROFILE', dir);
+  const draft = value(await user.addDraft({ title: 'Log fail draft' }));
+  const logProblem = { code: 'storage' as const, message: 'AI log unavailable.' };
+  const failingLogDesk = new Proxy(agent, {
+    get(target, prop, receiver) {
+      if (prop === 'logDone') return async () => ({ ok: false as const, problem: logProblem });
+      return Reflect.get(target, prop, receiver) as unknown;
+    },
+  });
+  const dt = draftTools(
+    (description, schema, run) => ({
+      description, schema,
+      async call(input: unknown) {
+        const parsed = schema.safeParse(input);
+        return parsed.success ? run(parsed.data) : { ok: false as const, problem: { code: 'invalid' as const, message: 'Invalid' } };
+      },
+    }),
+    failingLogDesk,
+    items => ({ items, total: items.length, nextOffset: null }),
+    {},
+  );
+  try {
+    value(await user.updateSettings({ agentAccess: 'full' }));
+    expect(await dt.link_draft_folder.call({ id: draft.id, folder: paper })).toEqual({ ok: true, value: { logProblem } });
+    expect((await user.getDraft(draft.id))?.folder).toBe(paper);
+    const added = await dt.add_draft.call({ title: 'Added with log fail', folder: paper });
+    expect(added).toMatchObject({ ok: true, value: { title: 'Added with log fail', logProblem } });
+    if (added.ok) expect((await user.getDraft((added.value as { id: string }).id))?.folder).toBe(paper);
+  } finally {
+    value(await user.updateSettings({ agentAccess: 'write' }));
+    vi.unstubAllEnvs();
   }
 });
 

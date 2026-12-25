@@ -19,21 +19,23 @@ export function draftTools<F extends z.ZodRawShape>(tool: Tool, desk: Desk, page
   const id = z.string().min(1);
   const folder = id.describe('Full path or ~/… to a visible folder inside the user’s home folder.');
   const notFound = (): Result<never> => ({ ok: false, problem: { code: 'notFound', message: 'Draft not found.' } });
-  async function link(id: string, folder: string) {
+  async function link(id: string, folder: string, title?: string) {
     const linked = await desk.linkDraftFolder(id, folder.startsWith('~/') ? path.join(homedir(), folder.slice(2)) : folder);
     if (!linked.ok) return linked;
-    const page = await desk.getDraft(id);
-    if (!page) return notFound();
-    await desk.logDone({ done: `Linked ${folder} to the draft ${page.draft.title}` });
-    return linked;
+    const name = title ?? (await desk.getDraft(id).catch(() => null))?.draft.title;
+    const logged = name
+      ? await desk.logDone({ done: `Linked ${folder} to the draft ${name}` })
+      : notFound();
+    return logged.ok ? { ok: true as const, value: null } : { ok: true as const, value: { logProblem: logged.problem } };
   }
   return {
     add_draft: tool('Create a draft and optionally link its LaTeX folder. If linking fails, the draft is kept with the folder problem. Needs Full access.',
       z.strictObject({ title: id, folder: folder.optional() }), async ({ title, folder }) => {
         const draft = await desk.addDraft({ title });
         if (!draft.ok || !folder) return draft;
-        const linked = await link(draft.value.id, folder);
-        return linked.ok ? draft : { ok: true, value: { ...draft.value, folderProblem: linked.problem } };
+        const linked = await link(draft.value.id, folder, draft.value.title);
+        if (!linked.ok) return { ok: true, value: { ...draft.value, folderProblem: linked.problem } };
+        return linked.value ? { ok: true, value: { ...draft.value, ...linked.value } } : draft;
       }),
     update_draft: tool('Change one or more draft details. Give a work id or an empty string to unlink it. Needs Full access.',
       z.strictObject({
