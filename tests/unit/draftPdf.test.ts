@@ -6,7 +6,7 @@ import { expect, test, vi } from 'vitest';
 import { tools } from '../../src/agent/tools';
 import { sharedPdf, sharedPdfPath } from '../../src/core/draftPdf';
 import { hashBytes, historyEntries } from '../../src/node/files';
-import { findProgram } from '../../src/node/latex';
+import { findProgram, realpath } from '../../src/node/latex';
 import { listFolder } from '../../src/node/remotes/folder';
 import { dir, files, must, pair, store } from './computers';
 
@@ -22,7 +22,8 @@ async function makeFolder(name: string, pdf?: Buffer, at?: Date): Promise<string
     await fs.writeFile(file, pdf);
     if (at) await fs.utimes(file, at, at);
   }
-  return folder;
+  // By its real name, as the app keeps it: a Mac's temporary folder is behind a link, and Windows may give a short name.
+  return realpath(folder);
 }
 
 const pdfFiles = async (root: string, id: string) =>
