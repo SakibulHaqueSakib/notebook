@@ -1,5 +1,15 @@
 # Notebook
 
+**Get your research talking.**
+
+<p align="center">
+  <a href="https://github.com/SakibulHaqueSakib/notebook/releases/download/v0.5.1/notebook-film.mp4">
+    <img src="docs/film.webp" width="900" alt="Notebook in action: highlights from Zotero sorted by your own meanings, an AI summary of a full paper, a graph of everything behind one chapter, and a word in the PDF that opens its line of LaTeX">
+  </a>
+</p>
+
+<p align="center"><a href="https://github.com/SakibulHaqueSakib/notebook/releases/download/v0.5.1/notebook-film.mp4">Watch the full film, with sound (1:45)</a></p>
+
 Tasks, work, meetings, thoughts, papers and drafts for researchers, on one calm screen. Your notes are plain
 Markdown files in a folder of your own; everything works offline.
 
@@ -12,7 +22,7 @@ Markdown files in a folder of your own; everything works offline.
 - **Sync** through a folder you already have (OneDrive, Dropbox, Nextcloud, a network drive), or by hand with one ZIP file. When two computers change the same note, both versions are kept.
 - **AI agents** (Claude, Codex, Gemini and others) can read or help with your desk, only if you allow it. It is off at first.
 
-**Status:** an early version (0.x), as it is. Keep a backup: **Settings → Save a copy**.
+**Status:** 0.5.1 is the first full release. The software comes as it is, so keep a backup: **Settings → Save a copy**.
 
 [Getting started](docs/guide/start.md) · [Daily use](docs/guide/daily-use.md) · [Sync and safety](docs/guide/sync-and-safety.md) · [Privacy](docs/guide/privacy.md) · [AI agents](docs/agents.md) · [What changed](CHANGELOG.md)
 

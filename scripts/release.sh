@@ -186,7 +186,8 @@ cmd_publish() {
   local version=${tag#v}
   local prerelease=false
   case "$version" in
-    0.*) prerelease=true ;;
+    # Such as 0.6.0-beta.1.
+    *-*) prerelease=true ;;
   esac
 
   local -a files=()
