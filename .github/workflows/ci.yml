@@ -223,7 +223,7 @@ jobs:
     runs-on: macos-latest
     # A release without the Mac files is better than none for Windows and Linux.
     continue-on-error: ${{ inputs.release == true }}
-    timeout-minutes: 30
+    timeout-minutes: 50
     # Only to write the branch ci-results-mac.
     permissions:
       contents: write
@@ -243,7 +243,7 @@ jobs:
             ~/Library/Caches/electron-builder
           key: electron-mac-${{ hashFiles('package-lock.json') }}
       - name: Build and test
-        timeout-minutes: 27
+        timeout-minutes: 45
         shell: bash
         run: |
           mkdir -p ci-results

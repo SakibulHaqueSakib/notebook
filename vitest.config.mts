@@ -24,7 +24,7 @@ const env = { NOTEBOOK_STATE: mkdtempSync(join(tmpdir(), 'notebook-tests-')) };
 export default defineConfig({
   test: {
     projects: [
-      { test: { name: 'computer', env, testTimeout, include: ['src/**/*.test.{ts,tsx}', 'tests/unit/**/*.test.{ts,tsx}', 'tests/android/**/*.test.ts'] } },
+      { test: { name: 'computer', env, testTimeout, setupFiles: ['tests/unit/patience.ts'], include: ['src/**/*.test.{ts,tsx}', 'tests/unit/**/*.test.{ts,tsx}', 'tests/android/**/*.test.ts'] } },
       // A phone's paths begin with `/`: Windows has none to try them on.
       ...(process.platform === 'win32' ? [] : [{
         plugins: [phone],
@@ -35,7 +35,7 @@ export default defineConfig({
           // Its hashes are made in JavaScript.
           testTimeout: testTimeout * 3,
           include: ['src/node/desk.test.ts', 'tests/unit/{files,sync,sync-crash,copies,phone-onedrive,box,box-orders,box-random-1,phone-files}.test.ts'],
-          setupFiles: ['tests/android/underService.ts'],
+          setupFiles: ['tests/android/underService.ts', 'tests/unit/patience.ts'],
         },
       }]),
     ],
