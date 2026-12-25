@@ -678,6 +678,7 @@ export class SyncService {
   private settled: Record<string, Version> | null = null;
   /** A run, and on a computer the files for the phone after it (box.ts). */
   private async run(remote: Remote, force = true, scheduled = false): Promise<Result<SyncState>> {
+    if (this.state.status !== 'syncing') this.lookingAtStorage();
     try { await this.options.beforeRun?.(); } catch { /* A draft may be unavailable. Sync the rest. */ }
     let result = await this.once(remote, force, scheduled);
     while (result.ok && this.state.status === 'idle' && await remote.finish?.()) result = await this.once(remote, false);
@@ -701,7 +702,7 @@ export class SyncService {
   private async once(remote: Remote, force: boolean, scheduled = false): Promise<Result<SyncState>> {
     this.settled = null;
     const ctx = this.context();
-    this.lookingAtStorage();
+    if (this.state.status !== 'syncing') this.lookingAtStorage();
     const marker = await readRemote(remote, 'desk.json');
     if (!marker) throw new Error('The storage folder is missing or empty');
     if (deskId(marker) !== ctx.deskId) throw new OtherDesk();
@@ -779,7 +780,11 @@ export class SyncService {
       } while (index < work.length && batch.length < AT_ONCE);
       if (batch.length) {
         // Recheck large files without holding the desk's write lock while reading.
-        const readLocal = () => Promise.all(batch.map(p => readBytes(ctx.root, p.rel)));
+        const readLocal = () => Promise.all(batch.map(async p => {
+          if (!isLarge(p.rel) || action(p) !== 'removeLocal') return readBytes(ctx.root, p.rel);
+          const version = await readVersion(ctx.root, p.rel);
+          return version ? { bytes: NOTHING, version } : null;
+        }));
         const localFiles = isLarge(batch[0]!.rel) ? await readLocal() : await withLock(ctx.deskId, readLocal);
         const moving = batch.flatMap((p, i) => {
           const next = action(p), coming = next === 'download';
@@ -800,6 +805,11 @@ export class SyncService {
           const same = version(local) === version(p.local) && version(other) === version(p.remote);
           const keep = removes(p) && isPaper(p.rel);
           if (!same) {
+            // Large local removals were checked by version only. Never upload that placeholder.
+            if (isLarge(p.rel) && action(p) === 'removeLocal') {
+              if (generated(p) && !local && !other) return null;
+              return undefined;
+            }
             if (keep) await stays(p);
             // Changed here since the scan: the newer words are sent. Anything else is judged anew by the next run.
             if (version(other) !== version(p.remote) || action(now) !== 'upload') return undefined;
@@ -911,7 +921,7 @@ export class SyncService {
       case 'removeLocal':
         await withLock(ctx.deskId, async () => {
           // A note may have begun to use it since the scan.
-          if (generated(p)) return dropGenerated(ctx, p.rel, p.local!.version);
+          if (generated(p)) return written(await dropGenerated(ctx, p.rel, p.local!.version));
           if (isMedia(p.rel) && await usedHere(ctx.root, p.rel, this.uses)) throw new Moved();
           written(await removeFile({ ...ctx, why: 'removed' }, p.rel, p.local!.version));
         });

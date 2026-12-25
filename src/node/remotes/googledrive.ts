@@ -286,17 +286,23 @@ export class GoogleDriveRemote implements Remote {
     this.aliases.delete(rel);
     return (await this.read(rel))?.version === hashBytes(bytes);
   }
-  discard(rel: string, expected: RemoteFile): Promise<boolean> {
+  async discard(rel: string, expected: RemoteFile): Promise<boolean> {
     if (!matchesPdf(rel, expected.version)) return this.remove(rel, expected);
-    return this.remove(rel, expected, true);
+    const items = await this.children(rel);
+    const item = items[0];
+    if (items.length !== 1 || !item) return false;
+    if (expected.revision) {
+      if (!item.headRevisionId || item.id + ':' + item.headRevisionId !== expected.revision) return false;
+    } else if ((await this.data(item)).version !== expected.version) return false;
+    await this.api.trash(item.id);
+    return !(await this.children(rel)).length;
   }
-  async remove(rel: string, expected: RemoteFile, discard = false): Promise<boolean> {
+  async remove(rel: string, expected: RemoteFile): Promise<boolean> {
     const items = await this.children(rel);
     if (items.length !== 1) return false;
     const current = await this.data(items[0]!);
     if (current.version !== expected.version || expected.revision && current.revision !== expected.revision) return false;
-    if (discard) await this.api.trash(items[0]!.id);
-    else if (!await this.archive(items[0]!, current)) return false;
+    if (!await this.archive(items[0]!, current)) return false;
     return !await this.read(rel);
   }
 }

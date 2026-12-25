@@ -7,6 +7,7 @@ import { phone as nativePhone } from '../../src/android/native';
 import * as androidFiles from '../../src/android/fs';
 import * as sha from '../../src/android/sha256';
 import * as notes from '../../src/core/notes';
+import { sharedPdfPath } from '../../src/core/draftPdf';
 import * as files from '../../src/node/files';
 import { phoneSync } from '../../src/android/phoneSync';
 import { BOX_NAMES, type BoxPart } from '../../src/node/box';
@@ -375,3 +376,72 @@ phoneTest('opening Settings twice keeps pictures in Java and rechecks only repla
     expect(hashes()).toEqual([path]);
   } finally { vi.restoreAllMocks(); }
 }, 60_000);
+
+phoneTest('Settings and Today count 140 pictures and three shared PDFs without reading their bytes', async () => {
+  const { desk, ctx } = await setup();
+  must(await desk.connectStorage(store()));
+  const pictures = join(ctx.root, 'Highlights/pictures');
+  await fs.mkdir(pictures, { recursive: true });
+  for (let i = 0; i < 140; i++) await fs.writeFile(join(pictures, i + '.png'), 'invented picture');
+  await fs.mkdir(join(ctx.root, 'Drafts/pdf'), { recursive: true });
+  const pdf = Buffer.alloc(5 * 1024 * 1024, 42);
+  const hash = files.hashBytes(pdf);
+  for (let i = 0; i < 3; i++) {
+    const draft = 'example' + i;
+    await fs.mkdir(join(ctx.root, 'Drafts/pdf', draft));
+    await fs.writeFile(join(ctx.root, sharedPdfPath(draft, new Date('2031-02-01'), 'test', hash)), pdf);
+  }
+  androidFiles.forget(ctx.root);
+  const read = vi.spyOn(nativePhone(), 'read');
+  const digest = vi.spyOn(nativePhone(), 'hash');
+  const large = ([p]: [string, ...unknown[]]) => p.startsWith(pictures + '/') || p.startsWith(join(ctx.root, 'Drafts/pdf/'));
+  try {
+    for (let i = 0; i < 2; i++) {
+      const [sync] = await Promise.all([
+        desk.getSyncState(), desk.getSettings(), desk.phoneStatus(), desk.getZoteroStatus(), desk.getAgentSetup(),
+        desk.overview(), desk.listBrokenFiles(), desk.listWork(), desk.listTasks({ includeDone: true }), desk.listPapers({}),
+        desk.overview(), desk.listTasks({}), desk.listPapers({}), desk.getSyncState(), desk.getSyncState(),
+      ]);
+      expect(sync.waiting).toBe(143);
+    }
+    expect(read.mock.calls.filter(large)).toEqual([]);
+    expect(digest.mock.calls.filter(large)).toHaveLength(143);
+  } finally { vi.restoreAllMocks(); }
+});
+
+phoneTest('generated PDF removal checks the original and the staged file without reading either into the page', async () => {
+  const { desk, ctx } = await setup();
+  const pdf = Buffer.from('invented PDF');
+  const rel = sharedPdfPath('report', new Date('2031-02-01'), 'test', files.hashBytes(pdf));
+  await fs.mkdir(join(ctx.root, 'Drafts/pdf/report'), { recursive: true });
+  await fs.writeFile(join(ctx.root, rel), pdf);
+  must(await desk.connectStorage(store()));
+  await fs.unlink(join(store().path, rel));
+  const read = vi.spyOn(nativePhone(), 'read');
+  const hash = vi.spyOn(nativePhone(), 'hash');
+  const folder = join(ctx.root, 'Drafts/pdf/report') + '/';
+  try {
+    must(await desk.syncNow());
+    expect(read.mock.calls.filter(([p]) => p.startsWith(folder))).toEqual([]);
+    expect(hash.mock.calls.some(([p]) => p.startsWith(folder + '.notebook-tmp-remove-'))).toBe(true);
+    expect(await fs.readdir(join(ctx.root, 'Drafts/pdf/report'))).toEqual([]);
+  } finally { vi.restoreAllMocks(); }
+});
+
+phoneTest('an edit made just before the shared PDF moves is restored and kept in history', async () => {
+  const { ctx } = await setup();
+  const pdf = Buffer.from('invented PDF');
+  const rel = sharedPdfPath('report', new Date('2031-02-01'), 'test', files.hashBytes(pdf));
+  const file = join(ctx.root, rel);
+  await fs.mkdir(join(ctx.root, 'Drafts/pdf/report'), { recursive: true });
+  await fs.writeFile(file, pdf);
+  const spy = vi.spyOn(nativePhone(), 'rename').mockImplementation((from, to) => {
+    if (from === file) bridge.write(file, 'outside edit', 'w');
+    return bridge.rename(from, to);
+  });
+  try {
+    expect(await files.dropGenerated(ctx, rel)).toMatchObject({ ok: false, problem: { code: 'changed' } });
+    expect(await fs.readFile(file, 'utf8')).toBe('outside edit');
+    expect(await files.readHistory(ctx, files.hashBytes(Buffer.from('outside edit')))).toEqual(Buffer.from('outside edit'));
+  } finally { spy.mockRestore(); }
+});

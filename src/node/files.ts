@@ -436,13 +436,12 @@ export async function replaceFile(ctx: FileContext, rel: string, bytes: Buffer, 
   }
 }
 /** Remove a shared PDF of a draft: nothing for Older versions. Refuses any other file. */
-export async function dropGenerated(ctx: FileContext, rel: string, expected?: Version): Promise<void> {
+export async function dropGenerated(ctx: FileContext, rel: string, expected?: Version): Promise<Result> {
   if (!sharedPdf(rel)) throw new Error('Not a shared PDF.');
   const version = expected ?? await readVersion(ctx.root, rel);
-  if (!version) return;
+  if (!version) return { ok: true, value: null };
   if (!matchesPdf(rel, version)) throw new Error('Shared PDF changed.');
-  const result = await removeChecked(ctx, rel, version, true);
-  if (!result.ok) throw new Error(result.problem.message);
+  return removeChecked(ctx, rel, version, true);
 }
 
 export function removeFile(ctx: FileContext, rel: string, expected: Version): Promise<Result> {
@@ -451,22 +450,33 @@ export function removeFile(ctx: FileContext, rel: string, expected: Version): Pr
 
 async function removeChecked(ctx: FileContext, rel: string, expected: Version, generated: boolean): Promise<Result> {
   try {
-    const old = await readBytes(ctx.root, rel);
-    if (!old || old.version !== expected) return changed();
-    if (!generated) await preserve(ctx, rel, old, ctx.why ?? 'removed');
+    const old = generated ? null : await readBytes(ctx.root, rel);
+    if (generated) {
+      const current = await readVersion(ctx.root, rel);
+      if (!current) return { ok: true, value: null };
+      if (current !== expected) return changed();
+    } else {
+      if (!old || old.version !== expected) return changed();
+      await preserve(ctx, rel, old, ctx.why ?? 'removed');
+    }
     const file = await safePath(ctx.root, rel);
     const staged = path.join(path.dirname(file), '.notebook-tmp-remove-' + expected + '-' + randomUUID());
-    await rename(file, staged);
-    const moved = await readBytes(path.dirname(staged), path.basename(staged));
-    if (!moved) throw new Error('Removed file is missing');
-    if (moved.version !== expected) {
+    try { await rename(file, staged); }
+    catch (error) {
+      if (generated && isMissing(error)) return { ok: true, value: null };
+      throw error;
+    }
+    // Only an outside edit needs its bytes back for history and recovery.
+    if (await readVersion(path.dirname(staged), path.basename(staged)) !== expected) {
+      const moved = await readBytes(path.dirname(staged), path.basename(staged));
+      if (!moved) throw new Error('Removed file is missing');
       await preserve(ctx, rel, moved, ctx.why ?? 'changed');
       if (!await readBytes(ctx.root, rel)) await atomicWrite(file, moved.bytes, async () => !await readBytes(ctx.root, rel), true);
       await fs.rm(staged);
       return changed();
     }
     await fs.rm(staged);
-    if (!generated && !ctx.unlisted) ctx.wrote?.(rel, old.bytes, null);
+    if (old && !ctx.unlisted) ctx.wrote?.(rel, old.bytes, null);
     return { ok: true, value: null };
   } catch (error) { return error instanceof FileChanged ? changed() : failed(error); }
 }

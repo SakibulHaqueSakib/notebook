@@ -61,6 +61,7 @@ test('OneDrive: a folder beside the desk, each file one item', async () => {
   add('Study', true); add('Study/Desk', true);
   const byPath = (at: string) => [...items.values()].find(item => item.at === decodeURIComponent(at));
   let parts: Buffer[] = [];
+  let downloads = 0;
   const base = await serve((req, url, body, send, res) => {
     const found = /^\/me\/drive\/(?:items\/([^/]+)|root:\/([^:]+):?)(?:\/(content|children|createUploadSession))?$/.exec(url.pathname);
     const put = (item: Item, bytes: Buffer) => { item.bytes = bytes; item.eTag = 'e' + ++next; send({ ...item, bytes: undefined }); };
@@ -82,7 +83,7 @@ test('OneDrive: a folder beside the desk, each file one item', async () => {
       return send({});
     }
     if (what === 'createUploadSession') return send({ uploadUrl: base + '/session/' + item.id });
-    if (what === 'content') return res.end(item.bytes);
+    if (what === 'content') { downloads++; return res.end(item.bytes); }
     if (what === 'children' && req.method === 'POST') return send(add(item.at + '/' + (JSON.parse(body.toString()) as { name: string }).name, true));
     if (what === 'children') return send({ value: [...items.values()].filter(one => one.at === item.at + '/' + one.name) });
     send(item);
@@ -96,8 +97,15 @@ test('OneDrive: a folder beside the desk, each file one item', async () => {
   const item = add('Study/Desk/' + pdf, false);
   item.bytes = content;
   const expected = (await remote.read(pdf))!;
+  // With no revision we still check the content. A verified revision needs metadata only.
+  item.bytes = Buffer.from('edited');
+  const before = downloads;
+  expect(await remote.discard(pdf, { bytes: content, version: expected.version })).toBe(false);
+  expect(downloads).toBe(before + 1);
+  item.bytes = content;
   expect(await remote.discard(pdf, { ...expected, revision: 'old' })).toBe(false);
   expect(await remote.discard(pdf, expected)).toBe(true);
+  expect(downloads).toBe(before + 1);
   expect([...items.values()].map(item => item.at)).toEqual(['Study', 'Study/Desk']);
 });
 
@@ -105,6 +113,7 @@ test('Google Drive: found by its mark, each file one id', async () => {
   type Row = { id: string; name: string; parents?: string[]; mimeType: string; appProperties?: Record<string, string>; trashed?: boolean; headRevisionId?: string; bytes: Buffer };
   let next = 0;
   const rows = new Map<string, Row>([['desk', { id: 'desk', name: 'Notebook', mimeType: 'application/vnd.google-apps.folder', bytes: Buffer.alloc(0) }]]);
+  let downloads = 0;
   const base = await serve((req, url, body, send, res) => {
     const id = url.pathname.split('/').at(-1)!, row = rows.get(id);
     const put = (one: Row, bytes: Buffer) => { one.bytes = bytes; one.headRevisionId = 'r' + ++next; send({ ...one, bytes: undefined }); };
@@ -130,7 +139,7 @@ test('Google Drive: found by its mark, each file one id', async () => {
     }
     if (!row) return send({}, 404);
     if (req.method === 'PATCH') Object.assign(row, JSON.parse(body.toString()));
-    if (url.searchParams.get('alt') === 'media') return res.end(row.bytes);
+    if (url.searchParams.get('alt') === 'media') { downloads++; return res.end(row.bytes); }
     send({ ...row, bytes: undefined });
   });
   const beside = new GoogleDriveRemote('desk', new GoogleDriveApi(async () => 'fake', base)).beside();
@@ -139,8 +148,15 @@ test('Google Drive: found by its mark, each file one id', async () => {
   const item: Row = { id: 'pdf', name: pdf, parents: ['desk'], mimeType: 'application/pdf', headRevisionId: 'r1', bytes: content };
   rows.set(item.id, item);
   const expected = (await remote.read(pdf))!;
+  // With no revision we still check the content. A verified revision needs metadata only.
+  item.bytes = Buffer.from('edited');
+  const before = downloads;
+  expect(await remote.discard(pdf, { bytes: content, version: expected.version })).toBe(false);
+  expect(downloads).toBe(before + 1);
+  item.bytes = content;
   expect(await remote.discard(pdf, { ...expected, revision: 'old' })).toBe(false);
   expect(await remote.discard(pdf, expected)).toBe(true);
+  expect(downloads).toBe(before + 1);
   expect(item).toMatchObject({ name: pdf, trashed: true });
   expect([...rows.values()].find(row => row.appProperties)).toMatchObject({ name: 'Notebook phone', appProperties: { notebook: 'phone', desk: 'desk' }, trashed: true });
 });

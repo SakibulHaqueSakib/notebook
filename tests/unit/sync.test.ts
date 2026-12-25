@@ -17,6 +17,52 @@ import { bytes, ctx, del, dir, marker, put, remoteRoot, service, setup, target, 
 
 const pdf = (text: string) => sharedPdfPath('report', new Date('2031-01-01'), 'desk', hashBytes(bytes(text)));
 
+test('automatic sync shows progress before checking the drafts', async () => {
+  await setup();
+  let during;
+  const sync = service({ target: target(), beforeRun: async () => { during = await sync.getSyncState(); } });
+  expect((await sync.syncNow()).ok).toBe(true);
+  expect(during).toMatchObject({ status: 'syncing', progress: { completed: 0, total: 0 } });
+});
+
+test.each(['edited', 'gone'])('a generated PDF %s while sync waits to remove it does not stop the run', async change => {
+  const rel = pdf('whole');
+  await put(ctx, rel, 'whole');
+  await setup();
+  await fs.unlink(path.join(remoteRoot, rel));
+  const folder = new FolderRemote(remoteRoot);
+  const read = folder.read.bind(folder);
+  // The remote recheck comes after the local one, before we take the lock.
+  folder.confirmMissing = async () => true;
+  folder.read = async name => {
+    if (name === rel) {
+      if (change === 'edited') await fs.writeFile(path.join(ctx.root, rel), 'user edit');
+      else await fs.unlink(path.join(ctx.root, rel));
+    }
+    return read(name);
+  };
+  const sync = service({ target: target(), remote: () => folder, manual: true });
+  expect(await sync.syncNow()).toMatchObject({ ok: true, value: { status: 'idle', waiting: change === 'edited' ? 1 : 0 } });
+  expect((await readBytes(ctx.root, rel))?.bytes.toString()).toBe(change === 'edited' ? 'user edit' : undefined);
+});
+
+test('a late edit before a large removal is left for the next run with all its bytes', async () => {
+  const rel = pdf('whole');
+  await put(ctx, rel, 'whole');
+  await setup();
+  await fs.unlink(path.join(remoteRoot, rel));
+  const folder = new FolderRemote(remoteRoot);
+  folder.confirmMissing = async () => {
+    await fs.writeFile(path.join(ctx.root, rel), 'local edit');
+    return true;
+  };
+  const sync = service({ target: target(), remote: () => folder });
+  expect((await sync.syncNow()).ok).toBe(true);
+  expect(await readBytes(remoteRoot, rel)).toBeNull();
+  expect((await sync.syncNow()).ok).toBe(true);
+  expect((await readBytes(remoteRoot, rel))?.bytes.toString()).toBe('local edit');
+});
+
 test('prepare PDFs before each scan, even on connection, and continue after a failed build', async () => {
   let runs = 0;
   const sync = service({ beforeRun: async () => {

@@ -325,10 +325,14 @@ export class OneDriveRemote implements Remote {
   async discard(rel: string, expected: RemoteFile): Promise<boolean> {
     if (!matchesPdf(rel, expected.version)) return this.remove(rel, expected);
     try {
-      const current = await this.read(rel);
-      if (!current || current.version !== expected.version || expected.revision && current.revision !== expected.revision) return false;
+      let revision = expected.revision;
+      if (!revision) {
+        const current = await this.read(rel);
+        if (current?.version !== expected.version) return false;
+        revision = current.revision;
+      }
       const item = await this.item(rel);
-      if (!item?.eTag || item.eTag !== current.revision) return false;
+      if (!item?.file || !item.eTag || item.eTag !== revision) return false;
       await this.request('/me/drive/items/' + encodeURIComponent(item.id), {
         method: 'DELETE', headers: { 'If-Match': item.eTag },
       });
