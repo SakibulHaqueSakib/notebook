@@ -41,7 +41,7 @@ test('agents use stdio, share a desk and obey live access levels', async () => {
     const a = await connect();
     const b = await connect();
     const tools = (await a.listTools()).tools;
-    expect(tools).toHaveLength(33);
+    expect(tools).toHaveLength(46);
     expect(tools.map(tool => tool.name)).toContain('get_zotero_reading');
     async function call<T = Record<string, unknown>>(name: string, args: Record<string, unknown> = {}, client = a) {
       const response = await client.callTool({ name, arguments: args });

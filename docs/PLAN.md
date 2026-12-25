@@ -222,7 +222,7 @@ Decisions for the features asked for on 24 Dec 2026. Everything above still hold
 - The page shows the files, the PDF inside the app, the edits and the notes. **Make PDF** runs `latexmk` with `-norc -no-shell-escape -synctex=1`.
 - **Keep a version**: text files (`.tex .bib .sty .cls .bst`) and the PDF are copied into `Drafts/versions/<draft id>/<time> <label>/` in the desk, so they sync and can be compared.
 - Agents: list drafts, read notes, edits and files, change a file by exact replacement, tick an edit, make the PDF. With **Full access**, also add and update drafts, link a folder inside the home folder (never a hidden one), set its main `.tex` and `.pdf` files, and keep a version. Only text files inside the linked folder; no symlinks out of it, no hidden files.
-  Every change by an agent keeps the old file, shows in the activity list and can be undone.
+  Every change by an agent to a file keeps the old one, shows in the activity list and can be undone. Linking a folder is written in the AI log.
 
 ## Storage
 - **When to sync**: Automatic (as now) or **Only when I press Sync**.
