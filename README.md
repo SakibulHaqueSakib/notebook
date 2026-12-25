@@ -2,11 +2,13 @@
 
 **Get your research talking.**
 
+<p align="center">
+  <a href="https://github.com/user-attachments/assets/bc72a246-6c3e-4b3b-b821-94b8d157e1c7">
+    <img src="docs/film.webp" width="900" alt="Notebook in action: highlights from Zotero sorted by your own meanings, an AI summary of a full paper, a graph of everything behind one chapter, and a word in the PDF that opens its line of LaTeX">
+  </a>
+</p>
 
-
-https://github.com/user-attachments/assets/bc72a246-6c3e-4b3b-b821-94b8d157e1c7
-
-
+<p align="center"><a href="https://github.com/user-attachments/assets/bc72a246-6c3e-4b3b-b821-94b8d157e1c7"><b>▶ Play the film with sound</b></a> (1:45)</p>
 
 Tasks, work, meetings, thoughts, papers and drafts for researchers, on one calm screen. Your notes are plain
 Markdown files in a folder of your own; everything works offline.
