@@ -174,14 +174,18 @@ function Agents({ settings, setup }: { settings: WorkspaceSettings; setup: Agent
   const text = setup[client === 'other' ? 'claudeDesktop' : client];
   return (
     <Section title="AI agents" icon="ailog">
-      <Row label="Agent access" help={chosen[2]}>
-        <Segmented
-          label="Agent access"
-          options={AGENT_CHOICES.map(([value, name]) => [value, name] as const)}
-          value={settings.agentAccess}
-          onChange={(agentAccess) => void desk.updateSettings({ agentAccess }).then(report)}
-        />
-      </Row>
+      <div className="setting-row setting-row--stack">
+        <div className="setup-head">
+          <div className="setting-label">Agent access</div>
+          <Segmented
+            label="Agent access"
+            options={AGENT_CHOICES.map(([value, name]) => [value, name] as const)}
+            value={settings.agentAccess}
+            onChange={(agentAccess) => void desk.updateSettings({ agentAccess }).then(report)}
+          />
+        </div>
+        <div className="setting-help">{chosen[2]}</div>
+      </div>
       {settings.agentAccess !== 'off' && (
         <div className="setup-box">
           <div className="setup-head">

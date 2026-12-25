@@ -3,10 +3,11 @@
 Open Settings in Notebook and choose the agent access level.
 
 - **Off** blocks all desk operations. This is the default.
-- **Can read** lets agents see the overview, search, read notes, list tasks, papers, work, drafts and your summary requests, and read your highlights, the full text and pictures of a paper, and the files of a draft.
+- **Can read** lets agents see the overview, search, read notes, list all meetings, thoughts and the AI log (`list_notes`), list tasks, papers, work, drafts and your summary requests, and read your highlights, the full text and pictures of a paper, and the files of a draft.
 - **Can read and change** also allows adding and completing tasks, setting the files and notes a task links to (only the paths; Notebook reads no file for an agent), changing paper status, adding paper notes, importing Zotero highlights, saving paper summaries, adding and updating work, adding thoughts and meetings, changing the text files of a draft (`edit_draft_file`), making its PDF (`make_draft_pdf`), adding and ticking its edits (`add_draft_edit`, `complete_draft_edit`), recording AI work and requesting sync.
+- **Full access** also allows removing notes (`remove_note`) and tasks (`remove_task`), updating tasks (`update_task`), editing every note (`edit_note`), updating meetings (`update_meeting`) and papers (`update_paper`, `set_similar`), adding and updating drafts (`add_draft`, `update_draft`), linking a draft's folder (`link_draft_folder` — only a folder inside your home folder, never a hidden one), setting a draft's main files (`set_draft_files`), and keeping a draft version (`keep_draft_version`). Every removal keeps the old version in **Older versions** and adds one entry in **AI log** that brings all its files back. Full access stays on until you change it; switch back when the job is done.
 
-An agent you allow to read can send what it reads to its AI provider. Choose access accordingly. Changes appear in AI log, where you can undo a change while the file is still as the agent left it. Agents cannot delete notes, change settings, connect storage, approve removals or solve sync conflicts. A note with `twin` in an answer is in two files until you choose one under **Sync conflicts**.
+An agent you allow to read can send what it reads to its AI provider. Choose access accordingly. Changes appear in AI log, where you can undo a change while the file is still as the agent left it. Still only you (even with Full access) can change settings (including this switch), connect or change storage, approve sync removals, solve sync conflicts, restore older versions, or undo changes. A note with `twin` in an answer is in two files until you choose one under **Sync conflicts**.
 
 ## Command line
 

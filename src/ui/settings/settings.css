@@ -1,6 +1,7 @@
 .setting-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
 .setting-help, .setting-row > div:first-child { overflow-wrap: anywhere; min-width: 0; }
 .setting-row--stack { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+.setting-row--stack .segmented { flex-wrap: wrap; max-width: 100%; }
 .storage-picker { display: flex; flex-direction: column; gap: var(--space-3); }
 .storage-provider { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); background: var(--bg-canvas); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); }
 .storage-provider-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-2); }

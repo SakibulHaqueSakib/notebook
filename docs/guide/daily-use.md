@@ -71,7 +71,7 @@ The left tree shows **My papers** (papers with imported notes, a status, or an A
 
 Each paper page has a **For AI** section with two tick boxes: **Summarise my notes** and **Read and summarise the full paper**.
 
-- Ticking a box saves the request on the paper. The next AI agent that connects (with **Can read and change** access) finds waiting requests via `list_ai_requests`, writes the summary to its own file under `Summaries/`, and clears the tick. Your **My notes** and `Highlights/` are never touched.
+- Ticking a box saves the request on the paper. The next AI agent that connects (with **Can read and change** or **Full access**) finds waiting requests via `list_ai_requests`, writes the summary to its own file under `Summaries/`, and clears the tick. Your **My notes** and `Highlights/` are never touched.
 - Each summary is folded under its tick box: click its line to read it there, or **Open summary** to read it on its own. **Summaries** in the left bar lists all of them, the newest first; they are read only. If your notes or the paper change later, Notebook notes that the summary is out of date; tick again to request a new one (the old copy goes to local history).
 - Full papers are converted to Markdown and figure images on this computer with **Docling** — the agent reads that output, never PDF pages as images. Once a paper has been converted on this computer, **Open paper text** opens the Markdown file in your usual program and **Show in folder** shows it with its pictures. The files are not synced, and your changes to them do not go into the desk. To set it up, open **Settings → Extras** (or press **Open Settings** under the tick box) and click **Install Docling** (downloads about 4 GB, uses about 8 GB, takes several minutes; it brings the installer `uv` along if you have none). Pages without text (scans) are read with OCR. The same place shows the version, removes Docling again, or takes one you installed yourself with **Choose program**. You can also set a **Linked PDF folder** for Zotero linked attachments.
 - Start your AI agent and say “Do what is waiting for you in Notebook.” It needs no other explanation. Docling misreads some formulas, so check an equation against the PDF before you use it.
@@ -135,7 +135,7 @@ Use **Drafts** to track papers, reports, thesis chapters, or slides you write in
 - **Large PDF & second window:** press **Full screen** (`F`, `Esc` to leave) to fill the screen with the PDF while keeping your page and zoom, or press **New window** to open the PDF in its own window (for example on a second screen). That window updates automatically after **Make PDF** at the same page and also works for a kept version’s PDF. Use **Fit width**, **Fit page**, `Ctrl+wheel`, `Ctrl+` / `Ctrl-` / `Ctrl+0`, and `PageUp` / `PageDown` to read.
 - **Security note:** on Linux with `bubblewrap` installed, LaTeX is walled off so it can read only your draft folder and TeX installation. Elsewhere, the page warns you that an untrusted `.tex` file could read other files, and only you (not an AI agent) can press **Make PDF**.
 - **Versions:** click **Keep a version** to copy the `.tex`, `.bib`, `.sty`, `.cls`, and `.bst` files plus the PDF into `Drafts/versions/` in your desk (up to 50 MB). Kept versions sync and never change; open one or compare the text of two. **Remove** takes one off your desk; its files stay in the app's history folder for 90 days, if there is room (you are asked again if not).
-- **AI agents:** with **Can read and change** access, agents can list drafts, read notes/edits/files, make exact text replacements, tick edits done, and run **Make PDF** (when walled off). Agents cannot change the linked folder, and every file edit can be undone in **AI log**.
+- **AI agents:** with **Can read and change** access, agents can list drafts, read notes/edits/files, make exact text replacements, tick edits done, and run **Make PDF** (when walled off). With **Full access**, they can also add and update drafts, link a folder inside your home folder (never a hidden one), set its main files, and keep a version. Every change can be undone in **AI log**.
 - **Delete draft…** (in **⋯**, or **More** on the draft) removes the draft note, its notes, and its edits from your desk. Your LaTeX folder and kept versions stay.
 
 ## Find words
@@ -171,6 +171,8 @@ Pictures can be up to 25 MB and other files up to 200 MB. Files of 50 MB or more
 ## AI log
 
 **AI log** lists what AI agents wrote and changed, with **To check** boxes and an **Undo** button for each agent change while the file is still as the agent left it.
+
+In **Settings → AI agents**, you can also switch on **Full access** so agents can remove notes and tasks, edit every note, and add drafts with their folders. Anything they remove is kept in **Older versions**, and one **Undo** in **AI log** brings all its files back while still as the agent left it. **Full access** stays on until you change it — switch back when the job is done. Even with **Full access**, only you can change settings (including this switch), connect or change storage, approve sync removals, solve sync conflicts, restore older versions, or undo changes.
 
 ## Undo and redo
 

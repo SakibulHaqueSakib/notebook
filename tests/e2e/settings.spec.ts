@@ -97,6 +97,59 @@ test('agents, setup text, legend, theme', async () => {
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 });
 
+test('full access saves, updates the AI log notice, and works by keyboard', async () => {
+  await start(true);
+  await openSettings();
+  const access = page.getByRole('group', { name: 'Agent access' });
+  const full = access.getByRole('button', { name: 'Full access', exact: true });
+  await full.focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await settings()).agentAccess).toBe('full');
+  await expect(full).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText('Agents can also remove notes and tasks, edit every note, and add drafts with their folders. What they remove is kept in Older versions, and you can undo it in the AI log. What they read may go to their AI provider.')).toBeVisible();
+
+  const setTheme = (theme: 'light' | 'dark') =>
+    page.evaluate((t) => (window as unknown as { desk: Desk }).desk.updateSettings({ theme: t }), theme);
+
+  if (process.env['SHOTS']) {
+    for (const [label, width] of [['normal', 1280], ['narrow', 900]] as const) {
+      await page.setViewportSize({ width, height: 820 });
+      for (const theme of ['light', 'dark'] as const) {
+        await setTheme(theme);
+        await page.waitForTimeout(200);
+        await page.locator('section[aria-label="AI agents"]').scrollIntoViewIfNeeded();
+        await page.screenshot({ path: join(process.env['SHOTS'], `settings-agents-${label}-${theme}.png`) });
+      }
+    }
+    await setTheme('light');
+    await page.setViewportSize({ width: 1280, height: 820 });
+  }
+
+  await nav(/^AI log/);
+  await expect(button('Agents: Full access')).toBeVisible();
+  await expect(page.locator('.ai-notice')).toHaveText('Full access is on: agents can also remove notes. You can undo a change while the note is still as the agent left it.');
+
+  if (process.env['SHOTS']) {
+    for (const [label, width] of [['normal', 1280], ['narrow', 900]] as const) {
+      await page.setViewportSize({ width, height: 820 });
+      for (const theme of ['light', 'dark'] as const) {
+        await setTheme(theme);
+        await page.waitForTimeout(200);
+        await page.screenshot({ path: join(process.env['SHOTS'], `ailog-full-${label}-${theme}.png`) });
+      }
+    }
+    await setTheme('light');
+    await page.setViewportSize({ width: 1280, height: 820 });
+  }
+
+  await openSettings();
+  await page.getByRole('group', { name: 'Agent access' }).getByRole('button', { name: 'Can read and change', exact: true }).click();
+  await expect.poll(async () => (await settings()).agentAccess).toBe('write');
+  await nav(/^AI log/);
+  await expect(button('Agents: Can read and change')).toBeVisible();
+  await expect(page.locator('.ai-notice')).toHaveText('Agents cannot delete. You can undo a change while the note is still as the agent left it.');
+});
+
 test('storage shows counts first; vault import shows a preview, then a report', async () => {
   await start(true);
   await openSettings();
@@ -174,6 +227,8 @@ test('first run with the real desk: new desk, skip, agents off', async () => {
   await expect(heading('Find Zotero')).toBeVisible();
   await button('Skip').click();
   await expect(page.getByRole('radio', { name: /^Off/ })).toBeChecked();
+  await expect(page.getByRole('radio')).toHaveCount(3);
+  await expect(page.getByRole('radio', { name: /^Full access/ })).toHaveCount(0);
   await axe('agents step', found);
   await button('Continue').click();
   await expect(heading('Extras')).toBeVisible();

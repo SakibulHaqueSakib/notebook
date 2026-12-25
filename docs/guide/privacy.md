@@ -38,9 +38,10 @@ Once installed, PDF reading runs offline on this computer — Notebook never upl
 ### 3. AI agents you allow
 
 - Agent access starts **Off**.
-- If you choose **Can read** or **Can read and change**, any AI client you connect (such as Claude, Codex, or Antigravity) can read your notes, summaries, paper text, or linked draft files through the local CLI or MCP server and **send what it reads to its AI provider**.
+- If you choose **Can read**, **Can read and change**, or **Full access**, any AI client you connect (such as Claude, Codex, or Antigravity) can read your notes, summaries, paper text, or linked draft files through the local CLI or MCP server and **send what it reads to its AI provider**.
+- **Full access** also allows removing notes and tasks, editing every note, and adding drafts with folders inside your home folder (never hidden folders). It stays on until you change it; switch back when the job is done.
 - Notebook returns desk text in separate data fields and marks it as data, but cannot control where a connected AI client sends it.
-- The switch is checked on every tool call, including inside a running MCP session.
+- The switch is checked on every tool call, including inside a running MCP session. Even with **Full access**, only you can change settings (including this switch), storage, sync approvals and conflicts, restore older versions, or undo changes.
 
 ### 4. Links you click
 

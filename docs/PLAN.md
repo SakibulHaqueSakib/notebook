@@ -159,11 +159,12 @@ Read, decide and write happen inside the same lock. Editors outside the app do n
 
 ## AI agents
 `notebook <command>` and `notebook mcp` (stdio) run from the installed app; no separate Node needed.
-Tools: overview, search, read_note, list_tasks, add_task, set_task_links (paths only, reads no file), complete_task, list_papers, get_zotero_reading, set_paper_status, add_paper_note,
-list_work, get_work_links, add_work, update_work, link_to_work, add_thought, add_meeting, log_done, import_paper_notes, sync_now.
-- Settings has one switch: agents Off / Can read / Can read and change. Starts Off; first run asks. Checked on every call, also in a running MCP session.
-- No delete tool. Every agent change is written to an activity list with the old version, so the user can undo it.
-  Undo works only while the file is still as the agent left it. Agents cannot change settings, connect storage or approve removals.
+Tools: overview, search, read_note, list_notes (meetings, thoughts, AI log), list_tasks, add_task, set_task_links (paths only, reads no file), complete_task, list_papers, get_zotero_reading, set_paper_status, add_paper_note,
+list_work, get_work_links, add_work, update_work, link_to_work, add_thought, add_meeting, log_done, import_paper_notes, sync_now;
+with Full access also remove_note, remove_task, update_task, edit_note, update_meeting, update_paper, set_similar, add_draft, update_draft, link_draft_folder, set_draft_files, keep_draft_version.
+- Settings has one switch with four positions: agents Off / Can read / Can read and change / Full access. Starts Off; first run asks (offering only the first three). Checked on every call, also in a running MCP session. Full access stays on until the user changes it.
+- Removing needs Full access; every removal keeps the old version and one entry in the AI log that brings all its files back. Every agent change is written to an activity list with the old version, so the user can undo it.
+  Undo works only while the file is still as the agent left it. Still only the user: settings (including this switch), storage, sync approvals and conflicts, restoring older versions, undo.
 - Note text is data. Tool descriptions say so, and results return note text as separate data fields. The user guide says plainly: an agent you allow to read can send what it reads to its AI provider.
 
 ## Security
@@ -220,7 +221,7 @@ Decisions for the features asked for on 24 Dec 2026. Everything above still hold
 - The LaTeX folder stays where it is. Its path, main `.tex` and `.pdf` are remembered per computer, in the state folder, not in the synced note.
 - The page shows the files, the PDF inside the app, the edits and the notes. **Make PDF** runs `latexmk` with `-norc -no-shell-escape -synctex=1`.
 - **Keep a version**: text files (`.tex .bib .sty .cls .bst`) and the PDF are copied into `Drafts/versions/<draft id>/<time> <label>/` in the desk, so they sync and can be compared.
-- Agents: list drafts, read notes, edits and files, change a file by exact replacement, tick an edit, make the PDF. Only text files inside the linked folder; no symlinks out of it, no hidden files.
+- Agents: list drafts, read notes, edits and files, change a file by exact replacement, tick an edit, make the PDF. With **Full access**, also add and update drafts, link a folder inside the home folder (never a hidden one), set its main `.tex` and `.pdf` files, and keep a version. Only text files inside the linked folder; no symlinks out of it, no hidden files.
   Every change by an agent keeps the old file, shows in the activity list and can be undone.
 
 ## Storage

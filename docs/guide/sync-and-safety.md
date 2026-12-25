@@ -108,6 +108,7 @@ Every overwrite or removal keeps the previous copy on this computer for **90 day
 - Saves of one note within ten minutes group into one line (such as *3 versions*); click it to pick a time.
 - Search matches words inside kept versions, as well as titles, kinds, and reasons.
 - Preview, then click **Restore**. Restoring over an existing note keeps the current copy first. Restoring a removed paper brings back its highlights and keeps current AI summary requests.
+- Anything an AI agent removes with **Full access** is kept here too (and can be undone in one step in **AI log** while still as the agent left it). **Full access** stays on until you change it in **Settings** — switch back when the job is done. Even with **Full access**, only you can change settings (including that switch), storage, sync approvals and conflicts, restore older versions, or undo changes.
 
 ## What can and cannot be guaranteed
 
