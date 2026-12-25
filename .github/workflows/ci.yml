@@ -1,9 +1,9 @@
 # Free Mac and Windows minutes are few: `main` runs Linux only. Push to the branch `mac` or
-# `windows` or `arm`, or start the workflow by hand, for the others.
+# `windows` or `arm` or `android` (the emulator), or start the workflow by hand, for the others.
 name: ci
 on:
   push:
-    branches: [main, mac, windows, arm]
+    branches: [main, mac, windows, arm, android]
   pull_request:
   workflow_dispatch:
   workflow_call:
@@ -362,3 +362,55 @@ jobs:
           name: report-android
           path: release-report/
           retention-days: 7
+
+  # The Android app in an emulator. Not part of a release: run it before one.
+  android-emulator:
+    if: ${{ !inputs.release && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref_name == 'android')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Only to write the branch ci-results-android.
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.24.0
+          cache: npm
+      - name: Build and drive the app
+        timeout-minutes: 40
+        run: |
+          mkdir -p ci-results
+          exec > >(tee ci-results/run.log) 2>&1
+          set -x
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          image='system-images;android-36;google_apis;x86_64'
+          (yes || true) | "$tools/sdkmanager" --licenses >/dev/null
+          "$tools/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0' platform-tools emulator "$image" >/dev/null
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$tools/avdmanager" create avd -n notebook-test -k "$image" -d pixel_6a
+          npm ci
+          npm run android:test
+      - name: Leave the run log on ci-results-android
+        if: always()
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p ci-results
+          cp release/emulator.log ci-results/ 2>/dev/null || true
+          if [ -d test-results ]; then cp -r test-results ci-results/; fi
+          cd ci-results
+          echo "android ${{ job.status }} in run $GITHUB_RUN_NUMBER of $GITHUB_SHA" > status.txt
+          git init -q -b ci-results-android
+          git add -Af .
+          git -c user.name=ci -c user.email=ci@example.invalid commit -qm "$(cat status.txt)"
+          git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" ci-results-android

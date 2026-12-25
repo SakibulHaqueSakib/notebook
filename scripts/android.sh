@@ -85,7 +85,7 @@ if ! "$adb" devices | grep -q "^$ANDROID_SERIAL"; then
   "$ANDROID_HOME/emulator/emulator" -avd notebook-test -port $port -no-window -no-audio -no-boot-anim \
     -no-snapshot -gpu swiftshader_indirect -cores 4 -memory 4096 >release/emulator.log 2>&1 &
   emulator=$!
-  timeout 180 bash -c "until [ \"\$('$adb' shell getprop sys.boot_completed 2>/dev/null)\" = 1 ]; do sleep 1; done"
+  timeout 400 bash -c "until [ \"\$('$adb' shell getprop sys.boot_completed 2>/dev/null)\" = 1 ]; do sleep 1; done"
 fi
 "$adb" install -r "$apk" >/dev/null
 npx playwright test --config playwright.android.config.ts "${@:2}"
