@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import type { DraftSource } from '../../shared/types';
-import { Button, copyText } from '../parts';
+import { Button, copyText, onPhone } from '../parts';
 
 interface Actions {
   onEdit?: (source: DraftSource) => void;
@@ -126,8 +126,11 @@ export function SelectionBar({ root, sourceFor, onEdit, onNotes, onLatex }: Acti
     action(mark.source);
   };
   return (
-    <div ref={bar} className="draft-selection" role="group" aria-label="Selected text"
-      style={{ left: Math.max(4, Math.min(mark.x, window.innerWidth - (onLatex ? 372 : 272))), top: Math.max(4, Math.min(mark.y - 39, window.innerHeight - 43)) }}>
+    // A tap must not let go of the words before the button has them.
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+    <div ref={bar} className="draft-selection" role="group" aria-label="Selected text" onMouseDown={(event) => event.preventDefault()}
+      // On the phone it stays at the foot of the PDF: Android's own bar is at the words.
+      style={onPhone ? undefined : { left: Math.max(4, Math.min(mark.x, window.innerWidth - (onLatex ? 372 : 272))), top: Math.max(4, Math.min(mark.y - 39, window.innerHeight - 43)) }}>
       {onEdit && <Button small onClick={() => use(onEdit)}>Add edit</Button>}
       {onNotes && <Button small onClick={() => use(onNotes)}>Add to notes</Button>}
       <Button small onClick={() => use(source => copyText(source.quote ?? ''))}>Copy</Button>

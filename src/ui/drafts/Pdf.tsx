@@ -5,13 +5,14 @@ import { Button, Dialog, Empty, onPhone, report, useApp } from '../parts';
 import { saveCaptures } from './capture';
 import type { PdfSpot } from './latexPlace';
 import type { PdfOrigin, PdfPlace } from './PdfComments';
+import { placeWords } from './words';
 
 // pdf.js is large: loaded with the first PDF.
 const PdfView = lazy(async () => ({ default: (await import('./PdfView')).PdfView }));
 
 /** `version` changes when the file does; the old pages stay until the new ones are there. */
 export function Pdf({
-  id, kept, file, copy, version, standalone = false, draft, onEdit, onLatex, place, quote, takeComments,
+  id, kept, file, copy, version, standalone = false, draft, onEdit, onLatex, place, quote, takeComments, pageEdit,
 }: {
   id: string;
   kept: string | null;
@@ -26,6 +27,8 @@ export function Pdf({
   place?: PdfPlace;
   quote?: string;
   takeComments?: boolean;
+  /** Offer an edit about a whole page: for scans, and on a device without the LaTeX. */
+  pageEdit?: boolean;
 }) {
   const { desk, shell } = useApp();
   const name = JSON.stringify([id, kept, file, copy]);
@@ -66,6 +69,7 @@ export function Pdf({
         origin={origin}
         show={show}
         takeComments={takeComments}
+        pageEdit={pageEdit}
         onEdit={draft ? onEdit ?? setEditing : undefined}
         onNotes={draft ? source => void saveCaptures(desk, draft, [{ ...source, notes: true }]) : undefined}
         // A kept version and a marked-up copy have no SyncTeX data, and are not the text as it is now.
@@ -95,7 +99,7 @@ function PdfEdit({ source, draft, onClose }: { source: DraftSource; draft: Draft
       }}>
         <div className="modal-header"><h2 className="modal-title">Add edit</h2></div>
         <div className="modal-body draft-source-preview">
-          <blockquote>{source.quote}</blockquote>
+          {source.quote ? <blockquote>{source.quote}</blockquote> : <p className="section-meta">{placeWords(source.at)}</p>}
           <input data-autofocus className="input" aria-label="What to change" value={text} onChange={e => setText(e.target.value)} />
         </div>
         <div className="modal-footer">

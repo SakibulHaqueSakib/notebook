@@ -49,6 +49,8 @@ interface View {
   quote?: string;
   word?: PdfWord;
   takeComments?: boolean;
+  /** On the phone: the PDF on a screen of its own. */
+  read?: boolean;
 }
 
 function fromPlace(place: EditPlace | undefined, quote?: string, word?: PdfWord): View {
@@ -58,10 +60,35 @@ function fromPlace(place: EditPlace | undefined, quote?: string, word?: PdfWord)
     kept: place && 'kept' in place ? place.kept ?? null : null,
     quote,
     word,
+    read: place?.kind === 'pdf',
   };
 }
 
 const loadWork = (desk: Desk) => desk.listWork();
+const loadSettings = (desk: Desk) => desk.getSettings();
+
+/** Said above the PDF on a device that has the PDF and not the LaTeX. */
+function PdfOnly({ pdf, onChoose }: { pdf: NonNullable<DraftPage['pdf']>; onChoose?: () => void }) {
+  const at = moment(pdf.at).replace(/^(Today|Yesterday)/, (day) => day.toLowerCase());
+  return (
+    <div className="draft-callout draft-only">
+      <div className="draft-missing">
+        <strong>PDF only on this device</strong>
+        <span className="draft-callout-desc">
+          The LaTeX files stay on {pdf.from}. You see its PDF of {at}. Select words in the PDF to add an edit: it goes back with the next sync.
+        </span>
+      </div>
+      {onChoose && (
+        <span className="draft-callout-ask">
+          <span className="draft-callout-desc">Have the folder here too?</span>
+          <Button small icon="folder" onClick={onChoose}>
+            Choose folder
+          </Button>
+        </span>
+      )}
+    </div>
+  );
+}
 
 export function DraftPageView({ id }: { id: NoteId }) {
   const { desk, go, back, route } = useApp();
@@ -105,21 +132,45 @@ export function DraftPageView({ id }: { id: NoteId }) {
       </Screen>
     );
   }
+  if (onPhone && view.read && page?.pdf) {
+    return (
+      <Screen
+        title={page.draft.title}
+        bare
+        actions={
+          <Button icon="back" data-back onClick={() => setView(fromPlace(undefined))}>
+            Back to the draft
+          </Button>
+        }
+      >
+        {page.pdf.from && <PdfOnly pdf={page.pdf} />}
+        <Pdf id={id} kept={null} file={null} version={page.pdf.version} place={view.place?.kind === 'pdf' ? view.place : undefined} quote={view.quote} draft={page.draft} pageEdit />
+      </Screen>
+    );
+  }
   return (
     <Screen
       title="Drafts"
       subtitle={page && plural(page.draft.openEdits, 'open edit')}
       bare
       actions={
-        route.fromGraph ? (
-          <Button icon="back" onClick={back}>
-            Back to graph
-          </Button>
-        ) : (
-          <Button icon="back" onClick={() => go({ screen: 'drafts' })}>
-            All drafts
-          </Button>
-        )
+        <>
+          {route.fromGraph ? (
+            <Button icon="back" onClick={back}>
+              Back to graph
+            </Button>
+          ) : (
+            <Button icon="back" onClick={() => go({ screen: 'drafts' })}>
+              All drafts
+            </Button>
+          )}
+          {/* In the top bar, so that the edits stay first. */}
+          {onPhone && page?.pdf && (
+            <Button variant="primary" onClick={() => setView({ ...fromPlace(undefined), read: true })}>
+              Read PDF
+            </Button>
+          )}
+        </>
       }
     >
       {page === undefined && (failed ? <ErrorLine>The draft could not be read.</ErrorLine> : <Loading />)}
@@ -149,6 +200,7 @@ export function DraftPageView({ id }: { id: NoteId }) {
             {onPhone ? (
               // The LaTeX folder, its files and Make PDF are on the computer.
               <section className="draft-kept" aria-label="Kept versions">
+                {!page.pdf && <p className="draft-notice">{noPdf(page)}</p>}
                 <SectionHead title="Kept versions" icon="drafts" />
                 <Versions page={page} onShow={(name, tab) => setView({ tab, kept: name, place: null })} />
               </section>
@@ -168,6 +220,10 @@ export function DraftPageView({ id }: { id: NoteId }) {
     </Screen>
   );
 }
+
+/** Why there is no PDF on a device without the folder. */
+const noPdf = (page: DraftPage) =>
+  page.draft.pdfOnly ? 'The PDF is not all here yet. Sync again.' : 'No PDF yet. Make it on the computer that has the LaTeX folder, then sync both.';
 
 function Head({ page, work }: { page: DraftPage; work: WorkItem[] }) {
   const { desk } = useApp();
@@ -282,7 +338,7 @@ function Edits({
           </div>
         )}
         <div className="edit-place">
-          {!preview && !onPhone && <select className="select" aria-label="In which file" value={manual?.file ?? ''} onChange={(e) => setAt(e.target.value ? { file: e.target.value, line: null } : null)}>
+          {!preview && !onPhone && (page.found || manual) && <select className="select" aria-label="In which file" value={manual?.file ?? ''} onChange={(e) => setAt(e.target.value ? { file: e.target.value, line: null } : null)}>
             <option value="">No place</option>
             {manual && !files.includes(manual.file) && <option value={manual.file}>{manual.file}</option>}
             {files.map((file) => (
@@ -343,6 +399,11 @@ function Right({ page, view, setView, onEdit, onNotes }: { page: DraftPage; view
   const kept = page.versions.find((v) => v.name === view.kept);
   const pdfPlace = view.place?.kind === 'pdf' ? view.place : undefined;
   const filePlace = view.place && (!view.place.kind || view.place.kind === 'file') ? view.place : null;
+  /** No LaTeX folder here, but the PDF that came with the desk. */
+  const only = !page.found && !!page.pdf?.from;
+  // Without the folder the only files are those of a kept version.
+  const tab = only && view.tab === 'files' && !kept ? 'pdf' : view.tab;
+  const storage = useData(loadSettings).data?.storage;
   const chosenPdf = pdfPlace?.copy;
   const pickPdf = async (file: File) => {
     if (file.size > 100 * 1024 * 1024) return notify('The PDF is larger than 100 MB.');
@@ -372,7 +433,8 @@ function Right({ page, view, setView, onEdit, onNotes }: { page: DraftPage; view
 
   return (
     <section className="draft-right" aria-label="PDF and files">
-      {!page.found && (
+      {only && !page.folder && <PdfOnly pdf={page.pdf!} onChoose={() => void choose()} />}
+      {!page.found && !(only && !page.folder) && (
         <div className={page.folder ? 'draft-callout draft-callout--warn' : 'draft-callout'}>
           <div className="draft-missing">
             <strong>{page.folder || page.versions.length ? 'Not on this computer' : 'No LaTeX folder yet'}</strong>
@@ -397,13 +459,13 @@ function Right({ page, view, setView, onEdit, onNotes }: { page: DraftPage; view
           label="Show"
           options={[
             ['pdf', 'PDF'],
-            ['files', 'Files'],
+            ...(only ? [] : [['files', 'Files'] as [Tab, string]]),
             ['versions', `Versions${page.versions.length ? ` (${page.versions.length})` : ''}`],
           ]}
-          value={view.tab}
+          value={tab}
           onChange={(tab) => setView({ ...view, tab })}
         />
-        {view.tab === 'pdf' && (
+        {tab === 'pdf' && (
           <>
             <input type="file" ref={picker} hidden accept=".pdf,application/pdf" onChange={e => {
               const file = e.target.files?.[0];
@@ -414,12 +476,12 @@ function Right({ page, view, setView, onEdit, onNotes }: { page: DraftPage; view
             {(chosenPdf || pdfPlace?.file) && <Button small onClick={() => setView({ tab: 'pdf', kept: null, place: null })}>Back to draft PDF</Button>}
           </>
         )}
-        {view.tab === 'pdf' && !kept && !chosenPdf && page.pdf && (
+        {tab === 'pdf' && !kept && !chosenPdf && page.pdf && (
           <span className="section-meta draft-pdf-stamp">
-            {page.pdf.made ? 'Made here' : 'From the folder'} · {moment(page.pdf.at)}
+            {page.pdf.from ? `From ${page.pdf.from}` : page.pdf.made ? 'Made here' : 'From the folder'} · {moment(page.pdf.at)}
           </span>
         )}
-        {view.tab === 'pdf' && !kept && page.pdfFile && (
+        {tab === 'pdf' && !kept && page.pdfFile && (
           <Button small variant="ghost" onClick={() => set({ pdf: null })}>
             Use automatic PDF
           </Button>
@@ -520,7 +582,7 @@ function Right({ page, view, setView, onEdit, onNotes }: { page: DraftPage; view
           </div>
         )}
       </div>
-      {kept && view.tab !== 'versions' && (
+      {kept && tab !== 'versions' && (
         <div className="kept-note">
           <span>
             Kept version “{kept.label}”, {moment(kept.at)}.
@@ -530,18 +592,25 @@ function Right({ page, view, setView, onEdit, onNotes }: { page: DraftPage; view
           </Button>
         </div>
       )}
+      {tab === 'pdf' && !kept && !chosenPdf && !pdfPlace?.file && page.pdf && page.shared && storage && (
+        <p className="draft-notice">
+          {page.shared.tooBig
+            ? 'Other devices do not get this PDF: it is over 50 MB.'
+            : `Other devices get this PDF${page.shared.at ? ` · ${moment(page.shared.at)}` : ' with the next sync.'}`}
+        </p>
+      )}
       <div className="draft-view">
-        {view.tab === 'pdf' &&
+        {tab === 'pdf' &&
           (chosenPdf || pdfPlace?.file || kept?.hasPdf || (!kept && page.pdf) ? (
             <Pdf id={id} kept={kept?.name ?? null} file={pdfPlace?.file ?? null} copy={chosenPdf}
-              version={chosenPdf ?? kept?.name ?? page.pdf?.version ?? ''} place={pdfPlace} quote={view.quote} takeComments={view.takeComments} draft={page.draft} onEdit={onEdit} onLatex={toLatex} />
+              version={chosenPdf ?? kept?.name ?? page.pdf?.version ?? ''} place={pdfPlace} quote={view.quote} takeComments={view.takeComments} draft={page.draft} onEdit={onEdit} onLatex={page.found ? toLatex : undefined} pageEdit={!page.found} />
           ) : (
-            <Empty>{kept ? 'This version has no PDF.' : page.found ? 'No PDF yet. Press Make PDF.' : 'No PDF yet. Choose a LaTeX folder above, then press Make PDF.'}</Empty>
+            <Empty>{kept ? 'This version has no PDF.' : page.found ? 'No PDF yet. Press Make PDF.' : noPdf(page)}</Empty>
           ))}
-        {view.tab === 'files' && (
+        {tab === 'files' && (
           <Files key={JSON.stringify([id, page.folder, view.kept])} page={page} kept={view.kept} place={filePlace} quote={view.quote} word={view.word} onOpen={(place) => setView({ ...view, place, quote: undefined, word: undefined })} onLatex={toLatex} onEdit={onEdit} onNotes={onNotes} />
         )}
-        {view.tab === 'versions' && <Versions page={page} onShow={(name, tab) => setView({ tab, kept: name, place: null })} />}
+        {tab === 'versions' && <Versions page={page} onShow={(name, tab) => setView({ tab, kept: name, place: null })} />}
       </div>
       {keeping && <Keep id={id} onClose={() => setKeeping(false)} />}
     </section>

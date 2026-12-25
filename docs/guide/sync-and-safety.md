@@ -18,6 +18,10 @@ If you changed a note on the phone and on a computer, the computer’s words kee
 
 To stop, go to **Settings → Sync → Stop syncing with the phone** on the computer and confirm. The phone keeps its desk. **Disconnect** on the phone releases access to the files.
 
+## The PDFs of your drafts
+
+The computer that has a draft's LaTeX folder copies its PDF into your desk, after **Make PDF** and at the start of a sync, so that your other devices can read it. The LaTeX files stay in your folder. Each draft has one such PDF, the newest, up to 50 MB; a computer with an older copy of the folder does not put an old PDF back. These copies can be made again, so the one they replace is not kept in **Older versions** and you are not asked to approve its removal. Deleting a draft takes its copy along.
+
 ## Storage settings
 
 ![Sync settings](img/storage-settings.png)
@@ -128,7 +132,7 @@ Every overwrite or removal keeps the previous copy on this computer for **90 day
 
 ## Where files live, backup, and leaving
 
-- **Your desk folder** (synced): `desk.json`, `Thoughts/*.md`, `Meetings/*.md`, `Work/*.md`, `Papers/*.md`, `Summaries/*.md`, `Drafts/*.md`, `Drafts/versions/`, `AI log/*.md`, `Tasks.md`, `Highlights/*.json` (including `legend.json`), `Highlights/pictures/*`.
+- **Your desk folder** (synced): `desk.json`, `Thoughts/*.md`, `Meetings/*.md`, `Work/*.md`, `Papers/*.md`, `Summaries/*.md`, `Drafts/*.md`, `Drafts/pdf/` (the newest PDF of each draft), `Drafts/versions/`, `AI log/*.md`, `Tasks.md`, `Highlights/*.json` (including `legend.json`), `Highlights/pictures/*`.
 - **App state folder** (this computer only — not synced):
   - Linux: `~/.local/state/notebook/` (or `$XDG_STATE_HOME/notebook`)
   - macOS: `~/Library/Application Support/Notebook/`

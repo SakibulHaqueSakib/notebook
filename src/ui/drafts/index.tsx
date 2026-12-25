@@ -13,7 +13,7 @@ function Row({ draft }: { draft: DraftNote }) {
   const { desk, shell, go } = useApp();
   const { menu, dialog } = useRowMenu('draft', draft, {
     extra: [
-      ...(onPhone ? [] : [{ label: 'Open folder', run: () => void shell.openDraftFolder(draft.id).then(report) }]),
+      ...(onPhone || draft.pdfOnly ? [] : [{ label: 'Open folder', run: () => void shell.openDraftFolder(draft.id).then(report) }]),
       ...choices('Status', STATUSES, draft.status, (status) => void desk.updateDraft(draft.id, { status, version: draft.version }).then(report)),
     ],
   });
@@ -27,6 +27,7 @@ function Row({ draft }: { draft: DraftNote }) {
         </span>
         <span className="draft-row-meta num">
           <Tag>{kindLabel(draft.kind)}</Tag>
+          {draft.pdfOnly && <Tag>PDF only</Tag>}
           {draft.openEdits > 0 && <span className="section-meta">{plural(draft.openEdits, 'open edit')}</span>}
           <DueLabel due={draft.due} />
         </span>
