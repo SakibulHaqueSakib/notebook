@@ -1,5 +1,6 @@
-# Pushing the branch `release-notes` writes the text of the release page of this version again, from its
-# files as they are now: after a file was added, or when the text was changed.
+# Pushing the branch `release-notes` completes the release of this version. An installer that is missing is taken
+# from another run of the very same commit, if that run passed all its tests. Then the text of the page is
+# written again, from the files as they are now.
 name: release-notes
 on:
   push:
@@ -7,6 +8,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
   notes:
@@ -22,6 +24,19 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           tag=v$(node -p "require('./package.json').version")
+          sha=$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)
           gh release download "$tag" --dir release-files
+          for run in $(gh run list --workflow ci.yml --commit "$sha" --status success --json databaseId --jq '.[].databaseId'); do
+            rm -rf tested
+            gh run download "$run" --pattern 'installers-*' --dir tested || continue
+            for file in tested/*/*; do
+              name=$(basename "$file")
+              if [ ! -e "release-files/$name" ] && [[ "$name" == notebook-"${tag#v}"[-.]* ]]; then
+                gh release upload "$tag" "$file"
+                mv "$file" release-files/
+                echo "Added $name from run $run of $sha."
+              fi
+            done
+          done
           bash scripts/release.sh notes "$tag" release-files release-notes.md
           gh release edit "$tag" --notes-file release-notes.md
