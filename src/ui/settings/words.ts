@@ -58,4 +58,9 @@ export const AGENT_CHOICES = [
     'Can read and change',
     'Agents can read and change notes, never delete. You can undo changes in the AI log. What they read may go to their AI provider.',
   ],
+  [
+    'full',
+    'Full access',
+    'Agents can also remove notes and tasks, edit every note, and add drafts with their folders. What they remove is kept in Older versions, and you can undo it in the AI log. What they read may go to their AI provider.',
+  ],
 ] as const;

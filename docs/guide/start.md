@@ -121,7 +121,7 @@ Choose what AI tools may do on your desk:
 - **Can read**: agents can read and search notes.
 - **Can read and change**: agents can also add and update notes, tasks, papers, summaries, and draft files — never delete.
 
-Any note an agent reads can be sent to its AI provider. You can change this anytime in **Settings**, where you also find copyable setup commands (see [Connect an AI agent](../agents.md)).
+Any note an agent reads can be sent to its AI provider. You can change this anytime in **Settings**, where you also find copyable setup commands and a fourth level, **Full access**, for when you want an agent to remove notes or tasks, edit every note, or add drafts with their folders (it stays on until you switch back; see [Connect an AI agent](../agents.md)).
 
 ### Step 5: Extras (optional)
 

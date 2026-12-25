@@ -252,7 +252,7 @@ function Steps({ settings, zoteroFolder }: { settings: WorkspaceSettings; zotero
               </>
             }
           >
-            <Choices label="Agent access" choices={AGENT_CHOICES} value={access} onChange={setAccess} />
+            <Choices label="Agent access" choices={AGENT_CHOICES.slice(0, 3)} value={access} onChange={setAccess} />
           </Step>
         )}
         {step === 4 && <ExtrasStep onBack={() => setStep(3)} onNext={next} />}
