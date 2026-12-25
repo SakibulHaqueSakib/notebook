@@ -2,14 +2,41 @@ import { expect, test, vi } from 'vitest';
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
+import { sharedPdfPath } from '../../src/core/draftPdf';
+import { Zip } from '../../src/node/zip';
 import { boxPart, ComputerBox, PhoneBox } from '../../src/node/box';
 import { bringCopy } from '../../src/node/copies';
-import { historyEntries } from '../../src/node/files';
+import { hashBytes, historyEntries } from '../../src/node/files';
 import { FolderRemote } from '../../src/node/remotes/folder';
 import { SyncService } from '../../src/node/sync';
 import { a, b, conflicts, contents, device, dir, drop, must, phone, phoneFiles, place, quiet, same, start, storage, text, trouble, type } from './boxDesks';
 
 const note = (id: string, words: string) => `---\nid: ${id}\ndate: 2030-01-01\n---\n${words}\n`;
+test('the phone gets the newest shared PDF and the pictures file drops even the last one', async () => {
+  const pdf = (content: string) => sharedPdfPath('draft', new Date('2031-01-01'), 'desk', hashBytes(Buffer.from(content)));
+  const first = pdf('first'), next = pdf('next');
+  const packed = async () => {
+    const zip = await Zip.open(place('pictures'));
+    try { return [...zip.entries.keys()].filter(name => name.endsWith('.pdf')); }
+    finally { await zip.close(); }
+  };
+  await start(async () => type(a, first, 'first'));
+  expect(await text(phone, first)).toBe('first');
+  expect(await packed()).toHaveLength(1);
+  await type(a, next, 'next');
+  await drop(a, first);
+  await a.sync();
+  expect(await packed()).toEqual([expect.stringContaining(next)]);
+  await quiet();
+  expect((await same())[next]).toBe('next');
+  expect(await text(phone, first)).toBeNull();
+  await drop(a, next);
+  await a.sync();
+  expect(await packed()).toEqual([]);
+  await quiet();
+  expect(await text(phone, next)).toBeNull();
+});
+
 const three = async () => { for (const name of ['here', 'there', 'both', 'gone']) await type(a, `Thoughts/${name}.md`, note(name, 'first')); };
 
 test('changes, renames and removals go both ways, and nothing is read or written when nothing changed', async () => {

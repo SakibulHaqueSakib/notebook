@@ -11,6 +11,7 @@
 import * as fs from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { join, resolve, sep } from 'node:path';
+import { matchesPdf } from '../core/syncPlan';
 import { mediaUsed } from '../core/media';
 import { originalPath, parseNote } from '../core/notes';
 import { atomicWrite, deskStateDir, hashBytes, isMissing, readBytes, removeFile, replaceFile, withLock, type FileContext } from './files';
@@ -297,6 +298,9 @@ function joining(ctx: FileContext | null, copy: Copy, records: Records, renames:
       for (const [rel, theirs] of remote) {
         const mine = local.get(rel), known = records.files.get(rel)?.clock, clock = copy.entries.get(rel)?.clock;
         if (mine && mine.version !== theirs.version) {
+          // The hash in the name settles this even when the damaged file has the newer count.
+          if (matchesPdf(rel, mine.version)) { kept.add(rel); base[rel] = theirs.version; continue; }
+          if (matchesPdf(rel, theirs.version)) { base[rel] = mine.version; continue; }
           const last = later(known, clock) ?? (copy.entries.get(rel)?.restoredFrom === mine.version ? 'theirs' : null);
           if (last === 'theirs') base[rel] = mine.version;
           if (last === 'mine' || !last && (old(rel, theirs.version) || beside(rel, theirs.version))) kept.add(rel);

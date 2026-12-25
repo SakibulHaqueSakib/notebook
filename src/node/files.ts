@@ -7,6 +7,8 @@ import { connect, createServer } from 'node:net';
 import { homedir, platform } from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { sharedPdf } from '../core/draftPdf.ts';
+import { matchesPdf } from '../core/syncPlan.ts';
 import type { HistoryReason, Result, Version } from '../shared/types';
 
 export interface FileContext {
@@ -433,11 +435,24 @@ export async function replaceFile(ctx: FileContext, rel: string, bytes: Buffer, 
     return error instanceof FileChanged ? changed() : failed(error);
   }
 }
-export async function removeFile(ctx: FileContext, rel: string, expected: Version): Promise<Result> {
+export async function dropGenerated(ctx: FileContext, rel: string, expected?: Version): Promise<void> {
+  if (!sharedPdf(rel)) throw new Error('Not a shared PDF.');
+  const version = expected ?? await readVersion(ctx.root, rel);
+  if (!version) return;
+  if (!matchesPdf(rel, version)) throw new Error('Shared PDF changed.');
+  const result = await removeChecked(ctx, rel, version, true);
+  if (!result.ok) throw new Error(result.problem.message);
+}
+
+export function removeFile(ctx: FileContext, rel: string, expected: Version): Promise<Result> {
+  return removeChecked(ctx, rel, expected, false);
+}
+
+async function removeChecked(ctx: FileContext, rel: string, expected: Version, generated: boolean): Promise<Result> {
   try {
     const old = await readBytes(ctx.root, rel);
     if (!old || old.version !== expected) return changed();
-    await preserve(ctx, rel, old, ctx.why ?? 'removed');
+    if (!generated) await preserve(ctx, rel, old, ctx.why ?? 'removed');
     const file = await safePath(ctx.root, rel);
     const staged = path.join(path.dirname(file), '.notebook-tmp-remove-' + expected + '-' + randomUUID());
     await rename(file, staged);
@@ -450,7 +465,7 @@ export async function removeFile(ctx: FileContext, rel: string, expected: Versio
       return changed();
     }
     await fs.rm(staged);
-    if (!ctx.unlisted) ctx.wrote?.(rel, old.bytes, null);
+    if (!generated && !ctx.unlisted) ctx.wrote?.(rel, old.bytes, null);
     return { ok: true, value: null };
   } catch (error) { return error instanceof FileChanged ? changed() : failed(error); }
 }

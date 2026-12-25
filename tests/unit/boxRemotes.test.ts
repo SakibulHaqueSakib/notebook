@@ -4,10 +4,15 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { afterEach, expect, test } from 'vitest';
+import { sharedPdfPath } from '../../src/core/draftPdf';
+import { hashBytes } from '../../src/node/files';
 import type { Beside } from '../../src/node/remotes/folder';
 import { GoogleDriveApi, GoogleDriveRemote } from '../../src/node/remotes/googledrive';
 import { OneDriveRemote } from '../../src/node/remotes/onedrive';
 import { dir } from './syncDesk';
+
+const content = Buffer.from('shared');
+const pdf = sharedPdfPath('report', new Date('2031-01-01'), 'desk', hashBytes(content));
 
 type Send = (value: unknown, status?: number) => void;
 let close: (() => Promise<void>) | undefined;
@@ -71,7 +76,11 @@ test('OneDrive: a folder beside the desk, each file one item', async () => {
     const what = found?.[3];
     if (req.method === 'PUT' && what === 'content') return put(item ??= add(decodeURIComponent(found![2]!), false), body);
     if (!item) return send({}, 404);
-    if (req.method === 'DELETE') { for (const one of [...items.values()]) if (one.at.startsWith(item.at)) items.delete(one.id); return send({}); }
+    if (req.method === 'DELETE') {
+      if (item.file && req.headers['if-match'] !== item.eTag) return send({}, 412);
+      for (const one of [...items.values()]) if (one.at.startsWith(item.at)) items.delete(one.id);
+      return send({});
+    }
     if (what === 'createUploadSession') return send({ uploadUrl: base + '/session/' + item.id });
     if (what === 'content') return res.end(item.bytes);
     if (what === 'children' && req.method === 'POST') return send(add(item.at + '/' + (JSON.parse(body.toString()) as { name: string }).name, true));
@@ -83,6 +92,12 @@ test('OneDrive: a folder beside the desk, each file one item', async () => {
   const beside = desk('Study/Desk')!;
   expect(beside.folder).toBe('Study/Desk phone');
   expect(await check(beside, () => [...items.values()])).toBe('i4');
+  const remote = new OneDriveRemote('Study/Desk', 'account', async () => 'fake', base, dir);
+  const item = add('Study/Desk/' + pdf, false);
+  item.bytes = content;
+  const expected = (await remote.read(pdf))!;
+  expect(await remote.discard(pdf, { ...expected, revision: 'old' })).toBe(false);
+  expect(await remote.discard(pdf, expected)).toBe(true);
   expect([...items.values()].map(item => item.at)).toEqual(['Study', 'Study/Desk']);
 });
 
@@ -120,5 +135,12 @@ test('Google Drive: found by its mark, each file one id', async () => {
   });
   const beside = new GoogleDriveRemote('desk', new GoogleDriveApi(async () => 'fake', base)).beside();
   await check(beside, () => [...rows.values()]);
+  const remote = new GoogleDriveRemote('desk', new GoogleDriveApi(async () => 'fake', base));
+  const item: Row = { id: 'pdf', name: pdf, parents: ['desk'], mimeType: 'application/pdf', headRevisionId: 'r1', bytes: content };
+  rows.set(item.id, item);
+  const expected = (await remote.read(pdf))!;
+  expect(await remote.discard(pdf, { ...expected, revision: 'old' })).toBe(false);
+  expect(await remote.discard(pdf, expected)).toBe(true);
+  expect(item).toMatchObject({ name: pdf, trashed: true });
   expect([...rows.values()].find(row => row.appProperties)).toMatchObject({ name: 'Notebook phone', appProperties: { notebook: 'phone', desk: 'desk' }, trashed: true });
 });

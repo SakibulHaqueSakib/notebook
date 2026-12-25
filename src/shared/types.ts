@@ -1062,6 +1062,8 @@ export interface DraftNote extends Twin {
   version: Version;
   openEdits: number;
   doneEdits: number;
+  /** This device has no LaTeX folder of it, only the PDF that came with the desk. */
+  pdfOnly?: boolean;
 }
 
 export interface DraftPatch extends PropertyEdit {
@@ -1146,7 +1148,9 @@ export interface DraftPage {
   /** A PDF of the folder the user chose to show; null = automatic. */
   pdfFile: string | null;
   /** What `getDraftPdf(id, null, null)` gives now; `version` changes when it does. */
-  pdf: { version: string; at: IsoDateTime; made: boolean } | null;
+  pdf: { version: string; at: IsoDateTime; made: boolean; /** The device whose PDF this is, when it came with the desk. */ from?: string } | null;
+  /** Where the LaTeX folder is: the PDF that other devices get. `tooBig`: over the limit, so they keep the one before. */
+  shared?: { at: IsoDateTime | null; tooBig: boolean };
   build: DraftBuild | null;
   building: boolean;
   /** LaTeX runs walled off from the rest of the computer. Without that only the user may run it. */

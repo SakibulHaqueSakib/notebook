@@ -1,7 +1,7 @@
 import { openAsBlob } from 'node:fs';
 import { stat, writeFile } from 'node:fs/promises';
 import { hashBytes, validateRelative } from '../files';
-import { ignoredPath } from '../../core/syncPlan';
+import { ignoredPath, matchesPdf } from '../../core/syncPlan';
 import { besideName, checkFileFolder, conflictPath, type Beside, type Remote, type RemoteFile } from './folder';
 
 const folderMime = 'application/vnd.google-apps.folder';
@@ -286,11 +286,17 @@ export class GoogleDriveRemote implements Remote {
     this.aliases.delete(rel);
     return (await this.read(rel))?.version === hashBytes(bytes);
   }
-  async remove(rel: string, expected: RemoteFile): Promise<boolean> {
+  discard(rel: string, expected: RemoteFile): Promise<boolean> {
+    if (!matchesPdf(rel, expected.version)) return this.remove(rel, expected);
+    return this.remove(rel, expected, true);
+  }
+  async remove(rel: string, expected: RemoteFile, discard = false): Promise<boolean> {
     const items = await this.children(rel);
     if (items.length !== 1) return false;
     const current = await this.data(items[0]!);
     if (current.version !== expected.version || expected.revision && current.revision !== expected.revision) return false;
-    return await this.archive(items[0]!, current) && !await this.read(rel);
+    if (discard) await this.api.trash(items[0]!.id);
+    else if (!await this.archive(items[0]!, current)) return false;
+    return !await this.read(rel);
   }
 }
