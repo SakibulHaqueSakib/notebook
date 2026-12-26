@@ -105,7 +105,7 @@ function sample() {
     ...meetingTitles.map((title, i): Meeting => ({
       id: `meeting-${i}`,
       title,
-      date: i === 0 ? day(-7) : i === 1 ? day(0) : day(-2 - i * 6),
+      date: i === 0 ? day(-7) : day(-2 - i * 6),
       with: i === 4 ? [] : pick([['Dr. Rowan'], ['Kim', 'Alex', 'Noor'], ['Priya']], i),
       body: i === 4 ? '' : '## Notes\n\nTalked about the sampling plan.\n\n## Decided\n\n- Two sites, not three.\n\n## To do\n',
       version: '1',
@@ -115,6 +115,19 @@ function sample() {
     })),
     {
       id: 'event-0',
+      title: 'Lab check-in',
+      date: day(0),
+      time: '14:00',
+      end: '15:00',
+      place: 'Seminar room B',
+      with: [],
+      body: '',
+      version: '1',
+      event: true,
+      madeFrom: 'work-0',
+    },
+    {
+      id: 'event-1',
       title: 'Submit ethics addendum',
       date: day(2),
       time: '16:00',

@@ -72,21 +72,19 @@ test('repeating meeting: create, write third date notes, leave one out, stop rep
 
   const upcoming = page.getByRole('region', { name: 'Upcoming dates' });
   await expect(upcoming).toBeVisible();
-  const rows = upcoming.locator('.series-date-row');
-  await expect(rows).toHaveCount(6);
 
-  // Leave out the second date (+7).
-  await rows.nth(0).getByRole('button', { name: 'Leave out' }).click();
-  await expect(upcoming).toContainText('Left out:');
-
-  // Now index 0 in the upcoming list is the third date (+14). Write notes for it.
-  await rows.nth(0).getByRole('button', { name: 'Write notes' }).click();
+  // First line shows the next date (+7): leave it out.
+  await upcoming.locator('.series-next-row').getByRole('button', { name: 'Leave out' }).click();
+  // The third date (+14) is now the next date: write notes for it.
+  await upcoming.locator('.series-next-row').getByRole('button', { name: 'Write notes' }).click();
   await expect(page.getByText(/Part of/)).toBeVisible();
   await expect(page.locator('.series-banner').getByRole('button', { name: 'Soil rig sync' })).toBeVisible();
 
-  // Return to the series note via the "Part of" link and stop repeating.
+  // Return to the series note via the "Part of" link, open More dates, verify Left out and stop repeating.
   await page.locator('.series-banner').getByRole('button', { name: 'Soil rig sync' }).click();
   await expect(upcoming).toBeVisible();
+  await upcoming.getByText('More dates').click();
+  await expect(upcoming).toContainText('Left out:');
   await upcoming.getByRole('button', { name: 'Stop repeating' }).click();
   await expect(upcoming.getByText('No more dates scheduled.')).toBeVisible();
 
@@ -120,9 +118,10 @@ test('month, week, list views and keyboard-only navigation', async () => {
   await page.keyboard.press('ControlOrMeta+0');
   await expect(page.getByRole('heading', { level: 1, name: 'Calendar' })).toBeVisible();
 
-  // Month view (default on desktop): move across days with arrow keys, press Enter to open Entry dialog, Escape to close.
+  // Month view (default on desktop): meetings come before tasks in today's cell.
   const todayCell = page.locator(`[data-cal-day="${isoOffset(0)}"]`);
   await expect(todayCell).toBeVisible();
+  await expect(todayCell.locator('.cal-chip').first()).toContainText('Supervision with Dr. Rowan');
   await todayCell.focus();
   await page.keyboard.press('ArrowRight');
   await expect(page.locator(`[data-cal-day="${isoOffset(1)}"]`)).toBeFocused();
@@ -136,12 +135,12 @@ test('month, week, list views and keyboard-only navigation', async () => {
   await page.getByRole('button', { name: 'Week', exact: true }).click();
   await expect(page.locator('.cal-week-wrap')).toBeVisible();
   await expect(page.locator('.cal-now-line')).toBeVisible();
-  await expect(page.locator('.cal-week-event', { hasText: 'Lab meeting' })).toBeVisible();
+  await expect(page.locator('.cal-week-event', { hasText: 'Lab check-in' })).toBeVisible();
   await expect(page.locator('.cal-week-event', { hasText: 'Probe maintenance' })).toBeVisible();
 
   // Switch to List view: check entries appear and popover opens + closes with Escape.
   await page.getByRole('button', { name: 'List', exact: true }).click();
-  const row = page.locator('.cal-list-row', { hasText: 'Lab meeting' }).first();
+  const row = page.locator('.cal-list-row', { hasText: 'Lab check-in' }).first();
   await expect(row).toBeVisible();
   await row.click();
   const pop = page.locator('.cal-popover');
@@ -247,5 +246,102 @@ test('desktop 1000 px / 1600 px and phone (?phone at 360 px) fit without sideway
     }
   } finally {
     await vite?.close();
+  }
+});
+
+test('real desk: repeating meeting and written occurrence survive an app restart', async () => {
+  const prevFake = process.env['NOTEBOOK_FAKE'];
+  const realHome = mkdtempSync(join(tmpdir(), 'notebook-cal-real-'));
+  const monthPrefix = isoOffset(0).slice(0, 7);
+  const firstDate = `${monthPrefix}-03`;
+  const secondDate = `${monthPrefix}-10`;
+
+  // Close the fake-desk window opened by beforeEach; we launch our own real-desk instance.
+  await close();
+  let realClose: (() => Promise<void>) | null = null;
+  try {
+    process.env['NOTEBOOK_FAKE'] = '0';
+    let launched = await launch(realHome);
+    realClose = launched.close;
+    let win = await launched.app.firstWindow();
+    await win.setViewportSize({ width: 1200, height: 820 });
+    await pick(launched.app, win, join(realHome, 'desk'));
+    await win.evaluate(
+      async (path) => {
+        const d = (window as unknown as { desk: Desk }).desk;
+        await d.createDesk(path);
+        await d.updateSettings({ setupDone: true });
+      },
+      join(realHome, 'desk'),
+    );
+    await expect(win.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
+
+    // Create a weekly repeating meeting starting on the 3rd of this month.
+    await win.keyboard.press('ControlOrMeta+0');
+    await expect(win.getByRole('heading', { level: 1, name: 'Calendar' })).toBeVisible();
+    await win.getByRole('button', { name: 'New', exact: true }).click();
+    const dialog = win.getByRole('dialog', { name: 'Add to calendar' });
+    await dialog.getByRole('button', { name: 'Meeting' }).click();
+    await dialog.getByLabel('Title').fill('Field check-in');
+    await dialog.locator('input[type=date]').first().fill(firstDate);
+    await dialog.getByLabel('Whole day').uncheck();
+    await dialog.getByLabel('From').fill('10:00');
+    await dialog.getByLabel('To').fill('11:00');
+    await dialog.getByLabel('Place').fill('Field shed');
+    await dialog.getByLabel('Repeat', { exact: true }).selectOption('FREQ=WEEKLY');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(dialog).toBeHidden();
+
+    // Both dates appear in the Month view.
+    const cell1 = win.locator(`[data-cal-day="${firstDate}"]`);
+    const cell2 = win.locator(`[data-cal-day="${secondDate}"]`);
+    await expect(cell1.locator('.cal-chip', { hasText: 'Field check-in' })).toBeVisible();
+    await expect(cell2.locator('.cal-chip', { hasText: 'Field check-in' })).toBeVisible();
+
+    // Click the second date and write notes for it.
+    await cell2.locator('.cal-chip', { hasText: 'Field check-in' }).click();
+    await win.locator('.cal-popover').getByRole('button', { name: 'Write notes' }).click();
+    await expect(win.getByRole('heading', { level: 1, name: 'Meetings' })).toBeVisible();
+    await expect(win.getByText(/Part of/)).toBeVisible();
+    const editor = win.getByRole('textbox', { name: 'Note text' });
+    await editor.click();
+    await win.keyboard.press('ControlOrMeta+End');
+    await win.keyboard.type('Checked all six gauges.');
+    await expect.poll(async () =>
+      win.evaluate(async () => {
+        const list = await (window as unknown as { desk: Desk }).desk.listMeetings();
+        return list.find((m) => m.series)?.body ?? '';
+      }),
+    ).toContain('Checked all six gauges.');
+
+    // Return to Calendar: both dates still show in the month.
+    await win.keyboard.press('ControlOrMeta+0');
+    await expect(cell1.locator('.cal-chip', { hasText: 'Field check-in' })).toBeVisible();
+    await expect(cell2.locator('.cal-chip', { hasText: 'Field check-in' })).toBeVisible();
+
+    // Restart the app with the same HOME/desk and verify both dates and the note survive.
+    await launched.app.close();
+    realClose = null;
+    launched = await launch(realHome);
+    realClose = launched.close;
+    win = await launched.app.firstWindow();
+    await win.setViewportSize({ width: 1200, height: 820 });
+    await expect(win.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
+    await win.keyboard.press('ControlOrMeta+0');
+    await expect(win.locator(`[data-cal-day="${firstDate}"] .cal-chip`, { hasText: 'Field check-in' })).toBeVisible();
+    const persistedSecond = win.locator(`[data-cal-day="${secondDate}"] .cal-chip`, { hasText: 'Field check-in' });
+    await expect(persistedSecond).toBeVisible();
+
+    // Open the written note from the calendar popover and confirm its words stayed on disk.
+    await persistedSecond.click();
+    await win.locator('.cal-popover').getByRole('button', { name: 'Open note' }).click();
+    await expect(win.getByRole('textbox', { name: 'Note text' })).toContainText('Checked all six gauges.');
+  } finally {
+    if (realClose) await realClose();
+    rmSync(realHome, { recursive: true, force: true });
+    if (prevFake === undefined) delete process.env['NOTEBOOK_FAKE'];
+    else process.env['NOTEBOOK_FAKE'] = prevFake;
+    // Prevent afterEach from failing when closing the already-closed initial app.
+    close = async () => {};
   }
 });

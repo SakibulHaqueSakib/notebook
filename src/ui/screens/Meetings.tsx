@@ -3,9 +3,9 @@ import { googleCalendarUrl, outlookCalendarUrl } from '../../core/calendarLinks'
 import { isRepeat, repeatDates } from '../../core/repeat';
 import { followDate, repeatWords, withUntil } from '../../core/repeatWords';
 import type { Desk, IsoDate, Meeting, Note } from '../../shared/types';
-import { addDays, hasPersonalOutlook } from '../calendar/dates';
+import { addDays, formatTimeRange, hasPersonalOutlook } from '../calendar/dates';
 import { RepeatField } from '../calendar/RepeatField';
-import { Button, DateInput, Field, noteDraft, noteRoute, notify, onPhone, report, shortDate, today, undoable, useApp, useData, WorkTags, type MenuItem } from '../parts';
+import { Button, DateInput, Field, formatClock, noteDraft, noteRoute, notify, onPhone, report, shortDate, today, undoable, useApp, useData, WorkTags, type MenuItem } from '../parts';
 import { NoteList } from './NoteList';
 import { NoteEditor, NoteMenu, NoteTasks } from './NoteParts';
 
@@ -98,6 +98,8 @@ function SeriesUpcoming({ meeting, all }: { meeting: Meeting; all: readonly Meet
     all.filter((m) => m.series === meeting.id && m.occurrence).map((m) => [m.occurrence!, m]),
   );
   const nextDate = dates[0];
+  const restDates = dates.slice(1);
+  const nextNote = nextDate ? writtenByOcc.get(nextDate) : undefined;
 
   const writeNotes = async (date: IsoDate) => {
     const result = await desk.writeOccurrence(meeting.id, date);
@@ -119,65 +121,184 @@ function SeriesUpcoming({ meeting, all }: { meeting: Meeting; all: readonly Meet
     );
   };
 
+  const dateRow = (date: IsoDate) => {
+    const note = writtenByOcc.get(date);
+    return (
+      <li key={date} className="series-date-row">
+        <span className="num">
+          {shortDate(date)}
+          {meeting.time ? ` · ${formatClock(meeting.time)}` : ''}
+          {note && note.date !== date ? ` (moved to ${shortDate(note.date)})` : ''}
+        </span>
+        <span className="series-date-actions">
+          {note ? (
+            <Button small onClick={() => go({ screen: 'meetings', id: note.id })}>
+              Open notes
+            </Button>
+          ) : (
+            <>
+              <Button small onClick={() => void writeNotes(date)}>
+                Write notes
+              </Button>
+              <Button small variant="ghost" onClick={() => leaveOut(date)}>
+                Leave out
+              </Button>
+            </>
+          )}
+        </span>
+      </li>
+    );
+  };
+
+  const hasMore = !!nextDate || !!meeting.skip?.length;
+
   return (
     <section className="series-upcoming" aria-label="Upcoming dates">
-      <div className="series-upcoming-head">
-        <h3 className="series-upcoming-title">Upcoming dates</h3>
-        {nextDate && (
-          <Button small onClick={stopRepeating}>
-            Stop repeating
-          </Button>
+      <div className="series-next-row">
+        {nextDate ? (
+          <>
+            <span className="series-next-label num">
+              Next: {shortDate(nextDate)}
+              {meeting.time ? ` · ${formatClock(meeting.time)}` : ''}
+              {nextNote && nextNote.date !== nextDate ? ` (moved to ${shortDate(nextNote.date)})` : ''}
+            </span>
+            <span className="series-date-actions">
+              {nextNote ? (
+                <Button small onClick={() => go({ screen: 'meetings', id: nextNote.id })}>
+                  Open notes
+                </Button>
+              ) : (
+                <>
+                  <Button small onClick={() => void writeNotes(nextDate)}>
+                    Write notes
+                  </Button>
+                  <Button small variant="ghost" onClick={() => leaveOut(nextDate)}>
+                    Leave out
+                  </Button>
+                </>
+              )}
+            </span>
+          </>
+        ) : (
+          <span className="field-note">No more dates scheduled.</span>
         )}
       </div>
-      {dates.length ? (
-        <ul className="series-dates">
-          {dates.map((date) => {
-            const note = writtenByOcc.get(date);
-            return (
-              <li key={date} className="series-date-row">
-                <span className="num">
-                  {shortDate(date)}
-                  {meeting.time ? ` · ${meeting.time}` : ''}
-                  {note && note.date !== date ? ` (moved to ${shortDate(note.date)})` : ''}
-                </span>
-                <span className="series-date-actions">
-                  {note ? (
-                    <Button small onClick={() => go({ screen: 'meetings', id: note.id })}>
-                      Open notes
-                    </Button>
-                  ) : (
-                    <>
-                      <Button small onClick={() => void writeNotes(date)}>
-                        Write notes
-                      </Button>
-                      <Button small variant="ghost" onClick={() => leaveOut(date)}>
-                        Leave out
-                      </Button>
-                    </>
-                  )}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      ) : (
-        <p className="field-note">No more dates scheduled.</p>
-      )}
-      {!!meeting.skip?.length && (
-        <p className="field-note" style={{ marginTop: 'var(--space-2)' }}>
-          Left out:{' '}
-          {meeting.skip.map((d, i) => (
-            <span key={d}>
-              {i > 0 && ', '}
-              {shortDate(d)}{' '}
-              <button type="button" className="link" onClick={() => putBack(d)}>
-                Put back
-              </button>
-            </span>
-          ))}
-        </p>
+      {hasMore && (
+        <details className="series-more">
+          <summary>More dates</summary>
+          <div className="series-more-body">
+            {restDates.length > 0 && <ul className="series-dates">{restDates.map(dateRow)}</ul>}
+            {!!meeting.skip?.length && (
+              <p className="field-note">
+                Left out:{' '}
+                {meeting.skip.map((d, i) => (
+                  <span key={d}>
+                    {i > 0 && ', '}
+                    {shortDate(d)}{' '}
+                    <button type="button" className="link" onClick={() => putBack(d)}>
+                      Put back
+                    </button>
+                  </span>
+                ))}
+              </p>
+            )}
+            {nextDate && (
+              <div>
+                <Button small onClick={stopRepeating}>
+                  Stop repeating
+                </Button>
+              </div>
+            )}
+          </div>
+        </details>
       )}
     </section>
+  );
+}
+
+function MeetingProps({
+  meeting,
+  onDate,
+  onTime,
+  onEnd,
+  onRepeat,
+}: {
+  meeting: Meeting;
+  onDate: (date: string) => void;
+  onTime: (time: string) => void;
+  onEnd: (end: string) => void;
+  onRepeat: (repeat: string | null) => void;
+}) {
+  const { desk } = useApp();
+  const [extraOpen, setExtraOpen] = useState(false);
+  const summary = [
+    meeting.time ? formatTimeRange({ time: meeting.time, end: meeting.end ?? undefined }) : '',
+    meeting.place,
+    meeting.repeat ? repeatWords(meeting.repeat, meeting.date) : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  return (
+    <div className={extraOpen ? 'props-strip is-extra-open' : 'props-strip'}>
+      <div className="prop-field">
+        <span className="prop-label">Date</span>
+        <DateInput value={meeting.date} label="Date" onCommit={onDate} />
+      </div>
+      <div className="prop-field">
+        <span className="prop-label">With (commas between names)</span>
+        <Field
+          {...noteDraft(desk, 'meeting', meeting.id, meeting.title, 'with')}
+          label="With"
+          value={meeting.with.join(', ')}
+          className="input"
+        />
+      </div>
+      <button
+        type="button"
+        className="meeting-extra-toggle"
+        aria-expanded={extraOpen}
+        onClick={() => setExtraOpen((open) => !open)}
+      >
+        <span>{summary || 'Add time, place, or repeat'}</span>
+        <span className="section-meta">{extraOpen ? 'Hide' : 'Edit'}</span>
+      </button>
+      <div className="prop-field prop-field--extra">
+        <span className="prop-label">Time</span>
+        <div className="meeting-time-pair">
+          <input
+            type="time"
+            className="input"
+            aria-label="Start time"
+            value={meeting.time ?? ''}
+            onChange={(e) => onTime(e.target.value)}
+          />
+          <input
+            type="time"
+            className="input"
+            aria-label="End time"
+            disabled={!meeting.time}
+            value={meeting.end ?? ''}
+            onChange={(e) => onEnd(e.target.value)}
+          />
+        </div>
+      </div>
+      <div className="prop-field prop-field--extra">
+        <span className="prop-label">Place</span>
+        <Field
+          {...noteDraft(desk, 'meeting', meeting.id, meeting.title, 'place')}
+          label="Place"
+          value={meeting.place ?? ''}
+          className="input"
+        />
+      </div>
+      {!meeting.series && (
+        <div className="prop-field prop-field--wide prop-field--extra">
+          <span className="prop-label">Repeat</span>
+          <RepeatField date={meeting.date} value={meeting.repeat} onChange={onRepeat} />
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -225,7 +346,7 @@ export function Meetings() {
     const next = m.repeat ? nextOccurrenceDate(m, now) : null;
     return [
       shortDate(m.date),
-      m.time,
+      m.time ? formatClock(m.time) : '',
       rep,
       next && next !== m.date ? `next ${shortDate(next)}` : '',
       m.with.join(', '),
@@ -274,56 +395,13 @@ export function Meetings() {
           <WorkTags id={meeting.id} />
           {meeting.madeFrom && <MadeFrom id={meeting.madeFrom} />}
           {meeting.series && meetings && <OccurrenceBanner meeting={meeting} all={meetings} />}
-          <div className="props-strip">
-            <div className="prop-field">
-              <span className="prop-label">Date</span>
-              <DateInput value={meeting.date} label="Date" onCommit={(date) => setDate(meeting, date)} />
-            </div>
-            <div className="prop-field">
-              <span className="prop-label">Time</span>
-              <div className="meeting-time-pair">
-                <input
-                  type="time"
-                  className="input"
-                  aria-label="Start time"
-                  value={meeting.time ?? ''}
-                  onChange={(e) => setTime(meeting, e.target.value)}
-                />
-                <input
-                  type="time"
-                  className="input"
-                  aria-label="End time"
-                  disabled={!meeting.time}
-                  value={meeting.end ?? ''}
-                  onChange={(e) => setEnd(meeting, e.target.value)}
-                />
-              </div>
-            </div>
-            <div className="prop-field">
-              <span className="prop-label">Place</span>
-              <Field
-                {...noteDraft(desk, 'meeting', meeting.id, meeting.title, 'place')}
-                label="Place"
-                value={meeting.place ?? ''}
-                className="input"
-              />
-            </div>
-            <div className="prop-field">
-              <span className="prop-label">With (commas between names)</span>
-              <Field
-                {...noteDraft(desk, 'meeting', meeting.id, meeting.title, 'with')}
-                label="With"
-                value={meeting.with.join(', ')}
-                className="input"
-              />
-            </div>
-            {!meeting.series && (
-              <div className="prop-field prop-field--wide">
-                <span className="prop-label">Repeat</span>
-                <RepeatField date={meeting.date} value={meeting.repeat} onChange={(r) => setRepeat(meeting, r)} />
-              </div>
-            )}
-          </div>
+          <MeetingProps
+            meeting={meeting}
+            onDate={(date) => setDate(meeting, date)}
+            onTime={(time) => setTime(meeting, time)}
+            onEnd={(end) => setEnd(meeting, end)}
+            onRepeat={(r) => setRepeat(meeting, r)}
+          />
           {meeting.repeat && meetings && <SeriesUpcoming meeting={meeting} all={meetings} />}
           <NoteEditor kind="meeting" note={meeting} />
           <NoteTasks noteId={meeting.id} />

@@ -3,6 +3,7 @@ import type { CalendarEntry, Desk, LinkedCalendar, PaperCard, Task, WorkItem } f
 import { entriesOnDay, entryIcon, entryKindName, formatTimeRange } from '../calendar/dates';
 import {
   Button,
+  formatClock,
   GroupHead,
   Icon,
   KindIcon,
@@ -123,10 +124,24 @@ function OnYourCalendar({
   const tomorrowLine = (() => {
     if (!tomorrowItems.length) return null;
     const first = tomorrowItems[0]!;
-    const label = first.time ? `${first.title} at ${first.time}` : first.title;
+    const label = first.time ? `${first.title} at ${formatClock(first.time)}` : first.title;
     const rest = tomorrowItems.length - 1;
     return rest > 0 ? `Tomorrow: ${label}, +${rest} more` : `Tomorrow: ${label}`;
   })();
+
+  const now = new Date();
+  const nowHHMM = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const isOver = (entry: CalendarEntry) => {
+    if (!entry.time || entry.endDate) return false;
+    if (entry.end) return entry.end > entry.time && entry.end <= nowHHMM;
+    return entry.time < nowHHMM;
+  };
+  let shown = todayItems;
+  if (shown.length > 3) {
+    const upcoming = shown.filter((e) => !isOver(e));
+    shown = upcoming.length >= 3 ? upcoming.slice(0, 3) : [...shown.filter(isOver).slice(-(3 - upcoming.length)), ...upcoming];
+  }
+  const extra = todayItems.length - shown.length;
 
   return (
     <Section
@@ -134,34 +149,39 @@ function OnYourCalendar({
       icon="calendar"
       count={todayItems.length || undefined}
       meta={
-        <button type="button" className="link" onClick={() => go({ screen: 'calendar' })}>
-          Open calendar
-        </button>
+        <>
+          {extra > 0 && <>and {extra} more · </>}
+          <button type="button" className="link" onClick={() => go({ screen: 'calendar' })}>
+            Open calendar
+          </button>
+        </>
       }
     >
-      {todayItems.length ? (
-        <List>
-          {todayItems.map((entry) => (
-            <Row
-              key={entry.key}
-              to={routeFor(entry)}
-              icon={entryIcon(entry.kind)}
-              title={entry.title}
-              sub={[entry.place, calName(entry.calendar) ?? (entry.kind === 'linked' ? entryKindName(entry.kind) : '')].filter(Boolean).join(' · ')}
-              right={formatTimeRange(entry)}
-            />
-          ))}
-        </List>
-      ) : (
-        <p className="empty-line">Nothing scheduled today.</p>
-      )}
-      {tomorrowLine && (
-        <p className="today-cal-tomorrow">
-          <button type="button" className="link" onClick={() => go({ screen: 'calendar', date: today(1) })}>
-            {tomorrowLine}
-          </button>
-        </p>
-      )}
+      <div className="today-cal">
+        {shown.length ? (
+          <List>
+            {shown.map((entry) => (
+              <Row
+                key={entry.key}
+                to={routeFor(entry)}
+                icon={entryIcon(entry.kind)}
+                title={entry.title}
+                sub={[entry.place, calName(entry.calendar) ?? (entry.kind === 'linked' ? entryKindName(entry.kind) : '')].filter(Boolean).join(' · ')}
+                right={formatTimeRange(entry)}
+              />
+            ))}
+          </List>
+        ) : (
+          <p className="empty-line">Nothing scheduled today.</p>
+        )}
+        {tomorrowLine && (
+          <p className="today-cal-tomorrow">
+            <button type="button" className="link" onClick={() => go({ screen: 'calendar', date: today(1) })}>
+              {tomorrowLine}
+            </button>
+          </p>
+        )}
+      </div>
     </Section>
   );
 }
@@ -214,8 +234,8 @@ function Work({ title, items, limit, empty, sub }: { title: string; items: WorkI
   );
 }
 
-function PaperGroup<T>({ title, mark, items, row }: { title: string; mark: ReactNode; items: T[]; row: (item: T) => ReactNode }) {
-  const [shown, more] = useShort(items, 3, `papers, ${title.toLowerCase()}`);
+function PaperGroup<T>({ title, mark, items, limit = 3, row }: { title: string; mark: ReactNode; items: T[]; limit?: number; row: (item: T) => ReactNode }) {
+  const [shown, more] = useShort(items, limit, `papers, ${title.toLowerCase()}`);
   if (!items.length) return null;
   return (
     <div className="paper-group">
@@ -282,6 +302,9 @@ export function Today() {
       if (report(result)) notify('Zotero checked.');
     });
 
+  const hasCalendar = !!(data && (data.todayCal.length || data.tomorrowCal.length));
+  const sideLimit = hasCalendar ? 2 : 3;
+
   return (
     <Screen
       title="Today"
@@ -331,7 +354,6 @@ export function Today() {
           <QuickTask />
           <div className="today-grid" style={cols.varStyle('--today-split')}>
             <div className="today-col">
-              <OnYourCalendar todayItems={data.todayCal} tomorrowItems={data.tomorrowCal} calendars={data.linkedCalendars} />
               <DoNow tasks={overview.doNow} undated={data.undated} />
               <Work
                 title="Working on"
@@ -352,6 +374,7 @@ export function Today() {
             <Splitter pane={cols} orientation="vertical" label="Resize Today columns" />
 
             <div className="today-col today-col--side">
+              <OnYourCalendar todayItems={data.todayCal} tomorrowItems={data.tomorrowCal} calendars={data.linkedCalendars} />
               <Section
                 title="Papers"
                 icon="papers"
@@ -372,12 +395,13 @@ export function Today() {
                   ))
                 }
               >
-                <PaperGroup title="Reading" mark={<StageGlyph stage="reading" />} items={overview.reading} row={paperRow} />
-                <PaperGroup title="Planned" mark={<StageGlyph stage="planned" />} items={overview.planned} row={paperRow} />
+                <PaperGroup title="Reading" mark={<StageGlyph stage="reading" />} items={overview.reading} limit={sideLimit} row={paperRow} />
+                <PaperGroup title="Planned" mark={<StageGlyph stage="planned" />} items={overview.planned} limit={sideLimit} row={paperRow} />
                 <PaperGroup
                   title="To explore"
                   mark={<Icon name="search" small />}
                   items={overview.toExplore}
+                  limit={hasCalendar ? 1 : 3}
                   row={(ref) => (
                     <Row
                       key={`${ref.ref.noteId}:${ref.ref.line}`}
@@ -401,7 +425,7 @@ export function Today() {
                 empty={!overview.aiDid.length && 'Nothing yet.'}
               >
                 <List>
-                  {overview.aiDid.slice(0, 3).map((entry) => (
+                  {overview.aiDid.slice(0, sideLimit).map((entry) => (
                     <Row
                       key={entry.id}
                       to={noteRoute('aiLog', entry.id)}
@@ -428,7 +452,7 @@ export function Today() {
                     ...overview.thoughts.map((t) => ({ ...t, icon: 'thoughts' as const, to: noteRoute('thought', t.id), sub: 'Thought' })),
                   ]
                     .sort((a, b) => b.date.localeCompare(a.date))
-                    .slice(0, 3)
+                    .slice(0, sideLimit)
                     .map((note) => (
                       <Row
                         key={note.id}

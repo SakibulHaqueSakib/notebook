@@ -78,12 +78,25 @@ function makeSearch(find: Finder, setMatches: (matches: Matches) => void) {
       // Runs again when the whole state is set anew.
       ViewPlugin.define((editor) => {
         view = editor;
+        const onResize = () => {
+          if (view !== editor || !searchPanelOpen(editor.state) || !looked?.from.length) return;
+          const main = editor.state.selection.main;
+          if (looked.from.includes(main.from)) {
+            editor.dispatch({ effects: EditorView.scrollIntoView(main.from, MARGIN) });
+          }
+        };
+        window.addEventListener('resize', onResize);
         queueMicrotask(() => {
           if (view !== editor) return;
           now.connect(surface);
           tell();
         });
-        return { destroy: () => { if (view === editor) view = undefined; } };
+        return {
+          destroy: () => {
+            window.removeEventListener('resize', onResize);
+            if (view === editor) view = undefined;
+          },
+        };
       }),
       EditorView.updateListener.of((update) => {
         if (update.docChanged || update.selectionSet || update.transactions.some((t) => t.effects.length)) count(update.view);
