@@ -221,6 +221,7 @@ const ONE_PHONE = 'Another phone uses the three files now. Only one phone can sy
 class BoxRemote implements Remote {
   readonly id = 'box';
   readonly reliableHints = true;
+  onLarge?: (bytes: number) => void;
   private loading: Promise<void> | undefined;
   private state!: PhoneState;
   private notes!: Box;
@@ -325,6 +326,7 @@ class BoxRemote implements Remote {
     this.picturesStamp = stamp;
     const file = this.at('pictures.zip');
     await fs.mkdir(folderOf(this.desk), { recursive: true });
+    this.onLarge?.(Number(stamp.split(':')[0]) || 0);
     await this.files.pictures.fetch(file);
     const box = await Box.open(file, false);
     if (box?.index.part === 'pictures' && box.index.desk === this.desk) this.pictures = box;
@@ -669,7 +671,7 @@ export class ComputerBox {
    * One step. `files`: what the desk and its storage agreed on just now. 'again': sync, then ask again;
    * 'later': something changed meanwhile. Otherwise the removals the user has to agree to.
    */
-  async run(beside: Beside, files: Files, saying: (text: string) => void): Promise<BoxStep> {
+  async run(beside: Beside, files: Files, saying: (text: string, bytes?: number) => void): Promise<BoxStep> {
     const stamps = await beside.stamps(), state = await this.state();
     if (!stamps || !Object.values(BOX_NAMES).some(name => stamps.has(name))) {
       if (state.on) await this.save({ ...state, on: false });
@@ -685,7 +687,7 @@ export class ComputerBox {
   }
 
   /** What the computers last wrote, perhaps another one. */
-  private async notes(beside: Beside, state: ComputerState, stamps: Map<string, string>, files: Files, saying: (text: string) => void): Promise<BoxStep | null> {
+  private async notes(beside: Beside, state: ComputerState, stamps: Map<string, string>, files: Files, saying: (text: string, bytes?: number) => void): Promise<BoxStep | null> {
     const stamp = stamps.get(BOX_NAMES.notes);
     if (state.notes && isSeen(state.read.notes, stamp, this.anew ? 0 : this.patience)) return null;
     if (stamp) saying('Looking at the files of phone sync…');
@@ -824,7 +826,7 @@ export class ComputerBox {
     });
   }
 
-  private async write(beside: Beside, state: ComputerState, stamps: Map<string, string>, files: Files, saying: (text: string) => void): Promise<BoxStep> {
+  private async write(beside: Beside, state: ComputerState, stamps: Map<string, string>, files: Files, saying: (text: string, bytes?: number) => void): Promise<BoxStep> {
     const { ctx } = this;
     const marker = await readBytes(ctx.root, 'desk.json');
     const sizes = await Promise.all(Object.keys(files).map(async rel => {
@@ -887,7 +889,8 @@ export class ComputerBox {
         }
         const there = new Set(state.pictures?.versions);
         if (!state.pictures || state.storing === 'pictures' || state.pictures.pdfs?.some(rel => !large.has(rel)) || [...large].some(rel => !there.has(files[rel]!))) {
-          saying('Writing the pictures for the phone…');
+          const all = new Map(sizes);
+          saying('Writing the pictures for the phone…', [...large].reduce((sum, rel) => sum + (all.get(rel) ?? 0), 0));
           const names = [...large], inside: Files = Object.fromEntries(names.map(rel => [rel, files[rel]!]));
           const stored = await store('pictures', { v: 1, part: 'pictures', desk: ctx.deskId, number: state.last.number, tag: randomUUID(), files: inside }, names);
           state.pictures = { ...stored, versions: Object.values(inside), pdfs: names.filter(rel => sharedPdf(rel)) };

@@ -2,7 +2,7 @@ import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { platform } from 'node:os';
-import { atomicWrite, deskStateDir, dropGenerated, emptyFolder, hashBytes, historyEntries, isMissing, readBytes, readVersion, replaceFile, removeFile, withLock } from './files';
+import { atomicWrite, deskStateDir, dropGenerated, emptyFolder, hashBytes, historyEntries, isMissing, readBytes, readVersion, replaceFile, removeFile, safePath, withLock } from './files';
 import type { FileContext } from './files';
 import { checkFileFolder, checkFileNames, checkNames, conflictPath, FOLDER_BATCH_SIZE, FolderRemote, PhoneUnavailable, StorageWait, changing, listFolder, nameClashes } from './remotes/folder';
 import type { Remote, RemoteFile } from './remotes/folder';
@@ -394,6 +394,8 @@ export interface SyncOptions {
   afterRun?: () => Promise<boolean>;
   /** After a press of Sync: how often, and how long, to look whether the phone's file has come (ms). */
   watchPhone?: { every: number; during: number };
+  /** From how many bytes on files are announced as large. */
+  large?: number;
   /** How long to wait for a storage that is still taking in changes, each time. */
   settle?: number;
   target?: StorageTarget | null;
@@ -418,6 +420,8 @@ export interface SyncOptions {
 class Unsettled extends Error {
   constructor(readonly rel: string) { super('The storage is still changing: ' + rel); }
 }
+/** From here on the user is told that it can take a while. */
+const LARGE = 20 * 1024 * 1024;
 export class SyncService {
   private target: StorageTarget | null;
   private state: SyncState;
@@ -509,6 +513,10 @@ export class SyncService {
       this.update({ progress: { completed, total, text: verb + ' ' + Math.min(completed + 1, total) + ' of ' + total } });
     }
     this.options.onProgress?.(completed, total, phase);
+  }
+  /** Said before they are moved: the cloud needs its time for them, whatever this app does. */
+  private sayLarge(bytes: number): void {
+    if (bytes >= (this.options.large ?? LARGE) && bytes > (this.state.large ?? 0)) this.update({ large: bytes });
   }
   private lookingAtStorage(): void {
     this.update({ status: 'syncing', problem: null, removals: null, progress: { completed: 0, total: 0, text: 'Looking at the storage…' } });
@@ -721,7 +729,7 @@ export class SyncService {
    * phone was done: for a while its file is looked for, and taken in when it comes.
    */
   async pressed(): Promise<Result<SyncState>> {
-    const { box, watchPhone: { every, during } = { every: 10_000, during: 180_000 } } = this.options;
+    const { box, watchPhone: { every, during } = { every: 10_000, during: 90_000 } } = this.options;
     box?.lookAnew();
     const result = await this.syncNow();
     const until = Date.now() + during;
@@ -769,6 +777,8 @@ export class SyncService {
       else if (this.state.status === 'syncing') this.lookingAtStorage();
     }, this.options.settle);
     if (remote instanceof FolderRemote) remote.wait = this.storageWait;
+    this.update({ large: undefined });
+    remote.onLarge = bytes => this.sayLarge(bytes);
     if (this.state.status !== 'syncing') this.lookingAtStorage();
     try { await this.options.beforeRun?.(); } catch { /* A draft may be unavailable. Sync the rest. */ }
     let result = await this.patiently(remote, force, scheduled);
@@ -779,7 +789,10 @@ export class SyncService {
     for (let round = 0; result.ok && this.settled; round++) {
       let next: BoxStep;
       try {
-        next = await box.run(beside, this.settled, text => this.update({ status: 'syncing', progress: { completed: 0, total: 0, text } }));
+        next = await box.run(beside, this.settled, (text, bytes = 0) => {
+          this.update({ status: 'syncing', progress: { completed: 0, total: 0, text } });
+          this.sayLarge(bytes);
+        });
       } catch (cause) {
         if (!(cause instanceof PhoneUnavailable)) throw cause;
         this.update({ status: 'idle', progress: undefined, problem: { code: 'storage', message: cause.message }, conflicts: (await this.listConflicts()).length });
@@ -861,6 +874,12 @@ export class SyncService {
     // Large files after the notes.
     const work = list.filter(p => action(p) !== 'equal' || p.base !== version(p.local))
       .sort((a, b) => phase(a) - phase(b) || largeLast(a.rel, b.rel));
+    const heavy = work.filter(p => isLarge(p.rel) && ['upload', 'download'].includes(action(p)));
+    if (heavy.length) {
+      const there = await remote.sizes?.(heavy.filter(p => action(p) === 'download').map(p => p.rel)) ?? {};
+      const here = await Promise.all(heavy.map(async p => action(p) === 'upload' ? (await fs.stat(await safePath(ctx.root, p.rel)).catch(() => null))?.size ?? 0 : there[p.rel] ?? 0));
+      this.sayLarge(here.reduce((sum, size) => sum + size, 0));
+    }
     const count = work.filter(p => action(p) !== 'equal').length;
     const verb = work.every(p => ['equal', 'upload', 'removeRemote'].includes(action(p))) ? 'Sending'
       : work.every(p => ['equal', 'download', 'removeLocal'].includes(action(p))) ? 'Receiving' : 'Syncing';

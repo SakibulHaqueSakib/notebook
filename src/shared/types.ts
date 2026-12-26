@@ -795,6 +795,8 @@ export interface SyncState {
   conflicts: number;
   /** On a computer: the phone's file has been unreadable for a while. Its changes are still on the phone. */
   phoneUnread?: boolean;
+  /** Bytes of large files (20 MB and more) in this or the last run: the cloud may need minutes for them. */
+  large?: number;
   waiting?: number;
   progress?: { completed: number; total: number; text: string };
 }

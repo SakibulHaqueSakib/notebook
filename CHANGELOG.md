@@ -6,7 +6,8 @@ All notable changes to Notebook are listed here.
 
 ### Fixed
 
-- **Sync brings the phone’s changes also when they are still on their way.** What the phone sent takes a minute or two through the cloud. After you press **Sync** on a computer, it looks for the phone’s file for three more minutes and takes it in by itself. Pressing **Sync** again always looks into the file once more, also within a minute.
+- **Sync brings the phone’s changes also when they are still on their way.** What the phone sent takes a minute or two through the cloud. After you press **Sync** on a computer, it goes on looking for the phone’s file for 90 seconds, in the background, and takes it in by itself. Pressing **Sync** again always looks into the file once more, also within a minute.
+- **Large files are announced.** When a sync moves 20 MB or more, Notebook says so: they can take a few minutes, or another **Sync**, to reach your other devices.
 
 ## 1.2.0 — 2026-12-26
 

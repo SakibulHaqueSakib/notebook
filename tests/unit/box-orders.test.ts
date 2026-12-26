@@ -6,6 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { ComputerBox, PhoneBox } from '../../src/node/box';
 import { FolderRemote } from '../../src/node/remotes/folder';
 import { SyncService } from '../../src/node/sync';
+import { put } from './syncDesk';
 import { a, b, conflicts, device, dir, drop, must, phone, phoneFiles, place, quiet, same, start, storage, text, trouble, type } from './boxDesks';
 
 afterEach(() => { vi.useRealTimers(); });
@@ -353,4 +354,21 @@ test('Sync pressed again within a minute reads a phone file that was old under i
   expect(await text(a, 'Thoughts/here.md')).toBe(note('here', 'from the phone'));
   expect([after.length > 0, stat.size > 0]).toEqual([true, true]);
   service.stop();
+});
+
+test('large files are said before they are written for the phone, and before the phone reads them', async () => {
+  await start(three);
+  await put(a.use(), 'Media/film.mp4', 'x'.repeat(300_000));
+  const said: (number | undefined)[] = [];
+  const run = async (one: typeof a, options: object) => {
+    one.use();
+    said.length = 0;
+    const service = new SyncService({ ...one.ctx, why: 'sync' }, { deviceName: one.name, manual: true, large: 200_000, onChange: state => { said.push(state.large); }, ...options });
+    must(await service.syncNow());
+    return said.findLast(bytes => bytes) ?? 0;
+  };
+  expect(await run(a, { target: { kind: 'folder', path: storage() }, box: a.box })).toBe(300_000);
+  const box = new PhoneBox(phoneFiles());
+  expect(await run(phone, { target: { kind: 'box' }, phoneFiles: () => box.remote(phone.ctx, 'phone') })).toBeGreaterThan(300_000);
+  expect(await run(a, { target: { kind: 'folder', path: storage() }, box: a.box })).toBe(0);
 });

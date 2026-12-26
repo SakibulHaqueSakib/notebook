@@ -53,6 +53,8 @@ export interface Remote {
   identity?(): Promise<string>;
   hints?(names: string[], fromListing?: boolean): Promise<Record<string, string>>;
   sizes?(names: string[]): Promise<Record<string, number>>;
+  /** Set by the sync: called before something large is fetched besides the files themselves. */
+  onLarge?: (bytes: number) => void;
   read(rel: string): Promise<RemoteFile | null>;
   confirmMissing?(rel: string): Promise<boolean>;
   /** Preserve any replaced bytes before publishing. Return false if the expected version changed. */

@@ -29,3 +29,11 @@ test('sidebar and phone sheet show unreadable files and phone trouble without tu
   expect(syncNote(phone)).toBe('The phone files cannot be reached now. Try again in a minute.');
   expect(syncNote(state('error', 0, { code: 'storage', message: 'Sync stopped' }))).toBeNull();
 });
+
+test('large files are said, before a problem is', () => {
+  const large = { ...state('syncing'), large: 87 * 1048576 };
+  expect(syncNote(large)).toBe('Large files (87 MB) can take a few minutes, or another Sync, to reach your other devices.');
+  expect(syncNote({ ...large, status: 'idle' })).toMatch(/^Large files/);
+  expect(syncNote({ ...large, status: 'idle', problem: { code: 'storage', message: '1 file is not here yet: a.md. It comes with the next sync.' } })).toBe('1 file not here yet');
+  expect(syncNote(state('idle'))).toBeNull();
+});

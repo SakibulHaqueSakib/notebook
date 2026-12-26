@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { APP_NAME } from '../../shared/app';
 import type { Desk } from '../../shared/types';
-import { Button, Icon, KindIcon, menuKeys, MOD, onPhone, PHONE_UNREAD, report, useApp, useData, useMenu, type IconName, type MenuItem, type ScreenName } from '../parts';
-import { syncLabel, syncNote } from './dismissed';
+import { Button, Icon, KindIcon, menuKeys, MOD, notify, onPhone, PHONE_UNREAD, report, useApp, useData, useMenu, type IconName, type MenuItem, type ScreenName } from '../parts';
+import { largeWords, syncLabel, syncNote } from './dismissed';
 import { NEW_LABEL, SCREEN, useNew } from '../screens/actions';
 
 const loadCounts = async (desk: Desk) => {
@@ -55,6 +55,9 @@ export function Rail({
   const { data } = useData(loadCounts);
   const [look, label] = data ? syncLabel(data.sync) : ['ok', ''];
   const note = data ? syncNote(data.sync) : null;
+  // Said once when it begins: the line below is not always in sight.
+  const large = data?.sync.status === 'syncing' ? data.sync.large : undefined;
+  useEffect(() => { if (large) notify(largeWords(large)); }, [large]);
   // A phone shows the first four screens in a bar at the bottom, and all of them when this is open.
   const [open, setOpen] = useState(false);
   const [shown, setShown] = useState(route);

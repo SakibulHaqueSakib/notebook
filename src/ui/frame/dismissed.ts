@@ -24,7 +24,12 @@ export function syncLabel({ status, conflicts, lastSyncAt, waiting, progress }: 
   return ['ok', lastSyncAt ? `Synced · ${ago(lastSyncAt)}` : 'Not synced yet'];
 }
 
-export function syncNote({ status, problem }: SyncState): string | null {
+/** Before and after large files: the cloud needs its own time for them. */
+export const largeWords = (bytes: number) =>
+  `Large files (${Math.round(bytes / 1048576)} MB) can take a few minutes, or another Sync, to reach your other devices.`;
+
+export function syncNote({ status, problem, large }: SyncState): string | null {
+  if (large && (status === 'syncing' || status === 'idle' && !problem)) return largeWords(large);
   if (status !== 'idle' || !problem?.message) return null;
   return problem.message.replace(/^(\d+ files?) (?:is|are) (not here yet).*/, '$1 $2');
 }
