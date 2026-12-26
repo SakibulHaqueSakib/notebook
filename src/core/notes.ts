@@ -165,7 +165,7 @@ export function unsetProperty(note: ParsedNote, key: string): string {
   const index = items.findIndex(p => isScalar(p.key) && p.key.value === key);
   if (index < 0) return note.raw;
   const pair = items[index]!;
-  if (!isScalar(pair.key) || !isScalar(pair.value)) throw new Error('Cannot clear this property.');
+  if (!isScalar(pair.key) || (!isScalar(pair.value) && !isSeq(pair.value))) throw new Error('Cannot clear this property.');
   let start = pair.key.range[0], end = pair.value.range[1];
   // A flow map needs one comma removed with the pair.
   if (doc.contents.flow) {

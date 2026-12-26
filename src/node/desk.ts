@@ -11,6 +11,10 @@ import { cleanLink, linksIn, linksTo, parseLink, withLinks, writeLink } from '..
 import { mergePapers, parseZoteroKey, zoteroKey, zoteroLink } from '../core/papers';
 import { searchNotes } from '../core/search';
 import { similarPairs } from '../core/graph';
+import { calendarEntries, calendarRange, validDay, validRule, validTime } from '../core/calendar';
+import { calendarIdOf, parseCalendarFile, type CalendarFile } from '../core/calendarFile';
+import { repeatDates } from '../core/repeat';
+import { icsText } from '../core/icsText';
 import { deskGraph } from '../core/deskGraph';
 import { annotationLink } from '../core/highlights';
 import { deskIdForVersion, LOOSE_TASKS_ID } from '../shared/app';
@@ -19,7 +23,7 @@ import { atomicWrite, deskStateDir, hashBytes, historyEntries, isMissing, readBy
 import type { FileContext, HistoryEntry } from './files';
 import { mcpSetup } from '../agent/setup';
 import { addEditLine, editEntry } from '../core/drafts';
-import { draftService, replaceLinked } from './drafts';
+import { draftNote, draftService, replaceLinked } from './drafts';
 import * as place from './place';
 import { phoneRevision, indexWorkspace, newWorkspace, openWorkspace, watchWorkspace } from './workspace';
 import type { WorkspaceIndex } from './workspace';
@@ -70,7 +74,38 @@ const work = (n: ParsedNote, all: Task[] = []): WorkItem => {
   return { id: n.id, twin: n.twin, title: n.title, status: str(n, 'status') as WorkItem['status'], about: str(n, 'about'), area: str(n, 'area'), started: nullable(n, 'started'), finished: nullable(n, 'finished'), body: n.body, version: n.version, openTasks: tasks.filter(t => !t.done).length, doneTasks: tasks.filter(t => t.done).length, links };
 };
 const thought = (n: ParsedNote): Thought => ({ id: n.id, twin: n.twin, title: n.title, date: str(n, 'date'), body: n.body, version: n.version });
-const meeting = (n: ParsedNote): Meeting => ({ ...thought(n), with: arr(n, 'with') });
+const meetingBody = '## Notes\n\n## Decided\n\n## To do\n';
+function meeting(n: ParsedNote): Meeting {
+  const m: Meeting = { ...thought(n), with: arr(n, 'with') };
+  const { time, end, place, repeat, skip, series, occurrence, event, madeFrom } = n.properties;
+  if (validTime(time)) {
+    m.time = time;
+    if (validTime(end)) m.end = end;
+  }
+  if (typeof place === 'string') m.place = place;
+  if (typeof series === 'string' && series) m.series = series;
+  if (validDay(occurrence)) m.occurrence = occurrence;
+  if (!m.series && validRule(repeat)) m.repeat = repeat;
+  if (Array.isArray(skip) && skip.every(validDay)) m.skip = [...skip];
+  if (event === true) m.event = true;
+  if (typeof madeFrom === 'string' && madeFrom) m.madeFrom = madeFrom;
+  return m;
+}
+
+function meetingProblem(p: Properties, current?: Meeting) {
+  const time = p['time'] === undefined ? current?.time : p['time'];
+  const end = p['end'] === undefined ? current?.end : p['end'];
+  if ((time && !validTime(time)) || (end && !validTime(end))) return fail('invalid', 'Use a time like 14:30.');
+  if (end && !time) return fail('invalid', 'Choose a start time first.');
+  if (p['repeat'] != null && p['repeat'] !== '' && !validRule(p['repeat'])) return fail('invalid', 'Choose how often to repeat.');
+  if (p['repeat'] && current?.series) return fail('invalid', 'Change how often it repeats on the first meeting.');
+  if (p['date'] !== undefined && !validDay(p['date'])) return fail('invalid', 'Choose a valid date.');
+  return null;
+}
+
+const meetingsIn = (notes: ParsedNote[]) => notes.filter(n => n.kind === 'meeting').map(meeting);
+const isOccurrence = (m: Meeting, date: string) => m.repeat && validDay(m.date) && validDay(date)
+  && repeatDates(m.repeat, m.date, date, date).includes(date);
 const ai = (n: ParsedNote): AiLogEntry => ({ id: n.id, twin: n.twin, when: str(n, 'when'), done: str(n, 'done'), check: str(n, 'check'), project: str(n, 'project') });
 const fold = (value: string) => value.normalize('NFC').toLowerCase();
 /** Existing entry in the same folder matching `rel` regardless of capitals or Unicode form. */
@@ -210,7 +245,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
   }
   const steps = new UndoList();
   /** Saved while they are typed: their own field undoes them. */
-  const TYPED = new Set(['about', 'area', 'venue', 'with']);
+  const TYPED = new Set(['about', 'area', 'venue', 'with', 'place']);
   /** `undoable`: done with a click, so the user can take it back. Typed words are not: their editor does that. */
   async function mutate<T>(fn: (ctx: FileContext, idx: WorkspaceIndex) => Promise<Result<T>>, deskId?: string, undoable = false): Promise<Result<T>> {
     try {
@@ -296,7 +331,9 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
     if (body && !matches(ctx, n, body.version)) return changed();
     let current = n;
     for (const [key, value] of Object.entries(p)) {
-      const raw = current.kind === 'paper' && (key === 'aiNotes' || key === 'aiFullText') && value === null ? unsetProperty(current, key) : setProperty(current, key, value);
+      const clear = current.kind === 'meeting' ? value === null || value === ''
+        : current.kind === 'paper' && (key === 'aiNotes' || key === 'aiFullText') && value === null;
+      const raw = clear ? unsetProperty(current, key) : setProperty(current, key, value);
       const parsed = parseNote(n.path, raw, n.version);
       if (!parsed) return fail('invalid', 'Invalid note properties.');
       current = parsed;
@@ -349,6 +386,10 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
         const before = observed.get(edit.version) ?? (bytes && parseNote(path ? decodeURIComponent(path) : n.path, bytes.toString('utf8'), hash ?? edit.version));
         if (before ? before.id !== id || keys.some(key => JSON.stringify(value(before, key)) !== JSON.stringify(value(n, key))) : edit.expected === undefined) return changed();
       }
+      if (kind === 'meeting') {
+        const problem = meetingProblem(props, meeting(n));
+        if (problem) return problem;
+      }
       const result = await patch(ctx, n, props, body, title);
       return result.ok ? ok(convert(visible(ctx, result.value), idx)) : result;
     }, body?.deskId ?? edit?.deskId ?? deskIdForVersion(body?.version ?? edit?.version ?? '') ?? undefined, !body && title === undefined && !Object.keys(props).some(key => TYPED.has(key)));
@@ -379,6 +420,30 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
     return { ...data, source: createHash('sha256').update(JSON.stringify(hashed)).digest('hex') };
   }
   const highlightsPath = (path: string) => 'Highlights/' + path.split('/').at(-1)!.replace(/\.md$/, '.json');
+  // A phone reuses its buffers. On a computer a fresh buffer can still hold the same version.
+  const calendars = new WeakMap<Buffer, CalendarFile | null>();
+  const calendarVersions = new Map<string, { version: string; file: CalendarFile | null }>();
+  async function calendarFiles(root: string): Promise<CalendarFile[]> {
+    const names = await readdir(await safePath(root, 'Calendar')).catch((): string[] => []);
+    const files: CalendarFile[] = [];
+    for (const name of names) {
+      const path = 'Calendar/' + name;
+      const id = calendarIdOf(path);
+      if (!id) continue;
+      const data = await readBytes(root, path).catch(() => null);
+      if (!data) continue;
+      const previous = calendarVersions.get(name);
+      let file = calendars.get(data.bytes);
+      if (file === undefined) {
+        file = previous?.version === data.version ? previous.file : parseCalendarFile(path, data.bytes.toString('utf8'));
+        calendars.set(data.bytes, file);
+        calendarVersions.set(name, { version: data.version, file });
+      }
+      if (file?.id === id) files.push(file);
+    }
+    for (const name of calendarVersions.keys()) if (!names.includes(name)) calendarVersions.delete(name);
+    return files;
+  }
   const highlights = new WeakMap<Buffer, ImportedNote | null>();
   function importedData(bytes: Buffer, id: string): ImportedNote | null {
     const note = savedHighlights(bytes);
@@ -1032,11 +1097,19 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
       }, undefined, true);
     },
     async getWorkGraph() {
-      const { notes } = await index();
+      const notes = (await index()).notes.filter(n => n.kind !== 'meeting' || n.properties['event'] !== true);
       return deskGraph(notes.map(n => ({ id: n.id, kind: n.kind, title: n.title, finished: str(n, 'status') === 'done' && n.kind === 'work', links: n.kind === 'work' ? work(n).links : [], similar: n.kind === 'paper' ? arr(n, 'similar') : [], work: str(n, 'work') })), tasksAcross(notes), homedir());
     },
-    async listMeetings() { return byNewest((await index()).notes.filter(n => n.kind === 'meeting').map(meeting), m => m.date); },
-    async addMeeting(m) { return mutate(async ctx => { const r = await add(ctx, 'Meetings', m.title, { date: m.date ?? day(), with: m.with ?? [] }, m.body ?? '## Notes\n\n## Decided\n\n## To do\n'); return r.ok ? ok(meeting(visible(ctx, r.value))) : r; }); },
+    async listMeetings() { return byNewest(meetingsIn((await index()).notes).filter(m => !m.event), m => m.date); },
+    async addMeeting({ title, body, date = day(), with: people = [], ...fields }) {
+      const problem = meetingProblem({ date, ...fields });
+      if (problem) return problem;
+      const props = { date, with: people, ...Object.fromEntries(Object.entries(fields).filter(([, v]) => v != null && v !== '')) };
+      return mutate(async ctx => {
+        const r = await add(ctx, 'Meetings', title, props, body ?? (fields.event ? '' : meetingBody));
+        return r.ok ? ok(meeting(visible(ctx, r.value))) : r;
+      });
+    },
     async updateMeeting(id, { title, body, version, expected, deskId, ...p }) { return update(id, 'meeting', p, meeting, body, title, { version, expected, deskId }); },
     async listSummaries() {
       const { notes } = await index(), papers = new Map(notes.filter(n => n.kind === 'paper').map(n => [n.id, n.title]));
@@ -1044,10 +1117,50 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
         id: n.id, twin: shownTwin(n), title: papers.get(str(n, 'paper'))!, paperId: str(n, 'paper'), of: str(n, 'of') as SummaryKind, at: str(n, 'at'), text: n.body,
       })), s => s.at);
     },
-    async listCalendar() { return []; },
-    async writeOccurrence() { return missing(); },
-    async skipOccurrence() { return missing(); },
-    async calendarFile() { return missing(); },
+    async listCalendar(from, to) {
+      if (!calendarRange(from, to)) return [];
+      const ctx = await context();
+      if (!ctx) return [];
+      const [{ notes }, files] = await Promise.all([indexWorkspace(ctx), calendarFiles(ctx.root)]);
+      const due = notes.filter(n => n.kind === 'draft' && n.properties['due'] && !['submitted', 'done'].includes(str(n, 'status')));
+      return calendarEntries(from, to, meetingsIn(notes), tasksAcross(notes), due.map(n => draftNote(n)), files);
+    },
+    async writeOccurrence(series, date) {
+      return mutate(async (ctx, idx) => {
+        const n = find(idx, series, 'meeting');
+        if (!n) return missing();
+        const m = meeting(n);
+        if (date === m.date && m.repeat) return ok(meeting(visible(ctx, n)));
+        const existing = idx.notes.find(note => note.kind === 'meeting' && str(note, 'series') === series && str(note, 'occurrence') === date);
+        if (existing) return ok(meeting(visible(ctx, existing)));
+        if (!isOccurrence(m, date) || m.skip?.includes(date)) return fail('invalid', 'There is no meeting that day.');
+        const r = await add(ctx, 'Meetings', m.title, {
+          date, series, occurrence: date, with: m.with, time: m.time, end: m.end, place: m.place, event: m.event,
+        }, m.event ? '' : meetingBody);
+        return r.ok ? ok(meeting(visible(ctx, r.value))) : r;
+      }, undefined, true);
+    },
+    async skipOccurrence(series, date, skip) {
+      return mutate(async (ctx, idx) => {
+        const n = find(idx, series, 'meeting');
+        if (!n) return missing();
+        const m = meeting(n);
+        if (date === m.date) return fail('invalid', 'Change the date of the series, or remove it.');
+        const dates = new Set(m.skip);
+        if (skip) {
+          if (!isOccurrence(m, date)) return fail('invalid', 'There is no meeting that day.');
+          dates.add(date);
+        } else dates.delete(date);
+        if (dates.has(date) === !!m.skip?.includes(date)) return ok(meeting(visible(ctx, n)));
+        const r = await patch(ctx, n, { skip: dates.size ? [...dates].sort() : null });
+        return r.ok ? ok(meeting(visible(ctx, r.value))) : r;
+      }, undefined, true);
+    },
+    async calendarFile(id) {
+      const idx = await index();
+      const n = find(idx, id, 'meeting');
+      return n ? ok(icsText(meeting(n), meetingsIn(idx.notes), new Date())) : missing();
+    },
     async listCalendars() { return []; },
     async addCalendar() { return missing(); },
     async updateCalendar() { return missing(); },
@@ -1577,8 +1690,8 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
     } catch(error) { return fail('storage',reason(error)); }
   }
   const reads = new Set<keyof Desk>(['listDrafts', 'getDraft', 'readDraftFile', 'overview', 'search', 'readNote', 'listTasks', 'listWork', 'listMeetings', 'listThoughts', 'listPapers', 'getPaper', 'getPaperGraph', 'getWorkGraph', 'listAiRequests', 'getPaperNotes', 'getPaperText', 'getHighlightPicture', 'getZoteroStatus', 'getZoteroReading', 'listZoteroCollections', 'listZoteroPapers', 'listAiLog', 'listBrokenFiles', 'listActivity', 'getSyncState', 'listConflicts']);
-  const writes = new Set<keyof Desk>(['editDraftFile', 'makeDraftPdf', 'addTask', 'setTaskDone', 'setTaskDue', 'setTaskLinks', 'makeTask', 'addWork', 'updateWork', 'setWorkLink', 'addMeeting', 'updateMeeting', 'addThought', 'updateThought', 'updatePaper', 'savePaperSummary', 'saveMyNotes', 'addPaperNote', 'addToExplore', 'removeToExplore', 'setSimilar', 'importPaperNotes', 'logDone', 'syncNow']);
-  const full = new Set<keyof Desk>(['removeNote', 'removeTask', 'editNote', 'addDraft', 'updateDraft', 'linkDraftFolder', 'setDraftFiles', 'keepDraftVersion']);
+  const writes = new Set<keyof Desk>(['editDraftFile', 'makeDraftPdf', 'addTask', 'setTaskDone', 'setTaskDue', 'setTaskLinks', 'makeTask', 'addWork', 'updateWork', 'setWorkLink', 'addMeeting', 'updateMeeting', 'writeOccurrence', 'addThought', 'updateThought', 'updatePaper', 'savePaperSummary', 'saveMyNotes', 'addPaperNote', 'addToExplore', 'removeToExplore', 'setSimilar', 'importPaperNotes', 'logDone', 'syncNow']);
+  const full = new Set<keyof Desk>(['removeNote', 'removeTask', 'editNote', 'skipOccurrence', 'addDraft', 'updateDraft', 'linkDraftFolder', 'setDraftFiles', 'keepDraftVersion']);
   return new Proxy(desk, {
     get(target, property: keyof Desk) {
       if (typeof target[property] !== 'function') return undefined;
