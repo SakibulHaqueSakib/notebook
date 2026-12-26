@@ -80,6 +80,11 @@ export async function writeZip(file: string, files: AsyncIterable<ZipFile>, befo
 
 export interface Entry { rawName: Buffer; flags: number; method: number; crc: number; compressed: number; size: number; offset: number; comment: string }
 
+/** Does the head before a file, 30 bytes, say what the directory says of it? */
+const sameHead = (h: DataView, { rawName, flags, method, crc, compressed, size }: Entry) =>
+  h.getUint32(0, true) === 0x04034b50 && h.getUint16(6, true) === flags && h.getUint16(8, true) === method && h.getUint32(14, true) === crc &&
+  h.getUint32(18, true) === compressed && h.getUint32(22, true) === size && h.getUint16(26, true) === rawName.length;
+
 export class Zip {
   private constructor(
     private readonly file: string,
@@ -103,7 +108,7 @@ export class Zip {
    * shorter file over a longer one and leaves the end of that behind it, with a directory of its own.
    */
   private static async firstEnd(handle: Awaited<ReturnType<typeof fs.open>>): Promise<number> {
-    for (let at = 0, i = 0; i < 2 * (COUNT_LIMIT + 2); i++) {
+    for (let at = 0, i = 0; i <= 2 * (COUNT_LIMIT + 2); i++) {
       const kind = (await Zip.piece(handle, at, 4)).readUInt32LE(0);
       if (kind === 0x06054b50) return at;
       if (kind !== 0x04034b50 && kind !== 0x02014b50) break;
@@ -156,7 +161,8 @@ export class Zip {
         if (entry.offset < previousEnd || entry.offset + 30 + entry.rawName.length > start) throw damaged();
         const head = view(await Zip.piece(handle, entry.offset, 30));
         previousEnd = entry.offset + 30 + entry.rawName.length + head.getUint16(28, true) + entry.compressed;
-        if (previousEnd > start) throw damaged();
+        // The head is read anyway: a file cut short inside and filled with an older one shows here.
+        if (previousEnd > start || !sameHead(head, entry)) throw damaged();
       }
       return new Zip(file, handle, start, entries);
     } catch (error) {
@@ -179,11 +185,9 @@ export class Zip {
     finally { await handle.close(); }
   }
   private async content(handle: Awaited<ReturnType<typeof fs.open>>, entry: Entry): Promise<Buffer> {
-    const { rawName, flags, method, crc, compressed, size, offset } = entry;
+    const { rawName, method, crc, compressed, size, offset } = entry;
     const head = await Zip.piece(handle, offset, 30 + rawName.length), h = view(head);
-    if (h.getUint32(0, true) !== 0x04034b50 || h.getUint16(6, true) !== flags || h.getUint16(8, true) !== method || h.getUint32(14, true) !== crc ||
-      h.getUint32(18, true) !== compressed || h.getUint32(22, true) !== size || h.getUint16(26, true) !== rawName.length ||
-      !head.subarray(30).equals(rawName)) throw damaged();
+    if (!sameHead(h, entry) || !head.subarray(30).equals(rawName)) throw damaged();
     const at = offset + head.length + h.getUint16(28, true);
     if (at + compressed > this.start) throw damaged();
     const data = await Zip.piece(handle, at, compressed);

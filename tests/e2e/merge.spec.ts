@@ -152,8 +152,8 @@ test('the line about a phone file that cannot be read', async () => {
     // As if that was eleven minutes ago.
     const { id } = JSON.parse(readFileSync(join(local, 'desk.json'), 'utf8')) as { id: string };
     const file = join(root, 'deskState', 'desks', id, 'box', 'computer.json');
-    const state = JSON.parse(readFileSync(file, 'utf8')) as { odd: { phone: { since: number } } };
-    state.odd.phone.since -= 11 * 60_000;
+    const state = JSON.parse(readFileSync(file, 'utf8')) as { unread: { since: number } };
+    state.unread.since -= 11 * 60_000;
     writeFileSync(file, JSON.stringify(state));
     await desk(d => d.syncNow());
     await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible();

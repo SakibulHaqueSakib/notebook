@@ -1,6 +1,6 @@
 /** One note made of the two versions of a conflict, in one column: the user leaves out what they do not want. */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { mergedText, taken, type Proposal, type Side, type Take } from '../../core/mergeNotes';
+import { joined, mergedText, taken, type Proposal, type Side, type Take } from '../../core/mergeNotes';
 import type { SyncConflict } from '../../shared/types';
 import { Button, ErrorLine, report, useApp } from '../parts';
 import { friendlyName, propertyName, readLine, shown } from './words';
@@ -60,16 +60,20 @@ export function Merge({ c, proposal, names, onBack }: {
       </h2>
       <p className="conflict-why">Lines marked with a name are in that version only. Untick what you do not want.</p>
       <div className="merge-note">
-        {proposal.properties.map(({ key, first, second, list, preselected }) => {
+        {proposal.properties.map(({ key, first, second, list, takes, preselected }) => {
           const chosen = properties[key] ?? preselected;
           const take = (value: Take) => () => setProperties((all) => ({ ...all, [key]: value }));
-          const items = list ? [...new Set([first, second].flatMap((value) => (value ?? []) as unknown[]))] : [];
           return (
             <fieldset key={key} className="merge-choice">
               <legend>{propertyName(key)}</legend>
-              {list && radio(key, chosen === 'both', take('both'), null, property(shown(key, items)))}
+              {takes.includes('both') && radio(key, chosen === 'both', take('both'), null, property(shown(key, joined(first, second))))}
               {radio(key, chosen === 'first', take('first'), 'first', property(shown(key, first)))}
-              {radio(key, chosen === 'second', take('second'), 'second', property(shown(key, second)))}
+              {takes.includes('second') && radio(key, chosen === 'second', take('second'), 'second', property(shown(key, second)))}
+              {!takes.includes('second') ? (
+                <p className="conflict-why">
+                  The value in {name('second')} ({shown(key, second)}) cannot be written into this note without damage. To have it, keep that version.
+                </p>
+              ) : list && !takes.includes('both') && <p className="conflict-why">The two together cannot be written into this note without damage.</p>}
             </fieldset>
           );
         })}

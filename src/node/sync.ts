@@ -547,7 +547,8 @@ export class SyncService {
   }
   async getSyncState(): Promise<SyncState> {
     const state = await this.ownState();
-    const unread = (await this.options.box?.status().catch(() => null))?.unread;
+    // With no storage, nothing of the phone is waited for.
+    const unread = this.target && (await this.options.box?.status().catch(() => null))?.unread;
     return unread ? { ...state, phoneUnread: true } : state;
   }
   private async ownState(): Promise<SyncState> {
