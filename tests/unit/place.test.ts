@@ -181,6 +181,8 @@ test('a move waits for a sync that is running', async () => {
   const ctx = await desk();
   let release!: () => void;
   const running = withLock(ctx.deskId + '-sync', () => new Promise<void>(done => { release = done; }));
+  // The sync has begun, also on a slow computer.
+  await vi.waitFor(() => { expect(release).toBeTypeOf('function'); });
   let done = false;
   const move = moveDesk(ctx, at('moved')).then(() => { done = true; });
   await new Promise(wait => setTimeout(wait, 200));

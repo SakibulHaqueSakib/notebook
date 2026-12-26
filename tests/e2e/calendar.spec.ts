@@ -115,6 +115,8 @@ test('add a task to the calendar from its menu and see it on the calendar', asyn
 });
 
 test('month, week, list views and keyboard-only navigation', async () => {
+  // Wide enough for two events side by side: a smaller window puts one behind +1.
+  await page.setViewportSize({ width: 1280, height: 820 });
   await page.keyboard.press('ControlOrMeta+0');
   await expect(page.getByRole('heading', { level: 1, name: 'Calendar' })).toBeVisible();
 
