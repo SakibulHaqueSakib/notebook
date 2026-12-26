@@ -1,0 +1,929 @@
++ node -e 'console.log(process.platform, process.arch); process.exitCode = Number(process.arch !== '\''arm64'\'')'
+win32 arm64
++ npm ci
+npm warn deprecated rimraf@2.6.3: Rimraf versions prior to v4 are no longer supported
+npm warn deprecated inflight@1.0.6: This module is not supported, and leaks memory. Do not use it. Check out lru-cache if you want a good and tested way to coalesce async requests by a key value, which is much more comprehensive and powerful.
+npm warn deprecated glob@7.2.3: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+npm warn deprecated boolean@3.2.0: Package no longer supported. Contact Support at https://www.npmjs.com/support for more info.
+npm warn deprecated eslint@9.39.5: This version is no longer supported. Please see https://eslint.org/version-support for other options.
+
+> notebook@1.3.0 postinstall
+> install-electron
+
+
+added 677 packages, and audited 678 packages in 22s
+
+195 packages are looking for funding
+  run `npm fund` for details
+
+8 vulnerabilities (7 moderate, 1 high)
+
+To address issues that do not require attention, run:
+  npm audit fix
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+
+Run `npm audit` for details.
++ ./check.sh
+
+> notebook@1.3.0 typecheck
+> tsc -p tsconfig.json && tsc -p src/ui/tsconfig.json && tsc -p tsconfig.core.json
+
+
+> notebook@1.3.0 lint
+> eslint . --max-warnings 0
+
+
+> notebook@1.3.0 test
+> vitest run
+
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.1.2 [39m[90mD:/a/notebook/notebook[39m
+
+(node:4004) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:7256) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:552) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[90mstdout[2m | src/node/desk.test.ts[2m > [22m[2mindexes a thousand invented notes within two seconds
+[22m[39m1000 notes indexed in [33m298[39m ms
+
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/phone-onedrive.test.ts [2m([22m[2m15 tests[22m[2m | [22m[33m1 skipped[39m[2m)[22m[33m 4057[2mms[22m[39m
+   [32m✓[39m OneDrive sync with fake business Graph [2m(1)[22m
+     [33m[2m✓[22m[39m discovers desks, previews notes & bytes without downloading, uploads/downloads, and handles delta deletions[33m 935[2mms[22m[39m
+   [32m✓[39m OneDrive sync with fake personal Graph [2m(1)[22m
+     [33m[2m✓[22m[39m discovers desks, previews notes & bytes without downloading, uploads/downloads, and handles delta deletions[33m 1275[2mms[22m[39m
+   [33m[2m✓[22m[39m downloadDesk reports progress, can be cancelled, and resumes without re-downloading completed files[33m 307[2mms[22m[39m
+   [33m[2m✓[22m[39m phone with an existing desk: same desk id connects; another desk id is refused cleanly[33m 360[2mms[22m[39m
+   [33m[2m✓[22m[39m phone automatic sync has no background timer, syncs on open/return/change/leave, and retries quietly when back online[33m 572[2mms[22m[39m
+(node:1160) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/fullAccess.test.ts [2m([22m[2m16 tests[22m[2m)[22m[33m 14246[2mms[22m[39m
+   [32m✓[39m full access gate, tools and descriptions [2m(5)[22m
+     [33m[2m✓[22m[39m refuses every new full tool at write, allows at full, and refuses again when turned back to write[33m 2221[2mms[22m[39m
+     [33m[2m✓[22m[39m keeps all user-only methods refused at full[33m 1042[2mms[22m[39m
+     [33m[2m✓[22m[39m runs complete_task, set_paper_status and update_paper with a Zotero ref at full[33m 1027[2mms[22m[39m
+     [33m[2m✓[22m[39m lists meetings, thoughts and aiLog without bodies with paging[33m 754[2mms[22m[39m
+   [32m✓[39m removal undo in AI log [2m(3)[22m
+     [33m[2m✓[22m[39m undoes removal of a work item and a paper with highlights and both summaries, restoring exact bytes[33m 1353[2mms[22m[39m
+     [33m[2m✓[22m[39m refuses undo with nothing written when a place is taken (case-insensitive) or one old version is gone[33m 1283[2mms[22m[39m
+     [33m[2m✓[22m[39m still refuses non-removal records without after and reads old activity.jsonl records[33m 448[2mms[22m[39m
+   [32m✓[39m edit_note across all note kinds [2m(2)[22m
+     [33m[2m✓[22m[39m edits bodies and titles, refuses 0/2 matches, wrong version, bad pairs and forbidden renames[33m 1115[2mms[22m[39m
+     [33m[2m✓[22m[39m gives multi-line new_text CRLF when replacing a single line in a CRLF body[33m 490[2mms[22m[39m
+   [32m✓[39m review fixes for removal and undo [2m(6)[22m
+     [33m[2m✓[22m[39m refuses agent removal of either twin id while allowing user removal[33m 504[2mms[22m[39m
+     [33m[2m✓[22m[39m stores agent-removed note and companions in history with reason removed so pruneHistory keeps them[33m 826[2mms[22m[39m
+     [33m[2m✓[22m[39m stops on highlights storage error, writes record before deletion, rolls back or keeps record on failure[33m 762[2mms[22m[39m
+     [33m[2m✓[22m[39m finishes a half-failed undo on retry and refuses undo when nothing is gone[33m 650[2mms[22m[39m
+     [33m[2m✓[22m[39m refuses undo when a note with the same own id exists at another path[33m 540[2mms[22m[39m
+     [33m[2m✓[22m[39m refuses undo and marks canUndo false when history bytes are damaged[33m 1218[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m src/node/desk.test.ts [2m([22m[2m39 tests[22m[2m)[22m[33m 19488[2mms[22m[39m
+   [33m[2m✓[22m[39m serializes task writes, refuses stale references, watches edits, and shows two files of one note[33m 939[2mms[22m[39m
+   [33m[2m✓[22m[39m indexes a thousand invented notes within two seconds[33m 1057[2mms[22m[39m
+   [33m[2m✓[22m[39m keeps task additions from two separate processes[33m 1493[2mms[22m[39m
+   [33m[2m✓[22m[39m undoes agent edits only at the recorded version[33m 303[2mms[22m[39m
+   [33m[2m✓[22m[39m drops a failed or superseded Zotero snapshot[33m 406[2mms[22m[39m
+   [33m[2m✓[22m[39m keeps arbitrary headings inside My notes and demotes reserved headings on save and append[33m 327[2mms[22m[39m
+   [33m[2m✓[22m[39m scopes the empty version of a Zotero paper without a desk file[33m 848[2mms[22m[39m
+   [33m[2m✓[22m[39m lists, reads and restores older versions, also of a removed note[33m 562[2mms[22m[39m
+   [33m[2m✓[22m[39m brings a removed paper back with its highlights, and marks agent changes[33m 477[2mms[22m[39m
+   [33m[2m✓[22m[39m brings highlights back also when another paper used the file name since[33m 533[2mms[22m[39m
+   [33m[2m✓[22m[39m reads the activity list past a line cut off by a crash[33m 377[2mms[22m[39m
+   [33m[2m✓[22m[39m brings highlights that are gone back with an older version of their paper[33m 370[2mms[22m[39m
+   [33m[2m✓[22m[39m serves AI requests, saves summaries, keeps a changed request waiting and restores a removed paper[33m 636[2mms[22m[39m
+   [33m[2m✓[22m[39m reads stored and linked PDFs by annotation count, and clears a full text request only for the current PDF[33m 1614[2mms[22m[39m
+   [33m[2m✓[22m[39m keeps paper attachments through an external rename, update, removal and restore[33m 491[2mms[22m[39m
+   [33m[2m✓[22m[39m keeps the file name when only capitals or Unicode form change, for every named note kind[33m 1344[2mms[22m[39m
+   [33m[2m✓[22m[39m gives the second note a suffix when names differ only in capitals or Unicode, including papers, highlights and summaries[33m 1142[2mms[22m[39m
+   [33m[2m✓[22m[39m an edit keeps its quote and place while its links, date and tick change[33m 402[2mms[22m[39m
+   [33m[2m✓[22m[39m deletes one task line, which comes back between what was written since; agents cannot[33m 324[2mms[22m[39m
+   [33m[2m✓[22m[39m puts tasks, papers, notes and files into a work item and takes them out, changing only what names it[33m 678[2mms[22m[39m
+   [33m[2m✓[22m[39m coalesces concurrent Zotero light reads, runs fresh after Check Zotero, and reports unseen open papers[33m 1199[2mms[22m[39m
+   [33m[2m✓[22m[39m handles hand-written work links with spaces, %, Windows drives, comments, CRLF, twins, and concurrent task links[33m 676[2mms[22m[39m
+(node:2848) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/extras.test.ts [2m([22m[2m24 tests[22m[2m | [22m[33m17 skipped[39m[2m)[22m[32m 138[2mms[22m[39m
+(node:9344) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:10512) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/drafts.test.ts [2m([22m[2m27 tests[22m[2m | [22m[33m10 skipped[39m[2m)[22m[33m 15746[2mms[22m[39m
+   [33m[2m✓[22m[39m a kept version never changes, opens again and can be compared[33m 500[2mms[22m[39m
+   [33m[2m✓[22m[39m draft tools check Full access on every call and the user can undo a property change[33m 701[2mms[22m[39m
+   [33m[2m✓[22m[39m a refused folder leaves the draft unlinked and reports both when adding it[33m 366[2mms[22m[39m
+   [33m[2m✓[22m[39m a kept version can be removed: into history, or for good only when asked again[33m 682[2mms[22m[39m
+   [33m[2m✓[22m[39m the many files of kept versions do not let more go without asking[33m 11096[2mms[22m[39m
+(node:5556) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/draftPdf.test.ts [2m([22m[2m13 tests[22m[2m | [22m[33m3 skipped[39m[2m)[22m[33m 19336[2mms[22m[39m
+   [33m[2m✓[22m[39m two desks share the newest PDF, sync edits with page and quote, replace cleanly, and skip unchanged reads[33m 2623[2mms[22m[39m
+   [33m[2m✓[22m[39m older PDF on a second computer with the folder is never shared over a newer one[33m 935[2mms[22m[39m
+   [33m[2m✓[22m[39m half-written, over 50 MB, and same-bytes PDFs are handled safely[33m 1486[2mms[22m[39m
+   [33m[2m✓[22m[39m arriving shared PDF with mismatched hash falls back to older whole one or null[33m 858[2mms[22m[39m
+   [33m[2m✓[22m[39m user files in Drafts/pdf/<id>/ are ignored and kept; deleting, undo/restore, relinking, and crash tidy work[33m 2834[2mms[22m[39m
+   [33m[2m✓[22m[39m the page says what other devices have: the same, the next sync, a newer one, or not complete[33m 2435[2mms[22m[39m
+   [33m[2m✓[22m[39m a shared PDF whose draft is gone leaves every device, but not while a draft note cannot be read[33m 2990[2mms[22m[39m
+   [33m[2m✓[22m[39m a draft that is not on this computer for a moment keeps its shared PDF everywhere[33m 2599[2mms[22m[39m
+   [33m[2m✓[22m[39m a sync walks the LaTeX folder only when it must, and reads a PDF that is not whole once[33m 1786[2mms[22m[39m
+   [33m[2m✓[22m[39m a copy by hand holds a PDF made outside the app[33m 788[2mms[22m[39m
+(node:3224) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/phone-files.test.ts [2m([22m[2m12 tests[22m[2m | [22m[33m7 skipped[39m[2m)[22m[33m 7801[2mms[22m[39m
+   [33m[2m✓[22m[39m chosen in any order, opened, changed on both sides, and a lost one chosen again[33m 3263[2mms[22m[39m
+   [33m[2m✓[22m[39m Android stops the app while its file window is in front, and while a file is read: it goes on[33m 1139[2mms[22m[39m
+   [33m[2m✓[22m[39m a cloud that goes on showing the old size and time: the notes are read again after a minute, or when asked[33m 3269[2mms[22m[39m
+(node:4112) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/zotero.test.ts [2m([22m[2m13 tests[22m[2m)[22m[33m 8016[2mms[22m[39m
+   [32m✓[39m Zotero [2m(12)[22m
+     [33m[2m✓[22m[39m uses the matching profile and newest PDF time across libraries without reading annotations[33m 1023[2mms[22m[39m
+     [33m[2m✓[22m[39m merges two PDFs of one paper, exposes merged copies, and ignores non-numeric lastRead[33m 789[2mms[22m[39m
+     [33m[2m✓[22m[39m picks the active session among several profiles and handles relative, empty, missing, symlink, Windows and macOS paths[33m 985[2mms[22m[39m
+     [33m[2m✓[22m[39m rejects a non-Zotero SQLite file in getZoteroReading and retries while Zotero writes[33m 1103[2mms[22m[39m
+     [33m[2m✓[22m[39m reads the WAL, groups copies, and skips deleted records without changing source bytes[33m 775[2mms[22m[39m
+     [33m[2m✓[22m[39m counts and lists what is in a collection and everything below it, each paper once[33m 713[2mms[22m[39m
+     [33m[2m✓[22m[39m merges tags and both directions of Related, and sends the first keyed copy to BibTeX[33m 604[2mms[22m[39m
+     [33m[2m✓[22m[39m imports images, links and tags from merged copies, keeping an earlier picture when missing[33m 1001[2mms[22m[39m
+     [33m[2m✓[22m[39m keeps an imported picture visible through updates, without a double[33m 494[2mms[22m[39m
+     [33m[2m✓[22m[39m refuses a missing database, missing columns and corrupt bytes[33m 519[2mms[22m[39m
+(node:4416) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[90mstdout[2m | tests/unit/folder-operations.test.ts[2m > [22m[2mremote calls per new, changed and removed file on a mount without hard links
+[22m[39mnew {"handle.close":2,"handle.readFile":1,"handle.stat":1,"handle.sync":1,"handle.writeFile":1,"link":1,"lstat":10,"open":4,"rename":1,"rm":1} total [33m23[39m
+
+[90mstdout[2m | tests/unit/folder-operations.test.ts[2m > [22m[2mremote calls per new, changed and removed file on a mount without hard links
+[22m[39mchanged {"handle.close":6,"handle.readFile":4,"handle.stat":4,"handle.sync":2,"handle.writeFile":2,"link":1,"lstat":37,"mkdir":1,"open":9,"rename":3,"rm":2} total [33m71[39m
+
+[90mstdout[2m | tests/unit/folder-operations.test.ts[2m > [22m[2mremote calls per new, changed and removed file on a mount without hard links
+[22m[39mremoved {"handle.close":4,"handle.readFile":3,"handle.stat":3,"handle.sync":1,"handle.writeFile":1,"lstat":33,"mkdir":1,"open":7,"rename":2,"rm":1} total [33m56[39m
+
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/sync.test.ts [2m([22m[2m74 tests[22m[2m | [22m[33m1 skipped[39m[2m)[22m[33m 63397[2mms[22m[39m
+   [33m[2m✓[22m[39m a generated PDF edited while sync waits to remove it does not stop the run[33m 380[2mms[22m[39m
+   [33m[2m✓[22m[39m a late edit before a large removal is left for the next run with all its bytes[33m 315[2mms[22m[39m
+   [33m[2m✓[22m[39m prepare PDFs before each scan, even on connection, and continue after a failed build[33m 379[2mms[22m[39m
+   [33m[2m✓[22m[39m shared PDFs disappear without history on either side, with no removal prompt[33m 6671[2mms[22m[39m
+   [33m[2m✓[22m[39m other files and wrong hashes keep the usual protection[33m 577[2mms[22m[39m
+   [33m[2m✓[22m[39m the hash in the PDF name repairs either side, even when the damaged side changed last[33m 589[2mms[22m[39m
+   [33m[2m✓[22m[39m a peer that uses ordinary removal converges with shared PDF cleanup[33m 389[2mms[22m[39m
+   [33m[2m✓[22m[39m first preview is read only; first connection keeps both versions; later conflict resolution syncs[33m 835[2mms[22m[39m
+   [33m[2m✓[22m[39m listing error or omitted file cannot cause removal; slow reads retry and use bytes[33m 523[2mms[22m[39m
+   [33m[2m✓[22m[39m large removals require approval of the exact list[33m 1700[2mms[22m[39m
+   [33m[2m✓[22m[39m newer highlight import wins with older bytes in history[33m 412[2mms[22m[39m
+   [33m[2m✓[22m[39m slow storage reads leave a file thread available and report scan progress[33m 4024[2mms[22m[39m
+   [33m[2m✓[22m[39m a save does not wait while remote publication hangs[33m 869[2mms[22m[39m
+   [33m[2m✓[22m[39m Sync reads only three changed paths and the marker on a 265-file desk[33m 20226[2mms[22m[39m
+   [33m[2m✓[22m[39m quick runs skip unchanged bytes; explicit and weekly checks hash even unchanged hints[33m 494[2mms[22m[39m
+   [33m[2m✓[22m[39m conflict decisions reject stale versions and keep both gives a copy a distinct id[33m 415[2mms[22m[39m
+   [33m[2m✓[22m[39m opening verifies the whole download and seeds the exact base without uploads[33m 305[2mms[22m[39m
+   [33m[2m✓[22m[39m recovery clears abandoned files owned by this desk and keeps other writers’ temp files[33m 731[2mms[22m[39m
+   [33m[2m✓[22m[39m an old leftover that the storage cannot rename does not stop the sync[33m 635[2mms[22m[39m
+   [33m[2m✓[22m[39m another computer can sync first after a replacement stops with the original name missing[33m 931[2mms[22m[39m
+   [33m[2m✓[22m[39m a caught interruption after moving remote bytes to trash can be retried[33m 714[2mms[22m[39m
+   [33m[2m✓[22m[39m a save while its upload is in flight is sent next, not turned against itself[33m 703[2mms[22m[39m
+   [33m[2m✓[22m[39m a save just before a download lands is left alone and becomes a normal conflict[33m 538[2mms[22m[39m
+   [33m[2m✓[22m[39m a save on top of a fresh download is sent, not turned into a conflict[33m 775[2mms[22m[39m
+   [33m[2m✓[22m[39m keep both on the loose tasks leaves every task in Tasks.md, the unchanged ones once[33m 498[2mms[22m[39m
+   [33m[2m✓[22m[39m keep both on a paper leaves Zotero pointing at the paper that owns the highlights[33m 486[2mms[22m[39m
+   [33m[2m✓[22m[39m keep both twice over the same words still works[33m 565[2mms[22m[39m
+   [33m[2m✓[22m[39m a paper removed here, edited there is kept with its highlights and summaries[33m 837[2mms[22m[39m
+   [33m[2m✓[22m[39m a paper edited here, removed there is kept with its highlights and summaries[33m 609[2mms[22m[39m
+   [33m[2m✓[22m[39m keep both on tasks adds nothing inside a code block left open ("\r\n")[33m 303[2mms[22m[39m
+   [33m[2m✓[22m[39m a write immediately after verification does not get cached as our upload[33m 510[2mms[22m[39m
+   [33m[2m✓[22m[39m a change made elsewhere while a slower file still travels is seen by the next automatic run[33m 659[2mms[22m[39m
+   [33m[2m✓[22m[39m typing on while a conflict is settled on slow storage makes one copy[33m 1036[2mms[22m[39m
+   [33m[2m✓[22m[39m a removal that arrived by sync stays for 90 days though its name is used again[33m 419[2mms[22m[39m
+   [33m[2m✓[22m[39m first upload reports completed files and lets a local save finish while the rest travels[33m 521[2mms[22m[39m
+   [33m[2m✓[22m[39m valid legend wins over malformed JSON on either side[33m 432[2mms[22m[39m
+   [33m[2m✓[22m[39m a desk that already has a case or Unicode clash still syncs every other file and reports the clash[33m 707[2mms[22m[39m
+   [33m[2m✓[22m[39m renaming capitals only on a connected desk syncs without a name clash[33m 480[2mms[22m[39m
+   [33m[2m✓[22m[39m removal approval holds the sync guard during its scan[33m 1224[2mms[22m[39m
+   [33m[2m✓[22m[39m stopped after a file was sent or brought, and typed on: no conflict with one's own words[33m 659[2mms[22m[39m
+   [33m[2m✓[22m[39m stopped after a file was sent or brought, and another computer wrote on: no conflict[33m 966[2mms[22m[39m
+   [33m[2m✓[22m[39m a note that another device is just replacing in the storage (listing): sync waits for it by itself[33m 402[2mms[22m[39m
+   [33m[2m✓[22m[39m a note that another device is just replacing in the storage (stat): sync waits for it by itself[33m 391[2mms[22m[39m
+   [33m[2m✓[22m[39m a note that another device is just replacing in the storage (reading): sync waits for it by itself[33m 352[2mms[22m[39m
+   [33m[2m✓[22m[39m a batch of missing notes gets one fresh listing after one pause, and the returned names stay[33m 461[2mms[22m[39m
+   [33m[2m✓[22m[39m approval stays with the unchanged removals through an interrupted batch[33m 1496[2mms[22m[39m
+   [33m[2m✓[22m[39m a retry never adds a second copy of a conflict, even after a stop in the pause[33m 408[2mms[22m[39m
+   [33m[2m✓[22m[39m a locally edited note missing during a folder replacement gap waits so both versions stay[33m 357[2mms[22m[39m
+(node:4112) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/a/notebook/notebook/src/node/icsWorker.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\a\notebook\notebook\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:4112) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/a/notebook/notebook/src/node/icsWorker.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\a\notebook\notebook\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:4112) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/a/notebook/notebook/src/node/icsWorker.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\a\notebook\notebook\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:4112) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/a/notebook/notebook/src/node/icsWorker.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\a\notebook\notebook\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/calendars.test.ts [2m([22m[2m23 tests[22m[2m)[22m[33m 23940[2mms[22m[39m
+   [33m[2m✓[22m[39m adds a calendar: its events in the desk, its link nowhere but sealed in the state folder[33m 599[2mms[22m[39m
+   [33m[2m✓[22m[39m asks for the link again when it cannot be read, and takes it back[33m 544[2mms[22m[39m
+   [33m[2m✓[22m[39m follows a redirect only to a safe address, and keeps nothing of a link that fails[33m 1042[2mms[22m[39m
+   [33m[2m✓[22m[39m keeps what was read when the link stops working, and writes only what changed[33m 550[2mms[22m[39m
+   [33m[2m✓[22m[39m writes what changed[33m 526[2mms[22m[39m
+   [33m[2m✓[22m[39m leaves a series that never ends with its first date, and keeps the last good events when nothing can be read[33m 9602[2mms[22m[39m
+   [33m[2m✓[22m[39m keeps the name and colour another device set[33m 515[2mms[22m[39m
+   [33m[2m✓[22m[39m keeps a private link through a gap and drops it after a confirmed removal from storage[33m 993[2mms[22m[39m
+   [33m[2m✓[22m[39m drops a calendar link after sync removes it even right after the desk moved[33m 734[2mms[22m[39m
+   [33m[2m✓[22m[39m drops the link of a calendar removed on another device, and removes its own[33m 509[2mms[22m[39m
+   [33m[2m✓[22m[39m shows a second computer the files only[33m 307[2mms[22m[39m
+   [33m[2m✓[22m[39m looks by itself once the desk is on the screen[33m 3357[2mms[22m[39m
+   [33m[2m✓[22m[39m keeps the link out of the desk also when the server or the user puts it in a name, title or place[33m 853[2mms[22m[39m
+   [33m[2m✓[22m[39m leaves the link to the desk it was added in: a copy neither uses nor removes it, a moved desk takes it[33m 1382[2mms[22m[39m
+   [33m[2m✓[22m[39m keeps the file of links private from its first byte, and seals a plain link when there is a safe store[33m 582[2mms[22m[39m
+   [33m[2m✓[22m[39m ends a run when another desk is opened, and does not give that one its answer[33m 637[2mms[22m[39m
+   [33m[2m✓[22m[39m leaves nothing behind when an Add fails[33m 470[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/folder-operations.test.ts [2m([22m[2m16 tests[22m[2m)[22m[33m 27600[2mms[22m[39m
+   [33m[2m✓[22m[39m a real hash name, a listed but unreadable note and a folder, on a new and an open desk[33m 2082[2mms[22m[39m
+   [33m[2m✓[22m[39m a listed phone file cannot be reached (ENOENT): leave the three files alone[33m 2039[2mms[22m[39m
+   [33m[2m✓[22m[39m a listed phone file cannot be reached (EACCES): leave the three files alone[33m 1858[2mms[22m[39m
+   [33m[2m✓[22m[39m a listed phone file cannot be reached (EIO): leave the three files alone[33m 1864[2mms[22m[39m
+   [33m[2m✓[22m[39m setup and removal explain an unreachable phone file, while disconnecting still works[33m 699[2mms[22m[39m
+   [33m[2m✓[22m[39m broken phone files allow setup and removal without opening pictures, while untaken phone changes still block removal[33m 1611[2mms[22m[39m
+   [33m[2m✓[22m[39m phone stamp wait stays separate from the sync minute and never fails a good write[33m 1387[2mms[22m[39m
+   [33m[2m✓[22m[39m unreadable listed note still runs phone sync unless that note was changed here[33m 2566[2mms[22m[39m
+   [33m[2m✓[22m[39m automatic sync over a pretended hour stays calm with a subfolder, a ghost name or away phone files[33m 2835[2mms[22m[39m
+   [33m[2m✓[22m[39m ordinary removal and rename from another device finish in one press (no pause on rename)[33m 1670[2mms[22m[39m
+   [33m[2m✓[22m[39m two computers and a phone agree through a replacement, stale names, a shorter ZIP and one removal on Windows[33m 6448[2mms[22m[39m
+   [33m[2m✓[22m[39m the same minute covers repeated scans, the computer’s cleanup and phone sync[33m 2266[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m src/node/vaultImport.test.ts [2m([22m[2m11 tests[22m[2m | [22m[33m1 skipped[39m[2m)[22m[33m 4251[2mms[22m[39m
+   [33m[2m✓[22m[39m copies vault once and reports changed source[33m 817[2mms[22m[39m
+   [33m[2m✓[22m[39m merges papers and reports skipped cards together[33m 468[2mms[22m[39m
+   [33m[2m✓[22m[39m keeps multi-paragraph comments and pictures without links, and drops template lines[33m 310[2mms[22m[39m
+   [33m[2m✓[22m[39m names files after their title, keeps the date in its field and starts old notes quietly[33m 1067[2mms[22m[39m
+   [33m[2m✓[22m[39m headings inside old notes stay inside My notes[33m 475[2mms[22m[39m
+   [33m[2m✓[22m[39m short wikilinks find the paper[33m 320[2mms[22m[39m
+(node:5848) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:5076) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/copies.test.ts [2m([22m[2m15 tests[22m[2m)[22m[33m 11227[2mms[22m[39m
+   [33m[2m✓[22m[39m manual mode waits, counts edits and only sends when asked[33m 387[2mms[22m[39m
+   [33m[2m✓[22m[39m a shared PDF travels in a copy and repairs damaged bytes without a conflict[33m 1086[2mms[22m[39m
+   [33m[2m✓[22m[39m trips both ways: one side's change comes over, both keep both once, and nothing comes twice[33m 4679[2mms[22m[39m
+   [33m[2m✓[22m[39m an old copy undoes nothing, also one made before copies counted changes[33m 661[2mms[22m[39m
+   [33m[2m✓[22m[39m a note renamed there and changed here keeps our name and words; a paper changed there comes back whole[33m 809[2mms[22m[39m
+   [33m[2m✓[22m[39m a new copy takes the place of an old one, and leaves the storage's own memory alone[33m 443[2mms[22m[39m
+   [33m[2m✓[22m[39m a clash refuses the whole copy before changing other notes[33m 311[2mms[22m[39m
+   [33m[2m✓[22m[39m copy directory rejects overlapping entries and implausible sizes before reading payloads[33m 328[2mms[22m[39m
+   [33m[2m✓[22m[39m a version received through storage and removed stays removed[33m 645[2mms[22m[39m
+   [33m[2m✓[22m[39m a deliberate restore travels even when the overwritten version arrived through storage[33m 501[2mms[22m[39m
+   [33m[2m✓[22m[39m retry after a crash during a copied rename or write (rename: false)[33m 491[2mms[22m[39m
+   [33m[2m✓[22m[39m retry after a crash during a copied rename or write (rename: true)[33m 424[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/place.test.ts [2m([22m[2m15 tests[22m[2m)[22m[33m 25990[2mms[22m[39m
+   [33m[2m✓[22m[39m a stop after any step of a move by rename leaves one whole desk[33m 6677[2mms[22m[39m
+   [33m[2m✓[22m[39m a stop after any step of a move by copy leaves one whole desk[33m 9256[2mms[22m[39m
+   [33m[2m✓[22m[39m the old folder goes to the bin, or stays when it holds something the new one does not[33m 622[2mms[22m[39m
+   [33m[2m✓[22m[39m a save that comes during the last comparison is never deleted with the old folder[33m 3446[2mms[22m[39m
+   [33m[2m✓[22m[39m an old folder that cannot go to the bin stays, and that is said[33m 334[2mms[22m[39m
+   [33m[2m✓[22m[39m links to files in the desk go on after it moved, also there and back[33m 406[2mms[22m[39m
+   [33m[2m✓[22m[39m a move waits for a sync that is running[33m 476[2mms[22m[39m
+   [33m[2m✓[22m[39m history and the sync base hold after a move through the desk service[33m 706[2mms[22m[39m
+   [33m[2m✓[22m[39m a desk that is gone is said to be, and finding it keeps its storage[33m 394[2mms[22m[39m
+   [33m[2m✓[22m[39m another desk in storage: what this one has that it lacks, without ids[33m 2283[2mms[22m[39m
+   [33m[2m✓[22m[39m the comparison names files, conflict copies and kept versions too, and no more than differs[33m 983[2mms[22m[39m
+(node:2884) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m [30m[45m computer [49m[39m src/main/reminders.test.ts [2m([22m[2m9 tests[22m[2m)[22m[33m 874[2mms[22m[39m
+   [32m✓[39m desk.listReminders (user only) [2m(1)[22m
+     [33m[2m✓[22m[39m returns upcoming timed reminders and overdue morning items for user, and refuses agents[33m 353[2mms[22m[39m
+(node:10252) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/calendar.test.ts [2m([22m[2m15 tests[22m[2m)[22m[33m 6746[2mms[22m[39m
+   [33m[2m✓[22m[39m reads unquoted times and days and keeps older and unknown properties byte for byte[33m 606[2mms[22m[39m
+   [33m[2m✓[22m[39m checks changes against the saved start time, clears fields and undoes clicks[33m 1180[2mms[22m[39m
+   [33m[2m✓[22m[39m writes once under the lock, keeps the original slot and preserves written notes through removal and undo[33m 826[2mms[22m[39m
+   [33m[2m✓[22m[39m skips and restores dates, and keeps exceptions and the end when the series moves[33m 829[2mms[22m[39m
+   [33m[2m✓[22m[39m keeps plain entries in notes, search, history and calendar only, and shows tasks and drafts by due date[33m 882[2mms[22m[39m
+   [33m[2m✓[22m[39m lets agents set meeting fields, withholds private calendars and gates changes to the series[33m 323[2mms[22m[39m
+   [33m[2m✓[22m[39m leaves undefined fields out of a change, including the check for stale edits[33m 313[2mms[22m[39m
+   [33m[2m✓[22m[39m uses stable ids for twin series, their notes, plain entries and exports[33m 421[2mms[22m[39m
+   [33m[2m✓[22m[39m getMeeting reads meetings and plain entries with all fields and version, and is not an agent call[33m 319[2mms[22m[39m
+(node:6996) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/a/notebook/notebook/src/node/files.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\a\notebook\notebook\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:11128) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/a/notebook/notebook/src/node/files.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\a\notebook\notebook\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:3908) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/a/notebook/notebook/src/node/files.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\a\notebook\notebook\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:6772) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/a/notebook/notebook/src/node/files.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\a\notebook\notebook\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/files.test.ts [2m([22m[2m18 tests[22m[2m)[22m[33m 19843[2mms[22m[39m
+   [33m[2m✓[22m[39m locks serialize independent callers[33m 578[2mms[22m[39m
+   [33m[2m✓[22m[39m a file another program holds is saved once it lets go, or refused in plain words[33m 15583[2mms[22m[39m
+   [33m[2m✓[22m[39m separate processes take the lock one at a time[33m 1156[2mms[22m[39m
+   [33m[2m✓[22m[39m a crashed process releases its lock for the next caller[33m 302[2mms[22m[39m
+   [33m[2m✓[22m[39m a process started in another time zone and language keeps its lock[33m 823[2mms[22m[39m
+   [33m[2m✓[22m[39m Electron launcher overrides a sentinel state directory[33m 441[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m src/core/mergeNotes.test.ts [2m([22m[2m27 tests[22m[2m)[22m[33m 1913[2mms[22m[39m
+   [32m✓[39m merge of two versions of a note [2m(27)[22m
+     [33m[2m✓[22m[39m pairs put together at random: every line of both, the same id, and merged again with either nothing changes[33m 1732[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m src/core/reminders.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 89[2mms[22m[39m
+(node:9516) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/box-orders.test.ts [2m([22m[2m14 tests[22m[2m)[22m[33m 61175[2mms[22m[39m
+   [33m[2m✓[22m[39m two computers write the notes file with one number: the phone does not go back to the older one[33m 4132[2mms[22m[39m
+   [33m[2m✓[22m[39m a phone connected again to new files sends a note they do not have[33m 3899[2mms[22m[39m
+   [33m[2m✓[22m[39m a phone connected again to new files does not bring back a note that both sides removed[33m 3118[2mms[22m[39m
+   [33m[2m✓[22m[39m a cloud that gives the old phone file for minutes, but the new time: the change still arrives[33m 7256[2mms[22m[39m
+   [33m[2m✓[22m[39m the same with the pictures, and Sync now looks at once[33m 4238[2mms[22m[39m
+   [33m[2m✓[22m[39m a phone whose cloud leaves the end of the longer file before: its changes arrive[33m 5537[2mms[22m[39m
+   [33m[2m✓[22m[39m a note damaged inside the phone file: the phone writes it again[33m 3841[2mms[22m[39m
+   [33m[2m✓[22m[39m phone sync set up again on a computer that knows less: a new phone’s change arrives all the same[33m 5852[2mms[22m[39m
+   [33m[2m✓[22m[39m the phone goes back to older words while a computer writes on: a conflict, as with any words[33m 4350[2mms[22m[39m
+   [33m[2m✓[22m[39m a conflict between computers over words the phone once had is kept[33m 4584[2mms[22m[39m
+   [33m[2m✓[22m[39m a phone connected again after another one does not send again what was taken from it[33m 5360[2mms[22m[39m
+   [33m[2m✓[22m[39m Sync was pressed before the phone’s file had come: it is taken in as soon as it is there, without another press[33m 2813[2mms[22m[39m
+   [33m[2m✓[22m[39m Sync pressed again within a minute reads a phone file that was old under its new time[33m 3255[2mms[22m[39m
+   [33m[2m✓[22m[39m large files are said before they are written for the phone, and before the phone reads them[33m 2937[2mms[22m[39m
+(node:2936) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/box.test.ts [2m([22m[2m20 tests[22m[2m)[22m[33m 94387[2mms[22m[39m
+   [33m[2m✓[22m[39m the phone gets the newest shared PDF and the pictures file drops even the last one[33m 3318[2mms[22m[39m
+   [33m[2m✓[22m[39m changes, renames and removals go both ways, and nothing is read or written when nothing changed[33m 5893[2mms[22m[39m
+   [33m[2m✓[22m[39m both changed: each words once, the computer keeps the name, also when two computers settle it at once[33m 6126[2mms[22m[39m
+   [33m[2m✓[22m[39m a note removed on one side and changed on the other comes back[33m 5359[2mms[22m[39m
+   [33m[2m✓[22m[39m many removals from the phone wait for a yes on the computer[33m 6048[2mms[22m[39m
+   [33m[2m✓[22m[39m a paper changed on a computer and removed on the phone keeps what belongs to it[33m 2928[2mms[22m[39m
+   [33m[2m✓[22m[39m pictures travel in their own file, which is only written when one is new[33m 9927[2mms[22m[39m
+   [33m[2m✓[22m[39m a file that is half written, emptied or missing is left for later, then made anew in its place[33m 8290[2mms[22m[39m
+   [33m[2m✓[22m[39m back in the app, or a change, while the run from leaving it is still at work: another comes after it[33m 3046[2mms[22m[39m
+   [33m[2m✓[22m[39m a phone that was away for long, with a clock that is wrong[33m 7571[2mms[22m[39m
+   [33m[2m✓[22m[39m one phone at a time: the second says so, and the first can be connected again[33m 6462[2mms[22m[39m
+   [33m[2m✓[22m[39m another desk's files, a copy by hand, and removing it all[33m 2418[2mms[22m[39m
+   [33m[2m✓[22m[39m the phone writes on before it knows that a computer took the first words: no conflict[33m 3255[2mms[22m[39m
+   [33m[2m✓[22m[39m an old notes file that is served after a newer one changes nothing[33m 3209[2mms[22m[39m
+   [33m[2m✓[22m[39m a computer that looked at the storage before another wrote looks again, and never writes something older[33m 2753[2mms[22m[39m
+   [33m[2m✓[22m[39m one conflict copy of the same words is enough, and none of the words that kept the name[33m 3781[2mms[22m[39m
+   [33m[2m✓[22m[39m a file with a part of another writing in its middle is not brought in[33m 2481[2mms[22m[39m
+   [33m[2m✓[22m[39m a computer stopped after it brought in the phone's words, and the phone wrote on: no conflict[33m 4302[2mms[22m[39m
+   [33m[2m✓[22m[39m words of the phone that it did not write further stay beside the note[33m 4683[2mms[22m[39m
+   [33m[2m✓[22m[39m old content under the new time stamp: the new one is still brought in[33m 2534[2mms[22m[39m
+(node:11232) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/aiFixes.test.ts [2m([22m[2m13 tests[22m[2m)[22m[33m 27264[2mms[22m[39m
+   [32m✓[39m colour meanings and the source of a summary [2m(2)[22m
+     [33m[2m✓[22m[39m gives the agent the meanings the desk holds[33m 1216[2mms[22m[39m
+     [33m[2m✓[22m[39m keeps the same source when only the time of the import changes[33m 1255[2mms[22m[39m
+   [32m✓[39m full paper reading [2m(8)[22m
+     [33m[2m✓[22m[39m says plainly that Docling is not installed, every time[33m 1073[2mms[22m[39m
+     [33m[2m✓[22m[39m does not take a scan without words as read[33m 5504[2mms[22m[39m
+     [33m[2m✓[22m[39m shows the version of your own Docling[33m 1079[2mms[22m[39m
+     [33m[2m✓[22m[39m uses OCR only when a page has no text layer[33m 2369[2mms[22m[39m
+     [33m[2m✓[22m[39m tries OCR when it cannot look at the pages and no words came out[33m 1860[2mms[22m[39m
+     [33m[2m✓[22m[39m names pictures in the text and hands one out as an image[33m 1344[2mms[22m[39m
+     [33m[2m✓[22m[39m passes on the Zotero problem instead of saying the paper changed[33m 1010[2mms[22m[39m
+     [33m[2m✓[22m[39m refuses the source of the notes for a full paper summary and says which to use[33m 852[2mms[22m[39m
+   [32m✓[39m installing Docling [2m(3)[22m
+     [33m[2m✓[22m[39m works again after it was done before, finds uv outside PATH, shows the version and removes[33m 1957[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/onedrive.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 3343[2mms[22m[39m
+   [33m[2m✓[22m[39m upload sessions, Retry-After, conditional trash and offline use fake Graph[33m 2806[2mms[22m[39m
+   [33m[2m✓[22m[39m an unchanged automatic sync downloads no note; a changed one only that note[33m 385[2mms[22m[39m
+(node:2548) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m [30m[45m computer [49m[39m src/node/undo.test.ts [2m([22m[2m14 tests[22m[2m | [22m[33m1 skipped[39m[2m)[22m[33m 4341[2mms[22m[39m
+   [33m[2m✓[22m[39m brings a removed tag back and keeps the words typed since (line end "\n")[33m 382[2mms[22m[39m
+   [33m[2m✓[22m[39m brings a removed tag back and keeps the words typed since (line end "\r\n")[33m 345[2mms[22m[39m
+   [33m[2m✓[22m[39m takes back the step of a message, not the later one; a new change ends redo[33m 431[2mms[22m[39m
+   [33m[2m✓[22m[39m returns a removed paper with its highlights and summaries, but never over another file[33m 351[2mms[22m[39m
+   [33m[2m✓[22m[39m unlinks two papers as one step, checked in both files first[33m 463[2mms[22m[39m
+   [33m[2m✓[22m[39m unticks a task after lines were added above, also when its note got another name[33m 353[2mms[22m[39m
+   [33m[2m✓[22m[39m puts nothing down for typed words or new notes, and forgets the steps with another desk[33m 324[2mms[22m[39m
+   [33m[2m✓[22m[39m takes a draft edit and a file of a work item back; agents have no undo[33m 762[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m src/core/ics.test.ts [2m([22m[2m32 tests[22m[2m)[22m[33m 2053[2mms[22m[39m
+   [33m[2m✓[22m[39m begins a rule by the hour or shorter near the window, or leaves it out[33m 1858[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m src/main/drafts.test.ts [2m([22m[2m9 tests[22m[2m)[22m[33m 768[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/removals.test.ts [2m([22m[2m16 tests[22m[2m)[22m[33m 16610[2mms[22m[39m
+   [33m[2m✓[22m[39m a file binned as unused on one computer stays where a note not synced yet uses it[33m 1603[2mms[22m[39m
+   [33m[2m✓[22m[39m the same when the note is in the storage already, and the computer that binned it syncs[33m 1047[2mms[22m[39m
+   [33m[2m✓[22m[39m a note that begins to use a file while the sync runs keeps it[33m 1366[2mms[22m[39m
+   [33m[2m✓[22m[39m a file that no note uses goes everywhere, also with the note that used it[33m 1059[2mms[22m[39m
+   [33m[2m✓[22m[39m a copy by hand brings a binned file back with a note that uses it, and only then[33m 809[2mms[22m[39m
+   [33m[2m✓[22m[39m a file that only a task links to is used, whatever the folder of the desk[33m 874[2mms[22m[39m
+   [33m[2m✓[22m[39m a paper removed elsewhere, typed in while the sync runs, stays with its highlights and summary[33m 1468[2mms[22m[39m
+   [33m[2m✓[22m[39m the same when it was removed here and changed in the storage meanwhile[33m 1042[2mms[22m[39m
+   [33m[2m✓[22m[39m a renamed note typed in while the sync runs is in the storage with its newest words[33m 879[2mms[22m[39m
+   [33m[2m✓[22m[39m renamed once more while the sync runs: the old name waits for the next run[33m 1019[2mms[22m[39m
+   [33m[2m✓[22m[39m a new name that changes in the storage meanwhile: the old one stays until the next run[33m 1028[2mms[22m[39m
+   [33m[2m✓[22m[39m an old name that waits is no conflict, and goes with the next run[33m 1238[2mms[22m[39m
+   [33m[2m✓[22m[39m without a storage no removal waits any more: two files are a choice[33m 794[2mms[22m[39m
+   [33m[2m✓[22m[39m removals that were agreed to and had to wait are not asked again[33m 1174[2mms[22m[39m
+   [33m[2m✓[22m[39m a link or citation made to the second file of a note holds after the choice[33m 780[2mms[22m[39m
+   [33m[2m✓[22m[39m a note with the id of the task list is unreadable, and the task list stays itself[33m 429[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m src/core/bibtex.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 56[2mms[22m[39m
+(node:8452) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m [30m[45m computer [49m[39m src/node/graph.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 2722[2mms[22m[39m
+   [33m[2m✓[22m[39m two computers: the later change wins, without a conflict copy[33m 1004[2mms[22m[39m
+   [33m[2m✓[22m[39m things added through setWorkLink: shared tasks, papers, files, drafts, mutual work items and twin files[33m 986[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/renames.test.ts [2m([22m[2m20 tests[22m[2m)[22m[33m 28612[2mms[22m[39m
+   [33m[2m✓[22m[39m a renamed paper that was removed elsewhere keeps its highlights and summary (renamed before the last sync)[33m 2506[2mms[22m[39m
+   [33m[2m✓[22m[39m a renamed paper that was removed elsewhere keeps its highlights and summary (renamed after the last sync)[33m 1577[2mms[22m[39m
+   [33m[2m✓[22m[39m the same when the removal is here and the renamed paper is in the storage[33m 1162[2mms[22m[39m
+   [33m[2m✓[22m[39m a renamed paper that was removed on one side only goes with all that belongs to it[33m 1840[2mms[22m[39m
+   [33m[2m✓[22m[39m highlights removed alone stay removed[33m 1052[2mms[22m[39m
+   [33m[2m✓[22m[39m a copy brings a renamed paper back with its highlights and summary[33m 1437[2mms[22m[39m
+   [33m[2m✓[22m[39m a rename on one side arrives as a rename, without a word[33m 1120[2mms[22m[39m
+   [33m[2m✓[22m[39m many renames are not many removals[33m 3886[2mms[22m[39m
+   [33m[2m✓[22m[39m renamed here and changed there: both are in the lists, marked, and shown as one conflict[33m 1184[2mms[22m[39m
+   [33m[2m✓[22m[39m each of the two can be changed, but not renamed, before the choice[33m 1214[2mms[22m[39m
+   [33m[2m✓[22m[39m keep only one of them (original)[33m 1574[2mms[22m[39m
+   [33m[2m✓[22m[39m keep only one of them (copy)[33m 1722[2mms[22m[39m
+   [33m[2m✓[22m[39m keep both, chosen on both computers before they sync: two notes, nothing more[33m 1618[2mms[22m[39m
+   [33m[2m✓[22m[39m each computer keeps the other one: the note does not go from both[33m 1611[2mms[22m[39m
+   [33m[2m✓[22m[39m two new names for one note[33m 1013[2mms[22m[39m
+   [33m[2m✓[22m[39m keep both of a paper: highlights and links stay with the file whose name they carry[33m 1494[2mms[22m[39m
+   [33m[2m✓[22m[39m removing one of two files of a paper leaves its highlights and summary[33m 860[2mms[22m[39m
+   [33m[2m✓[22m[39m a copy with a renamed note and a new one under the old name: both files of the first are shown[33m 767[2mms[22m[39m
+   [33m[2m✓[22m[39m keep both gives two titles where the title is not the file name[33m 574[2mms[22m[39m
+   [33m[2m✓[22m[39m the time of the last sync stays when the sync mode changes[33m 398[2mms[22m[39m
+(node:3596) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/boxRemotes.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 1319[2mms[22m[39m
+   [33m[2m✓[22m[39m OneDrive: a folder beside the desk, each file one item[33m 1113[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m src/main/handlers.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 50[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m src/core/notes.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 57[2mms[22m[39m
+(node:9264) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/undo-review.test.ts [2m([22m[2m8 tests[22m[2m)[22m[33m 7015[2mms[22m[39m
+   [33m[2m✓[22m[39m does not untick a different equal task when the ticked one changed since[33m 447[2mms[22m[39m
+   [33m[2m✓[22m[39m does not resurrect a deleted note after a sync brought it back under a new name[33m 458[2mms[22m[39m
+   [33m[2m✓[22m[39m does not delete a newly created paper and orphan its highlights after highlights were imported[33m 944[2mms[22m[39m
+   [33m[2m✓[22m[39m does not let a fast redo overtake a preceding undo[33m 4280[2mms[22m[39m
+(node:3472) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/boxDesk.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 8151[2mms[22m[39m
+   [33m[2m✓[22m[39m set up on a computer, opened on a phone, both ways, and removed[33m 3692[2mms[22m[39m
+   [33m[2m✓[22m[39m no phone sync without storage, or on a phone without its files[33m 509[2mms[22m[39m
+   [33m[2m✓[22m[39m a phone file that stays unreadable is said after ten minutes, until it is read[33m 1443[2mms[22m[39m
+   [33m[2m✓[22m[39m a phone that keeps sending unreadable files is heard of, and not once the storage is left[33m 852[2mms[22m[39m
+   [33m[2m✓[22m[39m the phone says how many changes wait for a computer, and since when[33m 1653[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m src/main/fakeDesk.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 61[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m src/core/deskGraph.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 15[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m src/node/zoteroImport.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 3910[2mms[22m[39m
+   [33m[2m✓[22m[39m one press reads Zotero and updates; Update all reads once; an unreadable Zotero changes nothing[33m 2977[2mms[22m[39m
+   [33m[2m✓[22m[39m paper details follow Check Zotero, Update notes saves them offline, and highlights and summaries stay current[33m 913[2mms[22m[39m
+ [2m[90m↓[39m[22m [30m[45m computer [49m[39m tests/unit/release.test.ts [2m([22m[2m8 tests[22m[2m | [22m[33m8 skipped[39m[2m)[22m
+ [32m✓[39m [30m[45m computer [49m[39m src/ui/calendar/dates.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 27[2mms[22m[39m
+(node:9164) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m [30m[45m computer [49m[39m tests/android/reminders.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 17[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m tests/android/layer.test.ts [2m([22m[2m7 tests[22m[2m)[22m[33m 2780[2mms[22m[39m
+   [33m[2m✓[22m[39m what is remembered is what is on the disk, after any order of changes[33m 2335[2mms[22m[39m
+   [33m[2m✓[22m[39m out of sight nothing waits for a timer: Android gives a page there one a second, and little time[33m 406[2mms[22m[39m
+(node:8468) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/mergeConflict.test.ts [2m([22m[2m10 tests[22m[2m)[22m[33m 11666[2mms[22m[39m
+   [33m[2m✓[22m[39m one note of both goes under the first name; both versions stay in history[33m 1374[2mms[22m[39m
+   [33m[2m✓[22m[39m refused where a version changed since it was shown[33m 1179[2mms[22m[39m
+   [33m[2m✓[22m[39m refused and nothing changed: no properties[33m 878[2mms[22m[39m
+   [33m[2m✓[22m[39m refused and nothing changed: another id[33m 981[2mms[22m[39m
+   [33m[2m✓[22m[39m refused and nothing changed: not a thought[33m 1140[2mms[22m[39m
+   [33m[2m✓[22m[39m refused and nothing changed: too large[33m 809[2mms[22m[39m
+   [33m[2m✓[22m[39m refused and nothing changed: no text at all[33m 1073[2mms[22m[39m
+   [33m[2m✓[22m[39m two different notes under one name are not merged[33m 941[2mms[22m[39m
+   [33m[2m✓[22m[39m merged the same way on two computers before they sync: one note, no new conflict[33m 1654[2mms[22m[39m
+   [33m[2m✓[22m[39m one note, two names: the merged one keeps the first name[33m 1635[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m src/core/repeatWords.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m src/core/search.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 13[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/look.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 15[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m src/core/highlights.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m src/core/find.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 222[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m src/core/icsText.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 26[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m src/core/calendar.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 30[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m src/core/drafts.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 25[2mms[22m[39m
+[90mstdout[2m | src/ui/papers/layout.test.ts[2m > [22m[2m600 papers and 150 tags are placed quickly
+[22m[39mlayout of [33m750[39m dots: [33m1243[39m ms
+
+ [32m✓[39m [30m[45m computer [49m[39m src/ui/papers/layout.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 1284[2mms[22m[39m
+   [33m[2m✓[22m[39m 600 papers and 150 tags are placed quickly[33m 1255[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m src/shared/ipc.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 11[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m src/core/calendarLinks.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m src/core/links.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 13[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m src/core/repeat.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 230[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m tests/android/graph.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 19216[2mms[22m[39m
+   [33m[2m✓[22m[39m a desk syncs both ways with a work account[33m 9933[2mms[22m[39m
+   [33m[2m✓[22m[39m a desk syncs both ways with a personal account[33m 9282[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m src/node/linkedFiles.test.ts [2m([22m[2m4 tests[22m[2m | [22m[33m1 skipped[39m[2m)[22m[32m 90[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m src/ui/frame/dismissed.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m src/core/texFile.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m src/ui/settings/words.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 38[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m src/ui/parts/format.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 28[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/zip.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 7435[2mms[22m[39m
+   [33m[2m✓[22m[39m as many files as a ZIP of ours may hold are read, also from the front[33m 7368[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m src/ui/parts/route.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/calendar-sync.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 9924[2mms[22m[39m
+   [33m[2m✓[22m[39m removed on the phone while a computer read it anew: gone on all[33m 2574[2mms[22m[39m
+   [33m[2m✓[22m[39m removed on a computer while the other renamed it: gone on all[33m 2376[2mms[22m[39m
+   [33m[2m✓[22m[39m renamed on the phone after a computer removed it: gone on all[33m 2311[2mms[22m[39m
+   [33m[2m✓[22m[39m renamed on the phone, which sends it, then removed on a computer[33m 2662[2mms[22m[39m
+(node:5168) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/media.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 3539[2mms[22m[39m
+   [33m[2m✓[22m[39m a file that is being added when the desk moves leaves nothing behind[33m 3538[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m src/core/graph.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 16[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m src/ui/parts/maths.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m src/core/media.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 14[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m tests/android/device.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/syncPlan.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 6[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m src/core/papers.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m src/core/draftPdf.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m src/core/tasks.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 14[2mms[22m[39m
+(node:8884) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/sync-crash.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 110934[2mms[22m[39m
+   [33m[2m✓[22m[39m real process kills after each durable sync step converge and retain each version[33m 109871[2mms[22m[39m
+   [33m[2m✓[22m[39m killed between the merged note and the removal of the copy: the conflict is still there, nothing lost[33m 1061[2mms[22m[39m
+(node:7520) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/googledrive.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 138960[2mms[22m[39m
+   [33m[2m✓[22m[39m concurrent uploads keep both IDs, omissions are checked, stale revisions are refused[33m 2486[2mms[22m[39m
+   [33m[2m✓[22m[39m two computers, seeded rounds with typing during transfers: every version stays findable (seed 33)[33m 134188[2mms[22m[39m
+   [33m[2m✓[22m[39m automatic Drive sync skips unchanged files using listing metadata[33m 2263[2mms[22m[39m
+(node:7048) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/sync-random-1.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 178044[2mms[22m[39m
+   [33m[2m✓[22m[39m two computers, seeded rounds with typing during transfers: every version stays findable (seed 712367)[33m 178041[2mms[22m[39m
+(node:6160) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/sync-random-2.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 166559[2mms[22m[39m
+   [33m[2m✓[22m[39m two computers, seeded rounds with typing during transfers: every version stays findable (seed 271828)[33m 166558[2mms[22m[39m
+(node:7648) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/sync-random-3.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 178294[2mms[22m[39m
+   [33m[2m✓[22m[39m two computers, seeded rounds with typing during transfers: every version stays findable (seed 314159)[33m 178292[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/box-random-1.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 65353[2mms[22m[39m
+   [33m[2m✓[22m[39m one phone and two computers, seed 1000[33m 36335[2mms[22m[39m
+   [33m[2m✓[22m[39m one phone and two computers, seed 1001[33m 29016[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/sync-random-4.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 154146[2mms[22m[39m
+   [33m[2m✓[22m[39m two computers, seeded rounds with typing during transfers: every version stays findable (seed 161803)[33m 154144[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/sync-random-5.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 154197[2mms[22m[39m
+   [33m[2m✓[22m[39m two computers, seeded rounds with typing during transfers: every version stays findable (seed 141421)[33m 154196[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/box-random-2.test.ts [2m([22m[2m8 tests[22m[2m)[22m[33m 256383[2mms[22m[39m
+   [33m[2m✓[22m[39m one phone and two computers, seed 2000[33m 39154[2mms[22m[39m
+   [33m[2m✓[22m[39m one phone and two computers, seed 2001[33m 38210[2mms[22m[39m
+   [33m[2m✓[22m[39m one phone and two computers, seed 2002[33m 29788[2mms[22m[39m
+   [33m[2m✓[22m[39m one phone and two computers, seed 2003[33m 28256[2mms[22m[39m
+   [33m[2m✓[22m[39m one phone and two computers, seed 2004[33m 38119[2mms[22m[39m
+   [33m[2m✓[22m[39m one phone and two computers, seed 2005[33m 28193[2mms[22m[39m
+   [33m[2m✓[22m[39m one phone and two computers, seed 2006[33m 31080[2mms[22m[39m
+   [33m[2m✓[22m[39m one phone and two computers, seed 2007[33m 23579[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/box-random-4.test.ts [2m([22m[2m8 tests[22m[2m)[22m[33m 254922[2mms[22m[39m
+   [33m[2m✓[22m[39m one phone and two computers, seed 4000[33m 29415[2mms[22m[39m
+   [33m[2m✓[22m[39m one phone and two computers, seed 4001[33m 26984[2mms[22m[39m
+   [33m[2m✓[22m[39m one phone and two computers, seed 4002[33m 33709[2mms[22m[39m
+   [33m[2m✓[22m[39m one phone and two computers, seed 4003[33m 29460[2mms[22m[39m
+   [33m[2m✓[22m[39m one phone and two computers, seed 4004[33m 34954[2mms[22m[39m
+   [33m[2m✓[22m[39m one phone and two computers, seed 4005[33m 36979[2mms[22m[39m
+   [33m[2m✓[22m[39m one phone and two computers, seed 4006[33m 38552[2mms[22m[39m
+   [33m[2m✓[22m[39m one phone and two computers, seed 4007[33m 24868[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/box-random-3.test.ts [2m([22m[2m8 tests[22m[2m)[22m[33m 280919[2mms[22m[39m
+   [33m[2m✓[22m[39m one phone and two computers, seed 3000[33m 38913[2mms[22m[39m
+   [33m[2m✓[22m[39m one phone and two computers, seed 3001[33m 36761[2mms[22m[39m
+   [33m[2m✓[22m[39m one phone and two computers, seed 3002[33m 29654[2mms[22m[39m
+   [33m[2m✓[22m[39m one phone and two computers, seed 3003[33m 44582[2mms[22m[39m
+   [33m[2m✓[22m[39m one phone and two computers, seed 3004[33m 32125[2mms[22m[39m
+   [33m[2m✓[22m[39m one phone and two computers, seed 3005[33m 28443[2mms[22m[39m
+   [33m[2m✓[22m[39m one phone and two computers, seed 3006[33m 30792[2mms[22m[39m
+   [33m[2m✓[22m[39m one phone and two computers, seed 3007[33m 39646[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/box-random-6.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 66248[2mms[22m[39m
+   [33m[2m✓[22m[39m one phone and two computers, seed 1002[33m 34634[2mms[22m[39m
+   [33m[2m✓[22m[39m one phone and two computers, seed 1003[33m 31612[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/box-random-7.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 73149[2mms[22m[39m
+   [33m[2m✓[22m[39m one phone and two computers, seed 1004[33m 37462[2mms[22m[39m
+   [33m[2m✓[22m[39m one phone and two computers, seed 1005[33m 35684[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/box-random-8.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 64929[2mms[22m[39m
+   [33m[2m✓[22m[39m one phone and two computers, seed 1006[33m 33683[2mms[22m[39m
+   [33m[2m✓[22m[39m one phone and two computers, seed 1007[33m 31245[2mms[22m[39m
+ [32m✓[39m [30m[45m computer [49m[39m tests/unit/box-random-5.test.ts [2m([22m[2m8 tests[22m[2m)[22m[33m 223276[2mms[22m[39m
+   [33m[2m✓[22m[39m one phone and two computers, seed 5000[33m 33645[2mms[22m[39m
+   [33m[2m✓[22m[39m one phone and two computers, seed 5001[33m 36842[2mms[22m[39m
+   [33m[2m✓[22m[39m one phone and two computers, seed 5002[33m 35844[2mms[22m[39m
+   [33m[2m✓[22m[39m one phone and two computers, seed 5003[33m 27689[2mms[22m[39m
+   [33m[2m✓[22m[39m one phone and two computers, seed 5004[33m 27624[2mms[22m[39m
+   [33m[2m✓[22m[39m one phone and two computers, seed 5005[33m 19389[2mms[22m[39m
+   [33m[2m✓[22m[39m one phone and two computers, seed 5006[33m 18089[2mms[22m[39m
+   [33m[2m✓[22m[39m one phone and two computers, seed 5007[33m 24152[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m88 passed[39m[22m[2m | [22m[33m1 skipped[39m[90m (89)[39m
+[2m      Tests [22m [1m[32m751 passed[39m[22m[2m | [22m[33m50 skipped[39m[90m (801)[39m
+[2m   Start at [22m 00:35:59
+[2m   Duration [22m 1057.09s[2m (tests 99%, import 1%)[22m
+
+
+> notebook@1.3.0 build
+> electron-vite build
+
+[36mvite v8.4.5 [32mbuilding ssr environment for production...[36m[39m
+transforming...
+✓ 73 modules transformed.
+rendering chunks...
+out/main/icsWorker.js                   0.55 kB
+out/main/chunks/security-IXhtAwmL.js    1.08 kB
+out/main/chunks/media-sFbsdlNc.js       7.87 kB
+out/main/chunks/handlers-CuTIBBte.js   13.92 kB
+out/main/chunks/ics-DQpeFG7A.js        19.01 kB
+out/main/index.js                     708.65 kB
+
+[33m[INEFFECTIVE_DYNAMIC_IMPORT] src/main/reminders.ts is dynamically imported by src/main/index.ts but also statically imported by src/main/index.ts, dynamic import will not move module into another chunk.
+[39m
+[32m✓ built in 110ms[39m
+[36mvite v8.4.5 [32mbuilding ssr environment for production...[36m[39m
+transforming...
+✓ 101 modules transformed.
+rendering chunks...
+out/preload/index.js  203.88 kB
+
+[32m✓ built in 42ms[39m
+[36mvite v8.4.5 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 372 modules transformed.
+rendering chunks...
+out/renderer/index.html                                           0.97 kB
+out/renderer/assets/KaTeX_Size3-Regular-gV2CO0n9.woff2            3.62 kB
+out/renderer/assets/KaTeX_Size3-Regular-CTq5MqoE.woff             4.42 kB
+out/renderer/assets/KaTeX_Size4-Regular-Dl5lxZxV.woff2            4.92 kB
+out/renderer/assets/KaTeX_Size2-Regular-Dy4dx90m.woff2            5.20 kB
+out/renderer/assets/KaTeX_Size1-Regular-mCD8mA8B.woff2            5.46 kB
+out/renderer/assets/KaTeX_Size4-Regular-BF-4gkZK.woff             5.98 kB
+out/renderer/assets/KaTeX_Size2-Regular-oD1tc_U0.woff             6.18 kB
+out/renderer/assets/KaTeX_Size1-Regular-C195tn64.woff             6.49 kB
+out/renderer/assets/KaTeX_Caligraphic-Regular-Di6jR-x-.woff2      6.90 kB
+out/renderer/assets/KaTeX_Caligraphic-Bold-Dq_IR9rO.woff2         6.91 kB
+out/renderer/assets/KaTeX_Size3-Regular-DgpXs0kz.ttf              7.58 kB
+out/renderer/assets/KaTeX_Caligraphic-Regular-CTRA-rTL.woff       7.65 kB
+out/renderer/assets/KaTeX_Caligraphic-Bold-BEiXGLvX.woff          7.71 kB
+out/renderer/assets/KaTeX_Script-Regular-D3wIWfF6.woff2           9.64 kB
+out/renderer/assets/KaTeX_SansSerif-Regular-DDBCnlJ7.woff2       10.34 kB
+out/renderer/assets/KaTeX_Size4-Regular-DWFBv043.ttf             10.36 kB
+out/renderer/assets/KaTeX_Script-Regular-D5yQViql.woff           10.58 kB
+out/renderer/assets/KaTeX_Fraktur-Regular-CTYiF6lA.woff2         11.31 kB
+out/renderer/assets/KaTeX_Fraktur-Bold-CL6g_b3V.woff2            11.34 kB
+out/renderer/assets/KaTeX_Size2-Regular-B7gKUWhC.ttf             11.50 kB
+out/renderer/assets/KaTeX_SansSerif-Italic-C3H0VqGB.woff2        12.02 kB
+out/renderer/assets/KaTeX_SansSerif-Bold-D1sUS0GD.woff2          12.21 kB
+out/renderer/assets/KaTeX_Size1-Regular-Dbsnue_I.ttf             12.22 kB
+out/renderer/assets/KaTeX_SansSerif-Regular-CS6fqUqJ.woff        12.31 kB
+out/renderer/assets/KaTeX_Caligraphic-Regular-wX97UBjC.ttf       12.34 kB
+out/renderer/assets/KaTeX_Caligraphic-Bold-ATXxdsX0.ttf          12.36 kB
+out/renderer/assets/KaTeX_Fraktur-Regular-Dxdc4cR9.woff          13.20 kB
+out/renderer/assets/KaTeX_Fraktur-Bold-BsDP51OF.woff             13.29 kB
+out/renderer/assets/KaTeX_Typewriter-Regular-CO6r4hn1.woff2      13.56 kB
+out/renderer/assets/KaTeX_SansSerif-Italic-DN2j7dab.woff         14.11 kB
+out/renderer/assets/KaTeX_SansSerif-Bold-DbIhKOiC.woff           14.40 kB
+out/renderer/assets/KaTeX_Typewriter-Regular-C0xS9mPB.woff       16.02 kB
+out/renderer/assets/KaTeX_Math-BoldItalic-CZnvNsCZ.woff2         16.40 kB
+out/renderer/assets/KaTeX_Math-Italic-t53AETM-.woff2             16.44 kB
+out/renderer/assets/KaTeX_Script-Regular-C5JkGWo-.ttf            16.64 kB
+out/renderer/assets/KaTeX_Main-BoldItalic-DxDJ3AOS.woff2         16.78 kB
+out/renderer/assets/KaTeX_Main-Italic-NWA7e6Wa.woff2             16.98 kB
+out/renderer/assets/KaTeX_Math-BoldItalic-iY-2wyZ7.woff          18.66 kB
+out/renderer/assets/KaTeX_Math-Italic-DA0__PXp.woff              18.74 kB
+out/renderer/assets/KaTeX_Main-BoldItalic-SpSLRI95.woff          19.41 kB
+out/renderer/assets/KaTeX_SansSerif-Regular-BNo7hRIc.ttf         19.43 kB
+out/renderer/assets/KaTeX_Fraktur-Regular-CB_wures.ttf           19.57 kB
+out/renderer/assets/KaTeX_Fraktur-Bold-BdnERNNW.ttf              19.58 kB
+out/renderer/assets/KaTeX_Main-Italic-BMLOBm91.woff              19.67 kB
+out/renderer/assets/KaTeX_SansSerif-Italic-YYjJ1zSn.ttf          22.36 kB
+out/renderer/assets/KaTeX_SansSerif-Bold-CFMepnvq.ttf            24.50 kB
+out/renderer/assets/KaTeX_Main-Bold-Cx986IdX.woff2               25.32 kB
+out/renderer/assets/KaTeX_Main-Regular-B22Nviop.woff2            26.27 kB
+out/renderer/assets/KaTeX_Typewriter-Regular-D3Ib7_Hf.ttf        27.55 kB
+out/renderer/assets/KaTeX_AMS-Regular-BQhdFMY1.woff2             28.07 kB
+out/renderer/assets/KaTeX_Main-Bold-Jm3AIy58.woff                29.91 kB
+out/renderer/assets/KaTeX_Main-Regular-Dr94JaBh.woff             30.77 kB
+out/renderer/assets/KaTeX_Math-BoldItalic-B3XSjfu4.ttf           31.19 kB
+out/renderer/assets/KaTeX_Math-Italic-flOr_0UB.ttf               31.30 kB
+out/renderer/assets/KaTeX_Main-BoldItalic-DzxPMmG6.ttf           32.96 kB
+out/renderer/assets/KaTeX_AMS-Regular-DMm9YOAa.woff              33.51 kB
+out/renderer/assets/KaTeX_Main-Italic-3WenGoN9.ttf               33.58 kB
+out/renderer/assets/KaTeX_Main-Bold-waoOVXN0.ttf                 51.33 kB
+out/renderer/assets/KaTeX_Main-Regular-ypZvNtVU.ttf              53.58 kB
+out/renderer/assets/KaTeX_AMS-Regular-DRggAlZN.ttf               63.63 kB
+out/renderer/assets/pdf.worker.min-DEhTeAn8.js                1,801.94 kB
+out/renderer/assets/ailog-BD0pXcrp.css                            0.70 kB
+out/renderer/assets/graph-CTuYegFY.css                            5.67 kB
+out/renderer/assets/settings-DpLyE5UH.css                         6.69 kB
+out/renderer/assets/Highlights-DEqm6fxy.css                       9.44 kB
+out/renderer/assets/drafts-BsJwrlmY.css                          21.10 kB
+out/renderer/assets/katex-CktMqFKv.css                           25.09 kB
+out/renderer/assets/index-DDaGNcIx.css                          127.61 kB
+out/renderer/assets/diff-CPz7XikC.js                              1.92 kB
+out/renderer/assets/PdfWindow-BCKEeCrA.js                         3.89 kB
+out/renderer/assets/ailog-CfYc4vR0.js                             5.55 kB
+out/renderer/assets/drafts-4LvVwprn.js                            6.15 kB
+out/renderer/assets/FileEditor-C5X5xDF_.js                        7.50 kB
+out/renderer/assets/Selection-00XiDdJJ.js                         8.46 kB
+out/renderer/assets/Highlights-CkU0hNC9.js                        8.72 kB
+out/renderer/assets/setup-C21ntVQR.js                            17.44 kB
+out/renderer/assets/WorkGraph-xAGEZGxd.js                        20.63 kB
+out/renderer/assets/settings-gwDBLvNt.js                         26.11 kB
+out/renderer/assets/graph-CMT7DJrF.js                            56.44 kB
+out/renderer/assets/calendar-B4fyr3CK.js                         56.59 kB
+out/renderer/assets/drafts-BFYpmq_m.js                           64.49 kB
+out/renderer/assets/papers-BM10zd4g.js                           64.77 kB
+out/renderer/assets/settings-BLzdyOxj.js                         72.13 kB
+out/renderer/assets/Editor-Dga2mczm.js                          345.99 kB
+out/renderer/assets/katex-B4qc6qcn.js                           499.74 kB
+out/renderer/assets/findEditor-CCX5GIaF.js                      686.06 kB
+out/renderer/assets/PdfView-Dr_9RyBj.js                         990.19 kB
+out/renderer/assets/index-DuW-ekTV.js                         1,826.27 kB
+
+[32m✓ built in 508ms[39m
+check.sh: ok
++ [[ Windows == Linux ]]
++ npm run dist -- --arm64
+
+> notebook@1.3.0 dist
+> node scripts/licenses.mjs && electron-vite build && electron-builder --publish never --arm64
+
+THIRD-PARTY-LICENSES.txt: 156 packages and Electron 45.8.2.
+[36mvite v8.4.5 [32mbuilding ssr environment for production...[36m[39m
+transforming...
+✓ 73 modules transformed.
+rendering chunks...
+out/main/icsWorker.js                   0.55 kB
+out/main/chunks/security-IXhtAwmL.js    1.08 kB
+out/main/chunks/media-sFbsdlNc.js       7.87 kB
+out/main/chunks/handlers-CuTIBBte.js   13.92 kB
+out/main/chunks/ics-DQpeFG7A.js        19.01 kB
+out/main/index.js                     708.65 kB
+
+[33m[INEFFECTIVE_DYNAMIC_IMPORT] src/main/reminders.ts is dynamically imported by src/main/index.ts but also statically imported by src/main/index.ts, dynamic import will not move module into another chunk.
+[39m
+[32m✓ built in 110ms[39m
+[36mvite v8.4.5 [32mbuilding ssr environment for production...[36m[39m
+transforming...
+✓ 101 modules transformed.
+rendering chunks...
+out/preload/index.js  203.88 kB
+
+[32m✓ built in 40ms[39m
+[36mvite v8.4.5 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 372 modules transformed.
+rendering chunks...
+out/renderer/index.html                                           0.97 kB
+out/renderer/assets/KaTeX_Size3-Regular-gV2CO0n9.woff2            3.62 kB
+out/renderer/assets/KaTeX_Size3-Regular-CTq5MqoE.woff             4.42 kB
+out/renderer/assets/KaTeX_Size4-Regular-Dl5lxZxV.woff2            4.92 kB
+out/renderer/assets/KaTeX_Size2-Regular-Dy4dx90m.woff2            5.20 kB
+out/renderer/assets/KaTeX_Size1-Regular-mCD8mA8B.woff2            5.46 kB
+out/renderer/assets/KaTeX_Size4-Regular-BF-4gkZK.woff             5.98 kB
+out/renderer/assets/KaTeX_Size2-Regular-oD1tc_U0.woff             6.18 kB
+out/renderer/assets/KaTeX_Size1-Regular-C195tn64.woff             6.49 kB
+out/renderer/assets/KaTeX_Caligraphic-Regular-Di6jR-x-.woff2      6.90 kB
+out/renderer/assets/KaTeX_Caligraphic-Bold-Dq_IR9rO.woff2         6.91 kB
+out/renderer/assets/KaTeX_Size3-Regular-DgpXs0kz.ttf              7.58 kB
+out/renderer/assets/KaTeX_Caligraphic-Regular-CTRA-rTL.woff       7.65 kB
+out/renderer/assets/KaTeX_Caligraphic-Bold-BEiXGLvX.woff          7.71 kB
+out/renderer/assets/KaTeX_Script-Regular-D3wIWfF6.woff2           9.64 kB
+out/renderer/assets/KaTeX_SansSerif-Regular-DDBCnlJ7.woff2       10.34 kB
+out/renderer/assets/KaTeX_Size4-Regular-DWFBv043.ttf             10.36 kB
+out/renderer/assets/KaTeX_Script-Regular-D5yQViql.woff           10.58 kB
+out/renderer/assets/KaTeX_Fraktur-Regular-CTYiF6lA.woff2         11.31 kB
+out/renderer/assets/KaTeX_Fraktur-Bold-CL6g_b3V.woff2            11.34 kB
+out/renderer/assets/KaTeX_Size2-Regular-B7gKUWhC.ttf             11.50 kB
+out/renderer/assets/KaTeX_SansSerif-Italic-C3H0VqGB.woff2        12.02 kB
+out/renderer/assets/KaTeX_SansSerif-Bold-D1sUS0GD.woff2          12.21 kB
+out/renderer/assets/KaTeX_Size1-Regular-Dbsnue_I.ttf             12.22 kB
+out/renderer/assets/KaTeX_SansSerif-Regular-CS6fqUqJ.woff        12.31 kB
+out/renderer/assets/KaTeX_Caligraphic-Regular-wX97UBjC.ttf       12.34 kB
+out/renderer/assets/KaTeX_Caligraphic-Bold-ATXxdsX0.ttf          12.36 kB
+out/renderer/assets/KaTeX_Fraktur-Regular-Dxdc4cR9.woff          13.20 kB
+out/renderer/assets/KaTeX_Fraktur-Bold-BsDP51OF.woff             13.29 kB
+out/renderer/assets/KaTeX_Typewriter-Regular-CO6r4hn1.woff2      13.56 kB
+out/renderer/assets/KaTeX_SansSerif-Italic-DN2j7dab.woff         14.11 kB
+out/renderer/assets/KaTeX_SansSerif-Bold-DbIhKOiC.woff           14.40 kB
+out/renderer/assets/KaTeX_Typewriter-Regular-C0xS9mPB.woff       16.02 kB
+out/renderer/assets/KaTeX_Math-BoldItalic-CZnvNsCZ.woff2         16.40 kB
+out/renderer/assets/KaTeX_Math-Italic-t53AETM-.woff2             16.44 kB
+out/renderer/assets/KaTeX_Script-Regular-C5JkGWo-.ttf            16.64 kB
+out/renderer/assets/KaTeX_Main-BoldItalic-DxDJ3AOS.woff2         16.78 kB
+out/renderer/assets/KaTeX_Main-Italic-NWA7e6Wa.woff2             16.98 kB
+out/renderer/assets/KaTeX_Math-BoldItalic-iY-2wyZ7.woff          18.66 kB
+out/renderer/assets/KaTeX_Math-Italic-DA0__PXp.woff              18.74 kB
+out/renderer/assets/KaTeX_Main-BoldItalic-SpSLRI95.woff          19.41 kB
+out/renderer/assets/KaTeX_SansSerif-Regular-BNo7hRIc.ttf         19.43 kB
+out/renderer/assets/KaTeX_Fraktur-Regular-CB_wures.ttf           19.57 kB
+out/renderer/assets/KaTeX_Fraktur-Bold-BdnERNNW.ttf              19.58 kB
+out/renderer/assets/KaTeX_Main-Italic-BMLOBm91.woff              19.67 kB
+out/renderer/assets/KaTeX_SansSerif-Italic-YYjJ1zSn.ttf          22.36 kB
+out/renderer/assets/KaTeX_SansSerif-Bold-CFMepnvq.ttf            24.50 kB
+out/renderer/assets/KaTeX_Main-Bold-Cx986IdX.woff2               25.32 kB
+out/renderer/assets/KaTeX_Main-Regular-B22Nviop.woff2            26.27 kB
+out/renderer/assets/KaTeX_Typewriter-Regular-D3Ib7_Hf.ttf        27.55 kB
+out/renderer/assets/KaTeX_AMS-Regular-BQhdFMY1.woff2             28.07 kB
+out/renderer/assets/KaTeX_Main-Bold-Jm3AIy58.woff                29.91 kB
+out/renderer/assets/KaTeX_Main-Regular-Dr94JaBh.woff             30.77 kB
+out/renderer/assets/KaTeX_Math-BoldItalic-B3XSjfu4.ttf           31.19 kB
+out/renderer/assets/KaTeX_Math-Italic-flOr_0UB.ttf               31.30 kB
+out/renderer/assets/KaTeX_Main-BoldItalic-DzxPMmG6.ttf           32.96 kB
+out/renderer/assets/KaTeX_AMS-Regular-DMm9YOAa.woff              33.51 kB
+out/renderer/assets/KaTeX_Main-Italic-3WenGoN9.ttf               33.58 kB
+out/renderer/assets/KaTeX_Main-Bold-waoOVXN0.ttf                 51.33 kB
+out/renderer/assets/KaTeX_Main-Regular-ypZvNtVU.ttf              53.58 kB
+out/renderer/assets/KaTeX_AMS-Regular-DRggAlZN.ttf               63.63 kB
+out/renderer/assets/pdf.worker.min-DEhTeAn8.js                1,801.94 kB
+out/renderer/assets/ailog-BD0pXcrp.css                            0.70 kB
+out/renderer/assets/graph-CTuYegFY.css                            5.67 kB
+out/renderer/assets/settings-DpLyE5UH.css                         6.69 kB
+out/renderer/assets/Highlights-DEqm6fxy.css                       9.44 kB
+out/renderer/assets/drafts-BsJwrlmY.css                          21.10 kB
+out/renderer/assets/katex-CktMqFKv.css                           25.09 kB
+out/renderer/assets/index-DDaGNcIx.css                          127.61 kB
+out/renderer/assets/diff-CPz7XikC.js                              1.92 kB
+out/renderer/assets/PdfWindow-BCKEeCrA.js                         3.89 kB
+out/renderer/assets/ailog-CfYc4vR0.js                             5.55 kB
+out/renderer/assets/drafts-4LvVwprn.js                            6.15 kB
+out/renderer/assets/FileEditor-C5X5xDF_.js                        7.50 kB
+out/renderer/assets/Selection-00XiDdJJ.js                         8.46 kB
+out/renderer/assets/Highlights-CkU0hNC9.js                        8.72 kB
+out/renderer/assets/setup-C21ntVQR.js                            17.44 kB
+out/renderer/assets/WorkGraph-xAGEZGxd.js                        20.63 kB
+out/renderer/assets/settings-gwDBLvNt.js                         26.11 kB
+out/renderer/assets/graph-CMT7DJrF.js                            56.44 kB
+out/renderer/assets/calendar-B4fyr3CK.js                         56.59 kB
+out/renderer/assets/drafts-BFYpmq_m.js                           64.49 kB
+out/renderer/assets/papers-BM10zd4g.js                           64.77 kB
+out/renderer/assets/settings-BLzdyOxj.js                         72.13 kB
+out/renderer/assets/Editor-Dga2mczm.js                          345.99 kB
+out/renderer/assets/katex-B4qc6qcn.js                           499.74 kB
+out/renderer/assets/findEditor-CCX5GIaF.js                      686.06 kB
+out/renderer/assets/PdfView-Dr_9RyBj.js                         990.19 kB
+out/renderer/assets/index-DuW-ekTV.js                         1,826.27 kB
+
+[32m✓ built in 514ms[39m
+  • electron-builder  version=26.18.0 os=10.0.26200
+  • loaded configuration  file=D:\a\notebook\notebook\electron-builder.yml
+  • loaded parent configuration  file=D:\a\notebook\notebook\scripts\names.cjs
+  • skipped dependencies rebuild  reason=npmRebuild is set to false
+  • packaging       platform=win32 arch=arm64 electron=45.8.2 appOutDir=release\win-arm64-unpacked
+  • downloaded      label=electron progress=100%
+  • downloaded electron zip extracted successfully  output=D:\a\notebook\notebook\release\win-arm64-unpacked
+  • searching for node modules  pm=npm searchDir=D:\a\notebook\notebook
+  • duplicate dependency references  dependencies=["@codemirror/language@6.13.1","@codemirror/state@6.7.6","@codemirror/view@6.44.4","@codemirror/language@6.13.1","@codemirror/state@6.7.6","@codemirror/view@6.44.4","@codemirror/autocomplete@6.20.4","@codemirror/autocomplete@6.20.4","@codemirror/language@6.13.1","@codemirror/state@6.7.6","@lezer/css@1.3.9","@codemirror/autocomplete@6.20.4","@codemirror/language@6.13.1","@codemirror/lint@6.9.8","@codemirror/state@6.7.6","@codemirror/view@6.44.4","@lezer/highlight@1.2.5","@lezer/lr@1.4.14","@codemirror/language@6.13.1","@codemirror/state@6.7.6","@codemirror/view@6.44.4","@lezer/highlight@1.2.5","@lezer/lr@1.4.14","@lezer/highlight@1.2.5","@lezer/lr@1.4.14","@codemirror/language@6.13.1","@codemirror/state@6.7.6","@codemirror/view@6.44.4","@lezer/highlight@1.2.5","@codemirror/state@6.7.6","@codemirror/view@6.44.4","@lezer/highlight@1.2.5","@codemirror/state@6.7.6","@codemirror/view@6.44.4","@codemirror/state@6.7.6","ajv@8.20.0","express@5.3.0","mime-types@3.0.2","debug@4.4.3","http-errors@2.0.1","iconv-lite@0.7.3","on-finished@2.4.2","qs@6.17.2","raw-body@3.0.2","type-is@2.1.0","debug@4.4.3","debug@4.4.3","on-finished@2.4.2","get-intrinsic@1.3.0","call-bind-apply-helpers@1.0.2","call-bind-apply-helpers@1.0.2","es-object-atoms@1.1.2","call-bound@1.0.4","get-intrinsic@1.3.0","side-channel-map@1.0.1","debug@4.4.3","debug@4.4.3","http-errors@2.0.1","mime-types@3.0.2","on-finished@2.4.2","send@1.2.1","mime-types@3.0.2","http-errors@2.0.1","@codemirror/autocomplete@6.20.4","@codemirror/commands@6.11.2","@codemirror/language@6.13.1","@codemirror/state@6.7.6","@codemirror/view@6.44.4","@codemirror/search@6.7.3","@codemirror/state@6.7.6","@codemirror/view@6.44.4"]
+  • updating asar integrity executable resource  executablePath=release\win-arm64-unpacked\Notebook.exe
+  • no code signing certificate configured, signing is skipped  path=release\win-arm64-unpacked\Notebook.exe
+  • building        target=nsis file=release\notebook-1.3.0-arm64.exe archs=arm64 oneClick=true perMachine=false
+  • downloaded      label=7zip-win-arm64.tar.gz progress=100%
+  • downloaded      label=nsis-3.0.4.1.7z progress=100%
+  • no code signing certificate configured, signing is skipped  path=C:\Users\RUNNER~1\AppData\Local\Temp\t-npm16F\elevate-staging-1\resources\elevate.exe
+  • downloaded      label=nsis-resources-3.4.1.7z progress=100%
+  • no code signing certificate configured, signing is skipped  path=release\notebook-1.3.0-arm64.__uninstaller.exe
+  • output file is locked for writing (maybe by virus scanner) => waiting for unlock...  
+  • no code signing certificate configured, signing is skipped  path=release\notebook-1.3.0-arm64.exe
+  • building block map  blockMapFile=release\notebook-1.3.0-arm64.exe.blockmap
++ [[ Windows == Linux ]]
++ pwsh -NoProfile -Command $'\n    $setup = (Get-Item release/*-arm64.exe).FullName\n    $p = Start-Process $setup -ArgumentList /S -Wait -PassThru\n    exit $p.ExitCode'
++ app='C:\Users\runneradmin\AppData\Local/Programs/notebook'
++ ELECTRON_RUN_AS_NODE=1
++ 'C:\Users\runneradmin\AppData\Local/Programs/notebook/Notebook.exe' -e 'require('\''node:assert'\'').strictEqual(process.arch, '\''arm64'\'')'
++ NOTEBOOK_TEST_BINARY='C:\Users\runneradmin\AppData\Local/Programs/notebook/Notebook.exe'
++ npx playwright test packaged
+
+Running 5 tests using 1 worker
+
+(node:7760) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:8076) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 1 tests\e2e\packaged.spec.ts:112:1 › first run makes a desk, finds Zotero, and a task is still there after quitting (3.9s)
+  ok 2 tests\e2e\packaged.spec.ts:159:1 › the command line and two processes at once (6.4s)
+file names: [["Café notes.md","NFD"],["Café notes 5d03e4f7.md","NFC"]]
+rename in capitals only: "ok"
+  ok 3 tests\e2e\packaged.spec.ts:189:1 › outside changes show up, and composed and decomposed names both stay (477ms)
+  -  4 tests\e2e\packaged.spec.ts:210:1 › the menu answers copy, paste, undo and quit from the keyboard
+  -  5 tests\e2e\packaged.spec.ts:260:1 › a closed window comes back from the Dock
+
+  2 skipped
+  3 passed (11.9s)
++ NOTEBOOK_TEST_BINARY='C:\Users\runneradmin\AppData\Local/Programs/notebook/resources/bin/notebook.exe'
++ npx playwright test agents
+
+Running 1 test using 1 worker
+
+(node:1432) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:5496) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 1 tests\e2e\agents.spec.ts:12:1 › agents use stdio, share a desk and obey live access levels (2.4s)
+
+  1 passed (6.3s)
