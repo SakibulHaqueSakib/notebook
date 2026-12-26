@@ -184,6 +184,9 @@ test('a note damaged inside the phone file: the phone writes it again', async ()
   const at = mixed.indexOf('desk/Thoughts/here.md') + 'desk/Thoughts/here.md'.length;
   mixed[at + 10]! ^= 255;
   await fs.writeFile(place('phone'), mixed);
+  // A new version has a new time. Windows' clock can stand still between the two writes.
+  const later = new Date(Date.now() + 2000);
+  await fs.utimes(place('phone'), later, later);
   await quiet();
   expect((await same())['Thoughts/here.md']).toBe(note('here', 'from phone'));
 });
