@@ -1113,7 +1113,7 @@ test.each(['gone', 'other'] as const)('a marker that is %s after the pause stops
   expect((await readBytes(ctx.root, 'a.md'))?.bytes.toString()).toBe('before');
 });
 
-test('a fresh trash entry for the last agreed bytes gives a replacement up to one minute', async () => {
+test('a fresh trash entry for the last agreed bytes gives a replacement up to half a minute', async () => {
   await put(ctx, 'a.md', 'base');
   await setup();
   await fs.mkdir(path.join(remoteRoot, '.notebook-trash'), { recursive: true });
@@ -1122,7 +1122,7 @@ test('a fresh trash entry for the last agreed bytes gives a replacement up to on
   try {
     const result = await service({ target: target() }).syncNow();
     expect(result.ok).toBe(true);
-    expect(pause.mock.calls[0]![0]).toBeGreaterThan(50_000);
+    expect(pause.mock.calls[0]![0]).toBeGreaterThan(20_000);
     expect(pause.mock.calls[0]![0]).toBeLessThanOrEqual(30_000);
     expect(await readBytes(ctx.root, 'a.md')).toBeNull();
   } finally { pause.mockRestore(); }
