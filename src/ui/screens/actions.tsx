@@ -1,5 +1,6 @@
 /** What the menus on rows and in the left bar can do with a note: delete, rename, make a new one. */
 import { useCallback, useState, type ReactNode } from 'react';
+import { ONLY_THIS_DATE, removeWithDate, seriesDateOf, type SeriesDate } from '../calendar/removeDate';
 import type { Desk, IsoDate, NoteId, PaperRef, Result, ZoteroRef } from '../../shared/types';
 import {
   AddToWork,
@@ -127,7 +128,7 @@ export function useNoteActions(
   const { desk, go } = useApp();
   const stuck = useStuckDrafts();
   /** The version being asked about: a note that changes meanwhile is not removed. */
-  const [asking, setAsking] = useState<{ version: string; from: Element | null } | null>(null);
+  const [asking, setAsking] = useState<{ version: string; from: Element | null; date: SeriesDate | null } | null>(null);
   const drafts = given ?? (kind === 'paper' ? [] : FIELDS[kind].map((field) => noteDraft(desk, kind, note.id, note.title, field).draftId));
   const [name, leaves] = WHAT[kind];
 
@@ -139,15 +140,15 @@ export function useNoteActions(
     const from = document.activeElement;
     await flushAll();
     const now = await desk.readNote(note.id);
-    if (now) setAsking({ version: now.version, from });
+    if (now) setAsking({ version: now.version, from, date: kind === 'meeting' ? await seriesDateOf(desk, await desk.getMeeting(note.id)) : null });
   };
-  const remove = async ({ version, from }: NonNullable<typeof asking>) => {
+  const remove = async ({ version, from, date }: NonNullable<typeof asking>) => {
     setAsking(null);
     const next = open ? neighbour(await order(desk, kind), note.id) : undefined;
     // Where the keyboard goes when the row it was on leaves.
     const row = from?.closest('li')?.querySelector<HTMLElement>('[data-row]');
     const near = row ? neighbour([...row.closest('[data-list]')?.querySelectorAll<HTMLElement>('[data-row]') ?? []], row) : undefined;
-    if (!(await undoable(desk, 'Deleted.', () => desk.removeNote(note.id, version)))) return;
+    if (!(await undoable(desk, 'Deleted.', () => removeWithDate(desk, note.id, version, date)))) return;
     drafts.forEach(discardDraft);
     if (!open) return near?.focus();
     go({ screen: SCREEN[kind] });
@@ -172,9 +173,11 @@ export function useNoteActions(
         </div>
         <div className="modal-body">
           <p>
-            {kind === 'meeting' && note.repeat
-              ? 'Later dates of this repeating meeting will be removed. Notes you already wrote stay on your desk.'
-              : leaves}{' '}
+            {asking.date
+              ? ONLY_THIS_DATE
+              : kind === 'meeting' && note.repeat
+                ? 'Later dates of this repeating meeting will be removed. Notes you already wrote stay on your desk.'
+                : leaves}{' '}
             You can bring it back for 90 days: Settings, Older versions.
           </p>
         </div>

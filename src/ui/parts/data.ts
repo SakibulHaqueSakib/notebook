@@ -1,5 +1,5 @@
 /** Reading with re-read on `subscribe`, and the one place where problems are told. */
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Desk, IsoDate, Result } from '../../shared/types';
 import { useApp } from './context';
 import { today } from './format';
@@ -50,6 +50,16 @@ export function useData<T>(
   if (state.load === load) return { data: state.data, failed: state.failed, loading: false };
   if (options?.keepPrevious) return { data: state.data, failed: false, loading: true };
   return { data: undefined, failed: false, loading: true };
+}
+
+/** One action at a time: a second click while the first is still being written does nothing. */
+export function useOnce(): (act: () => unknown) => void {
+  const busy = useRef(false);
+  return useCallback((act: () => unknown) => {
+    if (busy.current) return;
+    busy.current = true;
+    void (async () => act())().finally(() => (busy.current = false));
+  }, []);
 }
 
 /** Today's local ISO date. Updates at midnight, after waking up, and when the window is shown again. */

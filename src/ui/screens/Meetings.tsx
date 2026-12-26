@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { canLinkSeriesToGoogle, googleCalendarUrl, outlookCalendarUrl } from '../../core/calendarLinks';
 import { isRepeat, repeatDates } from '../../core/repeat';
 import { followDate, repeatWords, withUntil } from '../../core/repeatWords';
 import type { Desk, IsoDate, Meeting, Note } from '../../shared/types';
 import { addDays, formatTimeRange, hasPersonalOutlook } from '../calendar/dates';
 import { RepeatField } from '../calendar/RepeatField';
-import { Button, DateInput, Field, formatClock, noteDraft, noteRoute, notify, onPhone, report, shortDate, today, undoable, useApp, useData, WorkTags, type MenuItem } from '../parts';
+import { Button, DateInput, Field, formatClock, noteDraft, noteRoute, notify, onPhone, report, shortDate, today, undoable, useApp, useData, useOnce, WorkTags, type MenuItem } from '../parts';
 import { NoteList } from './NoteList';
 import { NoteEditor, NoteMenu, NoteTasks } from './NoteParts';
 
@@ -40,6 +40,7 @@ function MadeFrom({ id }: { id: string }) {
 
 function OccurrenceBanner({ meeting, all }: { meeting: Meeting; all: readonly Meeting[] }) {
   const { desk, go } = useApp();
+  const once = useOnce();
   const series = all.find((m) => m.id === meeting.series);
   if (!series) return null;
   const occDate = meeting.occurrence ?? meeting.date;
@@ -73,12 +74,12 @@ function OccurrenceBanner({ meeting, all }: { meeting: Meeting; all: readonly Me
       </span>
       <span className="series-nav">
         {prevDate && (
-          <Button small variant="ghost" onClick={() => void openOrWrite(prevDate)}>
+          <Button small variant="ghost" onClick={() => once(() => openOrWrite(prevDate))}>
             ← {prevNote ? shortDate(prevNote.date) : `Write ${shortDate(prevDate)}`}
           </Button>
         )}
         {nextDate && (
-          <Button small variant="ghost" onClick={() => void openOrWrite(nextDate)}>
+          <Button small variant="ghost" onClick={() => once(() => openOrWrite(nextDate))}>
             {nextNote ? `${shortDate(nextNote.date)} →` : `Write ${shortDate(nextDate)} →`}
           </Button>
         )}
@@ -89,6 +90,7 @@ function OccurrenceBanner({ meeting, all }: { meeting: Meeting; all: readonly Me
 
 function SeriesUpcoming({ meeting, all }: { meeting: Meeting; all: readonly Meeting[] }) {
   const { desk, go } = useApp();
+  const once = useOnce();
   if (!meeting.repeat || !isRepeat(meeting.repeat)) return null;
   const from = today();
   const dates = repeatDates(meeting.repeat, meeting.date, from, addDays(from, 366), meeting.skip ?? [])
@@ -107,18 +109,18 @@ function SeriesUpcoming({ meeting, all }: { meeting: Meeting; all: readonly Meet
   };
 
   const leaveOut = (date: IsoDate) =>
-    void undoable(desk, 'Date left out.', () => desk.skipOccurrence(meeting.id, date, true));
+    once(() => undoable(desk, 'Date left out.', () => desk.skipOccurrence(meeting.id, date, true)));
 
   const putBack = (date: IsoDate) =>
-    void undoable(desk, 'Date put back.', () => desk.skipOccurrence(meeting.id, date, false));
+    once(() => undoable(desk, 'Date put back.', () => desk.skipOccurrence(meeting.id, date, false)));
 
   const stopRepeating = () => {
     if (!nextDate || !meeting.repeat) return;
     const until = addDays(nextDate, -1);
     const nextRule = withUntil(meeting.repeat, until);
-    void undoable(desk, 'Stopped repeating.', () =>
+    once(() => undoable(desk, 'Stopped repeating.', () =>
       desk.updateMeeting(meeting.id, { repeat: nextRule, version: meeting.version }),
-    );
+    ));
   };
 
   const dateRow = (date: IsoDate) => {
@@ -137,7 +139,7 @@ function SeriesUpcoming({ meeting, all }: { meeting: Meeting; all: readonly Meet
             </Button>
           ) : (
             <>
-              <Button small onClick={() => void writeNotes(date)}>
+              <Button small onClick={() => once(() => writeNotes(date))}>
                 Write notes
               </Button>
               <Button small variant="ghost" onClick={() => leaveOut(date)}>
@@ -169,7 +171,7 @@ function SeriesUpcoming({ meeting, all }: { meeting: Meeting; all: readonly Meet
                 </Button>
               ) : (
                 <>
-                  <Button small onClick={() => void writeNotes(nextDate)}>
+                  <Button small onClick={() => once(() => writeNotes(nextDate))}>
                     Write notes
                   </Button>
                   <Button small variant="ghost" onClick={() => leaveOut(nextDate)}>
@@ -216,7 +218,10 @@ function SeriesUpcoming({ meeting, all }: { meeting: Meeting; all: readonly Meet
   );
 }
 
-/** Native time input that holds typed digits locally and saves only on blur or Enter. */
+/**
+ * Native time input. It saves only what the user typed, not at each digit: when the field is left, at Enter, and when it
+ * goes away (another screen or meeting, the window closing). Until then it follows the desk.
+ */
 function TimeInput({
   label,
   value,
@@ -229,14 +234,30 @@ function TimeInput({
   onCommit: (next: string) => void;
 }) {
   const ref = useRef<HTMLInputElement>(null);
+  const typed = useRef<string | null>(null);
+  const latest = useRef({ value, onCommit });
+  useLayoutEffect(() => {
+    latest.current = { value, onCommit };
+  });
   useEffect(() => {
-    if (ref.current && document.activeElement !== ref.current) {
-      ref.current.value = value;
-    }
+    if (ref.current && typed.current === null) ref.current.value = value;
   }, [value]);
-  const commit = (next: string) => {
-    if (next !== value) onCommit(next);
-  };
+  const commit = useCallback(() => {
+    const next = typed.current;
+    typed.current = null;
+    if (next !== null && next !== latest.current.value) latest.current.onCommit(next);
+  }, []);
+  useEffect(() => {
+    // As for typed words (App.tsx): a closing window, and a phone that puts the app out of sight.
+    const hidden = () => document.hidden && commit();
+    window.addEventListener('beforeunload', commit);
+    document.addEventListener('visibilitychange', hidden);
+    return () => {
+      window.removeEventListener('beforeunload', commit);
+      document.removeEventListener('visibilitychange', hidden);
+      commit();
+    };
+  }, [commit]);
   return (
     <input
       ref={ref}
@@ -245,13 +266,15 @@ function TimeInput({
       aria-label={label}
       disabled={disabled}
       defaultValue={value}
-      onBlur={(e) => commit(e.currentTarget.value)}
+      onChange={(e) => (typed.current = e.currentTarget.value)}
+      onBlur={commit}
       onKeyDown={(e) => {
         if (e.key === 'Enter') {
           e.preventDefault();
-          commit(e.currentTarget.value);
+          commit();
         } else if (e.key === 'Escape') {
           e.preventDefault();
+          typed.current = null;
           e.currentTarget.value = value;
         }
       }}
@@ -438,6 +461,9 @@ export function Meetings() {
             onEnd={(end) => setEnd(meeting, end)}
             onRepeat={(r) => setRepeat(meeting, r)}
           />
+          {meeting.repeat && (
+            <p className="field-note">Date, time and place change the whole series. Dates with their own notes stay as they are.</p>
+          )}
           {meeting.repeat && meetings && <SeriesUpcoming meeting={meeting} all={meetings} />}
           <NoteEditor kind="meeting" note={meeting} />
           <NoteTasks noteId={meeting.id} />

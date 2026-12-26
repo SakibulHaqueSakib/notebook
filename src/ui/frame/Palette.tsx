@@ -1,9 +1,11 @@
 /** Ctrl+K, and Ctrl+F where there is no text to find in: search the desk, or run a command. */
 import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import { linkName } from '../../core/links';
+import { repeatDates } from '../../core/repeat';
 import { rankPalette } from '../../core/search';
-import type { Desk, IsoDate, NoteKind, SearchHit } from '../../shared/types';
-import { Dialog, Icon, KindIcon, MOD, noteRoute, notify, onPhone, redo, report, SOURCE_ICON, SOURCE_LABEL, sourceRoute, twinWords, undo, useApp, useData, type IconName } from '../parts';
+import type { Desk, IsoDate, Meeting, NoteKind, SearchHit } from '../../shared/types';
+import { addDays } from '../calendar/dates';
+import { Dialog, Icon, KindIcon, MOD, noteRoute, notify, onPhone, redo, report, SOURCE_ICON, SOURCE_LABEL, sourceRoute, today, twinWords, undo, useApp, useData, type IconName } from '../parts';
 
 const KINDS: Record<NoteKind, [IconName, string]> = {
   thought: ['thoughts', 'Thought'],
@@ -24,6 +26,14 @@ interface Item {
   label: string;
   meta: string;
   run: () => void;
+}
+
+/** Of a repeating entry the next date from today, else its last one. */
+function dayToShow(m: Meeting): IsoDate {
+  if (!m.repeat) return m.date;
+  const now = today();
+  // Ten years ahead: enough also for a rule of every few years.
+  return repeatDates(m.repeat, m.date, now, addDays(now, 3660), m.skip)[0] ?? repeatDates(m.repeat, m.date, m.date, now, m.skip).at(-1) ?? m.date;
 }
 
 export function Palette({
@@ -62,7 +72,7 @@ export function Palette({
         const meetingIds = hits.filter((h) => h.kind === 'meeting').slice(0, 20).map((h) => h.id);
         if (meetingIds.length) {
           const loaded = await Promise.all(meetingIds.map((id) => desk.getMeeting(id)));
-          for (const m of loaded) if (m?.event) entries.set(m.id, m.date);
+          for (const m of loaded) if (m?.event) entries.set(m.id, dayToShow(m));
         }
         if (alive) setFound({ needle, hits, entries });
       } catch {

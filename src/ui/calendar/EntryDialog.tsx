@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { googleCalendarUrl, outlookCalendarUrl } from '../../core/calendarLinks';
 import { followDate } from '../../core/repeatWords';
-import type { Desk, IsoDate, Meeting, MeetingPatch, NoteId, TaskLink } from '../../shared/types';
+import type { Desk, IsoDate, Meeting, MeetingPatch, Note, NoteId, TaskLink } from '../../shared/types';
 import { loadTaskPlaces, TaskPlaceField, type TaskPlace } from '../frame/QuickAdd';
 import {
   Button,
@@ -62,11 +62,11 @@ export function openTaskInEntry(
   openEntry(init);
 }
 
-interface StashedEntry {
-  reopenInit: EntryInit;
-  base: Meeting | null;
+/** What the window holds. */
+interface Words {
   kind: EntryKind;
   title: string;
+  /** '': none chosen. A meeting or entry is then today's; a task has no due date. */
   date: string;
   allDay: boolean;
   time: string;
@@ -74,18 +74,59 @@ interface StashedEntry {
   place: string;
   people: string;
   repeat: string | null;
-  repeatPendingEnd: boolean;
   alsoGoogle: boolean;
   alsoOutlook: boolean;
   alsoIcs: boolean;
-  where: string;
-  extraPlace: TaskPlace | null;
-  pendingOccurrence: TaskEntryPreset['pendingOccurrence'] | null;
+  /** "Add to" of a task; null: not chosen. */
+  where: string | null;
   links: TaskLink[];
+  /** "On a date" is chosen and none is given yet. */
+  noEnd?: boolean;
 }
 
-let stashedDraft: StashedEntry | null = null;
-let restoreStashed = false;
+/** Words that are not saved yet. `opened`: the day and hour the window was opened for (today, when none). */
+interface Kept {
+  opened: string;
+  words: Partial<Words>;
+}
+
+const KEPT_KEY = 'notebook:calendar:kept';
+
+function allKept(): Record<string, Kept> {
+  try {
+    return JSON.parse(localStorage.getItem(KEPT_KEY) ?? '{}') as Record<string, Kept>;
+  } catch {
+    return {};
+  }
+}
+
+function keep(key: string, kept: Kept | null) {
+  const all = allKept();
+  if (kept) all[key] = kept;
+  else delete all[key];
+  try {
+    localStorage.setItem(KEPT_KEY, JSON.stringify(all));
+  } catch { /* ignore */ }
+}
+
+/** A date of a series whose note is made on Save: it is held under the series' own id. */
+const unwritten = (m: Meeting | null | undefined) => !!m?.series && m.series === m.id;
+
+/** What the window is for: unsaved words are kept for that, and only for that. */
+function keyOf(init: EntryInit, preset: TaskEntryPreset | null): string {
+  if (init.edit) return unwritten(init.edit) ? `${init.edit.id}:${init.edit.occurrence}` : init.edit.id;
+  if (preset) {
+    const date = preset.pendingOccurrence;
+    return `task:${preset.where ?? (date ? `${date.series}:${date.date}` : (init.date ?? ''))}`;
+  }
+  return init.title || init.madeFrom ? `from:${init.madeFrom ?? ''}:${init.title ?? ''}` : 'new';
+}
+
+/** Set by **Open again**: the next window takes its kept words without asking. */
+let takeKept = false;
+
+/** A note of these kinds can hold tasks. */
+const TAKES_TASKS = new Set(['work', 'meeting', 'paper', 'draft', 'thought']);
 
 /** One entry window used everywhere: Calendar, Meetings, menus, and Search & Commands. */
 export function EntryDialog({
@@ -101,22 +142,7 @@ export function EntryDialog({
   const calendars = useData(loadCalendars).data ?? [];
   const places = useData(loadTaskPlaces).data ?? [];
 
-  const [restored] = useState<StashedEntry | null>(() => {
-    if (restoreStashed && stashedDraft) {
-      restoreStashed = false;
-      const d = stashedDraft;
-      stashedDraft = null;
-      return d;
-    }
-    restoreStashed = false;
-    return null;
-  });
-
-  const [taskPreset] = useState<TaskEntryPreset | null>(() => {
-    if (restored) {
-      pendingTaskPreset = null;
-      return null;
-    }
+  const [preset] = useState<TaskEntryPreset | null>(() => {
     const p = pendingTaskPreset;
     pendingTaskPreset = null;
     return p;
@@ -129,67 +155,106 @@ export function EntryDialog({
     return { el: active, day };
   });
 
-  const [base, setBase] = useState<Meeting | null>(() => restored?.base ?? init.edit ?? null);
+  const [base, setBase] = useState<Meeting | null>(init.edit ?? null);
   const editing = base !== null;
-  const origDate = base?.date ?? init.date ?? today();
+  const [firstKind] = useState<EntryKind>(() => (preset ? 'task' : (init.kind ?? savedKind())));
   const origTime = base ? (base.time ?? '') : (init.time ?? '');
-  const origEnd = base ? (base.end ?? '') : (init.end ?? '');
-  const origAllDay = !origTime;
-  const origTitle = base?.title ?? init.title ?? '';
-  const origPlace = base?.place ?? init.place ?? '';
-  const origPeople = (base?.with ?? init.with ?? []).join(', ');
-  const origRepeat = base?.repeat ?? init.repeat ?? null;
-  const origKind: EntryKind = base
-    ? (base.event ? 'event' : 'meeting')
-    : taskPreset
-      ? 'task'
-      : (init.kind ?? savedKind());
-  const origWhere = taskPreset?.where ?? (taskPreset?.pendingOccurrence ? PENDING_OCC_VALUE : '');
-  const origExtraPlace: TaskPlace | null = taskPreset?.pendingOccurrence
-    ? { id: PENDING_OCC_VALUE, title: taskPreset.pendingOccurrence.title }
-    : taskPreset?.where && taskPreset.whereTitle
-      ? { id: taskPreset.where, title: taskPreset.whereTitle }
-      : null;
+  /** What the window shows when nothing is typed. */
+  const orig: Words = {
+    kind: base ? (base.event ? 'event' : 'meeting') : firstKind,
+    title: base?.title ?? init.title ?? '',
+    date: base?.date ?? init.date ?? '',
+    allDay: !origTime,
+    time: origTime,
+    end: base ? (base.end ?? '') : (init.end ?? ''),
+    place: base?.place ?? init.place ?? '',
+    people: (base?.with ?? init.with ?? []).join(', '),
+    repeat: base?.repeat ?? init.repeat ?? null,
+    alsoGoogle: false,
+    alsoOutlook: false,
+    alsoIcs: false,
+    where: null,
+    links: [],
+  };
 
-  const [kind, setKind] = useState<EntryKind>(() => restored?.kind ?? origKind);
-  const [title, setTitle] = useState(() => restored?.title ?? origTitle);
-  const [date, setDate] = useState(() => restored?.date ?? origDate);
-  const [allDay, setAllDay] = useState(() => restored?.allDay ?? origAllDay);
-  const [time, setTime] = useState(() => restored?.time ?? origTime);
-  const [end, setEnd] = useState(() => restored?.end ?? origEnd);
-  const [place, setPlace] = useState(() => restored?.place ?? origPlace);
-  const [people, setPeople] = useState(() => restored?.people ?? origPeople);
-  const [repeat, setRepeat] = useState<string | null>(() => (restored ? restored.repeat : origRepeat));
+  const [key] = useState(() => keyOf(init, preset));
+  const opened = `${init.date ?? today()} ${init.time ?? ''}`;
+  // New keeps its words as Quick add does. Changes of one that is there are offered, or taken after **Open again**.
+  const [start] = useState(() => {
+    const again = takeKept;
+    takeKept = false;
+    const kept = allKept()[key];
+    if (!kept) return { words: orig, offer: null, noEnd: false };
+    if (key !== 'new' && !again) {
+      // What the note has by now is no change any more.
+      const differ = Object.entries(kept.words).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(orig[k as keyof Words]));
+      return { words: orig, offer: differ.length ? (Object.fromEntries(differ) as Partial<Words>) : null, noEnd: false };
+    }
+    const words: Words = { ...orig, ...kept.words };
+    // A click on another day or hour takes that one.
+    if (key === 'new' && init.date && kept.opened !== opened) {
+      words.date = init.date;
+      words.repeat = followDate(words.repeat, init.date);
+      if (init.time) Object.assign(words, { allDay: false, time: init.time, end: init.end ?? '' });
+    }
+    return { words, offer: null, noEnd: !!words.noEnd };
+  });
+  const [words, setWords] = useState<Words>(start.words);
+  const [offer, setOffer] = useState<Partial<Words> | null>(start.offer);
+  const [restoreEnd, setRestoreEnd] = useState(start.noEnd);
+  const { kind, title, date, allDay, time, end, place, people, repeat, alsoGoogle, alsoOutlook, alsoIcs, links } = words;
+  const set = (changes: Partial<Words>) => {
+    setProblem('');
+    setWords((w) => ({ ...w, ...changes }));
+  };
   const [repeatProblem, setRepeatProblem] = useState<string | null>(null);
-  const [alsoGoogle, setAlsoGoogle] = useState(() => restored?.alsoGoogle ?? false);
-  const [alsoOutlook, setAlsoOutlook] = useState(() => restored?.alsoOutlook ?? false);
-  const [alsoIcs, setAlsoIcs] = useState(() => restored?.alsoIcs ?? false);
-  const [where, setWhere] = useState(() => restored?.where ?? origWhere);
-  const [extraPlace] = useState<TaskPlace | null>(() => (restored ? restored.extraPlace : origExtraPlace));
-  const [pendingOccurrence] = useState<TaskEntryPreset['pendingOccurrence'] | null>(
-    () => (restored ? restored.pendingOccurrence : (taskPreset?.pendingOccurrence ?? null)),
-  );
-  const [links, setLinks] = useState<TaskLink[]>(() => restored?.links ?? []);
   const [linking, setLinking] = useState(false);
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
 
   const madeFrom = base?.madeFrom ?? init.madeFrom ?? null;
-  const [fromTitle, setFromTitle] = useState(init.madeFromTitle ?? '');
+  const [fromNote, setFromNote] = useState<Note | null>(null);
   useEffect(() => {
-    if (!madeFrom || init.madeFromTitle) return;
+    if (!madeFrom) return;
     let alive = true;
     void desk.readNote(madeFrom).then((note) => {
-      if (alive && note) setFromTitle(note.title);
+      if (alive) setFromNote(note);
     });
     return () => { alive = false; };
-  }, [desk, madeFrom, init.madeFromTitle]);
+  }, [desk, madeFrom]);
+  const fromTitle = init.madeFromTitle ?? fromNote?.title ?? '';
+
+  // Where a task goes: what was chosen, else the meeting it is added to, else the note it comes from.
+  const origin = !preset && madeFrom && fromNote && TAKES_TASKS.has(fromNote.kind) ? { id: madeFrom, title: fromTitle } : null;
+  const extraPlace: TaskPlace | null = preset?.pendingOccurrence
+    ? { id: PENDING_OCC_VALUE, title: preset.pendingOccurrence.title }
+    : preset?.where && preset.whereTitle
+      ? { id: preset.where, title: preset.whereTitle }
+      : origin;
+  const where = words.where ?? preset?.where ?? (preset?.pendingOccurrence ? PENDING_OCC_VALUE : (origin?.id ?? ''));
+  const pendingOccurrence = preset?.pendingOccurrence ?? null;
+
+  const changed: Partial<Words> = Object.fromEntries(
+    (Object.keys(orig) as (keyof Words)[]).filter((k) => JSON.stringify(words[k]) !== JSON.stringify(orig[k])).map((k) => [k, words[k]]),
+  );
+  const noEnd = kind !== 'task' && repeatProblem === 'Choose an end date.';
+  if (noEnd) changed.noEnd = true;
+  // New: as long as there are words. Others: what differs, and what is still on offer.
+  const unsaved: Partial<Words> | null = key === 'new'
+    ? (title.trim() || place.trim() || people.trim() || links.length ? { ...words, noEnd } : null)
+    : (Object.keys(changed).length ? changed : null);
+  const toKeep = key === 'new' ? unsaved : offer || unsaved ? { ...offer, ...unsaved } : null;
+  const stored = toKeep && JSON.stringify({ opened, words: toKeep } satisfies Kept);
+  const saved = useRef(false);
+  useEffect(() => {
+    if (!saved.current) keep(key, stored ? (JSON.parse(stored) as Kept) : null);
+  }, [key, stored]);
+  const done = () => {
+    saved.current = true;
+    keep(key, null);
+  };
 
   const busyRef = useRef(false);
-  const onRepeatProblem = useCallback((msg: string | null) => {
-    setRepeatProblem(msg);
-  }, []);
-
   const restoreFocus = useCallback(() => {
     requestAnimationFrame(() => {
       if (document.activeElement && document.activeElement !== document.body) return;
@@ -211,67 +276,37 @@ export function EntryDialog({
   const dirtySet = () => {
     const nextStart = allDay ? null : (time || null);
     const nextEnd = allDay || !nextStart ? null : (end || null);
-    const origStartVal = origAllDay ? null : (origTime || null);
-    const origEndVal = origAllDay || !origStartVal ? null : (origEnd || null);
+    const origStartVal = orig.allDay ? null : (orig.time || null);
+    const origEndVal = orig.allDay || !origStartVal ? null : (orig.end || null);
     return {
-      kind: !editing && kind !== origKind,
-      title: title.trim() !== origTitle.trim(),
-      date: date !== origDate,
-      time: kind !== 'task' && nextStart !== origStartVal,
-      end: kind !== 'task' && nextEnd !== origEndVal,
-      place: kind !== 'task' && place.trim() !== origPlace.trim(),
-      people: kind === 'meeting' && people !== origPeople,
-      repeat: kind !== 'task' && (repeat ?? null) !== (origRepeat ?? null),
-      where: kind === 'task' && where !== origWhere,
-      links: kind === 'task' && links.length > 0,
+      title: title.trim() !== orig.title.trim(),
+      date: date !== orig.date,
+      time: nextStart !== origStartVal,
+      end: nextEnd !== origEndVal,
+      place: place.trim() !== orig.place.trim(),
+      people: kind === 'meeting' && people !== orig.people,
+      repeat: (repeat ?? null) !== (orig.repeat ?? null),
     };
+  };
+
+  const reopen = async () => {
+    // As the note is now, not as it was when the window was opened.
+    const fresh = init.edit && !unwritten(init.edit) ? await desk.getMeeting(init.edit.id) : null;
+    takeKept = true;
+    const next = fresh ? { ...init, edit: fresh } : init;
+    if (preset) openTaskInEntry(openEntry, next, preset);
+    else openEntry(next);
   };
 
   const requestClose = () => {
     if (busyRef.current) return;
-    const dirty = dirtySet();
-    const hasUnsaved = Object.values(dirty).some(Boolean) || (kind !== 'task' && repeatProblem === 'Choose an end date.');
-    if (hasUnsaved) {
-      stashedDraft = {
-        reopenInit: init,
-        base,
-        kind,
-        title,
-        date,
-        allDay,
-        time,
-        end,
-        place,
-        people,
-        repeat,
-        repeatPendingEnd: repeatProblem === 'Choose an end date.',
-        alsoGoogle,
-        alsoOutlook,
-        alsoIcs,
-        where,
-        extraPlace,
-        pendingOccurrence,
-        links,
-      };
-      finishClose();
-      notify('Not saved', {
-        label: 'Open again',
-        run: () => {
-          if (!stashedDraft) return;
-          restoreStashed = true;
-          openEntry(stashedDraft.reopenInit);
-        },
-      });
-      return;
-    }
     finishClose();
+    if (unsaved) notify('Not saved', { label: 'Open again', run: () => void reopen() });
   };
 
   const changeDate = (nextDate: string) => {
     if (!nextDate) return;
-    setProblem('');
-    setDate(nextDate);
-    setRepeat((r) => followDate(r, nextDate));
+    set({ date: nextDate, repeat: followDate(repeat, nextDate) });
   };
 
   const submit = async (event: FormEvent) => {
@@ -305,7 +340,7 @@ export function EntryDialog({
           setProblem(result.problem.message);
           return;
         }
-        stashedDraft = null;
+        done();
         notify('Added.');
         finishClose();
       } finally {
@@ -332,10 +367,10 @@ export function EntryDialog({
     const endTime = allDay || !startTime ? null : (end || null);
     const cleanPlace = place.trim();
     const dirty = dirtySet();
-    const effectiveDate = date || init.date || today();
+    const effectiveDate = date || today();
 
     try {
-      let saved: Meeting;
+      let made: Meeting;
       if (base) {
         const patch: MeetingPatch = { version: base.version };
         if (dirty.title) patch.title = cleanTitle;
@@ -347,38 +382,45 @@ export function EntryDialog({
         if (dirty.repeat) patch.repeat = repeat ?? null;
 
         if (Object.keys(patch).length === 1) {
-          saved = base;
+          made = base;
         } else {
-          const result = await desk.updateMeeting(base.id, patch);
+          let target = base;
+          if (unwritten(base)) {
+            const written = await desk.writeOccurrence(base.series!, base.occurrence!);
+            if (!written.ok) {
+              setProblem(written.problem.message);
+              return;
+            }
+            target = written.value;
+            setBase(target);
+          }
+          const result = await desk.updateMeeting(target.id, { ...patch, version: target.version });
           if (!result.ok) {
             if (result.problem.code === 'changed') {
-              const fresh = await desk.getMeeting(base.id);
+              const fresh = await desk.getMeeting(target.id);
               if (!fresh) {
                 setProblem('This entry was removed on another device.');
                 return;
               }
               setBase(fresh);
-              if (!dirty.title) setTitle(fresh.title);
-              if (!dirty.date) setDate(fresh.date);
-              if (!dirty.time && !dirty.end) {
-                setAllDay(!fresh.time);
-                setTime(fresh.time ?? '');
-                setEnd(fresh.end ?? '');
-              } else if (!dirty.time) {
-                setTime(fresh.time ?? '');
-              } else if (!dirty.end) {
-                setEnd(fresh.end ?? '');
-              }
-              if (!dirty.place) setPlace(fresh.place ?? '');
-              if (!dirty.people) setPeople(fresh.with.join(', '));
-              if (!dirty.repeat) setRepeat(fresh.repeat ?? null);
+              setWords((w) => ({
+                ...w,
+                ...(!dirty.title && { title: fresh.title }),
+                ...(!dirty.date && { date: fresh.date }),
+                ...(!dirty.time && { time: fresh.time ?? '' }),
+                ...(!dirty.end && { end: fresh.end ?? '' }),
+                ...(!dirty.time && !dirty.end && { allDay: !fresh.time }),
+                ...(!dirty.place && { place: fresh.place ?? '' }),
+                ...(!dirty.people && { people: fresh.with.join(', ') }),
+                ...(!dirty.repeat && { repeat: fresh.repeat ?? null }),
+              }));
               setProblem('This was changed on another device. Your changes are still here. Save again to keep them.');
               return;
             }
             setProblem(result.problem.message);
             return;
           }
-          saved = result.value;
+          made = result.value;
         }
       } else {
         const withList = kind === 'meeting' ? people.split(',').map((s) => s.trim()).filter(Boolean) : [];
@@ -397,30 +439,30 @@ export function EntryDialog({
           setProblem(result.problem.message);
           return;
         }
-        saved = result.value;
+        made = result.value;
       }
 
-      stashedDraft = null;
+      done();
       const linkEvent = {
-        title: saved.title,
-        date: saved.date,
-        time: saved.time ?? null,
-        end: saved.end ?? null,
-        place: saved.place ?? '',
-        repeat: saved.repeat ?? null,
+        title: made.title,
+        date: made.date,
+        time: made.time ?? null,
+        end: made.end ?? null,
+        place: made.place ?? '',
+        repeat: made.repeat ?? null,
       };
       if (alsoGoogle) void shell.openLink(googleCalendarUrl(linkEvent)).then(report);
-      if (alsoOutlook && !saved.repeat) {
+      if (alsoOutlook && !made.repeat) {
         void shell.openLink(outlookCalendarUrl(linkEvent, { personal: hasPersonalOutlook(calendars) })).then(report);
       }
-      if (alsoIcs && saved.repeat && !onPhone) {
-        void shell.saveCalendarFile(saved.id).then((r) => {
+      if (alsoIcs && made.repeat && !onPhone) {
+        void shell.saveCalendarFile(made.id).then((r) => {
           if (report(r) && r.value) notify('Saved. Open the file in Outlook to add it.');
         });
       } else {
         notify(editing ? 'Saved.' : 'Added.');
       }
-      onSaved?.(saved);
+      onSaved?.(made);
       finishClose();
     } finally {
       busyRef.current = false;
@@ -444,10 +486,8 @@ export function EntryDialog({
               value={kind}
               onChange={(next) => {
                 if (busy) return;
-                setProblem('');
-                setKind(next);
+                set({ kind: next });
                 rememberKind(next);
-                if (next !== 'task' && !date) setDate(init.date ?? today());
               }}
             />
           )}
@@ -457,6 +497,24 @@ export function EntryDialog({
             disabled={busy}
             style={{ border: 0, padding: 0, margin: 0, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}
           >
+            {offer && (
+              <p className="field-note">
+                Changes you did not save are kept.{' '}
+                <Button
+                  small
+                  onClick={() => {
+                    set(offer);
+                    setRestoreEnd(!!offer.noEnd);
+                    setOffer(null);
+                  }}
+                >
+                  Bring them back
+                </Button>{' '}
+                <Button small variant="ghost" onClick={() => setOffer(null)}>
+                  Discard
+                </Button>
+              </p>
+            )}
             {kind !== 'task' && fromTitle && <p className="entry-from-note">From {fromTitle}</p>}
             <label>
               <span className="field-label">Title</span>
@@ -465,10 +523,7 @@ export function EntryDialog({
                 data-autofocus
                 required
                 value={title}
-                onChange={(e) => {
-                  setProblem('');
-                  setTitle(e.target.value);
-                }}
+                onChange={(e) => set({ title: e.target.value })}
               />
             </label>
             {kind === 'task' ? (
@@ -480,18 +535,12 @@ export function EntryDialog({
                       value={date}
                       label="Due date"
                       className="input date-btn date-btn--form"
-                      onCommit={(next) => {
-                        setProblem('');
-                        setDate(next);
-                      }}
+                      onCommit={(next) => set({ date: next })}
                     />
                   </div>
                   <TaskPlaceField
                     value={where}
-                    onChange={(next) => {
-                      setProblem('');
-                      setWhere(next);
-                    }}
+                    onChange={(next) => set({ where: next })}
                     places={places}
                     extra={extraPlace}
                   />
@@ -501,7 +550,7 @@ export function EntryDialog({
                   <Button small icon="link" onClick={() => setLinking(true)}>
                     Link a file…
                   </Button>
-                  {links.length > 0 && <TaskLinks links={links} onChange={setLinks} />}
+                  {links.length > 0 && <TaskLinks links={links} onChange={(next) => set({ links: next })} />}
                 </div>
               </>
             ) : (
@@ -509,16 +558,13 @@ export function EntryDialog({
                 <div className="form-grid-2">
                   <div>
                     <span className="field-label">Date</span>
-                    <DateInput value={date} label="Date" className="input date-btn date-btn--form" onCommit={changeDate} />
+                    <DateInput value={date || today()} label="Date" className="input date-btn date-btn--form" onCommit={changeDate} />
                   </div>
                   <label className="entry-check-field">
                     <input
                       type="checkbox"
                       checked={allDay}
-                      onChange={(e) => {
-                        setProblem('');
-                        setAllDay(e.target.checked);
-                      }}
+                      onChange={(e) => set({ allDay: e.target.checked })}
                     />
                     <span>Whole day</span>
                   </label>
@@ -531,10 +577,7 @@ export function EntryDialog({
                         type="time"
                         className="input"
                         value={time}
-                        onChange={(e) => {
-                          setProblem('');
-                          setTime(e.target.value);
-                        }}
+                        onChange={(e) => set({ time: e.target.value })}
                       />
                     </label>
                     <label>
@@ -543,10 +586,7 @@ export function EntryDialog({
                         type="time"
                         className="input"
                         value={end}
-                        onChange={(e) => {
-                          setProblem('');
-                          setEnd(e.target.value);
-                        }}
+                        onChange={(e) => set({ end: e.target.value })}
                       />
                     </label>
                   </div>
@@ -558,7 +598,7 @@ export function EntryDialog({
                       className="input"
                       placeholder="Optional"
                       value={place}
-                      onChange={(e) => setPlace(e.target.value)}
+                      onChange={(e) => set({ place: e.target.value })}
                     />
                   </label>
                   {kind === 'meeting' && (
@@ -568,7 +608,7 @@ export function EntryDialog({
                         className="input"
                         placeholder="Optional"
                         value={people}
-                        onChange={(e) => setPeople(e.target.value)}
+                        onChange={(e) => set({ people: e.target.value })}
                       />
                     </label>
                   )}
@@ -577,14 +617,12 @@ export function EntryDialog({
                   <div>
                     <span className="field-label">Repeat</span>
                     <RepeatField
-                      date={date || init.date || today()}
+                      key={String(restoreEnd)}
+                      date={date || today()}
                       value={repeat}
-                      onChange={(r) => {
-                        setProblem('');
-                        setRepeat(r);
-                      }}
-                      onProblem={onRepeatProblem}
-                      initialEndMode={restored?.repeatPendingEnd ? 'until' : undefined}
+                      onChange={(r) => set({ repeat: r })}
+                      onProblem={setRepeatProblem}
+                      initialEndMode={restoreEnd ? 'until' : undefined}
                     />
                   </div>
                 )}
@@ -592,18 +630,18 @@ export function EntryDialog({
                   <legend className="field-label">Also add to</legend>
                   <div className="entry-also-row">
                     <label className="entry-check-inline">
-                      <input type="checkbox" checked={alsoGoogle} onChange={(e) => setAlsoGoogle(e.target.checked)} />
+                      <input type="checkbox" checked={alsoGoogle} onChange={(e) => set({ alsoGoogle: e.target.checked })} />
                       <span>Google</span>
                     </label>
                     {!repeat ? (
                       <label className="entry-check-inline">
-                        <input type="checkbox" checked={alsoOutlook} onChange={(e) => setAlsoOutlook(e.target.checked)} />
+                        <input type="checkbox" checked={alsoOutlook} onChange={(e) => set({ alsoOutlook: e.target.checked })} />
                         <span>Outlook</span>
                       </label>
                     ) : (
                       !onPhone && (
                         <label className="entry-check-inline">
-                          <input type="checkbox" checked={alsoIcs} onChange={(e) => setAlsoIcs(e.target.checked)} />
+                          <input type="checkbox" checked={alsoIcs} onChange={(e) => set({ alsoIcs: e.target.checked })} />
                           <span>Save as calendar file… (open in Outlook)</span>
                         </label>
                       )
@@ -628,7 +666,7 @@ export function EntryDialog({
         </div>
       </form>
       {/* Outside the form: its keys are its own. */}
-      {linking && <LinkDialog onClose={() => setLinking(false)} onLink={(link) => setLinks((cur) => [...cur, link])} />}
+      {linking && <LinkDialog onClose={() => setLinking(false)} onLink={(link) => setWords((w) => ({ ...w, links: [...w.links, link] }))} />}
     </Dialog>
   );
 }

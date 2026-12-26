@@ -14,6 +14,8 @@ All notable changes to Notebook are listed here.
 - **Add to calendar…**: available from the menus of tasks, work items, papers, drafts, thoughts, and meetings, from `Ctrl+K`, and as **Entry** in Quick add (`Ctrl+N`).
 - **Today**: a new **On your calendar** section shows today’s schedule in order of time and tomorrow in one quiet line.
 
+Your other computers and your phone need 1.1.0 for the calendar; an older Notebook shows plain calendar entries among its meetings.
+
 ## 1.0.0 — 2026-12-25
 
 ### Added

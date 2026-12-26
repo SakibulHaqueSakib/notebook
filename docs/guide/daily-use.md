@@ -154,7 +154,7 @@ Press `Ctrl+F` (`Cmd+F` on a Mac), or the magnifier button, in a draft’s file,
 
 **Meetings** and **Thoughts** open a list beside the Markdown editor. Meetings add **Date**, **Time**, **Place**, **With** (comma-separated names), **Repeat**, and starter headings (**Notes**, **Decided**, **To do**).
 
-- **Repeating meetings**: choose how often a meeting repeats (every day, every weekday, every week, every 2 weeks, every month, or every year) and optionally when it ends. Later dates are worked out automatically without creating empty files. Under **Upcoming dates**, press **Write notes** on a date to create its own note, **Leave out** to skip a single date, or **Stop repeating** to end future dates while keeping notes you already wrote. Removing a repeating meeting removes future dates and keeps written notes.
+- **Repeating meetings**: choose how often a meeting repeats (every day, every weekday, every week, every 2 weeks, every month, or every year) and optionally when it ends. Later dates are worked out automatically without creating empty files. Under **Upcoming dates**, press **Write notes** on a date to create its own note, **Leave out** to skip a single date, or **Stop repeating** to end future dates while keeping notes you already wrote. Removing a repeating meeting removes future dates and keeps written notes; removing the note of one date leaves that date out. Date, time and place on the first note change the whole series; dates with their own notes stay as they are.
 - In **Write**, Markdown marks (`##`, `**`, `_`, backticks, `>`, link URLs) hide away from your cursor line, and `due:`/`done:` dates stay readable. Switch between **Write** and **Read** anytime.
 - Maths between `$…$`, `$$…$$`, `\(…\)`, or `\[…\]` is rendered; in **Write**, the cursor line shows the raw syntax. Prices like `$5` and code stay plain text.
 - Put your cursor on a line and press **Make task** (`Ctrl+Shift+T`) to turn it into a task.
@@ -166,6 +166,8 @@ Press `Ctrl+F` (`Cmd+F` on a Mac), or the magnifier button, in a draft’s file,
 **Calendar** (`Ctrl+0`) shows your meetings, plain calendar entries, tasks and drafts by due date, and linked Google or Outlook calendars in **Month**, **Week**, or **List** view.
 
 - Click a day, an hour, or **New** to add a **Meeting**, **Task**, or **Entry** (your last choice is remembered). Use the arrow keys in Month view to move between days and `Enter` to add on that day.
+- What you type in **New** stays until you save it or empty it. Changes to an entry that you did not save are offered when you open it again.
+- Your other computers and your phone need Notebook 1.1.0 for the calendar; an older one shows plain entries among its meetings.
 - Tick or untick kinds and linked calendars at the top to filter what is shown (remembered on this device).
 - Click any entry to open its note, **Write notes** on a repeating date, **Leave out this date**, **Add task**, edit, delete, or send it to **Google** or **Outlook**. Click a task to tick it done, move its due date, open it where it is, or **Plan a time** for it. For repeating entries, Outlook on the web takes no repeat, so choose **Save as calendar file…** and open the `.ics` file in Outlook.
 - **Add to calendar…** appears in the **⋯** / **More** menu of tasks, work items, papers, drafts, thoughts, and meetings, and in `Ctrl+K`. Entries created this way link back to the item they came from.

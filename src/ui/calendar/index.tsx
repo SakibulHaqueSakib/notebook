@@ -196,9 +196,10 @@ export default function Calendar() {
     if (!pendingOpen || !data || data.from !== rangeFrom || data.to !== rangeTo) return;
     if (pendingOpen.date && (pendingOpen.date < rangeFrom || pendingOpen.date > rangeTo)) return;
     const frame = requestAnimationFrame(() => {
-      const entry =
-        data.entries.find((e) => e.noteId === pendingOpen.id && (!pendingOpen.date || e.date === pendingOpen.date)) ??
-        data.entries.find((e) => e.noteId === pendingOpen.id);
+      // A later date of a series has no note of its own: it is known by its series.
+      const entry = data.entries.find(
+        (e) => (e.noteId === pendingOpen.id || e.series === pendingOpen.id) && (!pendingOpen.date || e.date === pendingOpen.date),
+      );
       setPendingOpen(null);
       if (!entry) return;
       const escaped = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(entry.key) : entry.key;

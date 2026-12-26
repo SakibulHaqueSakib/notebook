@@ -69,6 +69,7 @@ export function QuickAdd({ kind, onClose }: { kind?: QuickKind; onClose: () => v
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
   const [linking, setLinking] = useState(false);
+  const [repeatProblem, setRepeatProblem] = useState<string | null>(null);
   const places = useData(loadTaskPlaces).data ?? [];
   const change = (changes: Partial<typeof BLANK>) => {
     setProblem('');
@@ -105,9 +106,15 @@ export function QuickAdd({ kind, onClose }: { kind?: QuickKind; onClose: () => v
     return result.ok ? { ok: true, value: { kind: form.kind, id: result.value.id } } : result;
   };
 
+  const titles: Record<QuickKind, string> = { task: 'Task', thought: 'Thought', meeting: 'Title', work: 'Title', event: 'Title' };
+  const isScheduled = form.kind === 'meeting' || form.kind === 'event';
+  const effectiveDate = form.due || today();
+
   const submit = async (event?: FormEvent) => {
     event?.preventDefault();
     if (!form.text.trim() || busy) return;
+    // As in the calendar's window: an end that is missing or too early is said, not saved as endless.
+    if (isScheduled && repeatProblem) return setProblem(repeatProblem);
     setBusy(true);
     const result = await add().finally(() => setBusy(false));
     if (!result.ok) return setProblem(result.problem.message);
@@ -119,10 +126,6 @@ export function QuickAdd({ kind, onClose }: { kind?: QuickKind; onClose: () => v
       else go(noteRoute(result.value.kind, result.value.id));
     }
   };
-
-  const titles: Record<QuickKind, string> = { task: 'Task', thought: 'Thought', meeting: 'Title', work: 'Title', event: 'Title' };
-  const isScheduled = form.kind === 'meeting' || form.kind === 'event';
-  const effectiveDate = form.due || today();
 
   return (
     <Dialog label="Quick add" onClose={onClose}>
@@ -199,7 +202,7 @@ export function QuickAdd({ kind, onClose }: { kind?: QuickKind; onClose: () => v
           {isScheduled && (
             <div>
               <span className="field-label">Repeat</span>
-              <RepeatField date={effectiveDate} value={form.repeat} onChange={(repeat) => change({ repeat })} compact />
+              <RepeatField date={effectiveDate} value={form.repeat} onChange={(repeat) => change({ repeat })} onProblem={setRepeatProblem} compact />
             </div>
           )}
           {form.kind === 'task' && (

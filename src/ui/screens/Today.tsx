@@ -23,6 +23,7 @@ import {
   twinWords,
   useApp,
   useData,
+  useOnce,
   usePane,
   useToday,
   WorkTags,
@@ -255,13 +256,15 @@ function PaperGroup<T>({ title, mark, items, limit = 3, row }: { title: string; 
 function QuickTask() {
   const { desk } = useApp();
   const [text, setText] = useState('');
+  const once = useOnce();
   return (
     <form
       className="quick-capture-bar"
       onSubmit={(event) => {
         event.preventDefault();
         if (!text.trim()) return;
-        void desk.addTask({ text: text.trim() }).then((result) => {
+        once(async () => {
+          const result = await desk.addTask({ text: text.trim() });
           if (!report(result)) return;
           // Only clear what was sent, not words typed since.
           setText((now) => (now === text ? '' : now));

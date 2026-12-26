@@ -3,9 +3,10 @@ import { createPortal } from 'react-dom';
 import { canLinkSeriesToGoogle, googleCalendarUrl, outlookCalendarUrl } from '../../core/calendarLinks';
 import { repeatWords } from '../../core/repeatWords';
 import type { CalendarEntry, LinkedCalendar, Meeting, Note } from '../../shared/types';
-import { Button, DateInput, Dialog, ErrorLine, Icon, KindIcon, noteRoute, notify, onPhone, report, shortDate, undoable, useApp } from '../parts';
+import { Button, DateInput, Dialog, ErrorLine, Icon, KindIcon, noteRoute, notify, onPhone, report, shortDate, today, undoable, useApp, useOnce } from '../parts';
 import { calendarColorVar, entryIcon, entryKindAttr, entryKindName, formatTimeRange, hasPersonalOutlook } from './dates';
 import { openTaskInEntry } from './EntryDialog';
+import { ONLY_THIS_DATE, removeWithDate, seriesDateOf, type SeriesDate } from './removeDate';
 
 export interface PopoverAnchor {
   entry: CalendarEntry;
@@ -25,6 +26,8 @@ export function EntryPopover({
   onClose: () => void;
 }) {
   const { desk, shell, go, openEntry } = useApp();
+  // Every action that writes or opens something: once at a time.
+  const once = useOnce();
   const { entry } = anchor;
   const ref = useRef<HTMLDivElement>(null);
   const [prevEntry, setPrevEntry] = useState(entry);
@@ -35,7 +38,7 @@ export function EntryPopover({
   const [taskDue, setTaskDue] = useState<string>(entry.date);
   const [meeting, setMeeting] = useState<Meeting | null>(null);
   const [seriesHasOwnDates, setSeriesHasOwnDates] = useState(false);
-  const [deleting, setDeleting] = useState<Meeting | null>(null);
+  const [deleting, setDeleting] = useState<{ meeting: Meeting; on: SeriesDate | null } | null>(null);
   const [notice, setNotice] = useState('');
 
   if (prevEntry !== entry) {
@@ -160,12 +163,16 @@ export function EntryPopover({
   };
 
   const changeThisDate = async () => {
-    if (!entry.series) return;
-    const result = await desk.writeOccurrence(entry.series, entry.date);
-    if (!report(result)) return;
+    const series = meeting ?? (entry.series ? await desk.getMeeting(entry.series) : null);
+    if (!series) {
+      notify('That entry is no longer there.');
+      close();
+      return;
+    }
     anchor.from.focus({ preventScroll: true });
     onClose();
-    openEntry({ edit: result.value });
+    // The note of this date is made on Save. Until then the window holds it under the series' own id.
+    openEntry({ edit: { ...series, date: entry.date, series: series.id, occurrence: entry.date, repeat: null, skip: [] } });
   };
 
   const leaveOut = async () => {
@@ -240,14 +247,16 @@ export function EntryPopover({
   const addTaskForEntry = () => {
     anchor.from.focus({ preventScroll: true });
     onClose();
+    // What is past gives no due date: the task would be overdue at once.
+    const day = (entry.endDate ?? entry.date) < today() ? {} : { date: entry.date };
     if (entry.kind === 'meeting' && entry.noteId) {
-      openTaskInEntry(openEntry, { date: entry.date }, { where: entry.noteId, whereTitle: shownTitle });
+      openTaskInEntry(openEntry, day, { where: entry.noteId, whereTitle: shownTitle });
     } else if (entry.kind === 'meeting' && entry.series) {
-      openTaskInEntry(openEntry, { date: entry.date }, {
+      openTaskInEntry(openEntry, day, {
         pendingOccurrence: { series: entry.series, date: entry.date, title: `${shownTitle} (${shortDate(entry.date)})` },
       });
     } else {
-      openTaskInEntry(openEntry, { date: entry.date });
+      openTaskInEntry(openEntry, day);
     }
   };
 
@@ -272,14 +281,15 @@ export function EntryPopover({
       close();
       return;
     }
+    const on = await seriesDateOf(desk, shown);
     setNotice('');
-    setDeleting(shown);
+    setDeleting({ meeting: shown, on });
   };
 
   const confirmDelete = async () => {
     if (!deleting) return;
-    const target = deleting;
-    const removed = await desk.removeNote(target.id, target.version);
+    const { meeting: target, on } = deleting;
+    const removed = await removeWithDate(desk, target.id, target.version, on);
     if (!removed.ok) {
       setDeleting(null);
       if (removed.problem.code === 'changed' || removed.problem.code === 'notFound') {
@@ -296,12 +306,11 @@ export function EntryPopover({
       report(removed);
       return;
     }
-    if (target.series && target.occurrence) {
-      await desk.skipOccurrence(target.series, target.occurrence, true);
-    }
     setDeleting(null);
     notify('Deleted.');
-    close();
+    onClose();
+    // The entry is on its way out: the keyboard goes to its day, once the question is gone.
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-cal-day="${entry.date}"]`)?.focus({ preventScroll: true }));
   };
 
   // Reflect freshly loaded fields when a real note was reloaded (e.g. after a delete conflict).
@@ -349,7 +358,6 @@ export function EntryPopover({
     : shortDate(shownDate);
   const repeatText = meeting?.repeat ? repeatWords(meeting.repeat, meeting.date) : entry.repeats ? 'Repeats' : '';
   const isSeriesNote = !!(meeting?.repeat && entry.noteId === meeting.id);
-  const isWrittenOccurrence = !!(deleting?.series && deleting?.occurrence);
   const canExport = entry.kind === 'meeting' || entry.kind === 'event';
 
   return (
@@ -397,7 +405,7 @@ export function EntryPopover({
                           type="checkbox"
                           className="task-check"
                           checked={taskDone}
-                          onChange={(e) => void setDone(e.target.checked)}
+                          onChange={(e) => { const next = e.target.checked; once(() => setDone(next)); }}
                         />
                         <span>Done</span>
                       </label>
@@ -406,14 +414,14 @@ export function EntryPopover({
                   <div>
                     <dt>Due</dt>
                     <dd>
-                      <DateInput value={taskDue} label="Due date" onCommit={(next) => void changeTaskDue(next)} />
+                      <DateInput value={taskDue} label="Due date" onCommit={(next) => once(() => changeTaskDue(next))} />
                     </dd>
                   </div>
                   {taskNote && (
                     <div>
                       <dt>In</dt>
                       <dd>
-                        <button type="button" className="link" onClick={() => void openTaskWhere()}>
+                        <button type="button" className="link" onClick={() => once(openTaskWhere)}>
                           {taskNote.title}
                         </button>
                       </dd>
@@ -463,10 +471,10 @@ export function EntryPopover({
               )}
               {entry.series && !entry.noteId && entry.kind === 'meeting' && (
                 <>
-                  <Button small variant="primary" onClick={() => void writeNotes()}>
+                  <Button small variant="primary" onClick={() => once(writeNotes)}>
                     Write notes
                   </Button>
-                  <Button small onClick={() => void leaveOut()}>
+                  <Button small onClick={() => once(leaveOut)}>
                     Leave out this date
                   </Button>
                   <Button small onClick={() => { onClose(); go({ screen: 'meetings', id: entry.series }); }}>
@@ -476,20 +484,20 @@ export function EntryPopover({
               )}
               {entry.series && !entry.noteId && entry.kind === 'event' && (
                 <>
-                  <Button small variant="primary" onClick={() => void changeThisDate()}>
+                  <Button small variant="primary" onClick={() => once(changeThisDate)}>
                     Change this date
                   </Button>
-                  <Button small onClick={() => void leaveOut()}>
+                  <Button small onClick={() => once(leaveOut)}>
                     Leave out
                   </Button>
                 </>
               )}
               {entry.kind === 'task' && (
                 <>
-                  <Button small variant="primary" onClick={() => void openTaskWhere()}>
+                  <Button small variant="primary" onClick={() => once(openTaskWhere)}>
                     {entry.noteId ? 'Open note' : 'Open in Tasks'}
                   </Button>
-                  <Button small onClick={() => void planTaskTime()}>
+                  <Button small onClick={() => once(planTaskTime)}>
                     Plan a time
                   </Button>
                 </>
@@ -501,28 +509,28 @@ export function EntryPopover({
               )}
               {entry.kind === 'linked' && (
                 <>
-                  <Button small variant="primary" onClick={() => void makeMeetingNotes()}>
+                  <Button small variant="primary" onClick={() => once(makeMeetingNotes)}>
                     Make meeting notes
                   </Button>
-                  <Button small onClick={() => void makeTaskFromLinked()}>
+                  <Button small onClick={() => once(makeTaskFromLinked)}>
                     Make task
                   </Button>
                 </>
               )}
               {canExport && (
-                <Button small onClick={addTaskForEntry}>
+                <Button small onClick={() => once(addTaskForEntry)}>
                   Add task
                 </Button>
               )}
               {canExport && targetId && (
-                <Button small onClick={() => void editEntry()}>
+                <Button small onClick={() => once(editEntry)}>
                   {entry.series && !entry.noteId ? 'Change series' : 'Change'}
                 </Button>
               )}
               {canExport && (
                 <>
                   {googleLinkAllowed && (
-                    <Button small icon="external" onClick={() => void shell.openLink(googleCalendarUrl(linkPayload)).then(report)}>
+                    <Button small icon="external" onClick={() => once(() => shell.openLink(googleCalendarUrl(linkPayload)).then(report))}>
                       Add to Google
                     </Button>
                   )}
@@ -530,21 +538,21 @@ export function EntryPopover({
                     !onPhone && (
                       <Button
                         small
-                        onClick={() => void saveIcs()}
+                        onClick={() => once(saveIcs)}
                         title={googleLinkAllowed ? 'Save an .ics file and open it in Outlook' : 'Save an .ics file for Google Calendar or Outlook'}
                       >
                         Save as calendar file…
                       </Button>
                     )
                   ) : (
-                    <Button small icon="external" onClick={() => void shell.openLink(outlookCalendarUrl(linkPayload, { personal: personalOutlook })).then(report)}>
+                    <Button small icon="external" onClick={() => once(() => shell.openLink(outlookCalendarUrl(linkPayload, { personal: personalOutlook })).then(report))}>
                       Add to Outlook
                     </Button>
                   )}
                 </>
               )}
               {canExport && entry.noteId && (
-                <Button small variant="danger" onClick={() => void startDelete()}>
+                <Button small variant="danger" onClick={() => once(startDelete)}>
                   Delete
                 </Button>
               )}
@@ -565,12 +573,12 @@ export function EntryPopover({
       {deleting && (
         <Dialog label="Delete entry" onClose={() => setDeleting(null)}>
           <div className="modal-header">
-            <h2 className="modal-title">Delete “{deleting.title}”?</h2>
+            <h2 className="modal-title">Delete “{deleting.meeting.title}”?</h2>
           </div>
           <div className="modal-body">
             <p>
-              {isWrittenOccurrence
-                ? 'Only this date goes. The series stays.'
+              {deleting.on
+                ? ONLY_THIS_DATE
                 : isSeriesNote
                   ? 'Later dates of this repeating meeting will be removed. Notes you already wrote stay on your desk.'
                   : 'This leaves your desk.'}{' '}
@@ -583,7 +591,7 @@ export function EntryPopover({
               <Button data-autofocus onClick={() => setDeleting(null)}>
                 Keep it
               </Button>
-              <Button variant="danger" onClick={() => void confirmDelete()}>
+              <Button variant="danger" onClick={() => once(confirmDelete)}>
                 Delete
               </Button>
             </span>
