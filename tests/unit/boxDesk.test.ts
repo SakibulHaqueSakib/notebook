@@ -68,3 +68,55 @@ test('no phone sync without storage, or on a phone without its files', async () 
   expect(await a.use().setUpPhone()).toMatchObject({ ok: false, problem: { code: 'invalid' } });
   expect(await a.use().connectStorage({ kind: 'box' })).toMatchObject({ ok: false });
 });
+
+test('a phone file that stays unreadable is said after ten minutes, until it is read', async () => {
+  const [a] = await pair(async () => undefined);
+  must(await a.use().setUpPhone());
+  const third = path.join(folder(), BOX_NAMES.phone);
+  const whole = await fs.readFile(third);
+  await fs.writeFile(third, whole.subarray(0, 40));
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    const unread = async () => [(await a.use().phoneStatus()).unread, (await a.use().getSyncState()).phoneUnread];
+    // Sync goes on as before.
+    expect(must(await a.use().syncNow())).toMatchObject({ status: 'idle' });
+    vi.setSystemTime(Date.now() + 9 * 60_000);
+    must(await a.use().syncNow());
+    expect(await unread()).toEqual([undefined, undefined]);
+    vi.setSystemTime(Date.now() + 2 * 60_000);
+    must(await a.use().syncNow());
+    expect(await unread()).toEqual([true, true]);
+    // Sent again, and damaged again: still said.
+    await fs.writeFile(third, whole.subarray(0, 50));
+    must(await a.use().syncNow());
+    expect(await unread()).toEqual([true, true]);
+    await fs.writeFile(third, whole);
+    must(await a.use().syncNow());
+    expect(await unread()).toEqual([undefined, undefined]);
+  } finally { vi.useRealTimers(); }
+});
+
+test('the phone says how many changes wait for a computer, and since when', async () => {
+  const [a] = await pair(async () => undefined);
+  must(await a.use().setUpPhone());
+  vi.stubEnv('NOTEBOOK_STATE', path.join(dir, 'state-phone'));
+  await saveSettings({ deviceName: 'phone', syncMode: 'manual' });
+  const phone = createDesk({ who: 'user', phoneBox: new PhoneBox({ notes: file('notes'), pictures: file('pictures'), phone: file('phone') }, 0) });
+  const onPhone = () => { vi.stubEnv('NOTEBOOK_STATE', path.join(dir, 'state-phone')); return phone; };
+  must(await phone.openSyncedDesk({ kind: 'box' }, path.join(dir, 'phone')));
+  expect((await phone.phoneStatus()).waiting).toBeUndefined();
+  const before = new Date().toISOString();
+  const thought = must(await phone.addThought({ title: 'On the way', body: 'one' }));
+  must(await phone.syncNow());
+  const first = (await phone.phoneStatus()).waiting!;
+  expect(first.count).toBe(1);
+  expect(first.since >= before).toBe(true);
+  // Changed again: it waits since the first time.
+  await new Promise(resolve => setTimeout(resolve, 5));
+  must(await phone.updateThought(thought.id, { body: { text: 'two', version: thought.version } }));
+  must(await phone.syncNow());
+  expect((await phone.phoneStatus()).waiting).toEqual(first);
+  must(await a.use().syncNow());
+  must(await onPhone().syncNow());
+  expect((await phone.phoneStatus()).waiting).toBeUndefined();
+});

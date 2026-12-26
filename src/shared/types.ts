@@ -765,6 +765,8 @@ export interface SyncState {
   /** Set when status is `needsApproval`: the run stopped before removing many files. */
   removals: { runId: string; paths: string[] } | null;
   conflicts: number;
+  /** On a computer: the phone's file has been unreadable for a while. Its changes are still on the phone. */
+  phoneUnread?: boolean;
   waiting?: number;
   progress?: { completed: number; total: number; text: string };
 }
@@ -805,8 +807,11 @@ export interface StoragePreview {
   bytes?: number;
 }
 
-/** Which version stays under the original name. Whatever is removed goes to local history. */
-export type ConflictChoice = 'original' | 'copy' | 'both';
+/**
+ * Which version stays under the original name; `merge`: one note made of both goes there. Whatever is
+ * removed goes to local history.
+ */
+export type ConflictChoice = 'original' | 'copy' | 'both' | 'merge';
 
 // ---------- Today and search ----------
 
@@ -1047,15 +1052,18 @@ export interface Desk extends DraftDesk {
   setUpPhone(): Promise<Result<{ folder: string }>>;
   /**
    * `lastFromPhone`: when a computer last took in what the phone changed. `lastFromComputers`, on a phone: when
-   * a computer wrote what the phone brought in last.
+   * a computer wrote what the phone brought in last. `waiting`, on a phone: how many changed files no computer
+   * has taken in yet, and since when. `unread`: as `SyncState.phoneUnread`.
    */
-  phoneStatus(): Promise<{ on: boolean; folder: string | null; lastFromPhone: IsoDateTime | null; lastFromComputers?: IsoDateTime | null }>;
+  phoneStatus(): Promise<{ on: boolean; folder: string | null; lastFromPhone: IsoDateTime | null; lastFromComputers?: IsoDateTime | null;
+    waiting?: { count: number; since: IsoDateTime }; unread?: boolean }>;
   /** Remove those files from the storage. The desks stay as they are. */
   removePhone(): Promise<Result>;
   /** Go ahead with the removals a run stopped on. */
   approveRemovals(runId: string): Promise<Result<SyncState>>;
   listConflicts(): Promise<SyncConflict[]>;
-  resolveConflict(id: string, choice: ConflictChoice, version: Version | null, copyVersion: Version): Promise<Result>;
+  /** `merged`: with `merge`, the one note that is made of the two, at most 5 MB. */
+  resolveConflict(id: string, choice: ConflictChoice, version: Version | null, copyVersion: Version, merged?: string): Promise<Result>;
 
   /** Called after anything changed (own calls, outside edits, sync). Re-read what you show. */
   subscribe(listener: () => void): () => void;

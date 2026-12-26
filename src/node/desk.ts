@@ -1627,7 +1627,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
       if (phoneBox) {
         const { storage, folder, deskId } = await readSettings();
         const on = storage?.kind === 'box';
-        return { on, folder: null, lastFromPhone: null, lastFromComputers: on && folder && deskId ? await phoneBox.lastFromComputers(deskId) : null };
+        return { on, folder: null, lastFromPhone: null, lastFromComputers: null, ...on && folder && deskId ? await phoneBox.status(deskId) : {} };
       }
       return await box?.status() ?? { on: false, folder: null, lastFromPhone: null };
     },
@@ -1644,7 +1644,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
     },
     async approveRemovals(id) { return who==='agent' ? fail('notAllowed','Only the user can approve removals.') : (await syncService()).approveRemovals(id); },
     async listConflicts() { return (await syncService()).listConflicts(); },
-    async resolveConflict(id,choice,version,copyVersion) { return who==='agent' ? fail('notAllowed','Only the user can resolve conflicts.') : (await syncService()).resolveConflict(id,choice,version,copyVersion); },
+    async resolveConflict(id,choice,version,copyVersion,merged) { return who==='agent' ? fail('notAllowed','Only the user can resolve conflicts.') : (await syncService()).resolveConflict(id,choice,version,copyVersion,merged); },
     async overview() {
       const [tasks, works, papers, aiDid, meetings, thoughts, idx] = await Promise.all([desk.listTasks({}),desk.listWork(),desk.listPapers({}),desk.listAiLog(),desk.listMeetings(),desk.listThoughts(),index()]);
       return { doNow:tasks.filter(t=>t.due && t.due<=day(7)).sort((a,b)=>a.due!.localeCompare(b.due!)),workingOn:works.filter(w=>w.status==='now'),comingUp:works.filter(w=>w.status==='next').concat(works.filter(w=>w.status==='later')),reading:papers.filter(p=>p.status==='reading'),planned:papers.filter(p=>p.status==='planned'),toExplore:idx.notes.filter(n=>n.kind==='paper').flatMap(explore),aiDid:aiDid.slice(0,5),meetings:meetings.slice(0,5),thoughts:thoughts.slice(0,5) };

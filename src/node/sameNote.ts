@@ -108,8 +108,13 @@ export async function listTwins(ctx: FileContext): Promise<SyncConflict[]> {
 }
 
 /** Under the desk's lock. The one that is not kept goes to local history. */
-export async function resolveTwin(ctx: FileContext, conflict: SyncConflict, choice: ConflictChoice): Promise<Result<unknown>> {
+export async function resolveTwin(ctx: FileContext, conflict: SyncConflict, choice: ConflictChoice, merged?: string): Promise<Result<unknown>> {
   const { path, copyPath, version, copyVersion } = conflict;
+  if (choice === 'merge') {
+    // The merged one keeps the first name. Stopped in between, the two are still listed as one.
+    const saved = await replaceFile(ctx, path, Buffer.from(merged!), version);
+    return saved.ok ? removeFile(ctx, copyPath, copyVersion) : saved;
+  }
   if (choice === 'original') return removeFile(ctx, copyPath, copyVersion);
   if (choice === 'copy') return removeFile(ctx, path, version!);
   const first = parseNote(path, conflict.text, version!)!, second = parseNote(copyPath, conflict.copyText, copyVersion)!;

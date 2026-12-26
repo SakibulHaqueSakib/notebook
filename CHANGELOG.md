@@ -13,6 +13,8 @@ All notable changes to Notebook are listed here.
 - **Send to Google or Outlook**: open any meeting or entry prefilled in Google Calendar or Outlook on the web, or save a repeating entry as an `.ics` file for Outlook.
 - **Add to calendar…**: available from the menus of tasks, work items, papers, drafts, thoughts, and meetings, from `Ctrl+K`, and as **Entry** in Quick add (`Ctrl+N`).
 - **Today**: a new **On your calendar** section shows today’s schedule in order of time and tomorrow in one quiet line.
+- **Merge…** in a sync conflict: one note made of both versions, beside keeping one of them or both. Lines that only one side has are marked and can be left out; where a property differs you choose.
+- Phone sync through three files says when the phone’s file cannot be read, and the phone says how many changes wait for a computer.
 
 Your other computers and your phone need 1.1.0 for the calendar; an older Notebook shows plain calendar entries among its meetings.
 
