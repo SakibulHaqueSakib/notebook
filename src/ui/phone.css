@@ -142,7 +142,7 @@ html.phone {
   }
   .app-shell:has(.rail.is-open) ~ .toast { top: calc(var(--topbar-height) + 6px); }
 
-  .rail-bar { display: none; }
+  .rail-bar, .rail-scrim { display: none; }
 
   .phone-setup { height: 100%; overflow-y: auto; max-width: 620px; margin: 0 auto; padding: var(--space-6) var(--space-5); background: var(--bg-surface); }
   .phone-setup-head { display: flex; align-items: center; gap: var(--space-2); }
@@ -237,7 +237,7 @@ html.phone {
     .rail.is-open .rail-nav .nav-row:nth-child(-n + 4) { display: none; }
     .rail.is-open .rail-sheet .nav-item { font-size: var(--text-base); }
     /* The shade covers the page above the bar; pressing it closes the sheet. */
-    .rail-scrim { position: fixed; z-index: 29; inset: 0 0 57px 0; padding: 0; border: 0; background: var(--bg-backdrop); }
+    .rail-scrim { display: block; position: fixed; z-index: 29; inset: 0 0 57px 0; padding: 0; border: 0; background: var(--bg-backdrop); }
 
     /* While typing, the room above the keyboard is for the words. Upright only: a phone on its side is always this low. */
     @media (orientation: portrait) and (max-height: 600px) {

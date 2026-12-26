@@ -1,6 +1,7 @@
 /** Problems that need the user, above every screen. */
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { Desk } from '../../shared/types';
+import { dismissedBanners, forgetSolved } from './dismissed';
 import {
   Button,
   copyText,
@@ -18,9 +19,6 @@ import {
 } from '../parts';
 
 const loadSync = (desk: Desk) => desk.getSyncState();
-/** Dismissed banner texts for this run of the app; a changed text shows again. */
-const dismissedBanners = new Map<string, string>();
-
 function Banner({
   look,
   children,
@@ -102,6 +100,7 @@ function Stuck({ drafts, onClose }: { drafts: Draft[]; onClose: () => void }) {
 export function Banners() {
   const { desk, route, go } = useApp();
   const { data: sync } = useData(loadSync);
+  useEffect(() => { if (sync) forgetSolved(sync); }, [sync]);
   const stuck = useStuckDrafts();
   const [showStuck, setShowStuck] = useState(false);
   const [, setVersion] = useState(0);
@@ -159,10 +158,10 @@ export function Banners() {
           {errorText}
         </Banner>
       )}
-      {sync?.status === 'needsApproval' && isShown('needsApproval', removalsText) && (
+      {sync?.status === 'needsApproval' && isShown('needsApproval', removalsText + sync.removals?.runId) && (
         <Banner
           look="conflict"
-          onClose={close('needsApproval', removalsText)}
+          onClose={close('needsApproval', removalsText + sync.removals?.runId)}
           action={
             <Button small onClick={toSettings('sync')}>
               Review
