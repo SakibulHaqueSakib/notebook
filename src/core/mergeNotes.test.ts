@@ -26,8 +26,8 @@ describe('merge of two versions of a note', () => {
     const phone = `---\nid: n1\nstatus: now\nstarted: 2030-02-01\n---\n## To do\n- [ ] weigh the samples\n- [ ] label the jars\n- [ ] read the manual\n- [ ] ask Kim\n- [ ] charge the logger\n`;
     const proposal = proposeMerge('Work/Invented.md', computer, phone)!;
     expect(proposal.properties).toEqual([
-      { key: 'status', first: 'next', second: 'now', list: false, preselected: 'first' },
-      { key: 'started', first: undefined, second: '2030-02-01', list: false, preselected: 'second' },
+      { key: 'status', first: 'next', second: 'now', list: false, preselected: 'first', takes: ['first', 'second'] },
+      { key: 'started', first: undefined, second: '2030-02-01', list: false, preselected: 'second', takes: ['first', 'second'] },
     ]);
     const result = mergedText(proposal);
     expect(result).toBe('---\nid: n1\nstatus: next\nstarted: "2030-02-01"\n---\n## To do\n- [ ] order the filters\n- [ ] book the room\n- [ ] mail Sam\n'
@@ -142,14 +142,103 @@ describe('merge of two versions of a note', () => {
     expect(proposeMerge('Work/Invented.md', note('x'), note('x').replace('n1', 'n2'))).toBeNull();
   });
 
-  it('every line of both is there, for texts put together at random', () => {
-    const bank = ['', 'words', 'more words', '- [ ] a', '- [x] a', '- [ ] b', '  - [ ] sub', '- item', '## One', '## Two', '### Deep', '```', '| x | y |', '| - | - |', '| 1 | 2 |', '  indented'];
+  it('under the second of two headings of the same words stays under the second', () => {
+    const a = note('## Notes\n### Sub\nfrom first\n## Notes\nsecond A\n'), b = note('## Notes\nfirst B\n## Notes\n### Sub\nfrom second\n');
+    const result = merge(a, b);
+    expect(result).toMatch(/## Notes\nfrom second|### Sub\n\n?from second/);
+    expect(result.indexOf('second A')).toBeLessThan(result.indexOf('from second'));
+    for (const again of [a, b]) expect(merge(result, again)).toBe(result);
+    // Also where the other has them the other way round.
+    const x = note('## Z\n## Notes\nmine\n'), y = note('## Notes\nfirst\n## Z\n## Notes\nlast\n');
+    for (const again of [x, y]) expect(merge(merge(x, y), again)).toBe(merge(x, y));
+  });
+
+  it('an indented line keeps its parent, and one without a parent gets none', () => {
+    const cases: [string, string, string][] = [
+      ['- parent\n- otherA\n', '- parent\n\n  - childB\n', '- parent\n\n  - childB\n- otherA\n'],
+      ['- bullet two\n', '\t- tab item\n', '\t- tab item\n- bullet two\n'],
+      // An empty line that both have does not part a child from its parent.
+      ['- P\n- Q\n\n', '- P\n\n  - k\n', '- P\n\n  - k\n- Q\n\n'],
+      // A moved line does not come between them.
+      ['- O\n- P\n- X\n- Q\n', '- X\n- O\n- P\n  - k\n- Q\n', '- O\n- P\n  - k\n- X\n- Q\n'],
+      // The more indented child of the other comes before the less indented one.
+      ['- p\n  - near\n', '- p\n    - far\n', '- p\n    - far\n  - near\n'],
+    ];
+    for (const [a, b, merged] of cases) {
+      expect(merge(note(a), note(b))).toBe(note(merged));
+      for (const again of [a, b]) expect(merge(note(merged), note(again))).toBe(note(merged));
+    }
+  });
+
+  it('a code block that was left open is the same one in the merged note', () => {
+    for (const open of ['~~~py\nx = 1\n', '```\nx = 1\n', '````\nx = 1\n\n']) {
+      const a = note(open), b = note('after\n'), result = merge(a, b);
+      expect(merge(result, a)).toBe(result);
+      expect(merge(result, b)).toBe(result);
+    }
+  });
+
+  it('the day a task was done is not lost when only the second has it', () => {
+    expect(tasks('- [x] buy\n', '- [x] buy done:2030-01-02\n')).toBe('- [x] buy done:2030-01-02\n');
+  });
+
+  it('a heading that only one has takes its empty lines along', () => {
+    const b = note('x\n## Decided\n\n- yes\n');
+    expect(merge(note('x\n'), b, { omit: new Set([at(note('x\n'), b)('- yes')]) })).toBe(note('x\n'));
+    const a = note('x\n## Mine\n\n- item\n\n');
+    expect(merge(a, note('x\n'), { omit: new Set([at(a, note('x\n'))('- item')]) })).toBe(note('x\n'));
+  });
+
+  /** Every choice that is offered for this property can be written. */
+  const offered = (a: string, b: string, key: string) => {
+    const property = proposeMerge('Work/Invented.md', a, b)!.properties.find((p) => p.key === key)!;
+    for (const take of property.takes) expect(parseNote('Work/Invented.md', merge(a, b, { properties: { [key]: take } }), ''), take).not.toBeNull();
+    return property.takes;
+  };
+
+  it('nothing on one side and a list on the other', () => {
+    const a = note('x\n', 'custom: ""\n'), b = note('x\n', 'custom: [a, b]\n');
+    expect(offered(a, b, 'custom')).toEqual(['both', 'first', 'second']);
+    expect(parseNote('Work/Invented.md', merge(a, b), '')!.properties['custom']).toEqual(['a', 'b']);
+  });
+
+  it('a map is cleared or replaced, and no comment is lost', () => {
+    const map = note('x\n', 'meta:\n  # why\n  a: 1\n');
+    expect(offered(map, note('x\n'), 'meta')).toEqual(['first', 'second']);
+    expect(merge(map, note('x\n'), { properties: { meta: 'second' } })).toContain('# why');
+    const other = merge(map, note('x\n', 'meta: { b: 2 }\n'), { properties: { meta: 'second' } });
+    expect(other).toContain('# why');
+    expect(parseNote('Work/Invented.md', other, '')!.properties['meta']).toEqual({ b: 2 });
+    for (const [mine, theirs, take] of [
+      ['with:\n  - Sam # lead\n  - Alex\n', 'with: [Alex]\n', 'second'],
+      ['items:\n  - a: 1 # first\n', 'items: [a: 1, b: 2]\n', 'both'],
+    ] as const) {
+      const [a, b] = [note('x\n', mine), note('x\n', theirs)], key = mine.split(':')[0]!;
+      expect(offered(a, b, key)).toContain(take);
+      expect(merge(a, b, { properties: { [key]: take } })).toMatch(/# (lead|first)/);
+    }
+  });
+
+  it('a choice that would break the note is not offered', () => {
+    // Another property is made of this one: changed, that one would be lost.
+    const a = note('x\n', 'mine: &m [a]\nalso: *m\n'), b = note('x\n', 'mine: [b]\nalso: [a]\n');
+    expect(offered(a, b, 'mine')).toEqual(['first']);
+    expect(proposeMerge('Work/Invented.md', a, b)!.properties[0]!.preselected).toBe('first');
+    expect(merge(a, b)).toBe(a);
+  });
+
+  it('pairs put together at random: every line of both, the same id, and merged again with either nothing changes', () => {
+    const bank = ['', '', 'words', 'more words', '- [ ] a', '- [x] a done:2030-01-02', '- [x] a', '- [ ] b', '  - [ ] sub', '    - deep', '- item', '- other', '\t- tab', '  indented',
+      '## One', '## Two', '## One', '### Deep', '# Top', '```\ncode\n```', '```', '~~~py', '| x | y |\n| - | - |\n| 1 | 2 |', '| x | y |\n| - | - |\n| 3 | 4 |'];
+    const properties = ['', '', 'with: [Sam]\n', 'with: [Kim, Sam]\n', 'custom: ""\n', 'custom: [a]\n', 'meta:\n  a: 1\n', 'meta: two # why\n'];
     let seed = 1;
     const random = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    const version = () => note(Array.from({ length: random(12) }, () => bank[random(bank.length)]!).join('\n') + (random(2) ? '\n' : ''), properties[random(properties.length)]);
     for (let round = 0; round < 500; round++) {
-      const body = () => Array.from({ length: random(12) }, () => bank[random(bank.length)]!).join('\n');
-      const a = note(body()), b = note(body());
-      holds(merge(a, b), a, b);
+      const a = version(), b = version(), result = merge(a, b), shown = JSON.stringify([a, b]);
+      holds(result, a, b);
+      expect(parseNote('Work/Invented.md', result, '')?.id, shown).toBe('n1');
+      for (const again of [a, b]) expect(merge(result, again), shown).toBe(result);
     }
   });
 });

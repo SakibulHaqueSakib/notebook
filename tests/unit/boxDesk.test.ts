@@ -96,6 +96,24 @@ test('a phone file that stays unreadable is said after ten minutes, until it is 
   } finally { vi.useRealTimers(); }
 });
 
+test('a phone that keeps sending unreadable files is heard of, and not once the storage is left', async () => {
+  const [a] = await pair(async () => undefined);
+  must(await a.use().setUpPhone());
+  const third = path.join(folder(), BOX_NAMES.phone);
+  const whole = await fs.readFile(third);
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    // Another one every five minutes: the time counts from the first.
+    for (let i = 0; i < 3; i++) {
+      await fs.writeFile(third, whole.subarray(0, 40 + i));
+      must(await a.use().syncNow());
+      vi.setSystemTime(Date.now() + 5 * 60_000);
+    }
+    expect((await a.use().getSyncState()).phoneUnread).toBe(true);
+    expect(must(await a.use().disconnectStorage()).phoneUnread).toBeUndefined();
+  } finally { vi.useRealTimers(); }
+});
+
 test('the phone says how many changes wait for a computer, and since when', async () => {
   const [a] = await pair(async () => undefined);
   must(await a.use().setUpPhone());

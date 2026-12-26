@@ -89,7 +89,7 @@ export function setProperty(note: ParsedNote, key: string, value: unknown): stri
   };
   const encoded = encode(value, isScalar(pair?.value) ? pair.value.type : undefined);
   const eol = newline(note.raw);
-  if (!pair) return note.raw.slice(0, note.yamlEnd) + key + ': ' + encoded + eol + note.raw.slice(note.yamlEnd);
+  if (!pair) return note.raw.slice(0, note.yamlEnd) + (/^[\w-]+$/.test(key) ? key : JSON.stringify(key)) + ': ' + encoded + eol + note.raw.slice(note.yamlEnd);
   const commentInRange = (start: number, end: number, token: unknown): boolean => {
     if (!token || typeof token !== 'object') return false;
     const source = token as { type?: string; offset?: number };
@@ -165,7 +165,7 @@ export function unsetProperty(note: ParsedNote, key: string): string {
   const index = items.findIndex(p => isScalar(p.key) && p.key.value === key);
   if (index < 0) return note.raw;
   const pair = items[index]!;
-  if (!isScalar(pair.key) || (!isScalar(pair.value) && !isSeq(pair.value))) throw new Error('Cannot clear this property.');
+  if (!isScalar(pair.key) || (!isScalar(pair.value) && !isSeq(pair.value) && !isMap(pair.value))) throw new Error('Cannot clear this property.');
   let start = pair.key.range[0], end = pair.value.range[1];
   // A flow map needs one comma removed with the pair.
   if (doc.contents.flow) {

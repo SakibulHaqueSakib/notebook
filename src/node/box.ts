@@ -540,8 +540,10 @@ interface ComputerState {
   takenBy: Record<string, number>;
   takenAt: IsoDateTime | null;
   sent: SentVersions;
-  /** Not whole, missing or old, and since when. `said`: the user is told that the phone's file cannot be read. */
-  odd: Partial<Record<BoxPart, { stamp: string; since: number; said?: boolean }>>;
+  /** Not whole, missing or old, and since when. */
+  odd: Partial<Record<BoxPart, { stamp: string; since: number }>>;
+  /** No readable file of the phone came since then. `said`: the user is told. */
+  unread?: { since: number; said: boolean };
   /** Being written: if it is not whole after a stop, that was us. */
   storing: BoxPart | null;
 }
@@ -601,8 +603,8 @@ export class ComputerBox {
     if (step) await this.options.afterStep?.(step);
   }
   async status(): Promise<{ on: boolean; folder: string | null; lastFromPhone: IsoDateTime | null; unread?: boolean }> {
-    const { on, folder, takenAt, odd } = await this.state();
-    return { on, folder: on ? folder : null, lastFromPhone: on ? takenAt : null, ...on && odd.phone?.said && { unread: true } };
+    const { on, folder, takenAt, unread } = await this.state();
+    return { on, folder: on ? folder : null, lastFromPhone: on ? takenAt : null, ...on && unread?.said && { unread: true } };
   }
   /** The user agreed to what the phone removed. false: the question was not ours. */
   approve(runId: string): boolean { return this.approved = this.asked?.runId === runId; }
@@ -710,8 +712,8 @@ export class ComputerBox {
     const box = await this.look(beside, 'phone');
     // Half written: the phone, or a later run, sees to it. If it stays so, the user hears of it, until it is read.
     if (!box) {
-      const odd = state.odd.phone, since = odd?.stamp === stamp ? odd.since : Date.now();
-      state.odd.phone = { stamp, since, said: odd?.said || Math.abs(Date.now() - since) >= UNREAD };
+      const since = state.unread?.since ?? Date.now();
+      state.unread = { since, said: !!state.unread?.said || Math.abs(Date.now() - since) >= UNREAD };
       await this.save(state);
       return null;
     }
@@ -739,8 +741,9 @@ export class ComputerBox {
     return null;
   }
   private async readable(state: ComputerState): Promise<null> {
-    if (state.odd.phone) {
+    if (state.odd.phone || state.unread) {
       delete state.odd.phone;
+      delete state.unread;
       await this.save(state);
     }
     return null;
