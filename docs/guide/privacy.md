@@ -62,12 +62,19 @@ Only for a calendar you add with its private link (Google, Outlook or another), 
 - To show Zotero reading times and open papers, Notebook reads the matching profile’s saved session and a temporary database copy. It checks whether Zotero is running by contacting only `127.0.0.1:23119/connector/ping` on this computer. Agents with read access can request these lists.
 - On a computer, clicking a `zotero://` link opens your local Zotero app. Zotero links are built from checked IDs, never taken raw from note text.
 
+### 6. Reminders
+
+- Reminders are calculated locally on each device from its own copy of the desk. **Nothing is sent over the network** — there is no push server and no account.
+- Notification text holds title, time, and place only. Whether notifications appear on a locked screen follows your device’s own system setting.
+- On Linux, turning on **Start with this computer** writes a small desktop entry in `$XDG_CONFIG_HOME/autostart/notebook.desktop` (and removes it again when switched off). On Windows and macOS, it uses the system’s login-item setting.
+
 ## What is stored where
 
 | Location | What is inside | Encrypted? |
 | --- | --- | --- |
 | **Your desk folder** (you choose it) | Plain Markdown notes (`Thoughts`, `Meetings`, `Work`, `Papers`, `Summaries`, `Drafts`, `AI log`, `Tasks.md`), `Drafts/pdf/`, `Drafts/versions/`, `Highlights/*.json` (including `legend.json`), `Highlights/pictures/*`, `Calendar/*.json` (events of calendars you added), `desk.json`. | No (plain files) |
-| **App state folder** (`settings.json`) | Paths to your desk, Zotero, Docling, and connected storage; device name; theme; sync mode; agent access level. | No |
+| **App state folder** (`settings.json`) | Paths to your desk, Zotero, Docling, and connected storage; device name; theme; sync mode; agent access level; reminder, background, and start-with-computer settings. | No |
+| **App state folder** (`reminders-shown.json`) | IDs and timestamps of reminders already shown on this computer (pruned after 35 days) so restarts or multiple windows do not show one twice. | No |
 | **App state folder** (`desks/<deskId>/calendars.json`) | The private links of the calendars added on this computer. | Yes, where the system has a safe store (Electron `safeStorage`) |
 | **App state folder** (`links.json`) | Where you found a task’s linked file that was not on this computer. | No |
 | **App state folder** (`desks/<deskId>/`) | Local history (`history/`, `history.jsonl`, 90 days / up to 500 MB), sync base (`base.json`), vault import hashes (`import.json`), agent undo log (`activity.jsonl`), draft folder links and build output (`drafts/`), local Docling output (`fulltext/`), lock file. | No |

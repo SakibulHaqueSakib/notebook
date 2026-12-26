@@ -1,5 +1,6 @@
 import { useCallback, useState, type ReactNode } from 'react';
-import type { CalendarEntry, Desk, IsoDate, LinkedCalendar, PaperCard, Task, WorkItem } from '../../shared/types';
+import { reminderSettings } from '../../core/reminders';
+import type { CalendarEntry, Desk, IsoDate, LinkedCalendar, PaperCard, ReminderSettings, Task, WorkItem } from '../../shared/types';
 import { addDays, entriesOnDay, entryIcon, entryKindName, formatTimeRange, parseIso } from '../calendar/dates';
 import {
   Button,
@@ -34,7 +35,7 @@ import {
 
 const loadToday = async (desk: Desk, now: IsoDate) => {
   const tomorrow = addDays(now, 1);
-  const [overview, broken, tasks, work, papers, calendar, linkedCalendars] = await Promise.all([
+  const [overview, broken, tasks, work, papers, calendar, linkedCalendars, settings] = await Promise.all([
     desk.overview(),
     desk.listBrokenFiles(),
     desk.listTasks({ includeDone: true }),
@@ -42,6 +43,7 @@ const loadToday = async (desk: Desk, now: IsoDate) => {
     desk.listPapers({}),
     desk.listCalendar(now, tomorrow),
     desk.listCalendars(),
+    desk.getSettings(),
   ]);
   const { meetings, thoughts, aiDid, reading, planned, toExplore } = overview;
   const nonTasks = calendar.filter((e) => e.kind !== 'task');
@@ -49,7 +51,19 @@ const loadToday = async (desk: Desk, now: IsoDate) => {
   const tomorrowCal = entriesOnDay(nonTasks, tomorrow);
   const shown = [tasks, work, meetings, thoughts, aiDid, papers, reading, planned, toExplore, todayCal, tomorrowCal];
   const undated = tasks.filter((task) => !task.done && !task.due);
-  return { overview, broken, undated, todayCal, tomorrowCal, linkedCalendars, anyPapers: papers.length > 0, nothingYet: shown.every((list) => !list.length) };
+  const reminders = reminderSettings(settings.reminders);
+  let askReminders = false;
+  if (reminders.on === null) {
+    const hasDueTask = tasks.some((t) => !t.done && !!t.due);
+    const hasTimedNow = nonTasks.some((e) => !!e.time);
+    if (hasDueTask || hasTimedNow) {
+      askReminders = true;
+    } else {
+      const month = await desk.listCalendar(now, addDays(now, 30));
+      askReminders = month.some((e) => (e.kind !== 'task' && !!e.time) || (e.kind === 'task' && !e.done));
+    }
+  }
+  return { overview, broken, undated, todayCal, tomorrowCal, linkedCalendars, reminders, askReminders, anyPapers: papers.length > 0, nothingYet: shown.every((list) => !list.length) };
 };
 
 /** `tag`: the id whose work items are shown beside the row. */
@@ -316,6 +330,11 @@ export function Today() {
   const hasCalendar = !!(data && (data.todayCal.length || data.tomorrowCal.length));
   const sideLimit = hasCalendar ? 2 : 3;
 
+  const chooseReminders = (rem: ReminderSettings, on: boolean) =>
+    void desk.updateSettings({ reminders: { ...rem, on } }).then((result) => {
+      if (report(result) && on) notify('Reminders turned on.');
+    });
+
   return (
     <Screen
       title="Today"
@@ -362,6 +381,23 @@ export function Today() {
 
       {overview && !data.nothingYet && (
         <>
+          {data.askReminders && (
+            <div className="reminder-prompt" role="region" aria-label="Reminders">
+              <span className="reminder-prompt-text">
+                <Icon name="bell" small />
+                Reminders for meetings and due tasks?
+              </span>
+              <span className="reminder-prompt-actions">
+                <button type="button" className="link reminder-prompt-on" onClick={() => chooseReminders(data.reminders, true)}>
+                  Turn on
+                </button>
+                <span aria-hidden="true">·</span>
+                <button type="button" className="link" onClick={() => chooseReminders(data.reminders, false)}>
+                  Not now
+                </button>
+              </span>
+            </div>
+          )}
           <QuickTask />
           <div className="today-grid" style={cols.varStyle('--today-split')}>
             <div className="today-col">

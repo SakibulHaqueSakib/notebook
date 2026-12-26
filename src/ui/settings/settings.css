@@ -70,3 +70,8 @@ fieldset.choice-list { margin: 0 0 var(--space-5); padding: 0; }
 .phone-files li + li { border-top: 1px solid var(--border-subtle); }
 .phone-files li > span:first-child { color: var(--accent); width: 1em; }
 .phone-files .btn { width: 100%; margin-top: 0; justify-content: center; min-height: 48px; }
+
+.reminder-select { width: auto; max-width: 100%; }
+.reminder-time { width: auto; min-width: 7.5rem; }
+.reminder-problem { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
+.reminder-problem .error-line { margin: 0; }

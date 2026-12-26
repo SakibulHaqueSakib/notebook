@@ -69,6 +69,7 @@ export function useToday(): IsoDate {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const arm = () => {
       clearTimeout(timer);
+      if (document.hidden) return;
       const now = new Date();
       const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 50);
       // Cap at 60 s so waking from sleep catches a missed midnight even if focus/visibility do not fire.
@@ -81,7 +82,8 @@ export function useToday(): IsoDate {
       arm();
     };
     const onVisible = () => {
-      if (!document.hidden) check();
+      if (document.hidden) clearTimeout(timer);
+      else check();
     };
     check();
     document.addEventListener('visibilitychange', onVisible);
@@ -110,6 +112,7 @@ export function useNowMinutes(active: boolean): number {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const arm = () => {
       clearTimeout(timer);
+      if (document.hidden) return;
       const now = new Date();
       const delay = Math.max(50, (60 - now.getSeconds()) * 1000 - now.getMilliseconds() + 50);
       timer = setTimeout(tick, delay);
@@ -120,7 +123,8 @@ export function useNowMinutes(active: boolean): number {
       arm();
     };
     const onVisible = () => {
-      if (!document.hidden) tick();
+      if (document.hidden) clearTimeout(timer);
+      else tick();
     };
     tick();
     document.addEventListener('visibilitychange', onVisible);

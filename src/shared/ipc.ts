@@ -19,11 +19,14 @@ type ArgSchemas<T, K extends keyof T> = {
 export const deskChannel = (method: DeskMethod) => `desk:${method}`;
 export const shellChannel = (method: keyof Shell) => `shell:${method}`;
 export const CHANGED_CHANNEL = 'desk:changed';
+export const OPEN_REMINDER_CHANNEL = 'reminder:open';
 
 // strictObject everywhere: an unknown field is refused, not silently dropped.
 const str = z.string();
 const id = z.string().min(1);
 const date = z.iso.date();
+export const reminderTarget = z.strictObject({ date: date.optional(), noteId: id.optional() });
+export type ReminderTarget = z.infer<typeof reminderTarget>;
 const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const calendarFields = {
   time: clock.nullable().optional(),

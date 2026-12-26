@@ -12,6 +12,7 @@ import { mergePapers, parseZoteroKey, zoteroKey, zoteroLink } from '../core/pape
 import { searchNotes } from '../core/search';
 import { similarPairs } from '../core/graph';
 import { calendarEntries, calendarRange, validDay, validRule, validTime } from '../core/calendar';
+import { localIso, reminderSettings, remindersFrom, shiftLocalDay } from '../core/reminders';
 import { calendarIdOf, parseCalendarFile, type CalendarFile } from '../core/calendarFile';
 import { repeatDates } from '../core/repeat';
 import { icsText } from '../core/icsText';
@@ -870,11 +871,12 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
       // The colour meanings belong to the desk; the rest to this computer.
       if (legend) { const saved = await mutate(ctx => writeLegend(ctx, legend)); if (!saved.ok) return saved; }
       try {
+        const ctx = await context();
+        const currentLegend = ctx ? await readLegend(ctx, (await readSettings()).legend) : undefined;
         const settings = (await saveSettings(p))!; invalidateZotero(settings.zoteroFolder);
         if (p.syncMode !== undefined) await syncService(settings);
         notify();
-        const ctx = await context();
-        return ok(ctx ? { ...settings, legend: await readLegend(ctx, settings.legend) } : settings);
+        return ok(currentLegend ? { ...settings, legend: currentLegend } : settings);
       } catch { return fail('storage', 'Could not save settings.'); }
     },
     async createDesk(folder) {
@@ -1163,7 +1165,31 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
       const due = notes.filter(n => n.kind === 'draft' && n.properties['due'] && !['submitted', 'done'].includes(str(n, 'status')));
       return calendarEntries(from, to, meetingsIn(notes), tasksAcross(notes), due.map(n => draftNote(n)), files);
     },
-    async listReminders() { return []; },
+    async listReminders() {
+      if (who === 'agent') return [];
+      const settings = reminderSettings((await readSettings()).reminders);
+      if (settings.on !== true) return [];
+      const ctx = await context();
+      if (!ctx) return [];
+      const now = new Date();
+      const today = localIso(now);
+      const to = shiftLocalDay(today, 31);
+      const [{ notes }, files] = await Promise.all([indexWorkspace(ctx), calendarFiles(ctx.root)]);
+      const tasks = tasksAcross(notes);
+      const dueDrafts = notes.filter(n => n.kind === 'draft' && n.properties['due'] && !['submitted', 'done'].includes(str(n, 'status'))).map(n => draftNote(n));
+      const entries = calendarEntries(today, to, meetingsIn(notes), tasks, dueDrafts, files);
+      for (const { ref, text, due, done } of tasks) {
+        if (!done && validDay(due) && due < today) {
+          entries.push({ kind: 'task', key: 'task:' + ref.noteId + ':' + ref.line, ...(ref.noteId !== LOOSE_TASKS_ID && { noteId: ref.noteId }), title: text, date: due, task: ref, done: false });
+        }
+      }
+      for (const { id, title, due } of dueDrafts) {
+        if (validDay(due) && due < today) {
+          entries.push({ kind: 'draft', key: 'draft:' + id, noteId: id, title, date: due });
+        }
+      }
+      return remindersFrom(entries, settings, now);
+    },
     async writeOccurrence(series, date) {
       return mutate(async (ctx, idx) => {
         const n = find(idx, series, 'meeting');
@@ -1755,7 +1781,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
           const needFull = full.has(property);
           if (needFull && settings.agentAccess !== 'full') return fail('notAllowed', 'Turn on Full access for agents in Settings.');
           if ((!read && !write && !needFull) || settings.agentAccess === 'off' || (write && settings.agentAccess !== 'write' && settings.agentAccess !== 'full')) {
-            if (reads.has(property) || property === 'getSettings') throw new AgentAccessError();
+            if (reads.has(property) || property === 'getSettings' || property === 'listReminders') throw new AgentAccessError();
             return fail('notAllowed', 'Change agent access in Settings.');
           }
         }
