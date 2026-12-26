@@ -1,12 +1,15 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import type { CalendarEntry, Desk, IsoDate, LinkedCalendar } from '../../shared/types';
-import { Button, Dialog, formatClock, Icon, Loading, onPhone, Screen, Segmented, shortDate, today, useApp, useData } from '../parts';
+import { Button, Dialog, formatClock, Icon, Loading, onPhone, Screen, Segmented, shortDate, useApp, useData, useNowMinutes, useToday } from '../parts';
 import {
   addDays,
   addMonths,
   calendarColorVar,
   dayAriaLabel,
   dayHeading,
+  dayMonthLabel,
+  dayStartTime,
+  defaultDayForPeriod,
   entriesOnDay,
   entryIcon,
   entryKindAttr,
@@ -15,8 +18,10 @@ import {
   formatTimeRange,
   isWholeDay,
   layoutOverlap,
+  minutesToClock,
   monthGrid,
   monthTitle,
+  weekColumnLimits,
   weekDays,
   weekdayHeaders,
   weekTitle,
@@ -63,30 +68,35 @@ function entryStyle(entry: CalendarEntry, calendars: readonly LinkedCalendar[]) 
   return undefined;
 }
 
-function entryLabel(entry: CalendarEntry, calendars: readonly LinkedCalendar[]): string {
+function entryLabel(entry: CalendarEntry, calendars: readonly LinkedCalendar[], date?: IsoDate): string {
   const cal = entry.calendar ? calendars.find((c) => c.id === entry.calendar) : undefined;
   const who = cal ? cal.name : entryKindName(entry.kind);
-  return [entry.title, formatTimeRange(entry), entry.place, who].filter(Boolean).join(' · ');
+  return [entry.title, formatTimeRange(entry, date), entry.place, who].filter(Boolean).join(' · ');
 }
 
 function EntryChip({
   entry,
+  date,
   calendars,
   compact = false,
   onSelect,
 }: {
   entry: CalendarEntry;
+  date: IsoDate;
   calendars: readonly LinkedCalendar[];
   compact?: boolean;
   onSelect: (entry: CalendarEntry, event: MouseEvent<HTMLButtonElement>) => void;
 }) {
   const cal = entry.calendar ? calendars.find((c) => c.id === entry.calendar) : undefined;
-  const label = entryLabel(entry, calendars);
+  const label = entryLabel(entry, calendars, date);
+  const startTime = dayStartTime(entry, date);
   return (
     <button
       type="button"
       className={['cal-chip', entry.done && 'is-done', cal && 'is-linked', compact && 'is-compact'].filter(Boolean).join(' ')}
       data-kind={entryKindAttr(entry.kind)}
+      data-cal-entry={entry.key}
+      data-cal-entry-date={date}
       style={entryStyle(entry, calendars)}
       title={label}
       aria-label={label}
@@ -98,7 +108,9 @@ function EntryChip({
       <span className="cal-chip-mark" aria-hidden="true">
         {cal ? <span className="cal-dot" /> : <Icon name={entryIcon(entry.kind)} small />}
       </span>
-      {entry.time && !compact && <span className="cal-chip-time num">{formatClock(entry.time, true)}</span>}
+      {startTime && !compact && !isWholeDay(entry) && (
+        <span className="cal-chip-time num">{formatClock(startTime, true)}</span>
+      )}
       <span className="cal-chip-title">{entry.title}</span>
     </button>
   );
@@ -106,26 +118,51 @@ function EntryChip({
 
 export default function Calendar() {
   const { route, go, openEntry } = useApp();
-  const todayIso = today();
+  const todayIso = useToday();
   const [view, setView] = useState<CalendarView>(savedView);
   const [anchor, setAnchor] = useState<IsoDate>(() => route.date ?? todayIso);
   const [selectedDay, setSelectedDay] = useState<IsoDate>(() => route.date ?? todayIso);
   const [hidden, setHidden] = useState<Set<string>>(savedHidden);
   const [popover, setPopover] = useState<PopoverAnchor | null>(null);
   const [moreDay, setMoreDay] = useState<IsoDate | null>(null);
+  const [pendingOpen, setPendingOpen] = useState<{ id: string; date?: IsoDate } | null>(() =>
+    route.id ? { id: route.id, date: route.date } : null,
+  );
+  const [weekColWidth, setWeekColWidth] = useState(120);
   const weekScrollRef = useRef<HTMLDivElement>(null);
+  const pendingFocusDay = useRef<IsoDate | null>(null);
 
-  const [lastRouteDate, setLastRouteDate] = useState(route.date);
-  if (route.date && route.date !== lastRouteDate) {
-    setLastRouteDate(route.date);
-    setAnchor(route.date);
-    setSelectedDay(route.date);
+  const [lastRoute, setLastRoute] = useState(route);
+  if (route !== lastRoute) {
+    setLastRoute(route);
+    if (route.date) {
+      setAnchor(route.date);
+      setSelectedDay(route.date);
+    }
+    if (route.id) {
+      setPendingOpen({ id: route.id, date: route.date });
+    }
+  }
+
+  const [prevToday, setPrevToday] = useState(todayIso);
+  if (todayIso !== prevToday) {
+    setPrevToday(todayIso);
+    if (anchor === prevToday) setAnchor(todayIso);
+    if (selectedDay === prevToday) setSelectedDay(todayIso);
   }
 
   const firstDay = useMemo(() => firstDayOfWeek(), []);
   const headers = useMemo(() => weekdayHeaders(firstDay), [firstDay]);
   const monthDays = useMemo(() => monthGrid(anchor, firstDay), [anchor, firstDay]);
+  const monthRows = useMemo(() => {
+    const rows: IsoDate[][] = [];
+    for (let i = 0; i < monthDays.length; i += 7) rows.push(monthDays.slice(i, i + 7));
+    return rows;
+  }, [monthDays]);
   const currentWeek = useMemo(() => weekDays(anchor, firstDay), [anchor, firstDay]);
+  const activeMonthDay = monthDays.includes(selectedDay)
+    ? selectedDay
+    : defaultDayForPeriod('month', anchor, todayIso, firstDay);
 
   const [rangeFrom, rangeTo] = useMemo<[IsoDate, IsoDate]>(() => {
     if (view === 'month') return [monthDays[0]!, monthDays.at(-1)!];
@@ -139,11 +176,11 @@ export default function Calendar() {
         desk.listCalendar(rangeFrom, rangeTo),
         desk.listCalendars(),
       ]);
-      return { entries, calendars };
+      return { from: rangeFrom, to: rangeTo, entries, calendars };
     },
     [rangeFrom, rangeTo],
   );
-  const { data, failed } = useData(load);
+  const { data, failed, loading } = useData(load, { keepPrevious: true });
   const calendars = useMemo(() => data?.calendars ?? [], [data?.calendars]);
   const visibleEntries = useMemo(
     () =>
@@ -154,9 +191,41 @@ export default function Calendar() {
     [data?.entries, hidden],
   );
 
+  // Open an entry's popover when navigated here from search or another screen.
+  useEffect(() => {
+    if (!pendingOpen || !data || data.from !== rangeFrom || data.to !== rangeTo) return;
+    if (pendingOpen.date && (pendingOpen.date < rangeFrom || pendingOpen.date > rangeTo)) return;
+    const frame = requestAnimationFrame(() => {
+      const entry =
+        data.entries.find((e) => e.noteId === pendingOpen.id && (!pendingOpen.date || e.date === pendingOpen.date)) ??
+        data.entries.find((e) => e.noteId === pendingOpen.id);
+      setPendingOpen(null);
+      if (!entry) return;
+      const escaped = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(entry.key) : entry.key;
+      const target =
+        document.querySelector<HTMLElement>(`[data-cal-entry="${escaped}"][data-cal-entry-date="${entry.date}"]`) ??
+        document.querySelector<HTMLElement>(`[data-cal-entry="${escaped}"]`) ??
+        document.querySelector<HTMLElement>(`[data-cal-day="${entry.date}"]`) ??
+        document.querySelector<HTMLElement>('.cal-nav button') ??
+        document.querySelector<HTMLElement>('.cal-screen');
+      if (!target) return;
+      target.scrollIntoView?.({ block: 'nearest' });
+      const box = target.getBoundingClientRect();
+      const isFallback = target.classList.contains('cal-screen');
+      setPopover({
+        entry,
+        x: isFallback ? Math.max(16, Math.round(box.left + box.width / 2 - 180)) : box.left,
+        y: isFallback ? Math.round(box.top + 80) : box.bottom + 6,
+        from: target,
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [pendingOpen, data, rangeFrom, rangeTo]);
+
   const changeView = (next: CalendarView) => {
     setView(next);
     setPopover(null);
+    setSelectedDay(defaultDayForPeriod(next, anchor, todayIso, firstDay));
     try { localStorage.setItem(VIEW_KEY, next); } catch { /* ignore */ }
   };
 
@@ -172,7 +241,15 @@ export default function Calendar() {
 
   const stepPeriod = (dir: -1 | 1) => {
     setPopover(null);
-    setAnchor((cur) => (view === 'month' ? addMonths(cur, dir) : view === 'week' ? addDays(cur, dir * 7) : addDays(cur, dir * 14)));
+    const nextAnchor =
+      view === 'month'
+        ? addMonths(anchor, dir)
+        : view === 'week'
+          ? addDays(anchor, dir * 7)
+          : addDays(anchor, dir * 14);
+    const nextDay = defaultDayForPeriod(view, nextAnchor, todayIso, firstDay);
+    setAnchor(view === 'list' ? nextAnchor : nextDay);
+    setSelectedDay(nextDay);
   };
 
   const jumpToday = () => {
@@ -187,16 +264,39 @@ export default function Calendar() {
     setPopover({ entry, x: box.left, y: box.bottom + 6, from });
   };
 
-  // Week view opens at working hours (08:00), once the week grid is mounted.
-  const isCompletelyEmpty = !!data && data.entries.length === 0 && calendars.length === 0;
-  const hasWeekGrid = !!data && !isCompletelyEmpty && view === 'week' && !onPhone;
+  const showEmptyOffer = !loading && !!data && data.entries.length === 0 && calendars.length === 0;
+  const hasWeekGrid = !!data && view === 'week' && !onPhone;
+
+  // Week view opens at working hours (08:00) and tracks column width for readable overlap layout.
   useLayoutEffect(() => {
-    if (hasWeekGrid && weekScrollRef.current) {
-      weekScrollRef.current.scrollTop = 7.5 * HOUR_HEIGHT;
-    }
+    const wrap = weekScrollRef.current;
+    if (!hasWeekGrid || !wrap) return;
+    wrap.scrollTop = 7.5 * HOUR_HEIGHT;
+    const measure = () => {
+      const col = wrap.querySelector<HTMLElement>('.cal-week-col');
+      const w = col ? col.clientWidth : Math.max(60, (wrap.clientWidth - 62) / 7);
+      if (w > 0) setWeekColWidth((prev) => (Math.abs(prev - w) < 1 ? prev : w));
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(wrap);
+    return () => ro.disconnect();
   }, [hasWeekGrid]);
 
-  const nowMinutes = new Date().getHours() * 60 + new Date().getMinutes();
+  const showNowLine = hasWeekGrid && currentWeek.includes(todayIso);
+  const nowMinutes = useNowMinutes(showNowLine);
+  const { maxCols, overflowCols } = weekColumnLimits(weekColWidth);
+
+  useLayoutEffect(() => {
+    const target = pendingFocusDay.current;
+    if (!target) return;
+    const cell = document.querySelector<HTMLElement>(`[data-cal-day="${target}"]`);
+    if (cell) {
+      pendingFocusDay.current = null;
+      cell.focus();
+    }
+  }, [monthDays, selectedDay, view, data]);
 
   const onMonthDayKey = (event: KeyboardEvent<HTMLElement>, date: IsoDate) => {
     const moves: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
@@ -204,11 +304,9 @@ export default function Calendar() {
     if (delta !== undefined) {
       event.preventDefault();
       const target = addDays(date, delta);
+      pendingFocusDay.current = target;
       setSelectedDay(target);
       if (target.slice(0, 7) !== anchor.slice(0, 7)) setAnchor(target);
-      setTimeout(() => {
-        document.querySelector<HTMLElement>(`[data-cal-day="${target}"]`)?.focus();
-      }, 0);
     } else if (event.key === 'Enter' && event.target === event.currentTarget) {
       event.preventDefault();
       if (onPhone) setSelectedDay(date);
@@ -286,33 +384,21 @@ export default function Calendar() {
           ))}
         </div>
 
+        {showEmptyOffer && (
+          <p className="cal-empty-bar">
+            <span>Nothing scheduled here yet.</span>
+            {!onPhone && (
+              <button type="button" className="link" onClick={() => go({ screen: 'settings', section: 'calendars' })}>
+                Add a Google or Outlook calendar
+              </button>
+            )}
+          </p>
+        )}
+
         {!data && !failed && <div className="cal-pad"><Loading /></div>}
         {failed && <p className="error-line cal-pad">Could not read the calendar.</p>}
 
-        {isCompletelyEmpty && (
-          <div className="cal-pad">
-            <div className="empty-state">
-              <h2 className="empty-title">Nothing on your calendar yet</h2>
-              <p className="empty-desc">
-                {onPhone
-                  ? 'Add an entry or a repeating meeting.'
-                  : 'Add an entry or a repeating meeting, or bring in a Google or Outlook calendar with its private link.'}
-              </p>
-              <div className="empty-actions">
-                <Button variant="primary" onClick={() => openEntry({ date: todayIso })}>
-                  New entry
-                </Button>
-                {!onPhone && (
-                  <Button onClick={() => go({ screen: 'settings', section: 'calendars' })}>
-                    Add a Google or Outlook calendar
-                  </Button>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {data && !isCompletelyEmpty && view === 'month' && !onPhone && (
+        {data && view === 'month' && !onPhone && (
           <div className="cal-month-wrap">
             <div className="cal-weekdays" aria-hidden="true">
               {headers.map((h) => (
@@ -321,57 +407,62 @@ export default function Calendar() {
             </div>
             <div
               className="cal-month-grid"
-              style={{ '--cal-rows': monthDays.length / 7 } as React.CSSProperties}
+              style={{ '--cal-rows': monthRows.length } as React.CSSProperties}
               role="grid"
               aria-label={monthTitle(anchor)}
             >
-              {monthDays.map((date) => {
-                const items = entriesOnDay(visibleEntries, date);
-                const outside = date.slice(0, 7) !== monthPrefix;
-                const isToday = date === todayIso;
-                const shown = items.slice(0, 3);
-                const extra = items.length - shown.length;
-                return (
-                  // Keyboard: arrows move between days, Enter opens the entry window for that day.
-                  <div
-                    key={date}
-                    role="gridcell"
-                    tabIndex={date === selectedDay ? 0 : -1}
-                    data-cal-day={date}
-                    aria-label={`${dayAriaLabel(date)}${items.length ? `, ${items.length} ${items.length === 1 ? 'item' : 'items'}` : ''}`}
-                    className={['cal-day', outside && 'is-outside', isToday && 'is-today', date === selectedDay && 'is-selected'].filter(Boolean).join(' ')}
-                    onFocus={() => setSelectedDay(date)}
-                    onKeyDown={(e) => onMonthDayKey(e, date)}
-                    onClick={() => openEntry({ date })}
-                  >
-                    <div className="cal-day-head">
-                      <span className="cal-day-num num">{Number(date.slice(8))}</span>
-                    </div>
-                    <div className="cal-day-items">
-                      {shown.map((entry) => (
-                        <EntryChip key={entry.key} entry={entry} calendars={calendars} onSelect={selectEntry} />
-                      ))}
-                      {extra > 0 && (
-                        <button
-                          type="button"
-                          className="cal-more-btn"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setMoreDay(date);
-                          }}
-                        >
-                          {extra} more
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
+              {monthRows.map((row) => (
+                <div key={row[0]} className="cal-month-row" role="row">
+                  {row.map((date) => {
+                    const items = entriesOnDay(visibleEntries, date);
+                    const outside = date.slice(0, 7) !== monthPrefix;
+                    const isToday = date === todayIso;
+                    const shown = items.slice(0, 3);
+                    const extra = items.length - shown.length;
+                    return (
+                      // Keyboard: arrows move between days, Enter opens the entry window for that day.
+                      <div
+                        key={date}
+                        role="gridcell"
+                        tabIndex={date === activeMonthDay ? 0 : -1}
+                        data-cal-day={date}
+                        aria-label={`${dayAriaLabel(date)}${items.length ? `, ${items.length} ${items.length === 1 ? 'item' : 'items'}` : ''}`}
+                        className={['cal-day', outside && 'is-outside', isToday && 'is-today', date === activeMonthDay && 'is-selected'].filter(Boolean).join(' ')}
+                        onFocus={() => setSelectedDay(date)}
+                        onKeyDown={(e) => onMonthDayKey(e, date)}
+                        onClick={() => openEntry({ date })}
+                      >
+                        <div className="cal-day-head">
+                          <span className="cal-day-num num">{Number(date.slice(8))}</span>
+                        </div>
+                        <div className="cal-day-items">
+                          {shown.map((entry) => (
+                            <EntryChip key={entry.key} entry={entry} date={date} calendars={calendars} onSelect={selectEntry} />
+                          ))}
+                          {extra > 0 && (
+                            <button
+                              type="button"
+                              className="cal-more-btn"
+                              aria-label={`${extra} more on ${dayMonthLabel(date)}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setMoreDay(date);
+                              }}
+                            >
+                              {extra} more
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
             </div>
           </div>
         )}
 
-        {data && !isCompletelyEmpty && view === 'month' && onPhone && (
+        {data && view === 'month' && onPhone && (
           <div className="cal-phone-month">
             <div className="cal-weekdays" aria-hidden="true">
               {headers.map((h) => (
@@ -379,35 +470,41 @@ export default function Calendar() {
               ))}
             </div>
             <div className="cal-phone-grid" role="grid" aria-label={monthTitle(anchor)}>
-              {monthDays.map((date) => {
-                const items = entriesOnDay(visibleEntries, date);
-                const outside = date.slice(0, 7) !== monthPrefix;
-                const isToday = date === todayIso;
-                return (
-                  <button
-                    key={date}
-                    type="button"
-                    data-cal-day={date}
-                    aria-pressed={date === selectedDay}
-                    aria-label={`${dayAriaLabel(date)}${items.length ? `, ${items.length} ${items.length === 1 ? 'item' : 'items'}` : ''}`}
-                    className={['cal-phone-day', outside && 'is-outside', isToday && 'is-today', date === selectedDay && 'is-selected'].filter(Boolean).join(' ')}
-                    onKeyDown={(e) => onMonthDayKey(e, date)}
-                    onClick={() => setSelectedDay(date)}
-                  >
-                    <span className="cal-day-num num">{Number(date.slice(8))}</span>
-                    <span className="cal-phone-dots" aria-hidden="true">
-                      {items.slice(0, 4).map((entry) => (
-                        <span
-                          key={entry.key}
-                          className="cal-phone-dot"
-                          data-kind={entryKindAttr(entry.kind)}
-                          style={entry.calendar ? { background: calendarColorVar(calendars.find((c) => c.id === entry.calendar)?.color ?? 0) } : undefined}
-                        />
-                      ))}
-                    </span>
-                  </button>
-                );
-              })}
+              {monthRows.map((row) => (
+                <div key={row[0]} className="cal-phone-row" role="row">
+                  {row.map((date) => {
+                    const items = entriesOnDay(visibleEntries, date);
+                    const outside = date.slice(0, 7) !== monthPrefix;
+                    const isToday = date === todayIso;
+                    return (
+                      <div key={date} className="cal-phone-cell" role="gridcell">
+                        <button
+                          type="button"
+                          tabIndex={date === activeMonthDay ? 0 : -1}
+                          data-cal-day={date}
+                          aria-pressed={date === activeMonthDay}
+                          aria-label={`${dayAriaLabel(date)}${items.length ? `, ${items.length} ${items.length === 1 ? 'item' : 'items'}` : ''}`}
+                          className={['cal-phone-day', outside && 'is-outside', isToday && 'is-today', date === activeMonthDay && 'is-selected'].filter(Boolean).join(' ')}
+                          onKeyDown={(e) => onMonthDayKey(e, date)}
+                          onClick={() => setSelectedDay(date)}
+                        >
+                          <span className="cal-day-num num">{Number(date.slice(8))}</span>
+                          <span className="cal-phone-dots" aria-hidden="true">
+                            {items.slice(0, 4).map((entry) => (
+                              <span
+                                key={entry.key}
+                                className="cal-phone-dot"
+                                data-kind={entryKindAttr(entry.kind)}
+                                style={entry.calendar ? { background: calendarColorVar(calendars.find((c) => c.id === entry.calendar)?.color ?? 0) } : undefined}
+                              />
+                            ))}
+                          </span>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
             </div>
             <div className="cal-phone-agenda">
               <div className="cal-day-bar">
@@ -418,7 +515,7 @@ export default function Calendar() {
                 <ul className="cal-agenda-list">
                   {selectedEntries.map((entry) => (
                     <li key={entry.key}>
-                      <ListRow entry={entry} calendars={calendars} onSelect={selectEntry} />
+                      <ListRow entry={entry} date={selectedDay} calendars={calendars} onSelect={selectEntry} />
                     </li>
                   ))}
                 </ul>
@@ -429,7 +526,7 @@ export default function Calendar() {
           </div>
         )}
 
-        {data && !isCompletelyEmpty && view === 'week' && !onPhone && (
+        {data && view === 'week' && !onPhone && (
           <div ref={weekScrollRef} className="cal-week-wrap">
             <div className="cal-week-sticky">
               <div className="cal-week-head">
@@ -457,7 +554,7 @@ export default function Calendar() {
                   return (
                     <div key={date} className="cal-allday-cell">
                       {whole.map((entry) => (
-                        <EntryChip key={entry.key} entry={entry} calendars={calendars} compact onSelect={selectEntry} />
+                        <EntryChip key={entry.key} entry={entry} date={date} calendars={calendars} compact onSelect={selectEntry} />
                       ))}
                     </div>
                   );
@@ -473,10 +570,10 @@ export default function Calendar() {
                   ))}
                 </div>
                 {currentWeek.map((date) => {
-                  const placed = layoutOverlap(entriesOnDay(visibleEntries, date));
+                  const { placed, overflow } = layoutOverlap(entriesOnDay(visibleEntries, date), date, maxCols, overflowCols);
                   const isToday = date === todayIso;
                   return (
-                    <div key={date} className={isToday ? 'cal-week-col is-today' : 'cal-week-col'}>
+                    <div key={date} className={isToday ? 'cal-week-col is-today' : 'cal-week-col'} data-cal-week-day={date}>
                       {HOURS.map((h) => {
                         const hh = `${String(h).padStart(2, '0')}:00`;
                         const endHh = `${String((h + 1) % 24).padStart(2, '0')}:00`;
@@ -494,20 +591,26 @@ export default function Calendar() {
                       {isToday && (
                         <div className="cal-now-line" style={{ top: `${(nowMinutes / 60) * HOUR_HEIGHT}px` }} aria-hidden="true" />
                       )}
-                      {placed.map(({ entry, startMin, endMin, col, cols }) => {
+                      {placed.map(({ entry, startMin, endMin, col, cols, hasOverflow }) => {
                         const cal = entry.calendar ? calendars.find((c) => c.id === entry.calendar) : undefined;
-                        const label = entryLabel(entry, calendars);
+                        const label = entryLabel(entry, calendars, date);
                         return (
                           <button
                             key={entry.key}
                             type="button"
                             className={['cal-week-event', entry.done && 'is-done', cal && 'is-linked'].filter(Boolean).join(' ')}
                             data-kind={entryKindAttr(entry.kind)}
+                            data-cal-entry={entry.key}
+                            data-cal-entry-date={date}
                             style={{
                               top: `${(startMin / 60) * HOUR_HEIGHT}px`,
                               height: `${Math.max(24, ((endMin - startMin) / 60) * HOUR_HEIGHT - 2)}px`,
-                              left: `calc(${(col / cols) * 100}% + 2px)`,
-                              width: `calc(${(1 / cols) * 100}% - 4px)`,
+                              left: hasOverflow
+                                ? `calc((100% - 38px) * ${col / cols} + 2px)`
+                                : `calc(${(col / cols) * 100}% + 2px)`,
+                              width: hasOverflow
+                                ? `calc((100% - 38px) / ${cols} - 4px)`
+                                : `calc(${(1 / cols) * 100}% - 4px)`,
                               ...entryStyle(entry, calendars),
                             }}
                             title={label}
@@ -519,12 +622,30 @@ export default function Calendar() {
                           >
                             <span className="cal-week-event-head">
                               {cal ? <span className="cal-dot" aria-hidden="true" /> : <Icon name={entryIcon(entry.kind)} small />}
-                              <span className="cal-week-event-time num">{entry.time ? formatClock(entry.time, true) : ''}</span>
+                              <span className="cal-week-event-time num">{formatClock(minutesToClock(startMin), true)}</span>
                             </span>
                             <span className="cal-week-event-title">{entry.title}</span>
                           </button>
                         );
                       })}
+                      {overflow.map(({ startMin, endMin, count }) => (
+                        <button
+                          key={`more-${startMin}-${endMin}`}
+                          type="button"
+                          className="cal-week-more num"
+                          style={{
+                            top: `${(startMin / 60) * HOUR_HEIGHT}px`,
+                            height: `${Math.max(24, ((endMin - startMin) / 60) * HOUR_HEIGHT - 2)}px`,
+                          }}
+                          aria-label={`${count} more on ${dayMonthLabel(date)}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setMoreDay(date);
+                          }}
+                        >
+                          +{count}
+                        </button>
+                      ))}
                     </div>
                   );
                 })}
@@ -532,7 +653,7 @@ export default function Calendar() {
           </div>
         )}
 
-        {data && !isCompletelyEmpty && view === 'week' && onPhone && (
+        {data && view === 'week' && onPhone && (
           <div className="cal-list-scroll">
             {currentWeek.map((date) => {
               const items = entriesOnDay(visibleEntries, date);
@@ -546,7 +667,7 @@ export default function Calendar() {
                     <ul className="cal-agenda-list">
                       {items.map((entry) => (
                         <li key={entry.key}>
-                          <ListRow entry={entry} calendars={calendars} onSelect={selectEntry} />
+                          <ListRow entry={entry} date={date} calendars={calendars} onSelect={selectEntry} />
                         </li>
                       ))}
                     </ul>
@@ -559,7 +680,7 @@ export default function Calendar() {
           </div>
         )}
 
-        {data && !isCompletelyEmpty && view === 'list' && (
+        {data && view === 'list' && (
           <div className="cal-list-scroll">
             {listDates.length ? (
               listDates.map(({ date, items }) => (
@@ -573,7 +694,7 @@ export default function Calendar() {
                   <ul className="cal-agenda-list">
                     {items.map((entry) => (
                       <li key={entry.key}>
-                        <ListRow entry={entry} calendars={calendars} onSelect={selectEntry} />
+                        <ListRow entry={entry} date={date} calendars={calendars} onSelect={selectEntry} />
                       </li>
                     ))}
                   </ul>
@@ -611,6 +732,7 @@ export default function Calendar() {
                 <li key={entry.key}>
                   <ListRow
                     entry={entry}
+                    date={moreDay}
                     calendars={calendars}
                     onSelect={(en, ev) => {
                       setMoreDay(null);
@@ -633,10 +755,12 @@ export default function Calendar() {
 
 function ListRow({
   entry,
+  date,
   calendars,
   onSelect,
 }: {
   entry: CalendarEntry;
+  date: IsoDate;
   calendars: readonly LinkedCalendar[];
   onSelect: (entry: CalendarEntry, event: MouseEvent<HTMLButtonElement>) => void;
 }) {
@@ -647,10 +771,12 @@ function ListRow({
       type="button"
       className={['cal-list-row', entry.done && 'is-done', cal && 'is-linked'].filter(Boolean).join(' ')}
       data-kind={entryKindAttr(entry.kind)}
+      data-cal-entry={entry.key}
+      data-cal-entry-date={date}
       style={entryStyle(entry, calendars)}
       onClick={(e) => onSelect(entry, e)}
     >
-      <span className="cal-list-time num">{formatTimeRange(entry)}</span>
+      <span className="cal-list-time num">{formatTimeRange(entry, date)}</span>
       <span className="cal-list-icon" aria-hidden="true">
         {cal ? <span className="cal-dot" /> : <Icon name={entryIcon(entry.kind)} small />}
       </span>

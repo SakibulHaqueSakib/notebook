@@ -6,7 +6,7 @@ export type ScreenName = 'today' | 'tasks' | 'papers' | 'work' | 'meetings' | 'c
 
 export interface Route {
   screen: ScreenName;
-  /** The open note: work, meeting, thought, draft or summary. */
+  /** The open note: work, meeting, thought, draft or summary; on calendar, the entry to open. */
   id?: NoteId;
   /** Date to show on the calendar screen. */
   date?: IsoDate;

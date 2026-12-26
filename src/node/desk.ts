@@ -1131,6 +1131,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
       return deskGraph(notes.map(n => ({ id: n.id, kind: n.kind, title: n.title, finished: str(n, 'status') === 'done' && n.kind === 'work', links: n.kind === 'work' ? work(n).links : [], similar: n.kind === 'paper' ? arr(n, 'similar') : [], work: str(n, 'work') })), tasksAcross(notes), homedir());
     },
     async listMeetings() { return byNewest(meetingsIn((await index()).notes).filter(m => !m.event), m => m.date); },
+    async getMeeting(id) { const n = find(await index(), id); return n?.kind === 'meeting' ? meeting(n) : null; },
     async addMeeting({ title, body, date = day(), with: people = [], madeFrom, ...fields }) {
       const problem = meetingProblem({ date, ...fields });
       if (problem) return problem;

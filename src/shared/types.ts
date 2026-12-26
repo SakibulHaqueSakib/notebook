@@ -921,6 +921,8 @@ export interface Desk extends DraftDesk {
   // Meetings and thoughts, newest first
   /** Without the plain calendar entries (`event`). */
   listMeetings(): Promise<Meeting[]>;
+  /** A meeting or plain calendar entry by id. */
+  getMeeting(id: NoteId): Promise<Meeting | null>;
   addMeeting(meeting: NewMeeting): Promise<Result<Meeting>>;
   updateMeeting(id: NoteId, patch: MeetingPatch): Promise<Result<Meeting>>;
 

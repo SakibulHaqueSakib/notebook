@@ -880,6 +880,7 @@ export function createFakeDesk({ empty = false, noCloud = false, removals = fals
     ], tasks.map(toTask), '')),
 
     listMeetings: async () => recent(meetings.filter((m) => !m.event)),
+    getMeeting: async (id) => { const m = meetings.find((x) => x.id === id); return m ? copy(m) : null; },
     addMeeting: async ({ title, date = day(0), with: people = [], body, event, time, end, place, repeat, madeFrom }) => {
       const refused = needDesk();
       if (refused) return refused;

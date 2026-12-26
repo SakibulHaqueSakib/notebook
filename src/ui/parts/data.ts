@@ -1,14 +1,18 @@
 /** Reading with re-read on `subscribe`, and the one place where problems are told. */
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import type { Desk, Result } from '../../shared/types';
+import type { Desk, IsoDate, Result } from '../../shared/types';
 import { useApp } from './context';
+import { today } from './format';
 
 /**
  * Load from the desk, and load again after every change. `load` must be stable:
  * a function outside the component, or wrapped in `useCallback`.
- * `data` is undefined while the first load runs.
+ * `data` is undefined while the first load runs unless `keepPrevious` is set.
  */
-export function useData<T>(load: (desk: Desk) => Promise<T>): { data: T | undefined; failed: boolean } {
+export function useData<T>(
+  load: (desk: Desk) => Promise<T>,
+  options?: { keepPrevious?: boolean },
+): { data: T | undefined; failed: boolean; loading: boolean } {
   const { desk } = useApp();
   const [state, setState] = useState<{ load: unknown; data: T | undefined; failed: boolean }>({
     load: null,
@@ -43,7 +47,83 @@ export function useData<T>(load: (desk: Desk) => Promise<T>): { data: T | undefi
       stop();
     };
   }, [desk, load]);
-  return state.load === load ? state : { data: undefined, failed: false };
+  if (state.load === load) return { data: state.data, failed: state.failed, loading: false };
+  if (options?.keepPrevious) return { data: state.data, failed: false, loading: true };
+  return { data: undefined, failed: false, loading: true };
+}
+
+/** Today's local ISO date. Updates at midnight, after waking up, and when the window is shown again. */
+export function useToday(): IsoDate {
+  const [day, setDay] = useState<IsoDate>(() => today());
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const arm = () => {
+      clearTimeout(timer);
+      const now = new Date();
+      const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 50);
+      // Cap at 60 s so waking from sleep catches a missed midnight even if focus/visibility do not fire.
+      const delay = Math.min(60_000, Math.max(50, next.getTime() - now.getTime()));
+      timer = setTimeout(check, delay);
+    };
+    const check = () => {
+      const nowDay = today();
+      setDay((prev) => (prev === nowDay ? prev : nowDay));
+      arm();
+    };
+    const onVisible = () => {
+      if (!document.hidden) check();
+    };
+    check();
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', check);
+    window.addEventListener('pageshow', check);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', check);
+      window.removeEventListener('pageshow', check);
+    };
+  }, []);
+  return day;
+}
+
+const minutesNow = () => {
+  const d = new Date();
+  return d.getHours() * 60 + d.getMinutes();
+};
+
+/** Minutes since local midnight. Updates each minute only while `active` is true. */
+export function useNowMinutes(active: boolean): number {
+  const [minutes, setMinutes] = useState(minutesNow);
+  useEffect(() => {
+    if (!active) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const arm = () => {
+      clearTimeout(timer);
+      const now = new Date();
+      const delay = Math.max(50, (60 - now.getSeconds()) * 1000 - now.getMilliseconds() + 50);
+      timer = setTimeout(tick, delay);
+    };
+    const tick = () => {
+      const m = minutesNow();
+      setMinutes((prev) => (prev === m ? prev : m));
+      arm();
+    };
+    const onVisible = () => {
+      if (!document.hidden) tick();
+    };
+    tick();
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', tick);
+    window.addEventListener('pageshow', tick);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', tick);
+      window.removeEventListener('pageshow', tick);
+    };
+  }, [active]);
+  return minutes;
 }
 
 // ---------- The message at the bottom of the window ----------
