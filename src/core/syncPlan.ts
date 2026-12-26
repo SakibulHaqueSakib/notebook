@@ -1,3 +1,4 @@
+import { calendarIdOf } from './calendarFile.ts';
 import { sharedPdf } from './draftPdf.ts';
 import type { Version } from '../shared/types';
 
@@ -16,6 +17,8 @@ export function syncPlan(path: string, base: Version | null, local: Version | nu
   }
   if (local === base) return remote === null ? 'removeLocal' : 'download';
   if (remote === base) return local === null ? 'removeRemote' : 'upload';
+  // A calendar that was removed stays removed, also when its file was read anew or renamed elsewhere.
+  if (base !== null && calendarIdOf(path) && (local === null || remote === null)) return local === null ? 'removeRemote' : 'removeLocal';
   if (local === null) return 'download';
   if (remote === null) return 'upload';
   // A calendar brought in is read again by itself: no conflict to show, the other side's file wins (as for highlights).

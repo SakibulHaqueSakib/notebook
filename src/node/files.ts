@@ -182,10 +182,11 @@ export async function rename(from: string, to: string, guard?: () => Promise<boo
   }
 }
 export async function atomicWrite(file: string, bytes: Buffer, guard?: () => Promise<boolean>, createOnly = false,
-  temp = path.join(path.dirname(file), '.notebook-tmp-' + randomUUID())): Promise<void> {
+  temp = path.join(path.dirname(file), '.notebook-tmp-' + randomUUID()), mode = 0o666): Promise<void> {
   await fs.mkdir(path.dirname(file), { recursive: true });
   try {
-    const handle = await fs.open(temp, 'wx');
+    // `mode` holds from the first byte: a file that is private is never there for others.
+    const handle = await fs.open(temp, 'wx', mode);
     try { await handle.writeFile(bytes); await handle.sync(); }
     finally { await handle.close(); }
     if (guard && !await guard()) throw new FileChanged();

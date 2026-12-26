@@ -2,5 +2,6 @@
 import { parentPort, workerData } from 'node:worker_threads';
 import { readIcs } from '../core/ics.ts';
 
-const { text, now, skip } = workerData as { text: string; now: number; skip: number[] };
-parentPort!.postMessage({ content: readIcs(text, new Date(now), new Set(skip), (series) => parentPort!.postMessage({ series })) });
+const { bytes, now, skip, secrets } = workerData as { bytes: Uint8Array; now: number; skip: number[]; secrets: string[] };
+const text = new TextDecoder().decode(bytes);
+parentPort!.postMessage({ content: readIcs(text, new Date(now), new Set(skip), (series) => parentPort!.postMessage({ series }), secrets) });

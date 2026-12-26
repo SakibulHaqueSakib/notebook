@@ -58,6 +58,7 @@ export const finishMove: typeof Place.finishMove = async () => undefined;
 export const parseLink: typeof CalendarLink.parseLink = () => ({ problem: 'Add calendars on your computer. They come here with the desk.' });
 export const readLink: typeof CalendarLink.readLink = no;
 export const pageHint: typeof CalendarLink.pageHint = () => '';
+export const secretParts: typeof CalendarLink.secretParts = () => [];
 export class LinkError extends Error {
   readonly trouble = 'bad';
   readonly status = undefined;
