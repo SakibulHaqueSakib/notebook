@@ -8,11 +8,16 @@ import { phoneModules } from './vite.android.config.mts';
  * Gives `src/node` and `src/android` the phone's files; the tests themselves keep Node's. In the text: names
  * of Node's own modules never come to `resolveId`. underService.ts checks that it works.
  */
+const phoneBuffer = join(import.meta.dirname, 'src/android/buffer.ts').replaceAll('\\', '/');
 const phone: Plugin = {
   name: 'phone-under-service',
   enforce: 'pre',
-  transform: (code, id) => (/\/src\/(node|android)\/(?!.*\.test\.)/.test(id)
-    ? code.replace(/(?<=(?:from |import |import\()')node:[^']+(?=')/g, (name) => phoneModules[name]?.replaceAll('\\', '/') ?? name) : undefined),
+  transform: (code, id) => {
+    if (!/\/src\/(node|android)\/(?!.*\.test\.)/.test(id)) return undefined;
+    const own = code.replace(/(?<=(?:from |import |import\()')node:[^']+(?=')/g, (name) => phoneModules[name]?.replaceAll('\\', '/') ?? name);
+    // And the phone's Buffer, which has only what is needed: what it lacks must fail here, not on the phone.
+    return id.includes('/src/node/') && /\bBuffer\b/.test(own) ? own + `\nimport { PhoneBuffer as Buffer } from '${phoneBuffer}';\n` : own;
+  },
 };
 
 /** GitHub's computers are several times slower, Windows most of all. */

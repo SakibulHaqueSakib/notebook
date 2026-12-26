@@ -161,7 +161,7 @@ function mergeProblem(rel: string, first: Buffer, second: Buffer, merged: string
     return Buffer.from(raw).equals(bytes) ? parseNote(rel, raw, '') : null;
   });
   if (a && b && a.id !== b.id) return 'These are two different notes. Keep both.';
-  const whole = a && b && merged !== undefined && Buffer.byteLength(merged) <= 5 * 1024 * 1024 && parseNote(rel, merged, '')?.id === a.id;
+  const whole = a && b && merged !== undefined && Buffer.from(merged).length <= 5 * 1024 * 1024 && parseNote(rel, merged, '')?.id === a.id;
   return whole ? null : NOT_MERGED;
 }
 export function conflictInfo(copyPath: string): { path: string; device: string; at: string } | null {

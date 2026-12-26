@@ -109,7 +109,7 @@ export class Zip {
    */
   private static async firstEnd(handle: Awaited<ReturnType<typeof fs.open>>): Promise<number> {
     for (let at = 0, i = 0; i <= 2 * (COUNT_LIMIT + 2); i++) {
-      const kind = (await Zip.piece(handle, at, 4)).readUInt32LE(0);
+      const kind = view(await Zip.piece(handle, at, 4)).getUint32(0, true);
       if (kind === 0x06054b50) return at;
       if (kind !== 0x04034b50 && kind !== 0x02014b50) break;
       const inside = kind === 0x04034b50, head = view(await Zip.piece(handle, at, inside ? 30 : 46));

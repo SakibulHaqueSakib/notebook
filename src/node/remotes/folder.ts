@@ -200,7 +200,7 @@ async function copyInto(from: string, to: string): Promise<void> {
   try {
     const out = await fs.open(to, 'w');
     try {
-      const chunk = Buffer.allocUnsafe(1024 * 1024);
+      const chunk = Buffer.alloc(1024 * 1024);
       for (let at = 0; ;) {
         const { bytesRead } = await source.read(chunk, 0, chunk.length, at);
         if (!bytesRead) break;
