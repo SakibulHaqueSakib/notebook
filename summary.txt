@@ -1,0 +1,27 @@
+tag: v1.3.0
+sha: 0d94a1a00ed61441a9d9ea537b4eec0ccf371e41
+run: 14
+time: 2026-12-26T09:08:31Z
+
+jobs:
+  check: success
+  linux: success
+  windows: success
+  linux-arm64: success
+  windows-arm64: success
+  mac: success
+  android: success
+  release: success
+
+files:
+  notebook-1.3.0-amd64.deb  109548336 bytes  sha256 a53cf754d8b1fb4ef3499322d7dff040cc3d70e97064d1195ac0f8e6f6aed887
+  notebook-1.3.0-arm64.AppImage  129813750 bytes  sha256 1a28b45c06d4dc27f1f074302be6f2a7cc55efab2e51c2c3753e94ec7145972a
+  notebook-1.3.0-arm64.deb  103658008 bytes  sha256 0d1e6e7e52f01d99ea552cd505b705947e9c55384bddd78c2bfd30de4b258588
+  notebook-1.3.0-arm64.dmg  131856044 bytes  sha256 c67516a6f4b267d5ea6704615c712f61d7cdca117aab4f459227ba02c2d5154c
+  notebook-1.3.0-arm64.exe  123372915 bytes  sha256 f00f16a227ff620bed19ac81b84888dd191d077a9aa9add3a4063282a2b89f78
+  notebook-1.3.0-x64.dmg  139122564 bytes  sha256 9a81dce762274b25ba3877a504e7d89e5f4c3745184dc3f4fd115c9a5fa96520
+  notebook-1.3.0-x64.exe  129338046 bytes  sha256 4c771cc23043f923c60d3c7f81d9edda7025a6bf45ecc16732c885d1b9b9e792
+  notebook-1.3.0-x86_64.AppImage  129702920 bytes  sha256 e0a3ca3f30d62338d10d5a60186f342b34f24d912a23ef0d4307526554e87ce3
+  notebook-1.3.0.apk  4318907 bytes  sha256 25a3d1fc73f348e80adef269d6357e124810778e67225b78cd6baef64917871f
+
+failed logs: none
