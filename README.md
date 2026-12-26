@@ -31,15 +31,15 @@ Markdown files in a folder of your own; everything works offline.
 <!-- downloads -->
 | Device | Which one | Download |
 |---|---|---|
-| **Windows** | Most laptops and PCs (Intel or AMD) | Not in this version yet |
+| **Windows** | Most laptops and PCs (Intel or AMD) | [**Installer (.exe)**](https://github.com/SakibulHaqueSakib/notebook/releases/download/v1.2.0/notebook-1.2.0-x64.exe) |
 | **Windows** | Snapdragon and other ARM PCs | Not in this version yet |
 | **Mac** | Apple chip (M1 and later) | Not in this version yet |
 | **Mac** | Intel | Not in this version yet |
-| **Ubuntu, Debian** | Intel or AMD | Not in this version yet |
-| **Ubuntu, Debian, Raspberry Pi OS** | ARM | Not in this version yet |
-| **Other Linux** | Intel or AMD | Not in this version yet |
-| **Other Linux** | ARM | Not in this version yet |
-| **Android phone** | Android 11 or later | Not in this version yet |
+| **Ubuntu, Debian** | Intel or AMD | [**Package (.deb)**](https://github.com/SakibulHaqueSakib/notebook/releases/download/v1.2.0/notebook-1.2.0-amd64.deb) |
+| **Ubuntu, Debian, Raspberry Pi OS** | ARM | [**Package (.deb)**](https://github.com/SakibulHaqueSakib/notebook/releases/download/v1.2.0/notebook-1.2.0-arm64.deb) |
+| **Other Linux** | Intel or AMD | [**AppImage**](https://github.com/SakibulHaqueSakib/notebook/releases/download/v1.2.0/notebook-1.2.0-x86_64.AppImage) |
+| **Other Linux** | ARM | [**AppImage**](https://github.com/SakibulHaqueSakib/notebook/releases/download/v1.2.0/notebook-1.2.0-arm64.AppImage) |
+| **Android phone** | Android 11 or later | [**App (.apk)**](https://github.com/SakibulHaqueSakib/notebook/releases/download/v1.2.0/notebook-1.2.0.apk) |
 <!-- /downloads -->
 
 **Not sure which one?** Windows: **Settings → System → About → System type** says x64 or ARM. Mac: **Apple menu → About This Mac**
