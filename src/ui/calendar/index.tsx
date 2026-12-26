@@ -708,7 +708,7 @@ export default function Calendar() {
         )}
       </div>
 
-      {popover && <EntryPopover anchor={popover} calendars={calendars} onClose={() => setPopover(null)} />}
+      {popover && <EntryPopover anchor={popover} calendars={calendars} onClose={() => setPopover((open) => (open === popover ? null : open))} />}
 
       {moreDay && (
         <Dialog label={dayAriaLabel(moreDay)} onClose={() => setMoreDay(null)}>

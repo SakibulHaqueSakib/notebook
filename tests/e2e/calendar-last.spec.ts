@@ -162,6 +162,29 @@ test('a double click does a popover action once', async () => {
   expect(files()).toEqual(['Viva.md']);
 });
 
+test('an action that ends late leaves the entry opened meanwhile alone', async () => {
+  await add({ title: 'Viva', date: day(3), event: true });
+  // As on a slow computer.
+  await app.evaluate(({ ipcMain }) => {
+    const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (...args: unknown[]) => unknown> })._invokeHandlers;
+    const own = handlers.get('desk:addTask')!;
+    handlers.set('desk:addTask', async (...args) => { await new Promise((done) => setTimeout(done, 1500)); return own(...args); });
+  });
+  const id = '11111111-2222-3333-4444-555555555555';
+  mkdirSync(join(root, 'Calendar'), { recursive: true });
+  writeFileSync(join(root, 'Calendar', `${id}.json`), JSON.stringify({
+    version: 1, id, name: 'Lab', color: 0, from: 'google', device: 'other', first: day(-60), last: day(300),
+    events: [{ title: 'Colloquium', start: day(4), end: day(4) }],
+  }) + '\n');
+  await list();
+  await chip(day(4), 'Colloquium').click();
+  await popover().getByRole('button', { name: 'Make task' }).click();
+  await chip(day(3), 'Viva').click();
+  await expect.poll(async () => (await tasks()).length).toBe(1);
+  await page.waitForTimeout(300);
+  await expect(popover()).toContainText('Viva');
+});
+
 test('Stop repeating twice in a row says nothing went wrong', async () => {
   await add({ title: 'Standup', date: day(1), repeat: 'FREQ=WEEKLY' });
   await openMeeting('Standup');
