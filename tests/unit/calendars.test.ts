@@ -1,6 +1,6 @@
 /** Calendars brought in by their private link: only invented ones, from a server of our own on 127.0.0.1. */
 import { createServer, type Server } from 'node:http';
-import { cp, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -203,13 +203,38 @@ it('keeps the name and colour another device set', async () => {
   expect(await fileOf(added)).toMatchObject({ name: 'Ours', color: 2, events: [{ title: 'New' }] });
 });
 
+it('keeps a private link through a gap and drops it after a confirmed removal from storage', async () => {
+  const desk = await started(), added = await add(desk);
+  const file = filePath(added), original = await readFile(file);
+  await rm(file);
+  value(await desk.refreshCalendars());
+  value(await desk.refreshCalendars());
+  await expect(stat(file)).rejects.toThrow();
+  expect(await readFile(await stateFile(desk), 'utf8')).toContain(added.id);
+  await writeFile(file, original);
+  expect(value(await desk.refreshCalendars())).toMatchObject([{ id: added.id, here: true }]);
+  const folder = join(temp, 'storage');
+  await mkdir(folder);
+  value(await desk.connectStorage({ kind: 'folder', path: folder }));
+  await rm(join(folder, 'Calendar', added.id + '.json'));
+  value(await desk.syncNow());
+  await expect(stat(file)).rejects.toThrow();
+  expect(await readFile(await stateFile(desk), 'utf8')).not.toContain(added.id);
+});
+
 it('drops the link of a calendar removed on another device, and removes its own', async () => {
   const desk = await started();
   const added = await add(desk);
   await rm(filePath(added));
   expect(value(await desk.refreshCalendars())).toEqual([]);
   await expect(stat(filePath(added))).rejects.toThrow();
-  expect(await readFile(await stateFile(desk), 'utf8')).not.toContain(added.id);
+  expect(await readFile(await stateFile(desk), 'utf8')).toContain(added.id);
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    vi.setSystemTime(Date.now() + 60_001);
+    expect(value(await desk.refreshCalendars())).toEqual([]);
+    expect(await readFile(await stateFile(desk), 'utf8')).not.toContain(added.id);
+  } finally { vi.useRealTimers(); }
   const again = await add(desk);
   value(await desk.removeCalendar(again.id));
   await expect(stat(filePath(again))).rejects.toThrow();

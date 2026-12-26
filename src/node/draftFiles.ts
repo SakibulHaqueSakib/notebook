@@ -59,7 +59,7 @@ export class Unreadable extends Error {}
 const PDF_HEAD = Buffer.from('%PDF-');
 /** Starts with `%PDF-` and ends with `%%EOF` in its last 2 KB. */
 export const isWholePdf = (bytes: Buffer): boolean =>
-  bytes.subarray(0, PDF_HEAD.length).equals(PDF_HEAD) && bytes.subarray(Math.max(0, bytes.length - 2048)).includes('%%EOF');
+  bytes.subarray(0, PDF_HEAD.length).equals(PDF_HEAD) && bytes.subarray(Math.max(0, bytes.length - 2048)).toString('latin1').includes('%%EOF');
 
 /**
  * Read a PDF within `limit` that did not change size or time while being read.

@@ -11,6 +11,29 @@ export interface RemoteFile {
   /** Opaque revision for providers that support conditional writes. */
   revision?: string;
 }
+const MINUTE = 60_000;
+/** So long after a version went to the trash its replacement may still be on its way. */
+const REPLACING = 30_000;
+/** All folder scans and phone writes in one press of Sync share this much waiting. */
+export class StorageWait {
+  private left = MINUTE;
+  // The test runner and its crash-test children exercise the same budget in milliseconds.
+  constructor(private readonly waiting?: () => void, private readonly settle = process.env['VITEST'] === 'true' ? 1 : undefined) {}
+
+  async pause(ms: number, rel: string): Promise<void> {
+    const delay = Math.min(ms, this.left);
+    this.left -= delay;
+    if (delay) {
+      this.waiting?.();
+      await new Promise(resolve => setTimeout(resolve, this.settle ?? delay));
+    }
+    if (delay < ms) throw changing(rel);
+  }
+}
+export function changing(rel: string): Error {
+  return new Error(`The storage is still taking in changes from another device (${rel}). Nothing was lost. Sync again in a minute.`);
+}
+
 export interface Remote {
   /** Stable identity of this remote folder. */
   id: string;
@@ -115,18 +138,28 @@ export async function listFolder(root: string, allowClashes = false, hints?: Map
     // readdir with Dirents can enqueue unbounded stats on mounts without entry types.
     for (const dir of dirs) {
       const folder = dir ? await safePath(root, dir) : root;
-      const entries = (await fs.readdir(folder)).map(entry => dir ? dir + '/' + entry : entry);
+      const entries = (await fs.readdir(folder).catch(error => {
+        if (!dir || !gone || !isMissing(error)) throw error;
+        gone.add(dir);
+        return [];
+      })).map(entry => dir ? dir + '/' + entry : entry);
       leftovers?.push(...entries.filter(rel => path.posix.basename(rel).startsWith('.notebook-tmp-')));
-      const children = entries.filter(rel => !ignoredPath(rel) && !TRASHED.test(path.posix.basename(rel)));
+      const children = entries.filter(rel => !ignoredPath(rel));
       for (let i = 0; i < children.length; i += FOLDER_BATCH_SIZE) {
         await Promise.all(children.slice(i, i + FOLDER_BATCH_SIZE).map(async rel => {
           validateRelative(rel);
           const stat = await fs.lstat(path.join(root, rel)).catch(error => {
-            if (!gone || !isMissing(error)) throw error;
+            if (!isMissing(error)) throw error;
+            if (TRASHED.test(path.posix.basename(rel))) return null;
+            if (!gone) throw error;
             gone.add(rel);
             return null;
           });
           if (!stat) return;
+          if (stat.isFile() && TRASHED.test(path.posix.basename(rel)) && gone) {
+            const trash = await safePath(root, '.notebook-trash/' + path.posix.basename(rel));
+            if (await fs.lstat(trash).then(entry => entry.isFile(), cause => { if (isMissing(cause)) return false; throw cause; })) return;
+          }
           names.push(rel);
           if (stat.isSymbolicLink()) throw new Error('Symbolic link: ' + rel);
           if (stat.isDirectory()) dirs.push(rel);
@@ -155,33 +188,45 @@ export async function listFolder(root: string, allowClashes = false, hints?: Map
   return files.sort();
 }
 
+export class PhoneUnavailable extends Error {
+  constructor() { super('The phone files cannot be reached now. Try again in a minute.'); }
+}
 class FolderBeside implements Beside {
-  constructor(readonly folder: string) {}
+  constructor(readonly folder: string, private readonly wait: StorageWait) {}
   async stamps(): Promise<Map<string, string> | null> {
     const names = await fs.readdir(this.folder).catch(error => {
       if (isMissing(error)) return null;
-      throw error;
+      throw new PhoneUnavailable();
     });
     if (!names) return null;
     const found = new Map<string, string>();
     for (const name of names) {
-      const stat = await fs.lstat(path.join(this.folder, name)).catch(() => null);
-      if (stat?.isFile()) found.set(name, fileHint(stat));
+      const stat = await fs.lstat(path.join(this.folder, name)).catch(() => { throw new PhoneUnavailable(); });
+      if (!stat.isFile()) throw new PhoneUnavailable();
+      found.set(name, fileHint(stat));
     }
     return found;
   }
-  async fetch(name: string, to: string): Promise<void> { await copyInto(await safePath(this.folder, name), to); }
+  async fetch(name: string, to: string): Promise<void> {
+    try { await copyInto(await safePath(this.folder, name), to); }
+    catch { throw new PhoneUnavailable(); }
+  }
   async store(name: string, from: string): Promise<string | null> {
     await fs.mkdir(this.folder, { recursive: true });
-    const file = await safePath(this.folder, name);
     const before = (await this.stamps())?.get(name);
+    const file = await safePath(this.folder, name);
     // The whole content through `w`: a OneDrive mount refuses to change part of a file, and keeps the item this way.
-    await copyInto(from, file);
+    // A stale listing can also leave an existing item out. Never truncate it on a create.
+    try { await copyInto(from, file, !before); }
+    catch (error) {
+      if (isMissing(error) || (error as NodeJS.ErrnoException).code === 'EEXIST') throw new PhoneUnavailable();
+      throw error;
+    }
     // Such a mount gives the new text at once, but the old size and time for some seconds.
     const { size } = await fs.stat(from);
     let stamp: string | null = null;
     for (let wait = 0; wait <= 8 && !stamp; wait++) {
-      if (wait) await new Promise(resolve => setTimeout(resolve, 1000));
+      if (wait) await this.wait.pause(1000, name);
       const now = (await this.stamps())?.get(name);
       if (now && now !== before && now.startsWith(size + ':')) stamp = now;
     }
@@ -195,10 +240,10 @@ class FolderBeside implements Beside {
     await fs.rmdir(this.folder).catch(() => undefined);
   }
 }
-async function copyInto(from: string, to: string): Promise<void> {
+async function copyInto(from: string, to: string, create = false): Promise<void> {
   const source = await fs.open(from, 'r');
   try {
-    const out = await fs.open(to, 'w');
+    const out = await fs.open(to, create ? 'wx' : 'w');
     try {
       const chunk = Buffer.alloc(1024 * 1024);
       for (let at = 0; ;) {
@@ -217,8 +262,14 @@ type Move = { rel: string; expected: Version; at: string; discard?: boolean; wan
 
 export class FolderRemote implements Remote {
   readonly id: string;
-  constructor(readonly root: string, private readonly afterStep?: (step: string) => void | Promise<void>, private readonly pause = 2000) {
+  constructor(readonly root: string, private readonly afterStep?: (step: string) => void | Promise<void>, private readonly pause?: number) {
     this.id = 'folder:' + path.resolve(root);
+  }
+  wait = new StorageWait();
+  get unreadable(): ReadonlySet<string> { return this.gone; }
+  skipped(rel: string): boolean {
+    if (!this.gone.size) return false;
+    return rel.split('/').some((_, i, parts) => this.gone.has(parts.slice(0, i + 1).join('/')));
   }
   private listing = new Map<string, string>();
   private fileSizes = new Map<string, number>();
@@ -255,7 +306,7 @@ export class FolderRemote implements Remote {
       names = await listFolder(this.root, true, hints, leftovers, sizes, this.gone);
       // Listed and not there: on its way, or a name the mount has not forgotten yet.
       if (!this.gone.size || tries === 3) break;
-      await new Promise(resolve => { setTimeout(resolve, this.pause); });
+      await this.wait.pause(this.pause ?? 2000, this.gone.values().next().value!);
     }
     this.listing = hints;
     this.fileSizes = sizes;
@@ -267,10 +318,18 @@ export class FolderRemote implements Remote {
     }
     return names;
   }
+  /** Time left for a replacement. A move can keep the old modification time but updates the change time. */
+  async recent(version: Version): Promise<number> {
+    const file = await safePath(this.root, '.notebook-trash/' + version);
+    const stat = await fs.lstat(file).catch(error => { if (isMissing(error)) return null; throw error; });
+    if (!stat) return 0;
+    const age = Math.max(0, Date.now() - Math.max(stat.ctimeMs, stat.mtimeMs));
+    return Math.max(0, REPLACING - age);
+  }
   async replaced(version: Version): Promise<boolean> { return !!await fs.lstat(await safePath(this.root, '.notebook-trash/' + version)).catch(() => null); }
   beside(): Beside | null {
     const root = path.resolve(this.root);
-    return path.dirname(root) === root ? null : new FolderBeside(besideName(root));
+    return path.dirname(root) === root ? null : new FolderBeside(besideName(root), this.wait);
   }
   /** What `error` did not find, when that is something inside this folder and not the folder itself. */
   nameIn(error: unknown): string | null {
@@ -394,7 +453,7 @@ export class FolderRemote implements Remote {
   }
   async confirmMissing(rel: string): Promise<boolean> {
     // Listed, itself or a folder above it: that it cannot be reached is no removal.
-    if (rel.split('/').some((_, i, parts) => this.gone.has(parts.slice(0, i + 1).join('/')))) return false;
+    if (this.skipped(rel)) return false;
     if (await this.read(rel)) return false;
     for (const entry of await this.trashEntries()) {
       if (entry.startsWith('replace-') && await this.restoreReplacement('.notebook-trash/' + entry, rel)) return false;

@@ -3,9 +3,10 @@ import * as fs from 'node:fs/promises';
 import mutableFs from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
+import { isWholePdf, writeLinks } from '../../src/node/draftFiles';
 import { sharedPdfPath } from '../../src/core/draftPdf';
 import { dropGenerated, historyEntries, hashBytes, pruneHistory, readBytes, readHistory } from '../../src/node/files';
-import { FolderRemote, listFolder } from '../../src/node/remotes/folder';
+import { FolderRemote, StorageWait, listFolder } from '../../src/node/remotes/folder';
 import type { Remote, RemoteFile } from '../../src/node/remotes/folder';
 import { indexWorkspace } from '../../src/node/workspace';
 import { createDesk } from '../../src/node/desk';
@@ -1035,4 +1036,150 @@ test.each(['listing', 'stat', 'reading'] as const)('a note that another device i
   await fs.writeFile(path.join(remoteRoot, 'a.md'), 'later');
   expect(await sync.syncNow()).toMatchObject({ ok: false, problem: { message: expect.stringMatching(/^The storage is still taking in changes from another device \(a\.md\)\. Nothing was lost\. Sync again in a minute\.$/) as string } });
   expect((await readBytes(ctx.root, 'a.md'))?.bytes.toString()).toBe('from Windows');
+});
+
+test('draft PDF checks also work with the phone’s bytes and file times', async () => {
+  const desk = createDesk({ who: 'user' });
+  const created = await desk.createDesk(path.join(dir, 'pdf-desk'));
+  if (!created.ok) throw new Error(created.problem.message);
+  const draft = await desk.addDraft({ title: 'Sample report' });
+  if (!draft.ok) throw new Error(draft.problem.message);
+  const pdf = new TextEncoder().encode('%PDF-1.4\n%%EOF');
+  expect((await desk.keepDraftPdf(draft.value.id, pdf)).ok).toBe(true);
+  expect((await desk.keepDraftPdf(draft.value.id, new Uint8Array(10))).ok).toBe(false);
+  const file = path.join(ctx.root, 'example.pdf');
+  await fs.writeFile(file, pdf);
+  expect(isWholePdf((await readBytes(ctx.root, 'example.pdf'))!.bytes)).toBe(true);
+  const folder = path.join(dir, 'linked');
+  await fs.mkdir(folder);
+  await fs.writeFile(path.join(folder, 'main.tex'), '\\documentclass{article}');
+  await fs.writeFile(path.join(folder, 'main.pdf'), pdf);
+  // Links are set by the computer. Exercise the reader with the phone's file times.
+  const { id } = draft.value;
+  await writeLinks(created.value.deskId!, { [id]: { folder, main: 'main.tex', pdf: 'main.pdf' } });
+  expect((await desk.getDraft(draft.value.id))?.pdf?.at).toMatch(/^\d{4}-/);
+});
+
+test('a batch of missing notes gets one fresh listing after one pause, and the returned names stay', async () => {
+  const notes = ['one.md', 'two.md', 'three.md'];
+  for (const name of notes) await put(ctx, name, 'before');
+  await setup();
+  const folder = new FolderRemote(remoteRoot);
+  const real = folder.list.bind(folder);
+  const list = vi.spyOn(folder, 'list');
+  const phases: string[] = [];
+  const sync = service({ target: target(), remote: () => folder, manual: true, onChange: state => {
+    if (state.progress?.text === 'Waiting for the storage…') phases.push(state.status);
+  } });
+  const pause = vi.spyOn(StorageWait.prototype, 'pause');
+  try {
+    expect((await sync.syncNow()).ok).toBe(true);
+    expect(pause).not.toHaveBeenCalled();
+    list.mockClear();
+    await Promise.all(notes.map(name => fs.unlink(path.join(remoteRoot, name))));
+    list.mockImplementationOnce(real).mockImplementationOnce(async () => {
+      expect(await sync.syncNow()).toMatchObject({ ok: false, problem: { code: 'busy' } });
+      expect(await sync.disconnectStorage()).toMatchObject({ ok: false, problem: { code: 'busy' } });
+      await fs.writeFile(path.join(remoteRoot, notes[0]!), 'edited');
+      await fs.writeFile(path.join(remoteRoot, 'renamed.md'), 'before');
+      return real();
+    });
+    expect((await sync.syncNow()).ok).toBe(true);
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(pause.mock.calls.map(([ms]) => ms)).toEqual([10_000]);
+    expect(phases).toEqual(['syncing']);
+    expect((await readBytes(ctx.root, notes[0]!))?.bytes.toString()).toBe('edited');
+    expect(await listFolder(ctx.root)).toEqual(['desk.json', 'one.md', 'renamed.md']);
+    expect(await historyEntries(ctx)).toContainEqual(expect.objectContaining({ path: 'two.md', why: 'removed' }));
+  } finally { pause.mockRestore(); }
+});
+
+test.each(['gone', 'other'] as const)('a marker that is %s after the pause stops removal', async what => {
+  await put(ctx, 'a.md', 'before');
+  await setup();
+  await fs.unlink(path.join(remoteRoot, 'a.md'));
+  const folder = new FolderRemote(remoteRoot);
+  const read = folder.read.bind(folder);
+  let markers = 0;
+  folder.read = async rel => {
+    if (rel === 'desk.json' && ++markers === 2) {
+      if (what === 'gone') await fs.unlink(path.join(remoteRoot, rel));
+      else await fs.writeFile(path.join(remoteRoot, rel), JSON.stringify({ version: 1, id: 'another' }));
+    }
+    return read(rel);
+  };
+  const result = await service({ target: target(), remote: () => folder }).syncNow();
+  expect(result.ok).toBe(false);
+  expect((await readBytes(ctx.root, 'a.md'))?.bytes.toString()).toBe('before');
+});
+
+test('a fresh trash entry for the last agreed bytes gives a replacement up to one minute', async () => {
+  await put(ctx, 'a.md', 'base');
+  await setup();
+  await fs.mkdir(path.join(remoteRoot, '.notebook-trash'), { recursive: true });
+  await fs.rename(path.join(remoteRoot, 'a.md'), path.join(remoteRoot, '.notebook-trash', hashBytes(bytes('base'))));
+  const pause = vi.spyOn(StorageWait.prototype, 'pause');
+  try {
+    const result = await service({ target: target() }).syncNow();
+    expect(result.ok).toBe(true);
+    expect(pause.mock.calls[0]![0]).toBeGreaterThan(50_000);
+    expect(pause.mock.calls[0]![0]).toBeLessThanOrEqual(30_000);
+    expect(await readBytes(ctx.root, 'a.md')).toBeNull();
+  } finally { pause.mockRestore(); }
+});
+
+test('approval stays with the unchanged removals through an interrupted batch', async () => {
+  for (let n = 0; n < 10; n++) await put(ctx, n + '.md', 'file ' + n);
+  await setup();
+  for (let n = 0; n < 10; n++) await fs.unlink(path.join(remoteRoot, n + '.md'));
+  let stopped = false;
+  const sync = service({ target: target(), afterStep: step => {
+    if (!stopped && step === 'local remove') {
+      stopped = true;
+      throw Object.assign(new Error('on its way'), { code: 'ENOENT', path: path.join(remoteRoot, '1.md') });
+    }
+  } });
+  await sync.syncNow();
+  const first = (await sync.getSyncState()).removals!;
+  const answer = await sync.approveRemovals(first.runId);
+  expect(stopped).toBe(true);
+  expect(answer).toMatchObject({ ok: true, value: { status: 'idle' } });
+  expect(await listFolder(ctx.root)).toEqual(['desk.json']);
+});
+
+test('no waiting on a hash mismatch from a service', async () => {
+  await put(ctx, 'other.md', 'stored');
+  await setup();
+  const folder = new FolderRemote(remoteRoot), reads: string[] = [];
+  const provider: Remote = {
+    id: folder.id, list: () => folder.list(),
+    read: async name => {
+      if (name === 'desk.json') return folder.read(name);
+      reads.push(name);
+      return { bytes: bytes('different'), version: hashBytes(bytes('stored')) };
+    },
+    replace: async () => false, remove: async () => false,
+  };
+  const result = await service({ target: target(), remote: () => provider }).syncNow();
+  expect(result).toMatchObject({ ok: false, problem: { message: expect.stringContaining('hash') as string } });
+  expect(reads).toEqual(['other.md']);
+});
+
+test('a retry never adds a second copy of a conflict, even after a stop in the pause', async () => {
+  await put(ctx, 'a.md', 'original');
+  await setup();
+  await put(ctx, 'a.md', 'ours');
+  await fs.writeFile(path.join(remoteRoot, 'a.md'), 'theirs');
+  let stop = true;
+  const waiting = service({ target: target(), afterStep: step => {
+    if (step === 'local replace' && stop) {
+      stop = false;
+      throw Object.assign(new Error('on the way'), { code: 'ENOENT', path: path.join(remoteRoot, 'a.md') });
+    }
+  }, onChange: state => { if (state.progress?.text === 'Waiting for the storage…') throw new Error('interrupted'); } });
+  expect(await waiting.syncNow()).toMatchObject({ ok: false, problem: { message: 'interrupted' } });
+  const fresh = service({ target: target() });
+  expect(await fresh.syncNow()).toMatchObject({ ok: true, value: { conflicts: 1 } });
+  expect(await fresh.listConflicts()).toHaveLength(1);
+  await equalFolders(ctx.root, remoteRoot);
 });

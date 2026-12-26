@@ -25,6 +25,7 @@ interface Kept extends Pick<LinkedCalendar, 'id' | 'name' | 'color' | 'from' | '
   problem: string | null;
   /** The file was in the desk: when it is gone, the calendar was removed on another device. */
   written: boolean;
+  missingSince?: number;
 }
 
 const EVERY = 30 * 60_000;
@@ -69,6 +70,21 @@ function refusal(error: unknown, from: LinkedCalendar['from']): Result<never> {
   return fail('invalid', said[error.trouble]);
 }
 
+const stateFile = (ctx: FileContext) => join(deskStateDir(ctx.deskId), 'calendars.json');
+async function load(ctx: FileContext): Promise<Kept[]> {
+  try { return (JSON.parse(await readFile(stateFile(ctx), 'utf8')) as { calendars: Kept[] }).calendars; }
+  catch (error) { if (isMissing(error)) return []; throw error; }
+}
+async function save(ctx: FileContext, calendars: Kept[]): Promise<void> {
+  await atomicWrite(stateFile(ctx), Buffer.from(JSON.stringify({ version: 1, calendars })), undefined, false, undefined, 0o600);
+}
+/** Under the desk lock, after sync confirmed the removal and saved the old version. */
+export async function forgetCalendar(ctx: FileContext, id: string): Promise<void> {
+  const all = await load(ctx);
+  const kept = all.filter(one => one.id !== id || one.root !== ctx.root);
+  if (kept.length !== all.length) await save(ctx, kept);
+}
+
 export function calendarService({ context, device, changed, secrets, worker, limits }: {
   context: () => Promise<FileContext | null>;
   device: () => Promise<string>;
@@ -79,14 +95,6 @@ export function calendarService({ context, device, changed, secrets, worker, lim
   limits?: LinkLimits;
 }) {
   // What follows with `ctx` is called inside `withLock(ctx.deskId)` when it writes.
-  const stateFile = (ctx: FileContext) => join(deskStateDir(ctx.deskId), 'calendars.json');
-  async function load(ctx: FileContext): Promise<Kept[]> {
-    try { return (JSON.parse(await readFile(stateFile(ctx), 'utf8')) as { calendars: Kept[] }).calendars; }
-    catch (error) { if (isMissing(error)) return []; throw error; }
-  }
-  async function save(ctx: FileContext, calendars: Kept[]): Promise<void> {
-    await atomicWrite(stateFile(ctx), Buffer.from(JSON.stringify({ version: 1, calendars })), undefined, false, undefined, 0o600);
-  }
   /** The links of this folder, out of `all`. A desk that was moved takes its links with it. */
   async function ownOf(ctx: FileContext, all: Kept[]): Promise<Kept[]> {
     const own: Kept[] = [];
@@ -112,14 +120,22 @@ export function calendarService({ context, device, changed, secrets, worker, lim
     }));
     return read.filter((file): file is CalendarFile => !!file);
   }
-  /** Written here and gone now: it was removed on another device, so the link goes too. */
+  /** A missing file may be on its way. Keep the link but never write the file back during the gap. */
   async function prune(ctx: FileContext): Promise<{ all: Kept[]; own: Kept[] }> {
     let all = await load(ctx);
     const before = JSON.stringify(all);
     const own: Kept[] = [];
     for (const one of await ownOf(ctx, all)) {
-      if (!one.written || await readBytes(ctx.root, calendarPath(one.id))) own.push(one);
-      else all = all.filter((c) => c !== one);
+      if (!one.written || await readBytes(ctx.root, calendarPath(one.id))) delete one.missingSince;
+      else {
+        const now = Date.now();
+        if (one.missingSince === undefined || one.missingSince > now) one.missingSince = now;
+        else if (now - one.missingSince >= 60_000) {
+          all = all.filter(c => c !== one);
+          continue;
+        }
+      }
+      own.push(one);
     }
     if (JSON.stringify(all) !== before) await save(ctx, all);
     return { all, own };
@@ -182,7 +198,8 @@ export function calendarService({ context, device, changed, secrets, worker, lim
       any = before.length > 0;
       const found = any ? await onDesk(ctx, () => prune(ctx)) : null;
       wrote = !!found && found.all.length !== before.length;
-      for (const { id } of found?.own ?? []) {
+      for (const { id, missingSince } of found?.own ?? []) {
+        if (missingSince !== undefined) continue;
         if (!await open()) break;
         // It may have been removed while another one was read.
         const link = (await load(ctx)).find((c) => c.id === id)?.link;
@@ -198,7 +215,7 @@ export function calendarService({ context, device, changed, secrets, worker, lim
           const { all, own } = await prune(ctx);
           const one = own.find((c) => c.id === id);
           // Removed meanwhile.
-          if (!one) return;
+          if (!one || one.missingSince !== undefined) return;
           // Kept as it was while there was no safe store.
           if ('plain' in one.link) one.link = await seal(one.link.plain);
           if (content) {
@@ -279,6 +296,7 @@ export function calendarService({ context, device, changed, secrets, worker, lim
               root: ctx.root, lastLook: null, problem: null, written: false };
             all.push(one);
           } else one.link = await seal(url.href);
+          if (one.missingSince !== undefined) return there();
           const old = await fileOf(ctx, one.id);
           try {
             // The link first: a file without one would be nobody's.
