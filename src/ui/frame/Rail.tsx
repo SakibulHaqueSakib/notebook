@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { APP_NAME } from '../../shared/app';
-import type { Desk, SyncState } from '../../shared/types';
-import { ago, Button, Icon, KindIcon, menuKeys, MOD, onPhone, PHONE_UNREAD, plural, report, useApp, useData, useMenu, type IconName, type MenuItem, type ScreenName } from '../parts';
+import type { Desk } from '../../shared/types';
+import { Button, Icon, KindIcon, menuKeys, MOD, onPhone, PHONE_UNREAD, report, useApp, useData, useMenu, type IconName, type MenuItem, type ScreenName } from '../parts';
+import { syncLabel, syncNote } from './dismissed';
 import { NEW_LABEL, SCREEN, useNew } from '../screens/actions';
 
 const loadCounts = async (desk: Desk) => {
@@ -20,19 +21,6 @@ const loadCounts = async (desk: Desk) => {
     sync,
   };
 };
-
-function syncLabel({ status, conflicts, lastSyncAt, waiting, progress }: SyncState): [look: string, text: string] {
-  if (status === 'off') return ['offline', 'Not synced'];
-  if (status === 'error') return ['error', 'Sync stopped'];
-  if (status === 'needsApproval') return ['conflict', 'Sync needs you'];
-  // Said first: a conflict needs the user, changes only wait for Sync.
-  if (conflicts && waiting && status === 'idle') return ['conflict', `${plural(conflicts, 'conflict')} · ${waiting} waiting`];
-  if (waiting !== undefined && !conflicts && status === 'idle') return ['ok', plural(waiting, 'change') + ' waiting'];
-  if (conflicts) return ['conflict', plural(conflicts, 'sync conflict')];
-  if (status === 'offline') return ['offline', 'Offline'];
-  if (status === 'syncing') return ['ok', progress?.text ?? 'Syncing…'];
-  return ['ok', lastSyncAt ? `Synced · ${ago(lastSyncAt)}` : 'Not synced yet'];
-}
 
 /** One screen in the bar. With `add` it has a + for a new one, and a menu on the right button. */
 function NavRow({ add, more = [], children }: { add?: keyof typeof NEW_LABEL; more?: MenuItem[]; children: ReactNode }) {
@@ -66,6 +54,7 @@ export function Rail({
   const { route, go, quickAdd, desk } = useApp();
   const { data } = useData(loadCounts);
   const [look, label] = data ? syncLabel(data.sync) : ['ok', ''];
+  const note = data ? syncNote(data.sync) : null;
   // A phone shows the first four screens in a bar at the bottom, and all of them when this is open.
   const [open, setOpen] = useState(false);
   const [shown, setShown] = useState(route);
@@ -175,7 +164,7 @@ export function Rail({
               type="button"
               className="sync-pill"
               data-sync={look}
-              title={folded ? [label || 'Sync', data?.sync.phoneUnread && PHONE_UNREAD].filter(Boolean).join('. ') : undefined}
+              title={folded ? [label || 'Sync', note, data?.sync.phoneUnread && PHONE_UNREAD].filter(Boolean).join('. ') : undefined}
               style={{ flex: 1, minWidth: 0, width: 'auto' }}
               onClick={() => {
                 setOpen(false);
@@ -196,6 +185,7 @@ export function Rail({
               </Button>
             )}
           </div>
+          {!folded && note && <p role="status" className="setting-help">{note}</p>}
           {!folded && data?.sync.phoneUnread && <p role="status" className="setting-help">{PHONE_UNREAD}</p>}
           {item('settings', 'settings', 'Settings')}
         </div>

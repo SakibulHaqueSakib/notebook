@@ -222,6 +222,20 @@ it('keeps a private link through a gap and drops it after a confirmed removal fr
   expect(await readFile(await stateFile(desk), 'utf8')).not.toContain(added.id);
 });
 
+it('drops a calendar link after sync removes it even right after the desk moved', async () => {
+  const desk = await started(), added = await add(desk);
+  const folder = join(temp, 'storage');
+  await mkdir(folder);
+  value(await desk.updateSettings({ syncMode: 'manual' }));
+  value(await desk.connectStorage({ kind: 'folder', path: folder }));
+  const moved = join(temp, 'moved');
+  await mkdir(moved);
+  value(await desk.moveDesk(moved));
+  await rm(join(folder, 'Calendar', added.id + '.json'));
+  value(await desk.syncNow());
+  expect(await readFile(await stateFile(desk), 'utf8')).not.toContain(added.id);
+});
+
 it('drops the link of a calendar removed on another device, and removes its own', async () => {
   const desk = await started();
   const added = await add(desk);
