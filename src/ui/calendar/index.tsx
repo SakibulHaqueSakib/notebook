@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import type { CalendarEntry, Desk, IsoDate, LinkedCalendar } from '../../shared/types';
-import { Button, Dialog, Icon, Loading, onPhone, Screen, Segmented, shortDate, today, useApp, useData } from '../parts';
+import { Button, Dialog, formatClock, Icon, Loading, onPhone, Screen, Segmented, shortDate, today, useApp, useData } from '../parts';
 import {
   addDays,
   addMonths,
@@ -98,7 +98,7 @@ function EntryChip({
       <span className="cal-chip-mark" aria-hidden="true">
         {cal ? <span className="cal-dot" /> : <Icon name={entryIcon(entry.kind)} small />}
       </span>
-      {entry.time && !compact && <span className="cal-chip-time num">{entry.time}</span>}
+      {entry.time && !compact && <span className="cal-chip-time num">{formatClock(entry.time, true)}</span>}
       <span className="cal-chip-title">{entry.title}</span>
     </button>
   );
@@ -468,7 +468,7 @@ export default function Calendar() {
                 <div className="cal-gutter cal-hours" aria-hidden="true">
                   {HOURS.map((h) => (
                     <div key={h} className="cal-hour-label num" style={{ height: `${HOUR_HEIGHT}px` }}>
-                      {h > 0 ? `${String(h).padStart(2, '0')}:00` : ''}
+                      {h > 0 ? formatClock(`${String(h).padStart(2, '0')}:00`, true) : ''}
                     </div>
                   ))}
                 </div>
@@ -486,7 +486,7 @@ export default function Calendar() {
                             type="button"
                             className="cal-hour-slot"
                             style={{ height: `${HOUR_HEIGHT}px` }}
-                            aria-label={`Add entry on ${dayAriaLabel(date)} at ${hh}`}
+                            aria-label={`Add entry on ${dayAriaLabel(date)} at ${formatClock(hh)}`}
                             onClick={() => openEntry({ date, time: hh, end: endHh })}
                           />
                         );
@@ -519,7 +519,7 @@ export default function Calendar() {
                           >
                             <span className="cal-week-event-head">
                               {cal ? <span className="cal-dot" aria-hidden="true" /> : <Icon name={entryIcon(entry.kind)} small />}
-                              <span className="cal-week-event-time num">{entry.time}</span>
+                              <span className="cal-week-event-time num">{entry.time ? formatClock(entry.time, true) : ''}</span>
                             </span>
                             <span className="cal-week-event-title">{entry.title}</span>
                           </button>

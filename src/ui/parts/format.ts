@@ -1,4 +1,22 @@
-import type { IsoDate } from '../../shared/types';
+import type { ClockTime, IsoDate } from '../../shared/types';
+
+/** Format `HH:MM` in the system's 12- or 24-hour clock. `short` drops `:00` on 12-hour clocks ("10 AM"). */
+export function formatClock(time: ClockTime, short = false, locale?: string): string {
+  const m = /^(\d{2}):(\d{2})$/.exec(time);
+  if (!m) return time;
+  const hour = Number(m[1]);
+  const minute = Number(m[2]);
+  const sample = new Date(2000, 0, 1, hour, minute);
+  const fmt = new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' });
+  const is12h = fmt.resolvedOptions().hour12 === true;
+  if (short && is12h && minute === 0) {
+    return new Intl.DateTimeFormat(locale, { hour: 'numeric' }).format(sample);
+  }
+  if (!is12h) {
+    return new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(sample);
+  }
+  return fmt.format(sample);
+}
 
 export function today(offset = 0): IsoDate {
   const d = new Date();

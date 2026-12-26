@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { parseDate, shortDate } from './format';
+import { formatClock, parseDate, shortDate } from './format';
 
 const now = new Date(2026, 11, 24, 15);
 
@@ -33,4 +33,14 @@ test('reads back what the app shows', () => {
     expect(parseDate(shortDate(date), new Date(`${date}T12:00:00`)), shortDate(date)).toBe(date);
     expect(parseDate(shortDate(`2031-${String(month + 1).padStart(2, '0')}-15`))).toBe(`2031-${String(month + 1).padStart(2, '0')}-15`);
   }
+});
+
+test('formats times for 12-hour and 24-hour clocks', () => {
+  expect(formatClock('10:00', false, 'en-US')).toMatch(/^10:00\sAM$/);
+  expect(formatClock('10:00', true, 'en-US')).toMatch(/^10\sAM$/);
+  expect(formatClock('10:30', true, 'en-US')).toMatch(/^10:30\sAM$/);
+  expect(formatClock('14:00', true, 'en-US')).toMatch(/^2\sPM$/);
+  expect(formatClock('10:00', false, 'en-GB')).toBe('10:00');
+  expect(formatClock('10:00', true, 'en-GB')).toBe('10:00');
+  expect(formatClock('09:30', true, 'en-GB')).toBe('09:30');
 });

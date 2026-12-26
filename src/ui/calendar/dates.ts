@@ -1,5 +1,6 @@
 import type { CalendarEntry, ClockTime, IsoDate, LinkedCalendar } from '../../shared/types';
-import type { IconName } from '../parts';
+import type { IconName } from '../parts/bits';
+import { formatClock } from '../parts/format';
 
 const two = (n: number) => String(n).padStart(2, '0');
 
@@ -133,8 +134,27 @@ export function dayAriaLabel(date: IsoDate): string {
   return parseIso(date).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 }
 
+/**
+ * Order within a day: whole-day and multi-day events, timed meetings/entries/events by time,
+ * drafts, open tasks, done tasks last. So busy month cells hide tasks first.
+ */
+function dayOrderRank(entry: CalendarEntry): number {
+  if (entry.kind === 'task') return entry.done ? 4 : 3;
+  if (entry.kind === 'draft') return 2;
+  return !entry.time || entry.endDate ? 0 : 1;
+}
+
+export function sortDayEntries(entries: readonly CalendarEntry[]): CalendarEntry[] {
+  return [...entries].sort(
+    (a, b) =>
+      dayOrderRank(a) - dayOrderRank(b) ||
+      (a.time ?? '').localeCompare(b.time ?? '') ||
+      a.title.localeCompare(b.title),
+  );
+}
+
 export function entriesOnDay(entries: readonly CalendarEntry[], date: IsoDate): CalendarEntry[] {
-  return entries.filter((e) => e.date <= date && (e.endDate ?? e.date) >= date);
+  return sortDayEntries(entries.filter((e) => e.date <= date && (e.endDate ?? e.date) >= date));
 }
 
 export const isWholeDay = (entry: CalendarEntry): boolean => !entry.time || !!entry.endDate;
@@ -146,7 +166,7 @@ export function toMinutes(time: ClockTime): number {
 
 export function formatTimeRange(entry: Pick<CalendarEntry, 'time' | 'end'>): string {
   if (!entry.time) return 'Whole day';
-  return entry.end ? `${entry.time}–${entry.end}` : entry.time;
+  return entry.end ? `${formatClock(entry.time)}–${formatClock(entry.end)}` : formatClock(entry.time);
 }
 
 export interface TimedPlacement {
@@ -205,4 +225,4 @@ export function layoutOverlap(entries: readonly CalendarEntry[]): TimedPlacement
 }
 
 export const hasPersonalOutlook = (calendars: readonly LinkedCalendar[]): boolean =>
-  calendars.some((c) => c.from === 'outlook' && (c as LinkedCalendar & { personal?: boolean }).personal === true);
+  calendars.some((c) => c.from === 'outlook' && c.personal === true);

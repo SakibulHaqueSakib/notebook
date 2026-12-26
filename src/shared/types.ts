@@ -356,6 +356,8 @@ export interface LinkedCalendar {
   /** Position in the calendar colours, from 0. */
   color: number;
   from: 'google' | 'outlook' | 'other';
+  /** An Outlook calendar of a personal account (outlook.live.com). */
+  personal?: boolean;
   /** Name of the device that reads the link. */
   device: string;
   /** This device reads it. */
