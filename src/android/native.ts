@@ -14,6 +14,12 @@ export interface Phone {
   version(): string;
   open(url: string): boolean;
   zotero(title: string): boolean;
+  remind(list: string): void;
+  askNotifications(): void;
+  tryReminder(): boolean;
+  openedReminder(): string;
+  reminderHeld(): string;
+  openReminderSettings(notifications: boolean): void;
   chooseDocuments(): void;
   chosenDocuments(): string;
   keepDocuments(uris: string): void;

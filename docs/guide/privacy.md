@@ -81,8 +81,9 @@ On an Android phone, both folders live inside the app's private storage, outside
 
 ### The Android app and the network
 
-- The standard app asks for no permissions. Android remembers which three files you chose for sync. Notebook can read and write them after a restart. Your storage app, such as OneDrive, transfers them over its own connection.
-- Builds with a OneDrive app ID have one permission, internet access, for direct sign-in and sync.
+- The standard app has no access to the internet or to your files. Android remembers which three files you chose for sync. Notebook can read and write them after a restart. Your storage app, such as OneDrive, transfers them over its own connection.
+- For reminders it may show notifications (Android 13 and later ask you, when you turn reminders on), set alarms to the minute, and set them again after the phone restarts. Your phone shows the reminders itself; nothing is sent anywhere. The app keeps the next ones (title, time, place) in its own private storage.
+- Builds with a OneDrive app ID also have internet access, for direct sign-in and sync.
 - On Android, **Open in Zotero** copies the paper title to the clipboard and opens the Zotero app.
 - The direct sign-in build can reach only Microsoft's addresses for signing in and for your files: `graph.microsoft.com`, `login.microsoftonline.com`, `*.sharepoint.com`, `*.1drv.com` and `my.microsoftpersonalcontent.com`, always encrypted (`https`). Every other address is refused, also when one of these sends the app on to it.
 - The screens themselves load nothing from the network, as on a computer. Android's own usage reports about the app's window are switched off.

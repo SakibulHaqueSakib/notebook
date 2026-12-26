@@ -1,11 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  No permissions by default. Android grants access to the documents the user chooses.
+  Permissions for reminders only: none for files (Android grants access to the documents the user
+  chooses) and none for the network.
   Only builds with a OneDrive client ID add INTERNET and the browser callback (src/online).
   The two android.webkit lines keep Android's WebView from reporting on its own.
   allowBackup: notes do not go into Google's backup of the phone.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Notifications are asked for when the user turns reminders on (Reminders.java). -->
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+  <!-- On the minute: Android 13 and later by the first, 12 by the second. -->
+  <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+  <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
   <queries>
     <package android:name="org.zotero.android" />
   </queries>
@@ -47,5 +54,14 @@
         <data android:mimeType="application/x-zip-compressed" />
       </intent-filter>
     </activity>
+    <!-- Alarms, and what the system tells: no other app can reach it. -->
+    <receiver android:name=".Reminders" android:exported="false">
+      <intent-filter>
+        <action android:name="android.intent.action.BOOT_COMPLETED" />
+        <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+        <action android:name="android.intent.action.TIME_SET" />
+        <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+      </intent-filter>
+    </receiver>
   </application>
 </manifest>

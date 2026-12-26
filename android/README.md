@@ -3,14 +3,18 @@
 A window (`MainActivity.java`) with the same screens as the desktop, and a few plain file calls
 (`Bridge.java`); `Copies.java` fetches and hands out ZIP copies of the desk through Android's file
 picker and share sheet. The desk service (`src/node`) runs unchanged in the page; `src/android` stands in
-for the Node modules it uses. No libraries. The default APK requests no permissions. Android lets the app keep read and write access
+for the Node modules it uses. No libraries. The default APK asks only for what reminders need (notifications,
+exact alarms, start after a restart), and for no access to the network or to files. Android lets the app keep read and write access
 to the three documents chosen in Files. Their provider handles the network. Documents.java streams them
 directly to and from private files. No document bytes pass through the WebView during transfer.
 
 Set `VITE_NOTEBOOK_ONEDRIVE_CLIENT_ID` in the build environment to include OneDrive sign-in, Net and
-the sole permission `INTERNET`. `android.sh` checks in each finished
+the permission `INTERNET`. `android.sh` checks in each finished
 APK that it asks for exactly that. `npm run android:test` builds one with the network but without an account; `documents.spec.ts`
 has a computer's desk service on the other side of the three files.
+
+Reminders: `src/android/reminders.ts` hands the whole list to `Reminders.java` after each change, which sets the
+alarms and shows the notifications with the app closed. `reminders.spec.ts` tries it in the emulator.
 
 `src/android/online.ts` is the way out:
 
@@ -19,7 +23,7 @@ has a computer's desk service on the other side of the three files.
 - `signInBrowser` (`SignIn.java`): the sign-in page in the phone's browser; it comes back as `app.notebook://signin`.
 - `secrets` (`Secrets.java`): encrypts with a key in the Android Keystore.
 
-There is no background service. When the user leaves the app, a sync goes on for some seconds; then Android cuts the
+There is no background service (reminders are alarms of Android's own). When the user leaves the app, a sync goes on for some seconds; then Android cuts the
 app's network, soon pauses the app, and may stop it (Android 16 in the emulator: within 10 to 20 seconds, paused within
 40). A sync can be cut at any point: requests end as if offline, and the next sync goes on from there.
 

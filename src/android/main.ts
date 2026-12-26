@@ -15,6 +15,7 @@ import type { Desk, Problem, Result, Shell } from '../shared/types';
 import { readdir, readFile, rm } from './fs';
 import { phone } from './native';
 import { phoneSync } from './phoneSync';
+import { phoneReminders } from './reminders';
 import { documentDone, documentProgress, documentsChosen } from './documents';
 import { PhoneOneDriveAuth } from './onedrive';
 import { fileStorage } from './storage';
@@ -76,8 +77,10 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('pagehide', () => { void lifecycle?.leave(); });
 window.addEventListener('online', () => { void lifecycle?.online(); });
+const reminders = phoneReminders(service);
 const desk: Desk = {
   ...service,
+  updateSettings: reminders.updateSettings,
   async disconnectStorage() {
     const wasBox = (await service.getSettings()).storage?.kind === 'box';
     const result = await service.disconnectStorage();
@@ -141,7 +144,7 @@ const shell: Shell = {
     if (answer.startsWith('!')) throw new Error(answer.slice(1));
     return answer.slice(1) || null;
   },
-  tryReminder: async () => problem('notAllowed', 'Not built yet.'),
+  tryReminder: reminders.tryReminder,
   saveCalendarFile: async () => problem('notAllowed', 'Calendar files are saved on the computer.'),
   openPaperText: async () => ({ ok: false, problem: { code: 'notAllowed', message: 'The text of a paper is on the computer.' } }),
   openDraftFolder: async () => ({ ok: false, problem: { code: 'notAllowed', message: 'Draft folders are on the computer.' } }),
@@ -160,7 +163,7 @@ const shell: Shell = {
   openDeskFolder: async () => ({ ok: false, problem: { code: 'notAllowed', message: 'The desk is inside the app.' } }),
   pickDeskPlace: async () => null,
 };
-Object.assign(window as { desk?: Desk; shell?: Shell }, { desk, shell });
+Object.assign(window as { desk?: Desk; shell?: Shell }, { desk, shell, phoneReminders: reminders.system });
 
 /** What a copy left behind when Android stopped the app in the middle of it. */
 void readdir('/').then(async (names) => {
