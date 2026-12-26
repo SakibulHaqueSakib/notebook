@@ -1,9 +1,21 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { followDate } from '../../core/repeatWords';
 import type { Desk, NoteKind, Result, TaskLink } from '../../shared/types';
+import { RepeatField } from '../calendar/RepeatField';
 import { Button, DateInput, Dialog, ErrorLine, KindIcon, LinkDialog, MOD, noteRoute, notify, Segmented, TaskLinks, today, useApp, useData, type QuickKind } from '../parts';
 
 const KEY = 'notebook:quickadd';
-const BLANK = { kind: 'task' as QuickKind, text: '', due: '', where: '', links: [] as TaskLink[] };
+const BLANK = {
+  kind: 'task' as QuickKind,
+  text: '',
+  due: '',
+  time: '',
+  end: '',
+  place: '',
+  repeat: null as string | null,
+  where: '',
+  links: [] as TaskLink[],
+};
 
 /** What was typed stays until it is saved, also when the box is closed. */
 const stored = (): typeof BLANK => {
@@ -36,7 +48,7 @@ export function QuickAdd({ kind, onClose }: { kind?: QuickKind; onClose: () => v
     else localStorage.removeItem(KEY);
   }, [form]);
 
-  const add = async (): Promise<Result<{ kind: NoteKind; id: string } | null>> => {
+  const add = async (): Promise<Result<{ kind: NoteKind; id: string; calendarDate?: string } | null>> => {
     // Only a thought may have several lines.
     const text = form.kind === 'thought' ? form.text.trim() : form.text.trim().replace(/\s*\n\s*/g, ' ');
     if (form.kind === 'task') {
@@ -44,11 +56,20 @@ export function QuickAdd({ kind, onClose }: { kind?: QuickKind; onClose: () => v
       const result = await desk.addTask({ text, ...(form.due && { due: form.due }), ...(where && { noteId: where }), ...(form.links.length && { links: form.links }) });
       return result.ok ? { ok: true, value: null } : result;
     }
-    const result = await (form.kind === 'thought'
-      ? desk.addThought({ body: text })
-      : form.kind === 'meeting'
-        ? desk.addMeeting({ title: text, date: form.due || today() })
-        : desk.addWork({ title: text }));
+    if (form.kind === 'meeting' || form.kind === 'event') {
+      const date = form.due || today();
+      const result = await desk.addMeeting({
+        event: form.kind === 'event',
+        title: text,
+        date,
+        ...(form.time ? { time: form.time, ...(form.end ? { end: form.end } : {}) } : {}),
+        ...(form.place.trim() ? { place: form.place.trim() } : {}),
+        ...(form.repeat ? { repeat: form.repeat } : {}),
+      });
+      if (!result.ok) return result;
+      return { ok: true, value: form.kind === 'event' ? { kind: 'meeting', id: result.value.id, calendarDate: date } : { kind: 'meeting', id: result.value.id } };
+    }
+    const result = await (form.kind === 'thought' ? desk.addThought({ body: text }) : desk.addWork({ title: text }));
     return result.ok ? { ok: true, value: { kind: form.kind, id: result.value.id } } : result;
   };
 
@@ -61,10 +82,16 @@ export function QuickAdd({ kind, onClose }: { kind?: QuickKind; onClose: () => v
     localStorage.removeItem(KEY);
     onClose();
     notify('Added.');
-    if (result.value) go(noteRoute(result.value.kind, result.value.id));
+    if (result.value) {
+      if (result.value.calendarDate) go({ screen: 'calendar', date: result.value.calendarDate });
+      else go(noteRoute(result.value.kind, result.value.id));
+    }
   };
 
-  const titles = { task: 'Task', thought: 'Thought', meeting: 'Title', work: 'Title' };
+  const titles: Record<QuickKind, string> = { task: 'Task', thought: 'Thought', meeting: 'Title', work: 'Title', event: 'Title' };
+  const isScheduled = form.kind === 'meeting' || form.kind === 'event';
+  const effectiveDate = form.due || today();
+
   return (
     <Dialog label="Quick add" onClose={onClose}>
       <form onSubmit={(e) => void submit(e)}>
@@ -77,6 +104,7 @@ export function QuickAdd({ kind, onClose }: { kind?: QuickKind; onClose: () => v
               ['thought', 'Thought', <KindIcon key="i" name="thoughts" />],
               ['meeting', 'Meeting', <KindIcon key="i" name="meetings" />],
               ['work', 'Work', <KindIcon key="i" name="work" />],
+              ['event', 'Entry', <KindIcon key="i" name="calendar" />],
             ]}
             value={form.kind}
             onChange={(next) => change({ kind: next })}
@@ -98,15 +126,15 @@ export function QuickAdd({ kind, onClose }: { kind?: QuickKind; onClose: () => v
               <input className="input" data-autofocus value={form.text} onChange={(e) => change({ text: e.target.value })} />
             )}
           </label>
-          {(form.kind === 'task' || form.kind === 'meeting') && (
+          {(form.kind === 'task' || isScheduled) && (
             <div className="form-grid-2">
               <div>
                 <span className="field-label">{form.kind === 'task' ? 'Due date (optional)' : 'Date'}</span>
                 <DateInput
-                  value={form.due || (form.kind === 'meeting' ? today() : '')}
+                  value={form.due || (isScheduled ? today() : '')}
                   label={form.kind === 'task' ? 'Due date' : 'Date'}
                   className="input date-btn date-btn--form"
-                  onCommit={(due) => change({ due })}
+                  onCommit={(due) => change({ due, ...(isScheduled && due ? { repeat: followDate(form.repeat, due) } : {}) })}
                 />
               </div>
               {form.kind === 'task' && (
@@ -122,6 +150,34 @@ export function QuickAdd({ kind, onClose }: { kind?: QuickKind; onClose: () => v
                   </select>
                 </label>
               )}
+              {isScheduled && (
+                <div>
+                  <span className="field-label">Time (optional)</span>
+                  <div className="meeting-time-pair">
+                    <input
+                      type="time"
+                      className="input"
+                      aria-label="Start time"
+                      value={form.time}
+                      onChange={(e) => change({ time: e.target.value, ...(!e.target.value ? { end: '' } : {}) })}
+                    />
+                    <input
+                      type="time"
+                      className="input"
+                      aria-label="End time"
+                      disabled={!form.time}
+                      value={form.end}
+                      onChange={(e) => change({ end: e.target.value })}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+          {isScheduled && (
+            <div>
+              <span className="field-label">Repeat</span>
+              <RepeatField date={effectiveDate} value={form.repeat} onChange={(repeat) => change({ repeat })} compact />
             </div>
           )}
           {form.kind === 'task' && (

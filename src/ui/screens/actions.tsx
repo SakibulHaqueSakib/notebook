@@ -1,6 +1,6 @@
 /** What the menus on rows and in the left bar can do with a note: delete, rename, make a new one. */
 import { useCallback, useState, type ReactNode } from 'react';
-import type { Desk, NoteId, PaperRef, Result, ZoteroRef } from '../../shared/types';
+import type { Desk, IsoDate, NoteId, PaperRef, Result, ZoteroRef } from '../../shared/types';
 import {
   AddToWork,
   Button,
@@ -34,8 +34,8 @@ const WHAT = {
   draft: ['draft', 'The draft, its notes and edits leave your desk. Your LaTeX folder and kept versions stay.'],
 } as const;
 /** Its screen, which is also its icon and hue. */
-export const SCREEN = { task: 'tasks', meeting: 'meetings', thought: 'thoughts', work: 'work', paper: 'papers', draft: 'drafts' } as const;
-const FIELDS = { meeting: [undefined, 'title', 'with'], thought: [undefined, 'title'], work: [undefined, 'title', 'about', 'area'], draft: [undefined, 'title', 'venue'] } as const;
+export const SCREEN = { task: 'tasks', meeting: 'meetings', thought: 'thoughts', work: 'work', paper: 'papers', draft: 'drafts', event: 'calendar' } as const;
+const FIELDS = { meeting: [undefined, 'title', 'with', 'place'], thought: [undefined, 'title'], work: [undefined, 'title', 'about', 'area'], draft: [undefined, 'title', 'venue'] } as const;
 
 /** The name under which a paper's typed "My notes" are kept. */
 export const myNotesDraft = (zotero: ZoteroRef | undefined, id: NoteId | null | undefined) =>
@@ -75,14 +75,16 @@ export const NEW_LABEL = {
   work: 'New work',
   draft: 'New draft',
   paper: 'Add papers from Zotero',
+  event: 'New calendar entry',
 } as const;
 
 /** Make a new one and put the cursor in its title. Papers come from Zotero's collections. */
 export function useNew() {
-  const { desk, go, quickAdd } = useApp();
+  const { desk, go, quickAdd, openEntry } = useApp();
   return useCallback(
     async (kind: keyof typeof NEW_LABEL) => {
       if (kind === 'task') return quickAdd('task');
+      if (kind === 'event') return openEntry();
       if (kind === 'paper') {
         localStorage.setItem('notebook:papers:show', 'list');
         go({ screen: 'papers' });
@@ -104,14 +106,14 @@ export function useNew() {
       go(noteRoute(kind, result.value.id));
       toTitle(result.value.id);
     },
-    [desk, go, quickAdd],
+    [desk, go, quickAdd, openEntry],
   );
 }
 
 /** "Older versions", and "Delete", which asks once. `dialog` is that question. */
 export function useNoteActions(
   kind: MenuKind,
-  note: { id: NoteId; title: string },
+  note: { id: NoteId; title: string; repeat?: string | null },
   {
     open,
     drafts: given,
@@ -169,7 +171,12 @@ export function useNoteActions(
           <h2 className="modal-title">Delete “{note.title}”?</h2>
         </div>
         <div className="modal-body">
-          <p>{leaves} You can bring it back for 90 days: Settings, Older versions.</p>
+          <p>
+            {kind === 'meeting' && note.repeat
+              ? 'Later dates of this repeating meeting will be removed. Notes you already wrote stay on your desk.'
+              : leaves}{' '}
+            You can bring it back for 90 days: Settings, Older versions.
+          </p>
         </div>
         <div className="modal-footer">
           <span />
@@ -198,22 +205,30 @@ export const choices = <T extends string>(heading: string, options: readonly (re
 export function useRowMenu(
   kind: MenuKind,
   /** `work`: a draft's own work item. `ref`: how a paper with no file yet is named. */
-  note: { id: NoteId | null | undefined; title: string; work?: NoteId; ref?: PaperRef },
+  note: { id: NoteId | null | undefined; title: string; work?: NoteId; ref?: PaperRef; due?: IsoDate | null; repeat?: string | null },
   { open = false, extra = [], drafts }: { open?: boolean; extra?: MenuItem[]; drafts?: string[] } = {},
 ) {
-  const { go } = useApp();
+  const { go, openEntry } = useApp();
   const make = useNew();
-  const actions = useNoteActions(kind, { id: note.id ?? '', title: note.title }, { open, drafts: drafts?.map(currentDraftKey) });
+  const actions = useNoteActions(kind, { id: note.id ?? '', title: note.title, repeat: note.repeat }, { open, drafts: drafts?.map(currentDraftKey) });
   const [filing, setFiling] = useState(false);
   const rename = async () => {
     await flushAll();
     go(noteRoute(kind, note.id!));
     toTitle(note.id!);
   };
+  const addToCalendar = () =>
+    openEntry({
+      kind: 'event',
+      title: note.title,
+      ...(note.due ? { date: note.due } : {}),
+      ...(note.id ? { madeFrom: note.id, madeFromTitle: note.title } : {}),
+    });
   const items: MenuItem[] = [
     ...(kind === 'paper' ? [] : [{ label: 'Rename', run: () => void rename() }]),
     ...extra,
     ...(kind === 'work' ? [] : [{ label: 'Add to work…', run: () => setFiling(true) }]),
+    { label: 'Add to calendar…', run: addToCalendar },
     // A paper that is only in Zotero has no file of its own yet.
     ...(note.id ? [actions.older, { line: '' }] : []),
     ...(kind === 'paper' && onPhone ? [] : [{ label: NEW_LABEL[kind], icon: SCREEN[kind], run: () => void make(kind) }]),

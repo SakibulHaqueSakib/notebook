@@ -81,3 +81,55 @@ test('work task counts include tasks linked from elsewhere', async () => {
   expect((await desk.setWorkLink(work!.id, { task: loose.ref }, true)).ok).toBe(true);
   expect((await desk.listWork()).find((w) => w.id === work!.id)!.openTasks).toBe(before + 1);
 });
+
+test('calendar: repeating meetings, occurrences, plain entries, tasks, drafts, and linked calendars', async () => {
+  const desk = createFakeDesk();
+  const cals = await desk.listCalendars();
+  expect(cals).toHaveLength(2);
+
+  // Plain calendar entries stay out of listMeetings.
+  const meetings = await desk.listMeetings();
+  expect(meetings.every((m) => !m.event)).toBe(true);
+  const series = meetings.find((m) => m.repeat)!;
+  expect(series.repeat).toBe('FREQ=WEEKLY');
+
+  // listCalendar returns repeating occurrences, linked events, whole-day, multi-day, tasks, and drafts.
+  const d = (offset: number) => {
+    const dt = new Date();
+    dt.setDate(dt.getDate() + offset);
+    const two = (n: number) => String(n).padStart(2, '0');
+    return `${dt.getFullYear()}-${two(dt.getMonth() + 1)}-${two(dt.getDate())}`;
+  };
+  const entries = await desk.listCalendar(d(-10), d(20));
+  expect(new Set(entries.map((e) => e.kind))).toEqual(new Set(['meeting', 'event', 'task', 'draft', 'linked']));
+  expect(entries.some((e) => e.kind === 'linked' && !e.time && !e.endDate)).toBe(true);
+  expect(entries.some((e) => e.kind === 'linked' && !!e.endDate)).toBe(true);
+
+  // Writing an occurrence creates one note and replaces the synthetic entry; repeating writeOccurrence returns the same note.
+  const occDate = d(7);
+  const written = await desk.writeOccurrence(series.id, occDate);
+  expect(written.ok && written.value.series === series.id && written.value.occurrence === occDate).toBe(true);
+  const again = await desk.writeOccurrence(series.id, occDate);
+  expect(again.ok && written.ok && again.value.id === written.value.id).toBe(true);
+
+  // Skipping removes an occurrence from listCalendar.
+  const skipDate = d(14);
+  expect((await desk.listCalendar(skipDate, skipDate)).some((e) => e.series === series.id)).toBe(true);
+  expect((await desk.skipOccurrence(series.id, skipDate, true)).ok).toBe(true);
+  expect((await desk.listCalendar(skipDate, skipDate)).some((e) => e.series === series.id)).toBe(false);
+
+  // calendarFile builds an .ics file.
+  const ics = await desk.calendarFile(series.id);
+  expect(ics.ok && ics.value.includes('BEGIN:VCALENDAR') && ics.value.includes('RRULE:FREQ=WEEKLY')).toBe(true);
+
+  // Linked calendars can be added, updated, refreshed, and removed.
+  expect((await desk.addCalendar({ url: 'http://insecure.example/cal.ics' })).ok).toBe(false);
+  const added = await desk.addCalendar({ url: 'https://calendar.google.com/calendar/ical/demo/basic.ics', name: 'Personal' });
+  expect(added.ok && added.value.from === 'google').toBe(true);
+  if (added.ok) {
+    expect((await desk.updateCalendar(added.value.id, { name: 'Renamed', color: 4 })).ok).toBe(true);
+    expect((await desk.refreshCalendars()).ok).toBe(true);
+    expect((await desk.removeCalendar(added.value.id)).ok).toBe(true);
+  }
+  expect(await desk.listCalendars()).toHaveLength(2);
+});

@@ -94,6 +94,7 @@ a:hover {
 [data-kind='work'] { --kind: var(--kind-work); }
 [data-kind='drafts'] { --kind: var(--kind-drafts); }
 [data-kind='meetings'] { --kind: var(--kind-meetings); }
+[data-kind='calendar'] { --kind: var(--kind-calendar); }
 [data-kind='thoughts'] { --kind: var(--kind-thoughts); }
 [data-kind='ailog'] { --kind: var(--kind-ailog); }
 [data-kind='late'] { --kind: var(--danger-text); }

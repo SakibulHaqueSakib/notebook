@@ -6,7 +6,7 @@ import { useNewArea, useRowMenu } from './actions';
 
 const KIND = { thoughts: 'thought', meetings: 'meeting' } as const;
 
-function Row({ screen, item, open, meta }: { screen: keyof typeof KIND; item: { id: NoteId; title: string; twin?: Twin['twin'] }; open: boolean; meta: string }) {
+function Row({ screen, item, open, meta }: { screen: keyof typeof KIND; item: { id: NoteId; title: string; twin?: Twin['twin']; repeat?: string | null }; open: boolean; meta: string }) {
   const { go } = useApp();
   const { menu, dialog } = useRowMenu(KIND[screen], item, { open });
   return (

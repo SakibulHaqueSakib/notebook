@@ -1,5 +1,7 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react';
 import type { Desk, Shell } from '../shared/types';
+import { EntryDialog } from './calendar/EntryDialog';
+import './calendar/calendar.css';
 import { Banners } from './frame/Banners';
 import { Palette } from './frame/Palette';
 import { QuickAdd } from './frame/QuickAdd';
@@ -28,6 +30,7 @@ import {
   useNoticeAction,
   usePane,
   type AppValue,
+  type EntryInit,
   type QuickKind,
   type Route,
   type ScreenName,
@@ -44,7 +47,7 @@ import { Today } from './screens/Today';
 import { Work } from './screens/Work';
 
 // Screens kept in their own folders, loaded when first shown. A missing one says so.
-const others = import.meta.glob<{ default: ComponentType }>('./{papers,settings,ailog,setup,drafts}/index.tsx');
+const others = import.meta.glob<{ default: ComponentType }>('./{papers,settings,ailog,setup,drafts,calendar}/index.tsx');
 function screenFrom(folder: string): ComponentType {
   const load = others[`./${folder}/index.tsx`];
   return load ? lazy(load) : () => <p className="screen-scroll">This screen is not built yet.</p>;
@@ -54,6 +57,7 @@ const Settings = screenFrom('settings');
 const AiLog = screenFrom('ailog');
 const Setup = screenFrom('setup');
 const Drafts = screenFrom('drafts');
+const Calendar = screenFrom('calendar');
 
 const SCREENS: Record<ScreenName, ComponentType> = {
   today: Today,
@@ -61,13 +65,14 @@ const SCREENS: Record<ScreenName, ComponentType> = {
   papers: Papers,
   work: Work,
   meetings: Meetings,
+  calendar: Calendar,
   thoughts: Thoughts,
   summaries: Summaries,
   ailog: AiLog,
   drafts: Drafts,
   settings: Settings,
 };
-/** Ctrl+1 … Ctrl+9 (Cmd on a Mac), in the order of the left bar. */
+/** Ctrl+1 … Ctrl+9 (Cmd on a Mac), keeping their keys; Ctrl+0 opens Calendar. */
 const ORDER: ScreenName[] = ['today', 'tasks', 'papers', 'work', 'drafts', 'meetings', 'thoughts', 'ailog', 'summaries'];
 
 /** A screen that breaks must not take the rest of the window with it. */
@@ -112,7 +117,7 @@ function Frame() {
     const onKey = (event: KeyboardEvent) => {
       // On a Mac, Ctrl+K, Ctrl+N and Ctrl+B edit text.
       if (!(MAC ? event.metaKey : event.ctrlKey) || event.altKey || event.shiftKey) return;
-      const screen = ORDER[Number(event.key) - 1] ?? (event.key === ',' ? 'settings' : undefined);
+      const screen = event.key === '0' ? 'calendar' : (ORDER[Number(event.key) - 1] ?? (event.key === ',' ? 'settings' : undefined));
       const key = event.key.toLowerCase();
       if (!screen && key !== 'k' && key !== 'n' && (onPhone || key !== 'b')) return;
       event.preventDefault();
@@ -204,7 +209,9 @@ export function App({ desk, shell }: { desk: Desk; shell: Shell }) {
   const back = useCallback(() => setWay((now) => (now.length > 1 ? now.slice(0, -1) : now)), []);
   const [adding, setAdding] = useState<{ kind?: QuickKind } | null>(null);
   const [quickAdd] = useState(() => (kind?: QuickKind) => setAdding({ kind }));
-  const value = useMemo<AppValue>(() => ({ desk, shell, route, go, back, quickAdd }), [desk, shell, route, go, back, quickAdd]);
+  const [entryInit, setEntryInit] = useState<EntryInit | null>(null);
+  const [openEntry] = useState(() => (init: EntryInit = {}) => setEntryInit(init));
+  const value = useMemo<AppValue>(() => ({ desk, shell, route, go, back, quickAdd, openEntry }), [desk, shell, route, go, back, quickAdd, openEntry]);
 
   useEffect(() => {
     connectDrafts(noteDraftFor(desk));
@@ -234,6 +241,7 @@ export function App({ desk, shell }: { desk: Desk; shell: Shell }) {
     <AppContext.Provider value={value}>
       <Frame />
       {adding && <QuickAdd kind={adding.kind} onClose={() => setAdding(null)} />}
+      {entryInit && <EntryDialog init={entryInit} onClose={() => setEntryInit(null)} />}
       <Toast />
     </AppContext.Provider>
   );

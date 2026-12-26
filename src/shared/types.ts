@@ -1073,6 +1073,8 @@ export interface Shell {
   pickFolder(): Promise<string | null>;
   /** Where a copy (.zip) is or shall be; null when the user went back. */
   pickCopy(save: boolean): Promise<string | null>;
+  /** Save a meeting or calendar entry as an `.ics` file, after asking where. `false` if cancelled. */
+  saveCalendarFile(id: NoteId): Promise<Result<boolean>>;
   /** System file picker for a program the app is to run; null if cancelled. */
   pickProgram(): Promise<string | null>;
   /** Where a new desk can go without being picked: a folder with the app's name in the home folder. */

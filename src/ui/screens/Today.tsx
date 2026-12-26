@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import type { Desk, PaperCard, Task, WorkItem } from '../../shared/types';
+import type { CalendarEntry, Desk, LinkedCalendar, PaperCard, Task, WorkItem } from '../../shared/types';
+import { entriesOnDay, entryIcon, entryKindName, formatTimeRange } from '../calendar/dates';
 import {
   Button,
   GroupHead,
@@ -29,17 +30,24 @@ import {
 } from '../parts';
 
 const load = async (desk: Desk) => {
-  const [overview, broken, tasks, work, papers] = await Promise.all([
+  const now = today();
+  const tomorrow = today(1);
+  const [overview, broken, tasks, work, papers, calendar, linkedCalendars] = await Promise.all([
     desk.overview(),
     desk.listBrokenFiles(),
     desk.listTasks({ includeDone: true }),
     desk.listWork(),
     desk.listPapers({}),
+    desk.listCalendar(now, tomorrow),
+    desk.listCalendars(),
   ]);
   const { meetings, thoughts, aiDid, reading, planned, toExplore } = overview;
-  const shown = [tasks, work, meetings, thoughts, aiDid, papers, reading, planned, toExplore];
+  const nonTasks = calendar.filter((e) => e.kind !== 'task');
+  const todayCal = entriesOnDay(nonTasks, now);
+  const tomorrowCal = entriesOnDay(nonTasks, tomorrow);
+  const shown = [tasks, work, meetings, thoughts, aiDid, papers, reading, planned, toExplore, todayCal, tomorrowCal];
   const undated = tasks.filter((task) => !task.done && !task.due);
-  return { overview, broken, undated, anyPapers: papers.length > 0, nothingYet: shown.every((list) => !list.length) };
+  return { overview, broken, undated, todayCal, tomorrowCal, linkedCalendars, anyPapers: papers.length > 0, nothingYet: shown.every((list) => !list.length) };
 };
 
 /** `tag`: the id whose work items are shown beside the row. */
@@ -92,6 +100,69 @@ function Tasks({ tasks }: { tasks: Task[] }) {
         </li>
       ))}
     </List>
+  );
+}
+
+function OnYourCalendar({
+  todayItems,
+  tomorrowItems,
+  calendars,
+}: {
+  todayItems: CalendarEntry[];
+  tomorrowItems: CalendarEntry[];
+  calendars: LinkedCalendar[];
+}) {
+  const { go } = useApp();
+  if (!todayItems.length && !tomorrowItems.length) return null;
+  const calName = (id?: string) => (id ? calendars.find((c) => c.id === id)?.name : undefined);
+  const routeFor = (entry: CalendarEntry): Route => {
+    if (entry.kind === 'meeting' && entry.noteId) return { screen: 'meetings', id: entry.noteId };
+    if (entry.kind === 'draft' && entry.noteId) return { screen: 'drafts', id: entry.noteId };
+    return { screen: 'calendar', date: entry.date };
+  };
+  const tomorrowLine = (() => {
+    if (!tomorrowItems.length) return null;
+    const first = tomorrowItems[0]!;
+    const label = first.time ? `${first.title} at ${first.time}` : first.title;
+    const rest = tomorrowItems.length - 1;
+    return rest > 0 ? `Tomorrow: ${label}, +${rest} more` : `Tomorrow: ${label}`;
+  })();
+
+  return (
+    <Section
+      title="On your calendar"
+      icon="calendar"
+      count={todayItems.length || undefined}
+      meta={
+        <button type="button" className="link" onClick={() => go({ screen: 'calendar' })}>
+          Open calendar
+        </button>
+      }
+    >
+      {todayItems.length ? (
+        <List>
+          {todayItems.map((entry) => (
+            <Row
+              key={entry.key}
+              to={routeFor(entry)}
+              icon={entryIcon(entry.kind)}
+              title={entry.title}
+              sub={[entry.place, calName(entry.calendar) ?? (entry.kind === 'linked' ? entryKindName(entry.kind) : '')].filter(Boolean).join(' · ')}
+              right={formatTimeRange(entry)}
+            />
+          ))}
+        </List>
+      ) : (
+        <p className="empty-line">Nothing scheduled today.</p>
+      )}
+      {tomorrowLine && (
+        <p className="today-cal-tomorrow">
+          <button type="button" className="link" onClick={() => go({ screen: 'calendar', date: today(1) })}>
+            {tomorrowLine}
+          </button>
+        </p>
+      )}
+    </Section>
   );
 }
 
@@ -260,6 +331,7 @@ export function Today() {
           <QuickTask />
           <div className="today-grid" style={cols.varStyle('--today-split')}>
             <div className="today-col">
+              <OnYourCalendar todayItems={data.todayCal} tomorrowItems={data.tomorrowCal} calendars={data.linkedCalendars} />
               <DoNow tasks={overview.doNow} undated={data.undated} />
               <Work
                 title="Working on"

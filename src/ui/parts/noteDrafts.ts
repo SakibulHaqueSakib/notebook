@@ -4,7 +4,7 @@ import { noteRoute } from './context';
 import { currentDraftKey, type DraftFinder, type DraftSpec, type Saved } from './drafts';
 
 export type EditableKind = 'meeting' | 'thought' | 'work' | 'draft';
-export type FieldName = 'title' | 'with' | 'about' | 'area' | 'venue';
+export type FieldName = 'title' | 'with' | 'place' | 'about' | 'area' | 'venue';
 
 interface Item {
   id: NoteId;
@@ -12,6 +12,7 @@ interface Item {
   body: string;
   version: string;
   with?: string[];
+  place?: string;
   about?: string;
   area?: string;
   venue?: string;
@@ -61,7 +62,7 @@ export function noteDraft(desk: Desk, kind: EditableKind, id: NoteId, title: str
 /** For `connectDrafts`: unsaved words from an earlier run that can be saved right away. */
 export function noteDraftFor(desk: Desk): DraftFinder {
   const find = (key: string): DraftSpec | null => {
-    const [, kind, id, field] = /^(meeting|thought|work|draft):([^:]+)(?::(title|with|about|area|venue))?$/.exec(key) ?? [];
+    const [, kind, id, field] = /^(meeting|thought|work|draft):([^:]+)(?::(title|with|place|about|area|venue))?$/.exec(key) ?? [];
     return kind && id ? noteDraft(desk, kind as EditableKind, id, '', field as FieldName | undefined) : null;
   };
   return Object.assign(find, { desk });

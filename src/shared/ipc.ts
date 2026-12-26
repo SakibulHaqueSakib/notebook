@@ -311,6 +311,7 @@ export const shellArgs: ArgSchemas<Shell, keyof Shell> = {
   openLink: z.tuple([str]),
   pickFolder: nothing,
   pickCopy: z.tuple([z.boolean()]),
+  saveCalendarFile: z.tuple([id]),
   pickProgram: nothing,
   suggestedFolder: nothing,
   appVersion: nothing,

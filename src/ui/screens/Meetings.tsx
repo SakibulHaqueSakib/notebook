@@ -1,13 +1,192 @@
-import type { Desk, Meeting } from '../../shared/types';
-import { DateInput, Field, noteDraft, report, shortDate, today, useApp, useData, WorkTags } from '../parts';
+import { useEffect, useState } from 'react';
+import { googleCalendarUrl, outlookCalendarUrl } from '../../core/calendarLinks';
+import { isRepeat, repeatDates } from '../../core/repeat';
+import { followDate, repeatWords, withUntil } from '../../core/repeatWords';
+import type { Desk, IsoDate, Meeting, Note } from '../../shared/types';
+import { addDays, hasPersonalOutlook } from '../calendar/dates';
+import { RepeatField } from '../calendar/RepeatField';
+import { Button, DateInput, Field, noteDraft, noteRoute, notify, onPhone, report, shortDate, today, undoable, useApp, useData, WorkTags, type MenuItem } from '../parts';
 import { NoteList } from './NoteList';
 import { NoteEditor, NoteMenu, NoteTasks } from './NoteParts';
 
-const load = (desk: Desk) => desk.listMeetings();
+const load = async (desk: Desk) => {
+  const [meetings, calendars] = await Promise.all([desk.listMeetings(), desk.listCalendars()]);
+  return { meetings, calendars };
+};
+
+function nextOccurrenceDate(meeting: Meeting, from: IsoDate): IsoDate | null {
+  if (!meeting.repeat || !isRepeat(meeting.repeat)) return null;
+  const dates = repeatDates(meeting.repeat, meeting.date, from, addDays(from, 366), meeting.skip ?? []);
+  return dates[0] ?? null;
+}
+
+function MadeFrom({ id }: { id: string }) {
+  const { desk, go } = useApp();
+  const [note, setNote] = useState<Note | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void desk.readNote(id).then((n) => alive && setNote(n));
+    return () => { alive = false; };
+  }, [desk, id]);
+  if (!note) return null;
+  return (
+    <p className="entry-from-note">
+      <button type="button" className="link" onClick={() => go(noteRoute(note.kind, note.id, note.paperId))}>
+        From {note.title}
+      </button>
+    </p>
+  );
+}
+
+function OccurrenceBanner({ meeting, all }: { meeting: Meeting; all: readonly Meeting[] }) {
+  const { desk, go } = useApp();
+  const series = all.find((m) => m.id === meeting.series);
+  if (!series) return null;
+  const occDate = meeting.occurrence ?? meeting.date;
+  const written = all.filter((m) => m.series === series.id && m.occurrence);
+  const byOcc = new Map<IsoDate, Meeting>([[series.date, series], ...written.map((m) => [m.occurrence!, m] as const)]);
+
+  const allDates = series.repeat && isRepeat(series.repeat)
+    ? repeatDates(series.repeat, series.date, series.date, addDays(occDate, 366), series.skip ?? [])
+    : [series.date];
+  const mergedDates = [...new Set([...allDates, ...byOcc.keys()])].sort();
+  const idx = mergedDates.indexOf(occDate);
+  const prevDate = idx > 0 ? mergedDates[idx - 1] : undefined;
+  const nextDate = idx >= 0 && idx < mergedDates.length - 1 ? mergedDates[idx + 1] : undefined;
+  const prevNote = prevDate ? byOcc.get(prevDate) : undefined;
+  const nextNote = nextDate ? byOcc.get(nextDate) : undefined;
+
+  const openOrWrite = async (date: IsoDate) => {
+    const existing = byOcc.get(date);
+    if (existing) return go({ screen: 'meetings', id: existing.id });
+    const result = await desk.writeOccurrence(series.id, date);
+    if (report(result)) go({ screen: 'meetings', id: result.value.id });
+  };
+
+  return (
+    <div className="series-banner">
+      <span>
+        Part of{' '}
+        <button type="button" className="link" onClick={() => go({ screen: 'meetings', id: series.id })}>
+          {series.title}
+        </button>
+      </span>
+      <span className="series-nav">
+        {prevDate && (
+          <Button small variant="ghost" onClick={() => void openOrWrite(prevDate)}>
+            ← {prevNote ? shortDate(prevNote.date) : `Write ${shortDate(prevDate)}`}
+          </Button>
+        )}
+        {nextDate && (
+          <Button small variant="ghost" onClick={() => void openOrWrite(nextDate)}>
+            {nextNote ? `${shortDate(nextNote.date)} →` : `Write ${shortDate(nextDate)} →`}
+          </Button>
+        )}
+      </span>
+    </div>
+  );
+}
+
+function SeriesUpcoming({ meeting, all }: { meeting: Meeting; all: readonly Meeting[] }) {
+  const { desk, go } = useApp();
+  if (!meeting.repeat || !isRepeat(meeting.repeat)) return null;
+  const from = today();
+  const dates = repeatDates(meeting.repeat, meeting.date, from, addDays(from, 366), meeting.skip ?? [])
+    .filter((d) => d !== meeting.date)
+    .slice(0, 6);
+  const writtenByOcc = new Map(
+    all.filter((m) => m.series === meeting.id && m.occurrence).map((m) => [m.occurrence!, m]),
+  );
+  const nextDate = dates[0];
+
+  const writeNotes = async (date: IsoDate) => {
+    const result = await desk.writeOccurrence(meeting.id, date);
+    if (report(result)) go({ screen: 'meetings', id: result.value.id });
+  };
+
+  const leaveOut = (date: IsoDate) =>
+    void undoable(desk, 'Date left out.', () => desk.skipOccurrence(meeting.id, date, true));
+
+  const putBack = (date: IsoDate) =>
+    void undoable(desk, 'Date put back.', () => desk.skipOccurrence(meeting.id, date, false));
+
+  const stopRepeating = () => {
+    if (!nextDate || !meeting.repeat) return;
+    const until = addDays(nextDate, -1);
+    const nextRule = withUntil(meeting.repeat, until);
+    void undoable(desk, 'Stopped repeating.', () =>
+      desk.updateMeeting(meeting.id, { repeat: nextRule, version: meeting.version }),
+    );
+  };
+
+  return (
+    <section className="series-upcoming" aria-label="Upcoming dates">
+      <div className="series-upcoming-head">
+        <h3 className="series-upcoming-title">Upcoming dates</h3>
+        {nextDate && (
+          <Button small onClick={stopRepeating}>
+            Stop repeating
+          </Button>
+        )}
+      </div>
+      {dates.length ? (
+        <ul className="series-dates">
+          {dates.map((date) => {
+            const note = writtenByOcc.get(date);
+            return (
+              <li key={date} className="series-date-row">
+                <span className="num">
+                  {shortDate(date)}
+                  {meeting.time ? ` · ${meeting.time}` : ''}
+                  {note && note.date !== date ? ` (moved to ${shortDate(note.date)})` : ''}
+                </span>
+                <span className="series-date-actions">
+                  {note ? (
+                    <Button small onClick={() => go({ screen: 'meetings', id: note.id })}>
+                      Open notes
+                    </Button>
+                  ) : (
+                    <>
+                      <Button small onClick={() => void writeNotes(date)}>
+                        Write notes
+                      </Button>
+                      <Button small variant="ghost" onClick={() => leaveOut(date)}>
+                        Leave out
+                      </Button>
+                    </>
+                  )}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="field-note">No more dates scheduled.</p>
+      )}
+      {!!meeting.skip?.length && (
+        <p className="field-note" style={{ marginTop: 'var(--space-2)' }}>
+          Left out:{' '}
+          {meeting.skip.map((d, i) => (
+            <span key={d}>
+              {i > 0 && ', '}
+              {shortDate(d)}{' '}
+              <button type="button" className="link" onClick={() => putBack(d)}>
+                Put back
+              </button>
+            </span>
+          ))}
+        </p>
+      )}
+    </section>
+  );
+}
 
 export function Meetings() {
-  const { desk, go } = useApp();
+  const { desk, shell, go } = useApp();
   const { data, failed } = useData(load);
+  const meetings = data?.meetings;
+  const personalOutlook = hasPersonalOutlook(data?.calendars ?? []);
+  const now = today();
 
   const add = () =>
     void desk.addMeeting({ title: `Meeting ${shortDate(today())}` }).then((result) => {
@@ -15,7 +194,59 @@ export function Meetings() {
     });
 
   const setDate = (meeting: Meeting, date: string) => {
-    if (date) void desk.updateMeeting(meeting.id, { date, version: meeting.version }).then(report);
+    if (!date) return;
+    const nextRepeat = meeting.repeat ? followDate(meeting.repeat, date) : undefined;
+    void desk.updateMeeting(meeting.id, {
+      date,
+      ...(nextRepeat !== undefined && nextRepeat !== meeting.repeat ? { repeat: nextRepeat } : {}),
+      version: meeting.version,
+    }).then(report);
+  };
+
+  const setTime = (meeting: Meeting, time: string) => {
+    void desk.updateMeeting(meeting.id, {
+      time: time || null,
+      ...(!time ? { end: null } : {}),
+      version: meeting.version,
+    }).then(report);
+  };
+
+  const setEnd = (meeting: Meeting, end: string) => {
+    if (!meeting.time) return;
+    void desk.updateMeeting(meeting.id, { end: end || null, version: meeting.version }).then(report);
+  };
+
+  const setRepeat = (meeting: Meeting, repeat: string | null) => {
+    void desk.updateMeeting(meeting.id, { repeat, version: meeting.version }).then(report);
+  };
+
+  const listMeta = (m: Meeting) => {
+    const rep = m.repeat ? repeatWords(m.repeat, m.date) : '';
+    const next = m.repeat ? nextOccurrenceDate(m, now) : null;
+    return [
+      shortDate(m.date),
+      m.time,
+      rep,
+      next && next !== m.date ? `next ${shortDate(next)}` : '',
+      m.with.join(', '),
+    ].filter(Boolean).join(' · ');
+  };
+
+  const exportItems = (m: Meeting): MenuItem[] => {
+    const payload = { title: m.title, date: m.date, time: m.time ?? null, end: m.end ?? null, place: m.place ?? '', repeat: m.repeat ?? null };
+    return [
+      { label: 'Add to Google Calendar', icon: 'external', run: () => void shell.openLink(googleCalendarUrl(payload)).then(report) },
+      ...(m.repeat
+        ? (!onPhone
+            ? [{
+                label: 'Save as calendar file…',
+                run: () => void shell.saveCalendarFile(m.id).then((r) => {
+                  if (report(r) && r.value) notify('Saved. Open the file in Outlook to add it.');
+                }),
+              }]
+            : [])
+        : [{ label: 'Add to Outlook', icon: 'external' as const, run: () => void shell.openLink(outlookCalendarUrl(payload, { personal: personalOutlook })).then(report) }]),
+    ];
   };
 
   return (
@@ -25,9 +256,9 @@ export function Meetings() {
       addLabel="New meeting"
       onAdd={add}
       empty="No meetings yet."
-      items={data}
+      items={meetings}
       failed={failed}
-      meta={(m) => [shortDate(m.date), m.with.join(', ')].filter(Boolean).join(' · ')}
+      meta={listMeta}
     >
       {(meeting) => (
         <div key={meeting.id}>
@@ -38,13 +269,44 @@ export function Meetings() {
               value={meeting.title}
               className="editor-title-input"
             />
-            <NoteMenu kind="meeting" note={meeting} />
+            <NoteMenu kind="meeting" note={meeting} extra={exportItems(meeting)} />
           </div>
           <WorkTags id={meeting.id} />
+          {meeting.madeFrom && <MadeFrom id={meeting.madeFrom} />}
+          {meeting.series && meetings && <OccurrenceBanner meeting={meeting} all={meetings} />}
           <div className="props-strip">
             <div className="prop-field">
               <span className="prop-label">Date</span>
               <DateInput value={meeting.date} label="Date" onCommit={(date) => setDate(meeting, date)} />
+            </div>
+            <div className="prop-field">
+              <span className="prop-label">Time</span>
+              <div className="meeting-time-pair">
+                <input
+                  type="time"
+                  className="input"
+                  aria-label="Start time"
+                  value={meeting.time ?? ''}
+                  onChange={(e) => setTime(meeting, e.target.value)}
+                />
+                <input
+                  type="time"
+                  className="input"
+                  aria-label="End time"
+                  disabled={!meeting.time}
+                  value={meeting.end ?? ''}
+                  onChange={(e) => setEnd(meeting, e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="prop-field">
+              <span className="prop-label">Place</span>
+              <Field
+                {...noteDraft(desk, 'meeting', meeting.id, meeting.title, 'place')}
+                label="Place"
+                value={meeting.place ?? ''}
+                className="input"
+              />
             </div>
             <div className="prop-field">
               <span className="prop-label">With (commas between names)</span>
@@ -55,7 +317,14 @@ export function Meetings() {
                 className="input"
               />
             </div>
+            {!meeting.series && (
+              <div className="prop-field prop-field--wide">
+                <span className="prop-label">Repeat</span>
+                <RepeatField date={meeting.date} value={meeting.repeat} onChange={(r) => setRepeat(meeting, r)} />
+              </div>
+            )}
           </div>
+          {meeting.repeat && meetings && <SeriesUpcoming meeting={meeting} all={meetings} />}
           <NoteEditor kind="meeting" note={meeting} />
           <NoteTasks noteId={meeting.id} />
         </div>

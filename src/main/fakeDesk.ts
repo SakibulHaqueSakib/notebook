@@ -1,5 +1,7 @@
 import { toBibtex } from '../core/bibtex';
+import { localTime, type LinkedEvent } from '../core/calendarFile';
 import { mediaInNote } from '../core/media';
+import { isRepeat, repeatDates } from '../core/repeat';
 /**
  * An in-memory `Desk` with invented data, for building the screens. Also runs in a plain
  * browser (`npm run dev:web`), so: no Node, no Electron. Changes last until reload.
@@ -14,9 +16,11 @@ import { fakeDrafts } from './fakeDrafts';
 import type {
   Activity,
   AiLogEntry,
+  CalendarEntry,
   Desk,
   HighlightColor,
   LineRef,
+  LinkedCalendar,
   Meeting,
   NoteKind,
   OldVersion,
@@ -58,6 +62,12 @@ function day(offset: number): string {
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 }
 const at = (offset: number, time = '10:30') => `${day(offset)}T${time}:00Z`;
+function localMoment(offset: number, hour: number, minute = 0): string {
+  const d = new Date();
+  d.setDate(d.getDate() + offset);
+  d.setHours(hour, minute, 0, 0);
+  return d.toISOString().replace(/\.\d{3}Z$/, 'Z');
+}
 const list = <T>(n: number, make: (i: number) => T): T[] => Array.from({ length: n }, (_, i) => make(i));
 const pick = <T>(items: readonly T[], i: number): T => items[i % items.length] as T;
 
@@ -91,14 +101,54 @@ function sample() {
   }));
 
   const meetingTitles = ['Supervision with Dr. Rowan', 'Lab meeting', 'Stats clinic', LONG, 'Quick call (no notes yet)'];
-  const meetings: Meeting[] = meetingTitles.map((title, i) => ({
-    id: `meeting-${i}`,
-    title,
-    date: day(-2 - i * 6),
-    with: i === 4 ? [] : pick([['Dr. Rowan'], ['Kim', 'Alex', 'Noor'], ['Priya']], i),
-    body: i === 4 ? '' : '## Notes\n\nTalked about the sampling plan.\n\n## Decided\n\n- Two sites, not three.\n\n## To do\n',
-    version: '1',
-  }));
+  const meetings: Meeting[] = [
+    ...meetingTitles.map((title, i): Meeting => ({
+      id: `meeting-${i}`,
+      title,
+      date: i === 0 ? day(-7) : i === 1 ? day(0) : day(-2 - i * 6),
+      with: i === 4 ? [] : pick([['Dr. Rowan'], ['Kim', 'Alex', 'Noor'], ['Priya']], i),
+      body: i === 4 ? '' : '## Notes\n\nTalked about the sampling plan.\n\n## Decided\n\n- Two sites, not three.\n\n## To do\n',
+      version: '1',
+      ...(i === 0 ? { time: '10:00', end: '11:00', place: 'Room 304', repeat: 'FREQ=WEEKLY' } : {}),
+      ...(i === 1 ? { time: '14:00', end: '15:00', place: 'Seminar room B' } : {}),
+      ...(i === 2 ? { time: '11:30', end: '12:15' } : {}),
+    })),
+    {
+      id: 'event-0',
+      title: 'Submit ethics addendum',
+      date: day(2),
+      time: '16:00',
+      end: '16:30',
+      with: [],
+      body: '',
+      version: '1',
+      event: true,
+      madeFrom: 'work-5',
+    },
+  ];
+
+  const calendars: LinkedCalendar[] = [
+    { id: '11111111-1111-4111-8111-111111111111', name: 'Lab calendar', color: 2, from: 'google', device: 'Demo computer', here: true, lastLook: at(0, '09:00'), problem: null },
+    { id: '22222222-2222-4222-8222-222222222222', name: 'Department seminars', color: 5, from: 'outlook', device: 'Office desktop', here: false, lastLook: null, problem: null },
+  ];
+  const linkedEvents = new Map<string, LinkedEvent[]>([
+    [
+      calendars[0]!.id,
+      [
+        { title: 'Probe maintenance', start: localMoment(0, 14, 30), end: localMoment(0, 15, 30), place: 'Workshop' },
+        { title: 'Field equipment check', start: day(1), end: day(1) },
+        { title: 'Spring hydrology workshop', start: day(3), end: day(5), place: 'Science Hall' },
+      ],
+    ],
+    [
+      calendars[1]!.id,
+      [
+        { title: 'Soil physics colloquium', start: localMoment(0, 16, 0), end: localMoment(0, 17, 0), place: 'Lecture theatre 2' },
+        { title: 'Graduate methods talk', start: localMoment(1, 11, 0), end: localMoment(1, 12, 0), place: 'Room 108' },
+        { title: 'Data sharing briefing', start: localMoment(4, 9, 30), end: localMoment(4, 10, 30) },
+      ],
+    ],
+  ]);
 
   const thoughtTitles = ['Is the dry-down curve the real signal?', 'Ask about rain gauges', LONG, 'Idea for figure 2', ''];
   const thoughts: Thought[] = thoughtTitles.map((title, i) => ({
@@ -298,7 +348,7 @@ function sample() {
     },
   ];
 
-  return { work, meetings, thoughts, aiLog, papers, extra, collections, places, annotations, picture, tasks, myNotes, toExplore, similar, relatedRefs, activity, conflicts };
+  return { work, meetings, calendars, linkedEvents, thoughts, aiLog, papers, extra, collections, places, annotations, picture, tasks, myNotes, toExplore, similar, relatedRefs, activity, conflicts };
 }
 
 export interface FakeDeskOptions {
@@ -317,7 +367,7 @@ export function createFakeDesk({ empty = false, noCloud = false, removals = fals
       else if (value instanceof Map) value.clear();
     }
   }
-  const { work, meetings, thoughts, aiLog, papers, extra, collections, places, annotations, picture, tasks, myNotes, toExplore, similar, relatedRefs, activity, conflicts } = data;
+  const { work, meetings, calendars, linkedEvents, thoughts, aiLog, papers, extra, collections, places, annotations, picture, tasks, myNotes, toExplore, similar, relatedRefs, activity, conflicts } = data;
 
   let settings: WorkspaceSettings = {
     folder: empty ? null : '/demo/Notebook',
@@ -574,6 +624,10 @@ export function createFakeDesk({ empty = false, noCloud = false, removals = fals
     changed,
     nextId,
   });
+  if (!empty) {
+    if (drafts.drafts[0]) drafts.drafts[0].due = day(4);
+    if (drafts.drafts[1]) drafts.drafts[1].due = day(11);
+  }
 
   // ----- undo -----
   // ponytail: each step holds all of the invented data, so an undo also takes back later typed words.
@@ -639,7 +693,7 @@ export function createFakeDesk({ empty = false, noCloud = false, removals = fals
         planned: papers.filter((p) => p.status === 'planned'),
         toExplore: toExplore.map(explored),
         aiDid: aiLog.slice(0, 3),
-        meetings: recent(meetings).slice(0, 3),
+        meetings: recent(meetings.filter((m) => !m.event)).slice(0, 3),
         thoughts: recent(thoughts).slice(0, 3),
       });
     },
@@ -812,24 +866,246 @@ export function createFakeDesk({ empty = false, noCloud = false, removals = fals
       ...thoughts.map((t) => ({ id: t.id, kind: 'thought' as const, title: t.title })),
     ], tasks.map(toTask), '')),
 
-    listMeetings: async () => recent(meetings),
-    addMeeting: async ({ title, date = day(0), with: people = [], body = '## Notes\n\n## Decided\n\n## To do\n' }) => {
+    listMeetings: async () => recent(meetings.filter((m) => !m.event)),
+    addMeeting: async ({ title, date = day(0), with: people = [], body, event, time, end, place, repeat, madeFrom }) => {
       const refused = needDesk();
       if (refused) return refused;
-      const meeting: Meeting = { id: nextId('meeting'), title, date, with: people, body, version: '1' };
+      if (repeat && !isRepeat(repeat)) return fail('invalid', 'That repeat rule cannot be used.');
+      const meeting: Meeting = {
+        id: nextId(event ? 'event' : 'meeting'),
+        title,
+        date,
+        with: people,
+        body: body ?? (event ? '' : '## Notes\n\n## Decided\n\n## To do\n'),
+        version: '1',
+        ...(time ? { time } : {}),
+        ...(time && end ? { end } : {}),
+        ...(place ? { place } : {}),
+        ...(repeat ? { repeat } : {}),
+        ...(event ? { event: true } : {}),
+        ...(madeFrom ? { madeFrom } : {}),
+      };
       meetings.push(meeting);
       return changed(copy(meeting));
     },
-    updateMeeting: async (id, patch) => update(meetings, id, patch),
-    listCalendar: async () => [],
-    writeOccurrence: async () => gone(),
-    skipOccurrence: async () => gone(),
-    calendarFile: async () => gone(),
-    listCalendars: async () => [],
-    addCalendar: async () => gone(),
-    updateCalendar: async () => gone(),
-    removeCalendar: async () => gone(),
-    refreshCalendars: async () => ok([]),
+    updateMeeting: async (id, patch) => {
+      if (patch.repeat && !isRepeat(patch.repeat)) return fail('invalid', 'That repeat rule cannot be used.');
+      return update(meetings, id, patch);
+    },
+    listCalendar: async (from, to) => {
+      if (!settings.folder) return [];
+      const entries: CalendarEntry[] = [];
+      const localKeys = new Set<string>();
+      const localKey = (title: string, date: string, time?: string) => `${title.trim().toLowerCase()}\0${date}\0${time ?? ''}`;
+      for (const m of meetings) {
+        const kind = m.event ? 'event' : 'meeting';
+        if (m.repeat && isRepeat(m.repeat)) {
+          const written = new Set(meetings.filter((o) => o.series === m.id && o.occurrence).map((o) => o.occurrence!));
+          for (const date of repeatDates(m.repeat, m.date, from, to, m.skip ?? [])) {
+            if (date === m.date) {
+              localKeys.add(localKey(m.title, date, m.time ?? undefined));
+              entries.push({
+                key: `note:${m.id}`,
+                kind,
+                title: m.title,
+                date,
+                ...(m.time ? { time: m.time } : {}),
+                ...(m.time && m.end ? { end: m.end } : {}),
+                ...(m.place ? { place: m.place } : {}),
+                ...(m.with.length ? { with: [...m.with] } : {}),
+                noteId: m.id,
+                repeats: true,
+                ...(m.madeFrom ? { madeFrom: m.madeFrom } : {}),
+              });
+            } else if (!written.has(date)) {
+              localKeys.add(localKey(m.title, date, m.time ?? undefined));
+              entries.push({
+                key: `series:${m.id}:${date}`,
+                kind,
+                title: m.title,
+                date,
+                ...(m.time ? { time: m.time } : {}),
+                ...(m.time && m.end ? { end: m.end } : {}),
+                ...(m.place ? { place: m.place } : {}),
+                ...(m.with.length ? { with: [...m.with] } : {}),
+                series: m.id,
+                repeats: true,
+                ...(m.madeFrom ? { madeFrom: m.madeFrom } : {}),
+              });
+            }
+          }
+        } else if (m.date >= from && m.date <= to) {
+          localKeys.add(localKey(m.title, m.date, m.time ?? undefined));
+          entries.push({
+            key: `note:${m.id}`,
+            kind,
+            title: m.title,
+            date: m.date,
+            ...(m.time ? { time: m.time } : {}),
+            ...(m.time && m.end ? { end: m.end } : {}),
+            ...(m.place ? { place: m.place } : {}),
+            ...(m.with.length ? { with: [...m.with] } : {}),
+            noteId: m.id,
+            ...(m.series ? { repeats: true } : {}),
+            ...(m.madeFrom ? { madeFrom: m.madeFrom } : {}),
+          });
+        }
+      }
+      for (const t of tasks) {
+        if (t.due && t.due >= from && t.due <= to) {
+          entries.push({
+            key: `task:${t.noteId}:${t.ref.line}`,
+            kind: 'task',
+            title: t.text,
+            date: t.due,
+            noteId: t.noteId,
+            task: copy(t.ref),
+            done: t.done,
+          });
+        }
+      }
+      for (const d of drafts.drafts) {
+        if (d.due && d.due >= from && d.due <= to) {
+          entries.push({ key: `draft:${d.id}`, kind: 'draft', title: d.title, date: d.due, noteId: d.id });
+        }
+      }
+      for (const cal of calendars) {
+        const evs = linkedEvents.get(cal.id) ?? [];
+        evs.forEach((ev, idx) => {
+          if (ev.start.length === 10) {
+            if (ev.start <= to && ev.end >= from && !localKeys.has(localKey(ev.title, ev.start))) {
+              entries.push({
+                key: `linked:${cal.id}:${idx}`,
+                kind: 'linked',
+                title: ev.title,
+                date: ev.start,
+                ...(ev.end > ev.start ? { endDate: ev.end } : {}),
+                ...(ev.place ? { place: ev.place } : {}),
+                calendar: cal.id,
+              });
+            }
+          } else {
+            const s = localTime(ev.start);
+            const e = localTime(ev.end);
+            if (s.date <= to && e.date >= from && !localKeys.has(localKey(ev.title, s.date, s.time))) {
+              entries.push({
+                key: `linked:${cal.id}:${idx}`,
+                kind: 'linked',
+                title: ev.title,
+                date: s.date,
+                ...(e.date > s.date ? { endDate: e.date } : {}),
+                time: s.time,
+                end: e.time,
+                ...(ev.place ? { place: ev.place } : {}),
+                calendar: cal.id,
+              });
+            }
+          }
+        });
+      }
+      entries.sort((a, b) => a.date.localeCompare(b.date) || (a.time ? 1 : 0) - (b.time ? 1 : 0) || (a.time ?? '').localeCompare(b.time ?? '') || a.title.localeCompare(b.title));
+      return copy(entries);
+    },
+    writeOccurrence: async (seriesId, date) => {
+      const series = meetings.find((m) => m.id === seriesId);
+      if (!series) return gone();
+      const existing = meetings.find((m) => m.series === seriesId && m.occurrence === date);
+      if (existing) return ok(copy(existing));
+      const note: Meeting = {
+        id: nextId('meeting'),
+        title: series.title,
+        date,
+        with: [...series.with],
+        body: '## Notes\n\n## Decided\n\n## To do\n',
+        version: '1',
+        ...(series.time ? { time: series.time } : {}),
+        ...(series.time && series.end ? { end: series.end } : {}),
+        ...(series.place ? { place: series.place } : {}),
+        series: seriesId,
+        occurrence: date,
+        ...(series.event ? { event: true } : {}),
+        ...(series.madeFrom ? { madeFrom: series.madeFrom } : {}),
+      };
+      meetings.push(note);
+      return changed(copy(note));
+    },
+    skipOccurrence: async (seriesId, date, skip) => {
+      const series = meetings.find((m) => m.id === seriesId);
+      if (!series) return gone();
+      keep(meetings, series, 'changed');
+      const next = new Set(series.skip ?? []);
+      if (skip) next.add(date);
+      else next.delete(date);
+      series.skip = next.size ? [...next].sort() : undefined;
+      series.version = bump();
+      return changed(copy(series));
+    },
+    calendarFile: async (id) => {
+      const m = meetings.find((x) => x.id === id);
+      if (!m) return gone();
+      const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');
+      const d = m.date.replace(/-/g, '');
+      const lines = [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'PRODID:-//Notebook//Calendar//EN',
+        'BEGIN:VEVENT',
+        `UID:${m.id}@notebook`,
+        `SUMMARY:${esc(m.title)}`,
+        m.time ? `DTSTART:${d}T${m.time.replace(':', '')}00` : `DTSTART;VALUE=DATE:${d}`,
+      ];
+      if (m.time && m.end) lines.push(`DTEND:${d}T${m.end.replace(':', '')}00`);
+      if (m.place) lines.push(`LOCATION:${esc(m.place)}`);
+      if (m.repeat && isRepeat(m.repeat)) lines.push(`RRULE:${m.repeat}`);
+      lines.push('END:VEVENT', 'END:VCALENDAR', '');
+      return ok(lines.join('\r\n'));
+    },
+    listCalendars: async () => copy(calendars),
+    addCalendar: async ({ url, name }) => {
+      const refused = needDesk();
+      if (refused) return refused;
+      const trimmed = url.trim();
+      if (!/^https:\/\/\S+/i.test(trimmed)) return fail('invalid', 'Give a private calendar link starting with https://.');
+      const from: LinkedCalendar['from'] = /google\.com/i.test(trimmed) ? 'google' : /outlook\.|office365\.|live\.com/i.test(trimmed) ? 'outlook' : 'other';
+      const id = `33333333-3333-4333-8333-${String(counter++).padStart(12, '0')}`;
+      const cal: LinkedCalendar = {
+        id,
+        name: name?.trim() || (from === 'google' ? 'Google calendar' : from === 'outlook' ? 'Outlook calendar' : 'Linked calendar'),
+        color: (calendars.length * 3) % 8,
+        from,
+        device: settings.deviceName,
+        here: true,
+        lastLook: new Date().toISOString(),
+        problem: null,
+      };
+      calendars.push(cal);
+      linkedEvents.set(id, [{ title: `${cal.name} check-in`, start: localMoment(2, 13, 0), end: localMoment(2, 14, 0) }]);
+      return changed(copy(cal));
+    },
+    updateCalendar: async (id, patch) => {
+      const cal = calendars.find((c) => c.id === id);
+      if (!cal) return gone();
+      if (patch.name !== undefined) cal.name = patch.name;
+      if (patch.color !== undefined) cal.color = patch.color;
+      return changed(copy(cal));
+    },
+    removeCalendar: async (id) => {
+      const index = calendars.findIndex((c) => c.id === id);
+      if (index < 0) return gone();
+      calendars.splice(index, 1);
+      linkedEvents.delete(id);
+      return changed(null);
+    },
+    refreshCalendars: async () => {
+      const now = new Date().toISOString();
+      for (const cal of calendars) {
+        if (cal.here) {
+          cal.lastLook = now;
+          cal.problem = null;
+        }
+      }
+      return changed(copy(calendars));
+    },
     listSummaries: async () => [],
     listThoughts: async () => recent(thoughts),
     addThought: async ({ body, title }) => {
