@@ -18,7 +18,8 @@ export function syncPlan(path: string, base: Version | null, local: Version | nu
   if (remote === base) return local === null ? 'removeRemote' : 'upload';
   if (local === null) return 'download';
   if (remote === null) return 'upload';
-  return /^Highlights\/[^/]+\.json$/.test(path) ? 'highlights' : 'conflict';
+  // A calendar brought in is read again by itself: no conflict to show, the other side's file wins (as for highlights).
+  return /^(Highlights|Calendar)\/[^/]+\.json$/.test(path) ? 'highlights' : 'conflict';
 }
 
 export function ignoredPath(rel: string): boolean {

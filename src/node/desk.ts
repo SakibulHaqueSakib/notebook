@@ -24,6 +24,9 @@ import type { FileContext, HistoryEntry } from './files';
 import { mcpSetup } from '../agent/setup';
 import { addEditLine, editEntry } from '../core/drafts';
 import { draftNote, draftService, replaceLinked } from './drafts';
+import { calendarService } from './calendars';
+import type { LinkLimits } from './calendarLink';
+import type { TokenStorage } from './tokenStorage';
 import * as place from './place';
 import { phoneRevision, indexWorkspace, newWorkspace, openWorkspace, watchWorkspace } from './workspace';
 import type { WorkspaceIndex } from './workspace';
@@ -126,7 +129,7 @@ interface ActivityRecord extends Activity { before: string | null; after: string
 const isRemoval = (r: ActivityRecord) => r.after === null && !!r.before && !r.linked && !r.renamedFrom;
 const removalFiles = (r: ActivityRecord) => [{ path: r.path, before: r.before! }, ...(r.also ?? [])];
 
-export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange, onLifecycle, trash }: {
+export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange, onLifecycle, trash, secrets, calendarWorker = '', calendarLimits }: {
   who: 'user' | 'agent';
   oneDrive?: OneDriveAccount;
   googleDrive?: GoogleDriveAuth;
@@ -137,6 +140,12 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
   onLifecycle?: (triggers: { resume(): Promise<void>; leave(): Promise<void>; online(): Promise<void> }) => void;
   /** Put a folder in the system's bin. */
   trash?: (folder: string) => Promise<void>;
+  /** Encrypts the private links of calendars; without it they are kept as they are. */
+  secrets?: TokenStorage;
+  /** The built icsWorker.ts, which reads a calendar beside the app. The app gives it; agents never read one. */
+  calendarWorker?: string;
+  /** For tests. */
+  calendarLimits?: LinkLimits;
 }): Desk {
   const listeners = new Set<() => void>();
   // Keep the versions actually read by a screen so external edits can be compared property by property.
@@ -226,9 +235,17 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
     if (!settings.folder) return null;
     return openWorkspace(settings.folder);
   }
+  const calendars = calendarService({
+    context, secrets, worker: calendarWorker, limits: calendarLimits,
+    device: async () => (await readSettings()).deviceName,
+    changed: wrote => { notify(); if (wrote) sync?.localChanged(); },
+  });
   async function watchCurrent() {
     const ctx = await context();
     if (ctx?.root === watchedRoot && stopWatch) return;
+    // Calendars are looked at only while the user has the app open.
+    if (who === 'user' && ctx && listeners.size) calendars.start();
+    else calendars.stop();
     stopWatch?.();
     watchedRoot = listeners.size ? ctx?.root ?? null : null;
     if (ctx) await clearUploads(ctx.root);
@@ -421,7 +438,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
   }
   const highlightsPath = (path: string) => 'Highlights/' + path.split('/').at(-1)!.replace(/\.md$/, '.json');
   // A phone reuses its buffers. On a computer a fresh buffer can still hold the same version.
-  const calendars = new WeakMap<Buffer, CalendarFile | null>();
+  const parsedCalendars = new WeakMap<Buffer, CalendarFile | null>();
   const calendarVersions = new Map<string, { version: string; file: CalendarFile | null }>();
   async function calendarFiles(root: string): Promise<CalendarFile[]> {
     const names = await readdir(await safePath(root, 'Calendar')).catch((): string[] => []);
@@ -433,10 +450,10 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
       const data = await readBytes(root, path).catch(() => null);
       if (!data) continue;
       const previous = calendarVersions.get(name);
-      let file = calendars.get(data.bytes);
+      let file = parsedCalendars.get(data.bytes);
       if (file === undefined) {
         file = previous?.version === data.version ? previous.file : parseCalendarFile(path, data.bytes.toString('utf8'));
-        calendars.set(data.bytes, file);
+        parsedCalendars.set(data.bytes, file);
         calendarVersions.set(name, { version: data.version, file });
       }
       if (file?.id === id) files.push(file);
@@ -1161,11 +1178,11 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
       const n = find(idx, id, 'meeting');
       return n ? ok(icsText(meeting(n), meetingsIn(idx.notes), new Date())) : missing();
     },
-    async listCalendars() { return []; },
-    async addCalendar() { return missing(); },
-    async updateCalendar() { return missing(); },
-    async removeCalendar() { return missing(); },
-    async refreshCalendars() { return ok([]); },
+    async listCalendars() { return calendars.list(); },
+    async addCalendar(calendar) { return calendars.add(calendar); },
+    async updateCalendar(id, patch) { return calendars.update(id, patch); },
+    async removeCalendar(id) { return calendars.remove(id); },
+    async refreshCalendars() { return calendars.refresh(); },
     async listThoughts() { return byNewest((await index()).notes.filter(n => n.kind === 'thought').map(thought), t => t.date); },
     async addThought(t) { return mutate(async ctx => { const r = await add(ctx, 'Thoughts', t.title ?? t.body.split(/\r?\n/)[0] ?? 'Untitled', { date: day() }, t.body); return r.ok ? ok(thought(visible(ctx, r.value))) : r; }); },
     async updateThought(id, p) { return update(id, 'thought', {}, thought, p.body, p.title, p); },
@@ -1607,7 +1624,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
       const [tasks, works, papers, aiDid, meetings, thoughts, idx] = await Promise.all([desk.listTasks({}),desk.listWork(),desk.listPapers({}),desk.listAiLog(),desk.listMeetings(),desk.listThoughts(),index()]);
       return { doNow:tasks.filter(t=>t.due && t.due<=day(7)).sort((a,b)=>a.due!.localeCompare(b.due!)),workingOn:works.filter(w=>w.status==='now'),comingUp:works.filter(w=>w.status==='next').concat(works.filter(w=>w.status==='later')),reading:papers.filter(p=>p.status==='reading'),planned:papers.filter(p=>p.status==='planned'),toExplore:idx.notes.filter(n=>n.kind==='paper').flatMap(explore),aiDid:aiDid.slice(0,5),meetings:meetings.slice(0,5),thoughts:thoughts.slice(0,5) };
     },
-    subscribe(listener) { listeners.add(listener); void place.finishMove({ trash }).then(watchCurrent).then(() => syncService()).catch(() => undefined); return () => { listeners.delete(listener); if (!listeners.size) { stopWatch?.(); stopWatch=undefined; watchedRoot=null; } }; },
+    subscribe(listener) { listeners.add(listener); void place.finishMove({ trash }).then(watchCurrent).then(() => syncService()).catch(() => undefined); return () => { listeners.delete(listener); if (!listeners.size) { calendars.stop(); stopWatch?.(); stopWatch=undefined; watchedRoot=null; } }; },
   };
   const noRoom = () => fail('invalid', 'Connect a storage folder first, one that is not the top of the storage.');
   async function besideStorage() {

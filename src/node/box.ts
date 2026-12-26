@@ -540,7 +540,8 @@ const COMPUTER = 'computer.json';
 const emptyComputer = (): ComputerState => ({ on: false, folder: null, last: { number: 0, tag: '' }, notes: null, read: {}, pictures: null, taken: 0, takenBy: {}, takenAt: null, sent: {}, odd: {}, storing: null });
 const keyOf = (files: Files) => hashBytes(Buffer.from(JSON.stringify(Object.entries(files).filter(([rel]) => rel !== 'desk.json').sort(([a], [b]) => a < b ? -1 : 1))));
 /** What goes in the second file: as good as all of a desk's size, and it seldom changes. */
-const isLarge = (rel: string, size: number) => size > 256 * 1024 || PACKED.test(rel) || rel.startsWith('Media/');
+// Calendars change often and stay with the notes, whatever their size.
+const isLarge = (rel: string, size: number) => !rel.startsWith('Calendar/') && (size > 256 * 1024 || PACKED.test(rel) || rel.startsWith('Media/'));
 
 /** What the phone sent, as a storage that differs from this desk only in that. It is only read. */
 class PhoneChanges implements Remote {

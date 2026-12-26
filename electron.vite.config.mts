@@ -5,7 +5,11 @@ import ui from './vite.web.config.mts';
 export default defineConfig({
   main: {
     envPrefix: ['MAIN_VITE_', 'VITE_'],
-    build: { rollupOptions: { input: { index: resolve(import.meta.dirname, 'src/main/index.ts') } } },
+    build: { rollupOptions: { input: {
+      index: resolve(import.meta.dirname, 'src/main/index.ts'),
+      // Run beside the app to read a calendar file (src/node/calendarLink.ts).
+      icsWorker: resolve(import.meta.dirname, 'src/node/icsWorker.ts'),
+    } } },
   },
   preload: {
     build: {

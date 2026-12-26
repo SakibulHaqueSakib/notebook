@@ -315,7 +315,7 @@ Many universities register no app, so the phone gets no sign-in there. But the c
 - A meeting can have `time`, `end`, `place` and `repeat` (an iCalendar rule, e.g. `FREQ=WEEKLY;INTERVAL=2`, counted from `date`). Times are the user's own clock, without a zone. Older versions ignore these properties and keep them.
 - **One note is the series and its first meeting.** Later dates are worked out, not written: no files until one is needed. **Write notes** on a date makes its note (`series`, `occurrence`), with title, time, place and people of the series, and an empty body. That note then stands for the date, also when it is moved to another day.
 - Leaving out one date is `skip` on the series; ending it is `UNTIL` in the rule. Notes that were written always stay.
-- Rules are read by `ical.js` only (`src/core/repeat.ts`), for meetings and for calendars brought in alike. No rule engine of our own.
+- Rules are read by `ical.js` only (`src/core/repeat.ts`), for meetings and for calendars brought in alike. One exception, `src/core/ics.ts`: `ical.js` gives wrong dates or hangs on monthly and yearly rules with `BYSETPOS` or `BYMONTHDAY` with `BYDAY`, so those are worked out there. Calendars brought in are read in a worker that is ended after 20 s: anyone can send an invitation with a rule that never ends.
 
 ## Calendar
 - One screen with month, week and list: meetings, plain entries, tasks and drafts by their due date, and calendars brought in.
