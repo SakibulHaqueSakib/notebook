@@ -332,3 +332,13 @@ Many universities register no app, so the phone gets no sign-in there. But the c
 - It looks when the app opens, every 30 minutes while it is open, and on **Refresh**. When that fails, what was there stays, with a plain word about it.
 - **To Google or Outlook**: Notebook opens the event filled in in the browser and the user saves it there, or saves an `.ics` file (the way for repeating ones in Outlook). An event that comes back from there with the same title and start is shown once.
 - Agents can set the new fields of meetings. They get no tool for calendars brought in and never see a link.
+
+# Version 1.3
+
+## Reminders
+- **Each device reminds by itself**, from the desk it holds. No server, no account, nothing is sent. So a phone knows what it last synced, and a computer that is off says nothing.
+- `src/core/reminders.ts` (pure) makes them from the entries of the calendar: a time `before` a meeting, entry or linked event with a time; one message each morning with the tasks and drafts due that day, what is overdue, and whole-day events. Nothing on days without any. A date that is left out, a done task or a cancelled event gives none.
+- **Asked once.** `on` is null until the user says yes or no, in one quiet line on Today; later in **Settings → Reminders**, for each device.
+- **Computers**: Notebook must be running. Closing the window can leave it at work in the system's tray (`background`), and it can start with the computer (`startWithComputer`); both are off until chosen. A reminder that came while the computer slept is shown on waking if its meeting has not ended, else not.
+- **Phone**: the page hands the next 30 days to Android each time the desk changes or syncs; Android shows them with the app closed and after a restart of the phone. New permissions of the app: notifications (asked by Android, when the user turns reminders on), exact alarms and start after a restart. Still none for the network.
+- What is shown on a locked screen is the system's setting; the text has title, time and place only.

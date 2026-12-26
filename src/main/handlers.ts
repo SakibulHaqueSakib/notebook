@@ -118,6 +118,7 @@ export function serve(desk: Desk, windows?: { openPdfWindow?: (target: PdfWindow
       if (file) copies.set(file, save);
       return file ?? null;
     },
+    tryReminder: async () => ({ ok: false, problem: { code: 'notAllowed', message: 'Not built yet.' } }),
     saveCalendarFile: async (noteId) => {
       const window = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
       if (!window) return { ok: true, value: false };

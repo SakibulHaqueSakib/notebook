@@ -1024,6 +1024,7 @@ export function createFakeDesk({ empty = false, noCloud = false, removals = fals
       entries.sort((a, b) => a.date.localeCompare(b.date) || (a.time ? 1 : 0) - (b.time ? 1 : 0) || (a.time ?? '').localeCompare(b.time ?? '') || a.title.localeCompare(b.title));
       return copy(entries);
     },
+    listReminders: async () => [],
     writeOccurrence: async (seriesId, date) => {
       const series = meetings.find((m) => m.id === seriesId);
       if (!series) return gone();

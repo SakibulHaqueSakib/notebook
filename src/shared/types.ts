@@ -722,6 +722,29 @@ export type StorageTarget = { kind: 'folder'; path: string } | { kind: 'onedrive
   /** On a phone: three files, chosen once, in the cloud folder that a computer made (box.ts). */
   | { kind: 'box' };
 
+/** Reminders on this device. Each device works them out from its own desk; nothing is sent anywhere. */
+export interface ReminderSettings {
+  /** null: the user was not asked yet. */
+  on: boolean | null;
+  /** Minutes before a meeting, an entry or an event with a time: 0 to 1440. */
+  before: number;
+  /** Events of calendars brought in, too. */
+  linked: boolean;
+  /** One message in the morning: what is due today and overdue, and whole-day events; null: none. */
+  morning: ClockTime | null;
+}
+export interface Reminder {
+  /** The same for the same thing at the same time, so that it is shown once. */
+  id: string;
+  /** When to show it, in milliseconds since 1970. */
+  at: number;
+  title: string;
+  text: string;
+  /** What a click opens: this entry of the calendar, a note, or Today (neither). */
+  date?: IsoDate;
+  noteId?: NoteId;
+}
+
 /** Settings of this computer. Not synced. */
 export interface WorkspaceSettings {
   /** Identity of the open desk, supplied by the service. */
@@ -747,12 +770,17 @@ export interface WorkspaceSettings {
   oneDriveAccount: string | null;
   googleDriveAvailable?: boolean;
   googleDriveAccount?: string | null;
+  reminders?: ReminderSettings;
+  /** Computers: closing the window leaves the app at work, for reminders and sync. */
+  background?: boolean;
+  /** Computers: start with the computer, without a window. */
+  startWithComputer?: boolean;
 }
 
 export type SettingsPatch = Partial<
   Pick<
     WorkspaceSettings,
-    'setupDone' | 'deviceName' | 'theme' | 'agentAccess' | 'legend' | 'zoteroFolder' | 'doclingPath' | 'linkedPdfFolder' | 'syncMode'
+    'setupDone' | 'deviceName' | 'theme' | 'agentAccess' | 'legend' | 'zoteroFolder' | 'doclingPath' | 'linkedPdfFolder' | 'syncMode' | 'reminders' | 'background' | 'startWithComputer'
   >
 >;
 
@@ -934,6 +962,8 @@ export interface Desk extends DraftDesk {
   // Calendar
   /** Everything from `from` to `to`, both included, in order of date and time (whole days first). At most 400 days. */
   listCalendar(from: IsoDate, to: IsoDate): Promise<CalendarEntry[]>;
+  /** What to remind of from now on, for 30 days, at most 200, the next first. Empty while they are off. User only. */
+  listReminders(): Promise<Reminder[]>;
   /** The note for one date of a series; the one that is there if it was made before. */
   writeOccurrence(series: NoteId, date: IsoDate): Promise<Result<Meeting>>;
   /** Leave one date of a series out (`skip`), or put it back. */
@@ -1087,6 +1117,11 @@ export interface Shell {
   pickCopy(save: boolean): Promise<string | null>;
   /** Save a meeting or calendar entry as an `.ics` file, after asking where. `false` if cancelled. */
   saveCalendarFile(id: NoteId): Promise<Result<boolean>>;
+  /**
+   * Shows a reminder now, to see that it works. On a phone Android asks the user first, once.
+   * `notAllowed`: the system does not let the app show any; the message says where to change that.
+   */
+  tryReminder(): Promise<Result>;
   /** System file picker for a program the app is to run; null if cancelled. */
   pickProgram(): Promise<string | null>;
   /** Where a new desk can go without being picked: a folder with the app's name in the home folder. */

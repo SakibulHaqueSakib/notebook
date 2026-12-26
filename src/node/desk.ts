@@ -1163,6 +1163,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
       const due = notes.filter(n => n.kind === 'draft' && n.properties['due'] && !['submitted', 'done'].includes(str(n, 'status')));
       return calendarEntries(from, to, meetingsIn(notes), tasksAcross(notes), due.map(n => draftNote(n)), files);
     },
+    async listReminders() { return []; },
     async writeOccurrence(series, date) {
       return mutate(async (ctx, idx) => {
         const n = find(idx, series, 'meeting');
