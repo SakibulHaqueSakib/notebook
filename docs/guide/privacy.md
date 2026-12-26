@@ -45,7 +45,18 @@ Once installed, PDF reading runs offline on this computer — Notebook never upl
 - Notebook returns desk text in separate data fields and marks it as data, but cannot control where a connected AI client sends it.
 - The switch is checked on every tool call, including inside a running MCP session. Even with **Full access**, only you can change settings (including this switch), storage, sync approvals and conflicts, restore older versions, or undo changes.
 
-### 4. Links you click
+### 4. Calendars you add
+
+Only for a calendar you add with its private link (Google, Outlook or another), on a computer:
+
+- Notebook asks the server in that link, and any address it sends the app on to, for the calendar file: when you add it, when the app opens, every 30 minutes while it is open, and on **Refresh**. Only `https`. The server sees your internet address and the link; nothing from your desk is sent.
+- **The link is a secret**: anyone who has it can read the calendar. It stays in the app state folder of the computer you pasted it on, encrypted where the system has a safe store, else as plain text that only your account can read. It is never written in the desk, a log or an error message.
+- The events (title, times, place; no descriptions, guests or files), from two months back to thirteen months ahead, are written to `Calendar/` in your desk. So they go wherever your desk goes: your storage, your phone, copies you make.
+- Agents get no tool for these calendars and never see a link. An agent that can read the desk folder itself can read the files with the events.
+
+**Remove** deletes the events from the desk and, on the computer that has it, the link.
+
+### 5. Links you click
 
 - Clicking an `https://` link opens your system browser.
 - To show Zotero reading times and open papers, Notebook reads the matching profile’s saved session and a temporary database copy. It checks whether Zotero is running by contacting only `127.0.0.1:23119/connector/ping` on this computer. Agents with read access can request these lists.
@@ -55,8 +66,9 @@ Once installed, PDF reading runs offline on this computer — Notebook never upl
 
 | Location | What is inside | Encrypted? |
 | --- | --- | --- |
-| **Your desk folder** (you choose it) | Plain Markdown notes (`Thoughts`, `Meetings`, `Work`, `Papers`, `Summaries`, `Drafts`, `AI log`, `Tasks.md`), `Drafts/pdf/`, `Drafts/versions/`, `Highlights/*.json` (including `legend.json`), `Highlights/pictures/*`, `desk.json`. | No (plain files) |
+| **Your desk folder** (you choose it) | Plain Markdown notes (`Thoughts`, `Meetings`, `Work`, `Papers`, `Summaries`, `Drafts`, `AI log`, `Tasks.md`), `Drafts/pdf/`, `Drafts/versions/`, `Highlights/*.json` (including `legend.json`), `Highlights/pictures/*`, `Calendar/*.json` (events of calendars you added), `desk.json`. | No (plain files) |
 | **App state folder** (`settings.json`) | Paths to your desk, Zotero, Docling, and connected storage; device name; theme; sync mode; agent access level. | No |
+| **App state folder** (`desks/<deskId>/calendars.json`) | The private links of the calendars added on this computer. | Yes, where the system has a safe store (Electron `safeStorage`) |
 | **App state folder** (`links.json`) | Where you found a task’s linked file that was not on this computer. | No |
 | **App state folder** (`desks/<deskId>/`) | Local history (`history/`, `history.jsonl`, 90 days / up to 500 MB), sync base (`base.json`), vault import hashes (`import.json`), agent undo log (`activity.jsonl`), draft folder links and build output (`drafts/`), local Docling output (`fulltext/`), lock file. | No |
 | **App state folder** (`google-tokens-<clientId hash>`) | Google Drive sign-in tokens. If your OS has no secure keychain (e.g. Linux without a keyring), tokens stay in memory only until you close the app. | Yes (OS keychain via Electron `safeStorage`) |

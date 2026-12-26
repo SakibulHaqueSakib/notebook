@@ -1,9 +1,11 @@
 /**
- * Stands in for zotero.ts, fulltext.ts, latex.ts, extras.ts, vaultImport.ts, place.ts and of agent/setup.ts: Zotero's database,
- * docling, LaTeX, agents, the import of a vault and moving the desk stay on the computer, so none of their code is in the app
+ * Stands in for zotero.ts, fulltext.ts, latex.ts, extras.ts, vaultImport.ts, place.ts,
+ * calendarLink.ts and of agent/setup.ts: Zotero's database,
+ * docling, LaTeX, agents, the import of a vault, moving the desk and fetching calendar links stay on the computer, so none of their code is in the app
  * (vite.android.config.mts sends the imports here). The screens hide what would call them.
  */
 import type * as Setup from '../agent/setup';
+import type * as CalendarLink from '../node/calendarLink';
 import type * as Extras from '../node/extras';
 import type * as Fulltext from '../node/fulltext';
 import type * as Latex from '../node/latex';
@@ -51,6 +53,15 @@ export const refuseMove: typeof Place.refuseMove = async () => MESSAGE;
 export const moveDesk: typeof Place.moveDesk = no;
 export const followLinks: typeof Place.followLinks = async () => undefined;
 export const finishMove: typeof Place.finishMove = async () => undefined;
+
+/** The calendars read on a computer come with the desk; only their links are not here. */
+export const parseLink: typeof CalendarLink.parseLink = () => ({ problem: 'Add calendars on your computer. They come here with the desk.' });
+export const readLink: typeof CalendarLink.readLink = no;
+export const pageHint: typeof CalendarLink.pageHint = () => '';
+export class LinkError extends Error {
+  readonly trouble = 'bad';
+  readonly status = undefined;
+}
 
 /** Settings reads it, but does not show it on a phone. */
 export const mcpSetup: typeof Setup.mcpSetup = () => ({ command: '', args: [], claudeCode: '', antigravity: '', claudeDesktop: '', codex: '' });
