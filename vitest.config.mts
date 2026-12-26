@@ -36,7 +36,7 @@ function linkedTemp(): { TMPDIR?: string } {
 export default defineConfig({
   test: {
     projects: [
-      { test: { name: 'computer', env: { ...env, ...linkedTemp() }, testTimeout, setupFiles: ['tests/unit/patience.ts'], include: ['src/**/*.test.{ts,tsx}', 'tests/unit/**/*.test.{ts,tsx}', 'tests/android/**/*.test.ts'] } },
+      { test: { name: 'computer', env: { ...env, ...linkedTemp() }, testTimeout, hookTimeout: Math.max(testTimeout, 10_000), setupFiles: ['tests/unit/patience.ts'], include: ['src/**/*.test.{ts,tsx}', 'tests/unit/**/*.test.{ts,tsx}', 'tests/android/**/*.test.ts'] } },
       // A phone's paths begin with `/`: Windows has none to try them on.
       ...(process.platform === 'win32' ? [] : [{
         plugins: [phone],

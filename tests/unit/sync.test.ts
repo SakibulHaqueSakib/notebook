@@ -1184,11 +1184,12 @@ test('a retry never adds a second copy of a conflict, even after a stop in the p
   await equalFolders(ctx.root, remoteRoot);
 });
 
-test('approval ends even when a case clash is reported, and approved removals do not pause again', async () => {
+test('approval ends even when a case clash is reported, and approved removals do not pause again', async ({ skip }) => {
   for (let n = 0; n < 10; n++) await put(ctx, n + '.md', 'file ' + n);
   await put(ctx, 'Clash.md', 'upper');
   await setup();
   await put(ctx, 'clash.md', 'lower');
+  skip((await fs.readdir(ctx.root)).filter(name => /^clash\.md$/i.test(name)).length < 2, 'This disk has one file for both names.');
   for (let n = 0; n < 10; n++) await fs.unlink(path.join(remoteRoot, n + '.md'));
   const sync = service({ target: target() });
   const asked = await sync.syncNow();

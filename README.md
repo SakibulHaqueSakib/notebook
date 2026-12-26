@@ -22,7 +22,7 @@ Markdown files in a folder of your own; everything works offline.
 - **Sync** through a folder you already have (OneDrive, Dropbox, Nextcloud, a network drive), or by hand with one ZIP file. When two computers change the same note, both versions are kept.
 - **AI agents** (Claude, Codex, Gemini and others) can read or help with your desk, only if you allow it. It is off at first.
 
-**Status:** 1.0.0. The software comes as it is, so keep a backup: **Settings → Save a copy**.
+**Status:** 1.2.0. The software comes as it is, so keep a backup: **Settings → Save a copy**.
 
 [Getting started](docs/guide/start.md) · [Daily use](docs/guide/daily-use.md) · [Sync and safety](docs/guide/sync-and-safety.md) · [Privacy](docs/guide/privacy.md) · [AI agents](docs/agents.md) · [What changed](CHANGELOG.md)
 
@@ -31,15 +31,15 @@ Markdown files in a folder of your own; everything works offline.
 <!-- downloads -->
 | Device | Which one | Download |
 |---|---|---|
-| **Windows** | Most laptops and PCs (Intel or AMD) | [**Installer (.exe)**](https://github.com/SakibulHaqueSakib/notebook/releases/download/v1.0.0/notebook-1.0.0-x64.exe) |
-| **Windows** | Snapdragon and other ARM PCs | [**Installer (.exe)**](https://github.com/SakibulHaqueSakib/notebook/releases/download/v1.0.0/notebook-1.0.0-arm64.exe) |
-| **Mac** | Apple chip (M1 and later) | [**Disk image (.dmg)**](https://github.com/SakibulHaqueSakib/notebook/releases/download/v1.0.0/notebook-1.0.0-arm64.dmg) |
-| **Mac** | Intel | [**Disk image (.dmg)**](https://github.com/SakibulHaqueSakib/notebook/releases/download/v1.0.0/notebook-1.0.0-x64.dmg) |
-| **Ubuntu, Debian** | Intel or AMD | [**Package (.deb)**](https://github.com/SakibulHaqueSakib/notebook/releases/download/v1.0.0/notebook-1.0.0-amd64.deb) |
-| **Ubuntu, Debian, Raspberry Pi OS** | ARM | [**Package (.deb)**](https://github.com/SakibulHaqueSakib/notebook/releases/download/v1.0.0/notebook-1.0.0-arm64.deb) |
-| **Other Linux** | Intel or AMD | [**AppImage**](https://github.com/SakibulHaqueSakib/notebook/releases/download/v1.0.0/notebook-1.0.0-x86_64.AppImage) |
-| **Other Linux** | ARM | [**AppImage**](https://github.com/SakibulHaqueSakib/notebook/releases/download/v1.0.0/notebook-1.0.0-arm64.AppImage) |
-| **Android phone** | Android 11 or later | [**App (.apk)**](https://github.com/SakibulHaqueSakib/notebook/releases/download/v1.0.0/notebook-1.0.0.apk) |
+| **Windows** | Most laptops and PCs (Intel or AMD) | Not in this version yet |
+| **Windows** | Snapdragon and other ARM PCs | Not in this version yet |
+| **Mac** | Apple chip (M1 and later) | Not in this version yet |
+| **Mac** | Intel | Not in this version yet |
+| **Ubuntu, Debian** | Intel or AMD | Not in this version yet |
+| **Ubuntu, Debian, Raspberry Pi OS** | ARM | Not in this version yet |
+| **Other Linux** | Intel or AMD | Not in this version yet |
+| **Other Linux** | ARM | Not in this version yet |
+| **Android phone** | Android 11 or later | Not in this version yet |
 <!-- /downloads -->
 
 **Not sure which one?** Windows: **Settings → System → About → System type** says x64 or ARM. Mac: **Apple menu → About This Mac**
