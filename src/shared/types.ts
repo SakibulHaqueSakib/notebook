@@ -7,6 +7,8 @@
 
 /** Calendar day in the user's time zone, `YYYY-MM-DD`. */
 export type IsoDate = string;
+/** Time of day in the user's time zone, `HH:MM`, 24 hours. */
+export type ClockTime = string;
 /** Moment, ISO 8601 with offset or `Z`. */
 export type IsoDateTime = string;
 /** The `id` property of a note. Survives renames. `Tasks.md` uses `LOOSE_TASKS_ID`. */
@@ -272,9 +274,35 @@ export interface Meeting extends Twin {
   /** Holds `## Notes`, `## Decided`, `## To do`. */
   body: string;
   version: Version;
+  /** No time: the whole day. */
+  time?: ClockTime | null;
+  /** Only with `time`. Not after it: ends the next day. */
+  end?: ClockTime | null;
+  place?: string;
+  /** An iCalendar rule (`FREQ=WEEKLY;INTERVAL=2`), counted from `date`. This note is then the series and its first meeting. */
+  repeat?: string | null;
+  /** Dates of the series that do not take place. */
+  skip?: IsoDate[];
+  /** This note was made from a series: its id, and the date the rule gave (`date` may have moved since). */
+  series?: NoteId | null;
+  occurrence?: IsoDate | null;
+  /** A plain calendar entry, not a meeting: only the calendar lists it. */
+  event?: boolean;
+  /** The note it was made from: a work item, paper, draft, thought or meeting. */
+  madeFrom?: NoteId | null;
 }
 
-export interface NewMeeting {
+/** What a meeting and a calendar entry can have besides title, date and people. */
+export interface CalendarFields {
+  time?: ClockTime | null;
+  end?: ClockTime | null;
+  place?: string;
+  repeat?: string | null;
+  madeFrom?: NoteId | null;
+}
+
+export interface NewMeeting extends CalendarFields {
+  event?: boolean;
   title: string;
   /** Omit for today. */
   date?: IsoDate;
@@ -282,11 +310,59 @@ export interface NewMeeting {
   body?: string;
 }
 
-export interface MeetingPatch extends PropertyEdit {
+export interface MeetingPatch extends PropertyEdit, CalendarFields {
   title?: string;
   date?: IsoDate;
   with?: string[];
   body?: BodyEdit;
+}
+
+// ---------- Calendar ----------
+
+/** One thing on one date (or several days). A repeating one gives an entry for each date. */
+export interface CalendarEntry {
+  /** Unique in one answer. */
+  key: string;
+  /** `linked`: from a Google, Outlook or other calendar, read only. `task` and `draft`: by their due date. */
+  kind: 'meeting' | 'event' | 'task' | 'draft' | 'linked';
+  title: string;
+  date: IsoDate;
+  /** Last day, when it is not `date`. */
+  endDate?: IsoDate;
+  /** Missing: the whole day. */
+  time?: ClockTime;
+  end?: ClockTime;
+  place?: string;
+  with?: string[];
+  /** The note to open: the meeting, the entry, the draft, or the note the task is in. */
+  noteId?: NoteId;
+  /** A date of this series that has no note of its own yet. `writeOccurrence` makes one. */
+  series?: NoteId;
+  repeats?: boolean;
+  madeFrom?: NoteId;
+  task?: LineRef;
+  done?: boolean;
+  /** `LinkedCalendar.id`. */
+  calendar?: string;
+}
+
+/**
+ * A calendar brought in by its private link. One computer reads the link and writes what it found to
+ * `Calendar/<id>.json` in the desk; the others get it by sync. The link itself never leaves that computer.
+ */
+export interface LinkedCalendar {
+  id: string;
+  name: string;
+  /** Position in the calendar colours, from 0. */
+  color: number;
+  from: 'google' | 'outlook' | 'other';
+  /** Name of the device that reads the link. */
+  device: string;
+  /** This device reads it. */
+  here: boolean;
+  /** Only on the device that reads it: last good look, and what went wrong since. */
+  lastLook?: IsoDateTime | null;
+  problem?: string | null;
 }
 
 export interface Thought extends Twin {
@@ -841,9 +917,28 @@ export interface Desk extends DraftDesk {
   getWorkGraph(): Promise<DeskGraph>;
 
   // Meetings and thoughts, newest first
+  /** Without the plain calendar entries (`event`). */
   listMeetings(): Promise<Meeting[]>;
   addMeeting(meeting: NewMeeting): Promise<Result<Meeting>>;
   updateMeeting(id: NoteId, patch: MeetingPatch): Promise<Result<Meeting>>;
+
+  // Calendar
+  /** Everything from `from` to `to`, both included, in order of date and time (whole days first). At most 400 days. */
+  listCalendar(from: IsoDate, to: IsoDate): Promise<CalendarEntry[]>;
+  /** The note for one date of a series; the one that is there if it was made before. */
+  writeOccurrence(series: NoteId, date: IsoDate): Promise<Result<Meeting>>;
+  /** Leave one date of a series out (`skip`), or put it back. */
+  skipOccurrence(series: NoteId, date: IsoDate, skip: boolean): Promise<Result<Meeting>>;
+  /** The text of an `.ics` file with this meeting or entry, for other calendars. */
+  calendarFile(id: NoteId): Promise<Result<string>>;
+  listCalendars(): Promise<LinkedCalendar[]>;
+  /** Reads the link first; nothing is kept when that fails. User only, as all that follow. */
+  addCalendar(calendar: { url: string; name?: string }): Promise<Result<LinkedCalendar>>;
+  updateCalendar(id: string, patch: { name?: string; color?: number }): Promise<Result<LinkedCalendar>>;
+  removeCalendar(id: string): Promise<Result>;
+  /** Look at the links of this device now. */
+  refreshCalendars(): Promise<Result<LinkedCalendar[]>>;
+
   listThoughts(): Promise<Thought[]>;
   /** Of papers that are on the desk, the newest first. */
   listSummaries(): Promise<Summary[]>;

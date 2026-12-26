@@ -24,6 +24,14 @@ export const CHANGED_CHANNEL = 'desk:changed';
 const str = z.string();
 const id = z.string().min(1);
 const date = z.iso.date();
+const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const calendarFields = {
+  time: clock.nullable().optional(),
+  end: clock.nullable().optional(),
+  place: str.optional(),
+  repeat: z.string().min(1).max(500).nullable().optional(),
+  madeFrom: id.nullable().optional(),
+};
 const nothing = z.tuple([]);
 
 const bodyEdit = z.strictObject({ text: str, version: str, deskId: id.optional() });
@@ -141,6 +149,8 @@ export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
       date: date.optional(),
       with: names.optional(),
       body: str.optional(),
+      event: z.boolean().optional(),
+      ...calendarFields,
     }),
   ]),
   updateMeeting: z.tuple([
@@ -151,8 +161,18 @@ export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
       date: date.optional(),
       with: names.optional(),
       body: bodyEdit.optional(),
+      ...calendarFields,
     }),
   ]),
+  listCalendar: z.tuple([date, date]),
+  writeOccurrence: z.tuple([id, date]),
+  skipOccurrence: z.tuple([id, date, z.boolean()]),
+  calendarFile: z.tuple([id]),
+  listCalendars: nothing,
+  addCalendar: z.tuple([z.strictObject({ url: z.string().min(1).max(4000), name: str.optional() })]),
+  updateCalendar: z.tuple([z.uuid(), z.strictObject({ name: id.optional(), color: z.int().min(0).max(7).optional() })]),
+  removeCalendar: z.tuple([z.uuid()]),
+  refreshCalendars: nothing,
   listThoughts: nothing,
   listSummaries: nothing,
   addThought: z.tuple([z.strictObject({ body: str, title: id.optional() })]),

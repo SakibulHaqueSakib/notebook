@@ -308,3 +308,20 @@ Many universities register no app, so the phone gets no sign-in there. But the c
 - **Android** (`Documents.java`): the files are chosen in Android's own file window and the app keeps the permission for these three only, not the network. They are known by content and desk, never by name. Their content is streamed in Java. The choice survives Android stopping the app, also behind the file window. One that is lost is named in Settings and chosen again alone.
 - Out of sight the phone's file layer never waits for a timer (Android gives a hidden page one a second), so that what was just written gets out before the app is frozen.
 - **Open in Zotero** on the phone copies the title and starts `org.zotero.android`, which takes no links.
+
+# Version 1.1
+
+## Repeating meetings
+- A meeting can have `time`, `end`, `place` and `repeat` (an iCalendar rule, e.g. `FREQ=WEEKLY;INTERVAL=2`, counted from `date`). Times are the user's own clock, without a zone. Older versions ignore these properties and keep them.
+- **One note is the series and its first meeting.** Later dates are worked out, not written: no files until one is needed. **Write notes** on a date makes its note (`series`, `occurrence`), with title, time, place and people of the series, and an empty body. That note then stands for the date, also when it is moved to another day.
+- Leaving out one date is `skip` on the series; ending it is `UNTIL` in the rule. Notes that were written always stay.
+- Rules are read by `ical.js` only (`src/core/repeat.ts`), for meetings and for calendars brought in alike. No rule engine of our own.
+
+## Calendar
+- One screen with month, week and list: meetings, plain entries, tasks and drafts by their due date, and calendars brought in.
+- A **plain entry** is a file in `Meetings/` with `event: true`: undo, history, sync and conflicts work as for meetings, and an older version shows it as one. `listMeetings` leaves it out. `madeFrom` names the note it was made from.
+- **Calendars of Google, Outlook and others come in by their private link** (iCalendar), read only. No sign-in, no registered app. Only `https`; the link is kept in the state folder of the computer it was pasted on, encrypted where the system can, and never written in the desk, a log or an error.
+- That computer writes what it found to `Calendar/<id>.json` (title, times, place; no descriptions, no guests), for the months from two before to thirteen after this one, and only when something changed. Other devices, the phone too, get it by sync and need no network. One file has one writer, so it cannot conflict.
+- It looks when the app opens, every 30 minutes while it is open, and on **Refresh**. When that fails, what was there stays, with a plain word about it.
+- **To Google or Outlook**: Notebook opens the event filled in in the browser and the user saves it there, or saves an `.ics` file (the way for repeating ones in Outlook). An event that comes back from there with the same title and start is shown once.
+- Agents can set the new fields of meetings. They get no tool for calendars brought in and never see a link.

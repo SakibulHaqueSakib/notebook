@@ -821,6 +821,15 @@ export function createFakeDesk({ empty = false, noCloud = false, removals = fals
       return changed(copy(meeting));
     },
     updateMeeting: async (id, patch) => update(meetings, id, patch),
+    listCalendar: async () => [],
+    writeOccurrence: async () => gone(),
+    skipOccurrence: async () => gone(),
+    calendarFile: async () => gone(),
+    listCalendars: async () => [],
+    addCalendar: async () => gone(),
+    updateCalendar: async () => gone(),
+    removeCalendar: async () => gone(),
+    refreshCalendars: async () => ok([]),
     listSummaries: async () => [],
     listThoughts: async () => recent(thoughts),
     addThought: async ({ body, title }) => {
