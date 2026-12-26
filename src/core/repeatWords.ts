@@ -51,6 +51,13 @@ export function untilOf(rule: string | null | undefined): IsoDate | null {
   return m ? `${m[1]}-${m[2]}-${m[3]}` : null;
 }
 
+/** Extract `COUNT` as a positive integer, or null. */
+export function countOf(rule: string | null | undefined): number | null {
+  if (!rule) return null;
+  const m = /;COUNT=([1-9]\d{0,2})(?:$|;)/.exec(rule);
+  return m ? Number(m[1]) : null;
+}
+
 /** Rule without `UNTIL` or `COUNT`. */
 export const repeatBase = (rule: string): string => rule.replace(/;(?:UNTIL=\d{8}|COUNT=\d+)/g, '');
 
@@ -59,6 +66,30 @@ export function withUntil(rule: string, date: IsoDate | null): string {
   const base = repeatBase(rule);
   if (!date || !ISO.test(date)) return base;
   return `${base};UNTIL=${date.replace(/-/g, '')}`;
+}
+
+/** Set or clear `COUNT` on a rule (drops `UNTIL`). */
+export function withCount(rule: string, count: number | null): string {
+  const base = repeatBase(rule);
+  if (!count || !Number.isInteger(count) || count < 1 || count > 999) return base;
+  return `${base};COUNT=${count}`;
+}
+
+/** Carry `UNTIL` or `COUNT` from `previous` onto `nextBase` when only the rhythm changes. */
+export function preserveEnd(nextBase: string, previous: string | null | undefined): string {
+  const until = untilOf(previous);
+  if (until) return withUntil(nextBase, until);
+  const count = countOf(previous);
+  if (count) return withCount(nextBase, count);
+  return repeatBase(nextBase);
+}
+
+/** Plain-word problem when an end date is missing or earlier than the first date. */
+export function repeatEndProblem(endMode: 'never' | 'until' | 'count', until: IsoDate | null, startDate: IsoDate): string | null {
+  if (endMode !== 'until') return null;
+  if (!until || !ISO.test(until)) return 'Choose an end date.';
+  if (ISO.test(startDate) && until < startDate) return 'The end is before the first date.';
+  return null;
 }
 
 /** Plain-word choices for a meeting starting on `date`. */

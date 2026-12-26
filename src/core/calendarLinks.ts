@@ -91,3 +91,15 @@ export function outlookCalendarUrl(event: CalendarLinkEvent, options: { personal
   if (event.place?.trim()) params.push(['location', event.place.trim()]);
   return `https://${host}/calendar/0/deeplink/compose?${encode(params)}`;
 }
+
+/**
+ * Google Calendar's web link cannot carry skipped dates or edited occurrences.
+ * When false, offer saving the `.ics` calendar file instead.
+ */
+export function canLinkSeriesToGoogle(
+  series: { repeat?: string | null; skip?: readonly IsoDate[] } | null | undefined,
+  hasOwnDates: boolean,
+): boolean {
+  if (!series?.repeat) return true;
+  return !(series.skip?.length || hasOwnDates);
+}

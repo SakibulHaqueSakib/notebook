@@ -87,11 +87,14 @@ test('calendar: repeating meetings, occurrences, plain entries, tasks, drafts, a
   const cals = await desk.listCalendars();
   expect(cals).toHaveLength(2);
 
-  // Plain calendar entries stay out of listMeetings.
+  // Plain calendar entries stay out of listMeetings, but getMeeting reads both meetings and entries.
   const meetings = await desk.listMeetings();
   expect(meetings.every((m) => !m.event)).toBe(true);
   const series = meetings.find((m) => m.repeat)!;
   expect(series.repeat).toBe('FREQ=WEEKLY');
+  expect(await desk.getMeeting(series.id)).toMatchObject({ id: series.id, repeat: 'FREQ=WEEKLY', version: series.version });
+  expect(await desk.getMeeting('event-0')).toMatchObject({ id: 'event-0', event: true, title: 'Lab check-in' });
+  expect(await desk.getMeeting('no-such-id')).toBeNull();
 
   // listCalendar returns repeating occurrences, linked events, whole-day, multi-day, tasks, and drafts.
   const d = (offset: number) => {

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { googleCalendarUrl, outlookCalendarUrl } from './calendarLinks';
+import { canLinkSeriesToGoogle, googleCalendarUrl, outlookCalendarUrl } from './calendarLinks';
 
 it('builds a Google Calendar link with local times, zone, location and repeat', () => {
   const url = googleCalendarUrl(
@@ -59,4 +59,11 @@ it('builds Outlook links for work and personal accounts without repeat', () => {
   expect(personal).toContain('startdt=2027-05-01');
   expect(personal).toContain('enddt=2027-05-04');
   expect(personal).toContain('allday=true');
+});
+
+it('disables Google web link when a repeating series has skips or written dates of its own', () => {
+  expect(canLinkSeriesToGoogle({ repeat: 'FREQ=WEEKLY' }, false)).toBe(true);
+  expect(canLinkSeriesToGoogle({ repeat: 'FREQ=WEEKLY', skip: ['2027-01-12'] }, false)).toBe(false);
+  expect(canLinkSeriesToGoogle({ repeat: 'FREQ=WEEKLY' }, true)).toBe(false);
+  expect(canLinkSeriesToGoogle({ repeat: null }, true)).toBe(true);
 });

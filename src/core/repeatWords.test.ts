@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { followDate, repeatChoices, repeatNote, repeatWords, untilOf, withUntil } from './repeatWords';
+import { countOf, followDate, preserveEnd, repeatChoices, repeatEndProblem, repeatNote, repeatWords, untilOf, withCount, withUntil } from './repeatWords';
 
 it('builds choices that follow the date', () => {
   // 2027-01-12 is the second Tuesday of January (not the last day).
@@ -66,4 +66,17 @@ it('updates date-dependent rules and reports shorter-month notes', () => {
   expect(repeatNote('FREQ=MONTHLY', '2027-01-29')).toBe('Shorter months are left out.');
   expect(repeatNote('FREQ=MONTHLY', '2027-01-28')).toBeNull();
   expect(repeatNote('FREQ=MONTHLY;BYMONTHDAY=-1', '2027-01-31')).toBeNull();
+});
+
+it('reads, preserves, and validates COUNT and end dates', () => {
+  expect(countOf('FREQ=DAILY;COUNT=3')).toBe(3);
+  expect(countOf('FREQ=DAILY')).toBeNull();
+  expect(withCount('FREQ=WEEKLY;UNTIL=20270430', 5)).toBe('FREQ=WEEKLY;COUNT=5');
+  expect(preserveEnd('FREQ=WEEKLY', 'FREQ=DAILY;COUNT=3')).toBe('FREQ=WEEKLY;COUNT=3');
+  expect(preserveEnd('FREQ=WEEKLY', 'FREQ=DAILY;UNTIL=20270430')).toBe('FREQ=WEEKLY;UNTIL=20270430');
+  expect(preserveEnd('FREQ=WEEKLY', 'FREQ=DAILY')).toBe('FREQ=WEEKLY');
+  expect(repeatEndProblem('until', null, '2027-01-12')).toBe('Choose an end date.');
+  expect(repeatEndProblem('until', '2027-01-11', '2027-01-12')).toBe('The end is before the first date.');
+  expect(repeatEndProblem('until', '2027-01-12', '2027-01-12')).toBeNull();
+  expect(repeatEndProblem('count', null, '2027-01-12')).toBeNull();
 });

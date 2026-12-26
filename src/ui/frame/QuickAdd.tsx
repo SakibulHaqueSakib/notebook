@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { followDate } from '../../core/repeatWords';
-import type { Desk, NoteKind, Result, TaskLink } from '../../shared/types';
+import type { Desk, NoteId, NoteKind, Result, TaskLink } from '../../shared/types';
 import { RepeatField } from '../calendar/RepeatField';
 import { Button, DateInput, Dialog, ErrorLine, KindIcon, LinkDialog, MOD, noteRoute, notify, Segmented, TaskLinks, today, useApp, useData, type QuickKind } from '../parts';
 
@@ -26,10 +26,42 @@ const stored = (): typeof BLANK => {
   }
 };
 
-const loadPlaces = async (desk: Desk) => {
+export interface TaskPlace {
+  id: NoteId;
+  title: string;
+}
+
+export const loadTaskPlaces = async (desk: Desk): Promise<TaskPlace[]> => {
   const [work, meetings] = await Promise.all([desk.listWork(), desk.listMeetings()]);
   return [...work.filter((w) => w.status !== 'done'), ...meetings.slice(0, 10)];
 };
+
+export function TaskPlaceField({
+  value,
+  onChange,
+  places,
+  extra,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  places: readonly TaskPlace[];
+  extra?: TaskPlace | null;
+}) {
+  const list = extra && !places.some((p) => p.id === extra.id) ? [extra, ...places] : places;
+  return (
+    <label>
+      <span className="field-label">Add to</span>
+      <select className="select" aria-label="Add to" value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Tasks (no note)</option>
+        {list.map((place) => (
+          <option key={place.id} value={place.id}>
+            {place.title.slice(0, 60)}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
 
 export function QuickAdd({ kind, onClose }: { kind?: QuickKind; onClose: () => void }) {
   const { desk, go } = useApp();
@@ -37,7 +69,7 @@ export function QuickAdd({ kind, onClose }: { kind?: QuickKind; onClose: () => v
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
   const [linking, setLinking] = useState(false);
-  const places = useData(loadPlaces).data ?? [];
+  const places = useData(loadTaskPlaces).data ?? [];
   const change = (changes: Partial<typeof BLANK>) => {
     setProblem('');
     setForm((f) => ({ ...f, ...changes }));
@@ -138,17 +170,7 @@ export function QuickAdd({ kind, onClose }: { kind?: QuickKind; onClose: () => v
                 />
               </div>
               {form.kind === 'task' && (
-                <label>
-                  <span className="field-label">Add to</span>
-                  <select className="select" value={form.where} onChange={(e) => change({ where: e.target.value })}>
-                    <option value="">Tasks (no note)</option>
-                    {places.map((place) => (
-                      <option key={place.id} value={place.id}>
-                        {place.title.slice(0, 60)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <TaskPlaceField value={form.where} onChange={(where) => change({ where })} places={places} />
               )}
               {isScheduled && (
                 <div>

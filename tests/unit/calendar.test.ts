@@ -245,3 +245,14 @@ it('omits event false and accepts a rule or null through the tool', async () => 
   expect((await tools.add_meeting.call({ ...weekly, repeat: '' })).ok).toBe(false);
   expect(must(await tools.update_meeting.call({ id: m.id, repeat: null }))).not.toHaveProperty('repeat');
 });
+
+it('getMeeting reads meetings and plain entries with all fields and version, and is not an agent call', async () => {
+  const m = must(await desk.addMeeting({ ...weekly, place: 'Hall' }));
+  const entry = must(await desk.addMeeting({ title: 'Plain item', date: day, time: '09:00', repeat: 'FREQ=WEEKLY;COUNT=3', event: true }));
+  expect(await desk.getMeeting(m.id)).toMatchObject({ id: m.id, date: day, place: 'Hall', version: m.version });
+  expect(await desk.getMeeting(entry.id)).toMatchObject({ id: entry.id, date: day, time: '09:00', repeat: 'FREQ=WEEKLY;COUNT=3', event: true, version: entry.version });
+  expect(await desk.getMeeting('missing-id')).toBeNull();
+  must(await desk.updateSettings({ agentAccess: 'full' }));
+  const agent = createDesk({ who: 'agent' });
+  expect(await agent.getMeeting(m.id)).toMatchObject({ ok: false, problem: { code: 'notAllowed' } });
+});

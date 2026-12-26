@@ -1,5 +1,6 @@
 import { toBibtex } from '../core/bibtex';
 import { localTime, type LinkedEvent } from '../core/calendarFile';
+import { icsText } from '../core/icsText';
 import { mediaInNote } from '../core/media';
 import { isRepeat, repeatDates } from '../core/repeat';
 /**
@@ -880,6 +881,10 @@ export function createFakeDesk({ empty = false, noCloud = false, removals = fals
     ], tasks.map(toTask), '')),
 
     listMeetings: async () => recent(meetings.filter((m) => !m.event)),
+    getMeeting: async (id) => {
+      const found = meetings.find((m) => m.id === id);
+      return found ? copy(found) : null;
+    },
     addMeeting: async ({ title, date = day(0), with: people = [], body, event, time, end, place, repeat, madeFrom }) => {
       const refused = needDesk();
       if (refused) return refused;
@@ -971,7 +976,7 @@ export function createFakeDesk({ empty = false, noCloud = false, removals = fals
             kind: 'task',
             title: t.text,
             date: t.due,
-            noteId: t.noteId,
+            ...(t.noteId !== LOOSE_TASKS_ID ? { noteId: t.noteId } : {}),
             task: copy(t.ref),
             done: t.done,
           });
@@ -1056,22 +1061,7 @@ export function createFakeDesk({ empty = false, noCloud = false, removals = fals
     calendarFile: async (id) => {
       const m = meetings.find((x) => x.id === id);
       if (!m) return gone();
-      const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');
-      const d = m.date.replace(/-/g, '');
-      const lines = [
-        'BEGIN:VCALENDAR',
-        'VERSION:2.0',
-        'PRODID:-//Notebook//Calendar//EN',
-        'BEGIN:VEVENT',
-        `UID:${m.id}@notebook`,
-        `SUMMARY:${esc(m.title)}`,
-        m.time ? `DTSTART:${d}T${m.time.replace(':', '')}00` : `DTSTART;VALUE=DATE:${d}`,
-      ];
-      if (m.time && m.end) lines.push(`DTEND:${d}T${m.end.replace(':', '')}00`);
-      if (m.place) lines.push(`LOCATION:${esc(m.place)}`);
-      if (m.repeat && isRepeat(m.repeat)) lines.push(`RRULE:${m.repeat}`);
-      lines.push('END:VEVENT', 'END:VCALENDAR', '');
-      return ok(lines.join('\r\n'));
+      return ok(icsText(m, meetings, new Date()));
     },
     listCalendars: async () => copy(calendars),
     addCalendar: async ({ url, name }) => {

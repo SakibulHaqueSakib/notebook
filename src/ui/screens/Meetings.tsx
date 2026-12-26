@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { googleCalendarUrl, outlookCalendarUrl } from '../../core/calendarLinks';
+import { useEffect, useRef, useState } from 'react';
+import { canLinkSeriesToGoogle, googleCalendarUrl, outlookCalendarUrl } from '../../core/calendarLinks';
 import { isRepeat, repeatDates } from '../../core/repeat';
 import { followDate, repeatWords, withUntil } from '../../core/repeatWords';
 import type { Desk, IsoDate, Meeting, Note } from '../../shared/types';
@@ -216,6 +216,49 @@ function SeriesUpcoming({ meeting, all }: { meeting: Meeting; all: readonly Meet
   );
 }
 
+/** Native time input that holds typed digits locally and saves only on blur or Enter. */
+function TimeInput({
+  label,
+  value,
+  disabled,
+  onCommit,
+}: {
+  label: string;
+  value: string;
+  disabled?: boolean;
+  onCommit: (next: string) => void;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (ref.current && document.activeElement !== ref.current) {
+      ref.current.value = value;
+    }
+  }, [value]);
+  const commit = (next: string) => {
+    if (next !== value) onCommit(next);
+  };
+  return (
+    <input
+      ref={ref}
+      type="time"
+      className="input"
+      aria-label={label}
+      disabled={disabled}
+      defaultValue={value}
+      onBlur={(e) => commit(e.currentTarget.value)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          commit(e.currentTarget.value);
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          e.currentTarget.value = value;
+        }
+      }}
+    />
+  );
+}
+
 function MeetingProps({
   meeting,
   onDate,
@@ -266,21 +309,8 @@ function MeetingProps({
       <div className="prop-field prop-field--extra">
         <span className="prop-label">Time</span>
         <div className="meeting-time-pair">
-          <input
-            type="time"
-            className="input"
-            aria-label="Start time"
-            value={meeting.time ?? ''}
-            onChange={(e) => onTime(e.target.value)}
-          />
-          <input
-            type="time"
-            className="input"
-            aria-label="End time"
-            disabled={!meeting.time}
-            value={meeting.end ?? ''}
-            onChange={(e) => onEnd(e.target.value)}
-          />
+          <TimeInput label="Start time" value={meeting.time ?? ''} onCommit={onTime} />
+          <TimeInput label="End time" disabled={!meeting.time} value={meeting.end ?? ''} onCommit={onEnd} />
         </div>
       </div>
       <div className="prop-field prop-field--extra">
@@ -355,14 +385,20 @@ export function Meetings() {
 
   const exportItems = (m: Meeting): MenuItem[] => {
     const payload = { title: m.title, date: m.date, time: m.time ?? null, end: m.end ?? null, place: m.place ?? '', repeat: m.repeat ?? null };
+    const hasOwnDates = !!meetings?.some((o) => o.series === m.id);
+    const canGoogle = canLinkSeriesToGoogle(m, hasOwnDates);
     return [
-      { label: 'Add to Google Calendar', icon: 'external', run: () => void shell.openLink(googleCalendarUrl(payload)).then(report) },
+      ...(canGoogle
+        ? [{ label: 'Add to Google Calendar', icon: 'external' as const, run: () => void shell.openLink(googleCalendarUrl(payload)).then(report) }]
+        : []),
       ...(m.repeat
         ? (!onPhone
             ? [{
                 label: 'Save as calendar file…',
                 run: () => void shell.saveCalendarFile(m.id).then((r) => {
-                  if (report(r) && r.value) notify('Saved. Open the file in Outlook to add it.');
+                  if (report(r) && r.value) {
+                    notify(canGoogle ? 'Saved. Open the file in Outlook to add it.' : 'Saved. Import the file in Google Calendar or Outlook.');
+                  }
                 }),
               }]
             : [])
