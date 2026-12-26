@@ -56,7 +56,7 @@ const date = z.iso.date();
 const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable().optional();
 const meetingFields = {
   date: date.optional(), with: z.array(str).optional(), time: clock, end: clock, place: str.optional(),
-  repeat: str.max(500).nullable().optional().describe('For example FREQ=WEEKLY;INTERVAL=2. Use null to stop repeating.'),
+  repeat: str.min(1).max(500).nullable().optional().describe('For example FREQ=WEEKLY;INTERVAL=2. Use null to stop repeating.'),
   madeFrom: id.nullable().optional(),
 };
 const paper = z.union([z.strictObject({ id }), z.strictObject({ zotero: z.strictObject({
@@ -182,7 +182,7 @@ export const tools = {
     z.strictObject({ title: id, ...meetingFields, body: str.optional() }), args => desk.addMeeting(args)),
   update_meeting: fullTool('Change a meeting. Times use the local clock, HH:MM.',
     z.strictObject({ id, title: id.optional(), ...meetingFields })
-      .refine(args => Object.keys(args).length > 1, 'Give at least one field to update.'),
+      .refine(args => Object.entries(args).some(([key, value]) => key !== 'id' && value !== undefined), 'Give at least one field to update.'),
     ({ id, ...fields }) => desk.updateMeeting(id, fields)),
   log_done: tool('Record what you did and an optional check for the user.', z.strictObject({ done: id, check: str.optional(), project: str.optional() }), args => desk.logDone(args)),
   import_paper_notes: tool('Read Zotero afresh, then import or update the highlights of one paper.', z.strictObject({ paper }),

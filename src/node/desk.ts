@@ -86,12 +86,15 @@ function meeting(n: ParsedNote): Meeting {
     if (validTime(end)) m.end = end;
   }
   if (typeof place === 'string') m.place = place;
-  if (typeof series === 'string' && series) m.series = series;
+  if (typeof series === 'string' && series) m.series = ownId(series);
   if (validDay(occurrence)) m.occurrence = occurrence;
   if (!m.series && validRule(repeat)) m.repeat = repeat;
-  if (Array.isArray(skip) && skip.every(validDay)) m.skip = [...skip];
+  if (Array.isArray(skip)) {
+    const days = skip.filter(validDay);
+    if (days.length) m.skip = days;
+  }
   if (event === true) m.event = true;
-  if (typeof madeFrom === 'string' && madeFrom) m.madeFrom = madeFrom;
+  if (typeof madeFrom === 'string' && madeFrom) m.madeFrom = ownId(madeFrom);
   return m;
 }
 
@@ -102,7 +105,13 @@ function meetingProblem(p: Properties, current?: Meeting) {
   if (end && !time) return fail('invalid', 'Choose a start time first.');
   if (p['repeat'] != null && p['repeat'] !== '' && !validRule(p['repeat'])) return fail('invalid', 'Choose how often to repeat.');
   if (p['repeat'] && current?.series) return fail('invalid', 'Change how often it repeats on the first meeting.');
+  const date = p['date'] ?? current?.date;
   if (p['date'] !== undefined && !validDay(p['date'])) return fail('invalid', 'Choose a valid date.');
+  const rule = p['repeat'] === undefined ? current?.repeat : p['repeat'];
+  if ((p['date'] !== undefined || p['repeat'] !== undefined) && typeof date === 'string' && typeof rule === 'string'
+    && rule.includes(';UNTIL=') && rule.slice(-8) < date.replaceAll('-', '')) {
+    return fail('invalid', 'The end is before the first date.');
+  }
   return null;
 }
 
@@ -348,6 +357,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
     if (body && !matches(ctx, n, body.version)) return changed();
     let current = n;
     for (const [key, value] of Object.entries(p)) {
+      if (value === undefined) continue;
       const clear = current.kind === 'meeting' ? value === null || value === ''
         : current.kind === 'paper' && (key === 'aiNotes' || key === 'aiFullText') && value === null;
       const raw = clear ? unsetProperty(current, key) : setProperty(current, key, value);
@@ -386,12 +396,15 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
     return ok(parseNote(path,raw,version.value)!);
   }
   const find = (idx: WorkspaceIndex, id: string, kind?: Note['kind']) => idx.notes.find(n => n.id === id && (!kind || n.kind === kind));
+  const changedKeys = (props: Properties) => Object.keys(props).filter(key => props[key] !== undefined);
   async function update<T>(id: string, kind: Note['kind'], props: Properties, convert: (n: ParsedNote, idx: WorkspaceIndex) => T, body?: BodyEdit, title?: string, edit?: PropertyEdit): Promise<Result<T>> {
+    const fields = changedKeys(props);
     return mutate(async (ctx, idx) => {
       const n = find(idx, id, kind);
       if (!n) return missing();
       if ([edit?.version, body?.version].some(version => version && deskIdForVersion(version) && deskIdForVersion(version) !== ctx.deskId)) return changed();
-      const keys = Object.keys(props).concat(title === undefined ? [] : ['title']);
+      const keys = title === undefined ? fields : fields.concat('title');
+      if (!keys.length && !body) return ok(convert(visible(ctx, n), idx));
       const value = (note: ParsedNote, key: string) => key === 'title' ? note.title : note.properties[key];
       if (edit?.expected !== undefined) {
         if (keys.length !== 1) return fail('invalid', 'Choose one property.');
@@ -409,7 +422,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
       }
       const result = await patch(ctx, n, props, body, title);
       return result.ok ? ok(convert(visible(ctx, result.value), idx)) : result;
-    }, body?.deskId ?? edit?.deskId ?? deskIdForVersion(body?.version ?? edit?.version ?? '') ?? undefined, !body && title === undefined && !Object.keys(props).some(key => TYPED.has(key)));
+    }, body?.deskId ?? edit?.deskId ?? deskIdForVersion(body?.version ?? edit?.version ?? '') ?? undefined, !body && title === undefined && !fields.some(key => TYPED.has(key)));
   }
   const summaryPath = (path: string, of: SummaryKind) => 'Summaries/' + path.split('/').at(-1)!.replace(/\.md$/, of === 'notes' ? ' (notes).md' : ' (full text).md');
   const latexJob = async (act: () => unknown): Promise<Result> => {
@@ -1118,16 +1131,20 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
       return deskGraph(notes.map(n => ({ id: n.id, kind: n.kind, title: n.title, finished: str(n, 'status') === 'done' && n.kind === 'work', links: n.kind === 'work' ? work(n).links : [], similar: n.kind === 'paper' ? arr(n, 'similar') : [], work: str(n, 'work') })), tasksAcross(notes), homedir());
     },
     async listMeetings() { return byNewest(meetingsIn((await index()).notes).filter(m => !m.event), m => m.date); },
-    async addMeeting({ title, body, date = day(), with: people = [], ...fields }) {
+    async addMeeting({ title, body, date = day(), with: people = [], madeFrom, ...fields }) {
       const problem = meetingProblem({ date, ...fields });
       if (problem) return problem;
-      const props = { date, with: people, ...Object.fromEntries(Object.entries(fields).filter(([, v]) => v != null && v !== '')) };
+      const props = { date, with: people, ...(madeFrom && { madeFrom: ownId(madeFrom) }),
+        ...Object.fromEntries(Object.entries(fields).filter(([, v]) => v != null && v !== '' && v !== false)) };
       return mutate(async ctx => {
         const r = await add(ctx, 'Meetings', title, props, body ?? (fields.event ? '' : meetingBody));
         return r.ok ? ok(meeting(visible(ctx, r.value))) : r;
       });
     },
-    async updateMeeting(id, { title, body, version, expected, deskId, ...p }) { return update(id, 'meeting', p, meeting, body, title, { version, expected, deskId }); },
+    async updateMeeting(id, { title, body, version, expected, deskId, ...p }) {
+      if (p.madeFrom) p.madeFrom = ownId(p.madeFrom);
+      return update(id, 'meeting', p, meeting, body, title, { version, expected, deskId });
+    },
     async listSummaries() {
       const { notes } = await index(), papers = new Map(notes.filter(n => n.kind === 'paper').map(n => [n.id, n.title]));
       return byNewest(notes.filter(n => n.kind === 'summary' && papers.has(str(n, 'paper'))).map((n): Summary => ({
@@ -1148,11 +1165,12 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
         if (!n) return missing();
         const m = meeting(n);
         if (date === m.date && m.repeat) return ok(meeting(visible(ctx, n)));
-        const existing = idx.notes.find(note => note.kind === 'meeting' && str(note, 'series') === series && str(note, 'occurrence') === date);
+        const id = ownId(series);
+        const existing = idx.notes.find(note => note.kind === 'meeting' && ownId(str(note, 'series')) === id && str(note, 'occurrence') === date);
         if (existing) return ok(meeting(visible(ctx, existing)));
         if (!isOccurrence(m, date) || m.skip?.includes(date)) return fail('invalid', 'There is no meeting that day.');
         const r = await add(ctx, 'Meetings', m.title, {
-          date, series, occurrence: date, with: m.with, time: m.time, end: m.end, place: m.place, event: m.event,
+          date, series: id, occurrence: date, with: m.with, time: m.time, end: m.end, place: m.place, event: m.event,
         }, m.event ? '' : meetingBody);
         return r.ok ? ok(meeting(visible(ctx, r.value))) : r;
       }, undefined, true);
@@ -1162,7 +1180,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
         const n = find(idx, series, 'meeting');
         if (!n) return missing();
         const m = meeting(n);
-        if (date === m.date) return fail('invalid', 'Change the date of the series, or remove it.');
+        if (skip && date === m.date) return fail('invalid', 'Change the date of the series, or remove it.');
         const dates = new Set(m.skip);
         if (skip) {
           if (!isOccurrence(m, date)) return fail('invalid', 'There is no meeting that day.');
@@ -1176,7 +1194,10 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
     async calendarFile(id) {
       const idx = await index();
       const n = find(idx, id, 'meeting');
-      return n ? ok(icsText(meeting(n), meetingsIn(idx.notes), new Date())) : missing();
+      if (!n) return missing();
+      const m = meeting(n);
+      if (!validDay(m.date)) return fail('invalid', 'This meeting has no valid date.');
+      return ok(icsText(m, meetingsIn(idx.notes), new Date()));
     },
     async listCalendars() { return calendars.list(); },
     async addCalendar(calendar) { return calendars.add(calendar); },
@@ -1297,7 +1318,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
     },
     async updatePaper(ref, { expected, ...p }) { return mutate(async (ctx, idx) => {
       // The screen names the one value it showed: a newer one is not overwritten.
-      const [key] = Object.keys(p);
+      const [key] = changedKeys(p);
       if (expected !== undefined && key && asShown(paperNote(idx, ref)?.properties[key]) !== expected) return changed();
       const ensured = await ensurePaper(ctx, idx, ref); if (!ensured.ok) return ensured; const r = await patch(ctx, ensured.value, { ...p }); return r.ok ? ok(await card(ctx, r.value)) : r; }, undefined, true); },
     async saveMyNotes(ref, edit) { return editPaper(ref, (n, ctx) => {

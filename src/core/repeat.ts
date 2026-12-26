@@ -13,8 +13,15 @@ export const isRepeat = (rule: unknown): rule is string => typeof rule === 'stri
 export function repeatDates(rule: string, start: IsoDate, from: IsoDate, to: IsoDate, skip: readonly IsoDate[] = []): IsoDate[] {
   const dates = new Set([start]);
   if (isRepeat(rule)) {
-    const next = ICAL.Recur.fromString(rule).iterator(ICAL.Time.fromDateString(start));
-    // ponytail: walks from the start each time; every day for 50 years is 18 000 steps.
+    const recur = ICAL.Recur.fromString(rule);
+    const first = ICAL.Time.fromDateString(start);
+    // Keep one interval before the window for other weekdays in the same week.
+    if (!recur.count && from > start && (recur.freq === 'DAILY' || recur.freq === 'WEEKLY')) {
+      const days = recur.interval * (recur.freq === 'DAILY' ? 1 : 7);
+      const steps = Math.floor((Date.parse(from) - Date.parse(start)) / (86_400_000 * days));
+      if (steps > 1) first.adjust((steps - 1) * days, 0, 0, 0);
+    }
+    const next = recur.iterator(first);
     for (let i = 0; i < 20_000; i++) {
       const date = next.next()?.toString();
       if (!date || date > to) break;

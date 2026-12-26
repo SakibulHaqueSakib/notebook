@@ -45,3 +45,26 @@ it('uses local time on both sides of the Berlin clock change and excludes midnig
     expect(calendarEntries(last, last, [], [], [], [file]).map(e => e.title)).toEqual(['Break', 'Visit', 'Study']);
   } finally { vi.unstubAllEnvs(); }
 });
+
+it('keeps a midnight end on the previous day, including each repeat', () => {
+  const late = { ...series, end: '00:00' };
+  const entries = calendarEntries(last, last, [late], [], [], []);
+  expect(entries.map(e => e.date)).toEqual([last]);
+  expect(entries[0]).not.toHaveProperty('endDate');
+  expect(calendarEntries(last, last, [{ ...late, repeat: null }], [], [], [])).toEqual([]);
+});
+
+it('checks the days as text before parsing distant events, allowing a day for the local clock', () => {
+  const parse = vi.spyOn(Date, 'parse');
+  vi.stubEnv('TZ', 'Asia/Tokyo');
+  try {
+    const events = [
+      { title: 'Early', start: '2027-03-26T15:00:00Z', end: '2027-03-26T16:00:00Z' },
+      { title: 'Away', start: '2027-06-01T12:00:00Z', end: '2027-06-02T12:00:00Z' },
+      { title: 'Over', start: '2027-01-01', end: '2027-03-25' },
+    ];
+    expect(calendarEntries(first, first, [], [], [], [{ ...file, events }])).toMatchObject([{ title: 'Early', time: '00:00' }]);
+    expect(parse).not.toHaveBeenCalledWith('2027-06-01');
+    expect(parse).not.toHaveBeenCalledWith('2027-03-25');
+  } finally { parse.mockRestore(); vi.unstubAllEnvs(); }
+});

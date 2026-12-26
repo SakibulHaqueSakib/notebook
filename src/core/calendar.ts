@@ -1,3 +1,5 @@
+import { LOOSE_TASKS_ID } from '../shared/app';
+import { ownId } from './notes';
 import type { CalendarEntry, DraftNote, Meeting, Task } from '../shared/types';
 import { localTime, type CalendarFile } from './calendarFile';
 import { isRepeat, repeatDates } from './repeat';
@@ -25,25 +27,34 @@ export function calendarEntries(from: string, to: string, meetings: Meeting[], t
   const own = new Set<string>();
   const stamp = (entry: CalendarEntry) => JSON.stringify([entry.title.trim().toLowerCase(), entry.date, entry.time]);
   // Written dates replace their original slot even when the note has moved outside this window.
-  const written = new Set(meetings.filter(m => m.series && m.occurrence).map(m => m.series + ':' + m.occurrence));
+  const written = new Set<string>();
+  const series = new Map<string, Meeting>();
   for (const m of meetings) {
-    if (!validDay(m.date)) continue;
-    const overnight = lastDay(m) !== m.date;
-    if (m.date > to || (!m.repeat && !overlaps(m.date, lastDay(m)))) continue;
+    if (m.series && m.occurrence) written.add(ownId(m.series) + ':' + m.occurrence);
+    // As in listMeetings, the newest date wins, then the first file by path.
+    const id = ownId(m.id);
+    if (m.repeat && (series.get(id)?.date ?? '') < m.date) series.set(id, m);
+  }
+  for (const m of meetings) {
+    const id = ownId(m.id);
+    if ((m.repeat && series.get(id) !== m) || !validDay(m.date)) continue;
+    // Midnight ends the previous day on screen. The export still needs tomorrow at 00:00.
+    const overnight = m.time && m.end && m.end !== '00:00' && m.end <= m.time;
+    if (m.date > to || (!m.repeat && !overnight && m.date < from)) continue;
     const dates = m.repeat ? repeatDates(m.repeat, m.date, overnight ? shift(from, -1) : from, to, m.skip?.filter(d => d !== m.date)) : [m.date];
     for (const date of dates) {
       const later = date !== m.date;
-      const key = m.id + ':' + date;
+      const key = (later ? id : m.id) + ':' + date;
       if (later && written.has(key)) continue;
-      const endDate = lastDay({ ...m, date });
+      const endDate = overnight ? shift(date, 1) : date;
       if (!overlaps(date, endDate)) continue;
       const entry: CalendarEntry = {
         key: 'meeting:' + key, kind: m.event ? 'event' : 'meeting', title: m.title, date,
-        ...(later ? { series: m.id } : { noteId: m.id }),
+        ...(later ? { series: id } : { noteId: m.id }),
         ...(m.repeat || m.series ? { repeats: true } : {}),
         ...(endDate !== date && { endDate }),
         ...(m.time && { time: m.time }), ...(m.end && { end: m.end }),
-        ...(m.place && { place: m.place }), ...(m.madeFrom && { madeFrom: m.madeFrom }), with: m.with,
+        ...(m.place && { place: m.place }), ...(m.madeFrom && { madeFrom: ownId(m.madeFrom) }), with: m.with,
       };
       entries.push(entry);
       own.add(stamp(entry));
@@ -51,14 +62,17 @@ export function calendarEntries(from: string, to: string, meetings: Meeting[], t
   }
   for (const { ref, text, due, done } of tasks) {
     if (validDay(due) && overlaps(due)) entries.push({ kind: 'task', key: 'task:' + ref.noteId + ':' + ref.line,
-      noteId: ref.noteId, title: text, date: due, task: ref, done });
+      ...(ref.noteId !== LOOSE_TASKS_ID && { noteId: ref.noteId }), title: text, date: due, task: ref, done });
   }
   for (const { id, title, due } of drafts) {
     if (validDay(due) && overlaps(due)) entries.push({ kind: 'draft', key: 'draft:' + id, noteId: id, title, date: due });
   }
+  // UTC can be a day ahead of or behind the device.
+  const earliest = shift(from, -1), latest = shift(to, 1);
   for (const file of files) {
     file.events.forEach(({ title, start, end, place }, i) => {
-      if (!validDay(start.slice(0, 10)) || !validDay(end.slice(0, 10))) return;
+      const startDay = start.slice(0, 10), endDay = end.slice(0, 10);
+      if (startDay > latest || endDay < earliest || !validDay(startDay) || !validDay(endDay)) return;
       const timed = start.length > 10;
       const first = timed ? localTime(start) : { date: start, time: undefined };
       const last = timed ? localTime(end) : { date: end, time: undefined };

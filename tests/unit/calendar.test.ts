@@ -123,6 +123,7 @@ it('keeps plain entries in notes, search, history and calendar only, and shows t
     { kind: 'draft', title: 'writing' },
     { kind: 'event', title: 'Planning', madeFrom: 'idea' },
   ]);
+  expect(entries[1]).not.toHaveProperty('noteId');
   expect(new Set(entries.map(e => e.key)).size).toBe(entries.length);
 });
 
@@ -158,4 +159,89 @@ it('lets agents set meeting fields, withholds private calendars and gates change
   for (const r of [await agent.listCalendar(day, day), await agent.listCalendars(), await agent.calendarFile(m.id),
     await agent.addCalendar({ url: 'https://invalid.example/' }), await agent.updateCalendar('id', {}), await agent.removeCalendar('id'),
     await agent.refreshCalendars()]) expect(r).toMatchObject({ ok: false, problem: { code: 'notAllowed' } });
+});
+
+it('leaves undefined fields out of a change, including the check for stale edits', async () => {
+  const m = must(await desk.addMeeting({ ...weekly, madeFrom: 'source' }));
+  const file = join(root, 'Meetings', 'Planning.md');
+  const before = await readFile(file, 'utf8');
+  must(await desk.updateMeeting(m.id, { date: undefined, with: undefined, time: undefined, end: undefined, repeat: undefined, place: undefined }));
+  expect(await readFile(file, 'utf8')).toBe(before);
+  const work = must(await desk.addWork({ title: 'Plan', about: 'Start' }));
+  must(await desk.updateWork(work.id, { about: 'Changed' }));
+  expect(must(await desk.updateWork(work.id, { version: work.version, status: 'done', about: undefined }))).toMatchObject({ about: 'Changed' });
+  must(await desk.updateSettings({ agentAccess: 'full' }));
+  expect((await tools.update_meeting.call({ id: m.id, place: undefined })).ok).toBe(false);
+  expect(must(await tools.update_meeting.call({ id: m.id, madeFrom: undefined, time: '13:00' }))).toMatchObject({ madeFrom: 'source' });
+});
+
+it('uses stable ids for twin series, their notes, plain entries and exports', async () => {
+  const m = must(await desk.addMeeting(weekly));
+  const note = must(await desk.writeOccurrence(m.id, next));
+  const source = join(root, 'Meetings', 'Planning.md');
+  await writeFile(join(root, 'Meetings', 'A copy.md'), (await readFile(source, 'utf8')).replace(day, '2026-12-25'));
+  const twin = (await desk.listMeetings()).find(n => n.repeat)!.id;
+  expect(twin).toContain('?file=');
+  const entries = await desk.listCalendar('2026-12-25', third);
+  expect(entries.map(e => [e.date, e.noteId, e.series])).toEqual([
+    [day, twin, undefined], [next, note.id, undefined], [third, undefined, m.id],
+  ]);
+  expect(must(await desk.writeOccurrence(twin, next)).id).toBe(note.id);
+  const written = must(await desk.writeOccurrence(twin, third));
+  expect(written.series).toBe(m.id);
+  const raw = must(await desk.calendarFile(twin));
+  expect(raw).not.toContain('?file=');
+  expect(raw.match(/RECURRENCE-ID:/g)).toHaveLength(2);
+  const entry = must(await desk.addMeeting({ title: 'Visit', madeFrom: twin, event: true }));
+  expect(entry.madeFrom).toBe(m.id);
+  expect(await readFile(join(root, 'Meetings', 'Visit.md'), 'utf8')).not.toContain('?file=');
+  must(await desk.updateMeeting(entry.id, { madeFrom: null }));
+  expect(must(await desk.updateMeeting(entry.id, { madeFrom: twin })).madeFrom).toBe(m.id);
+  for (const id of [written.id, entry.id]) {
+    const path = (await desk.readNote(id))!.path;
+    expect(await readFile(join(root, path), 'utf8')).not.toContain('?file=');
+  }
+});
+
+it('shows both written notes but exports one override for a single slot', async () => {
+  const m = must(await desk.addMeeting(weekly));
+  const note = must(await desk.writeOccurrence(m.id, next));
+  const raw = await readFile(join(root, (await desk.readNote(note.id))!.path), 'utf8');
+  await writeFile(join(root, 'Meetings', 'Other.md'), raw.replace(note.id, 'other'));
+  expect(await desk.listCalendar(next, next)).toHaveLength(2);
+  expect(must(await desk.calendarFile(m.id)).match(/RECURRENCE-ID:/g)).toHaveLength(1);
+});
+
+it('refuses to export impossible days instead of rolling them into the next month', async () => {
+  await writeFile(join(root, 'Meetings', 'Bad.md'), '---\nid: bad\ndate: 2027-02-30\n---\n');
+  expect(await desk.calendarFile('bad')).toMatchObject({ ok: false, problem: { message: 'This meeting has no valid date.' } });
+});
+
+it('keeps good skipped days and restores a day even after the first date moves onto it', async () => {
+  const m = must(await desk.addMeeting(weekly));
+  const path = join(root, 'Meetings', 'Planning.md');
+  const text = await readFile(path, 'utf8');
+  await writeFile(path, text.replace('---\n## Notes', 'skip: [2027-01-08, 2027-02-30]\n---\n## Notes'));
+  expect(must(await desk.skipOccurrence(m.id, third, true)).skip).toEqual([next, third]);
+  must(await desk.updateMeeting(m.id, { date: next }));
+  expect(must(await desk.skipOccurrence(m.id, next, false)).skip).toEqual([third]);
+});
+
+it('checks the end against the first day when either one changes', async () => {
+  const repeat = 'FREQ=WEEKLY;UNTIL=20270108';
+  const bad = { ok: false, problem: { message: 'The end is before the first date.' } };
+  expect(await desk.addMeeting({ ...weekly, date: third, repeat })).toMatchObject(bad);
+  const m = must(await desk.addMeeting({ ...weekly, date: next, repeat }));
+  expect(await desk.updateMeeting(m.id, { date: third })).toMatchObject(bad);
+  expect(await desk.updateMeeting(m.id, { repeat: 'FREQ=WEEKLY;UNTIL=20270101' })).toMatchObject(bad);
+  must(await desk.updateMeeting(m.id, { date: third, repeat: null }));
+});
+
+it('omits event false and accepts a rule or null through the tool', async () => {
+  const m = must(await desk.addMeeting({ ...weekly, event: false }));
+  expect(await readFile(join(root, 'Meetings', 'Planning.md'), 'utf8')).not.toContain('event:');
+  must(await desk.updateSettings({ agentAccess: 'full' }));
+  expect((await tools.update_meeting.call({ id: m.id, repeat: '' })).ok).toBe(false);
+  expect((await tools.add_meeting.call({ ...weekly, repeat: '' })).ok).toBe(false);
+  expect(must(await tools.update_meeting.call({ id: m.id, repeat: null }))).not.toHaveProperty('repeat');
 });
