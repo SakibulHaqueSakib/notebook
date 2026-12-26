@@ -135,7 +135,7 @@ test('draft PDF gets most space, goes full screen and back, and opens a locked-d
     }, join(folder, 'desk'));
 
     await page.getByRole('navigation', { name: 'Screens' }).getByRole('button', { name: 'Drafts' }).click();
-    await page.getByRole('button', { name: 'New draft' }).click();
+    await page.getByRole('region', { name: 'Drafts' }).getByRole('button', { name: 'New draft' }).click();
     const title = page.getByRole('textbox', { name: 'Title' });
     await title.fill('Second window test');
     await title.press('Enter');

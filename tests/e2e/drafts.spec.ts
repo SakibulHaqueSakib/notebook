@@ -36,7 +36,7 @@ test('write an edit about a line, make the PDF, tick it and keep a version', asy
     }, join(folder, 'desk'));
 
     await page.getByRole('navigation', { name: 'Screens' }).getByRole('button', { name: 'Drafts' }).click();
-    await page.getByRole('button', { name: 'New draft' }).click();
+    await page.getByRole('region', { name: 'Drafts' }).getByRole('button', { name: 'New draft' }).click();
     const title = page.getByRole('textbox', { name: 'Title' });
     await title.fill('Probe drift');
     await title.press('Enter');
