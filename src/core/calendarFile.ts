@@ -9,7 +9,7 @@ export interface LinkedEvent {
   place?: string;
 }
 /** `Calendar/<id>.json` in the desk. Written by one device only (`device`). */
-export interface CalendarFile extends Pick<LinkedCalendar, 'id' | 'name' | 'color' | 'from' | 'device'> {
+export interface CalendarFile extends Pick<LinkedCalendar, 'id' | 'name' | 'color' | 'from' | 'personal' | 'device'> {
   version: 1;
   /** The days the events were taken for. */
   first: IsoDate;

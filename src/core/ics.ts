@@ -1,6 +1,7 @@
 /**
- * The events of a calendar file (iCalendar) as `Calendar/<id>.json` keeps them. `ical.js` reads the lines and
- * most rules; the times are worked out here. It can run for ever on a bad rule: call it in a worker.
+ * The events of a calendar file (iCalendar) as `Calendar/<id>.json` keeps them. `ical.js` reads the lines; dates
+ * of repeating events and times are worked out here. Rules `ical.js` still reads can run for ever: call it in a
+ * worker.
  */
 import ICAL from 'ical.js';
 import type { LinkedEvent } from './calendarFile';
@@ -9,17 +10,33 @@ export interface IcsContent {
   /** The calendar's own name, when it has one. */
   name?: string;
   events: LinkedEvent[];
+  /** A repeating event was left with its first date: its rule does not end. */
+  unread?: boolean;
 }
+/**
+ * The file in the desk is parsed on the app's own thread, so it must stay small. 10 000 events of the usual
+ * length are 1.3 MB, parsed in 4 ms; at 300 letters of title and place, 7 MB in 6 ms. One
+ * person's calendar has far fewer in these sixteen months.
+ */
 export const MAX_EVENTS = 10_000;
+/** Of a title, a place or a name. */
+export const MAX_TEXT = 300;
+/** True when `text` carries a part of the private link (`secretParts`): a server may send it back. */
+export const holds = (text: string, secrets: readonly string[]) => { const low = text.toLowerCase(); return secrets.some((s) => low.includes(s)); };
 
 interface Wall { year: number; month: number; day: number; hour: number; minute: number; second: number }
 /** A time as written: on the clock of `zone` (`UTC`, a TZID, or null for the device's own), or a whole day. */
 interface Written { wall: Wall; zone: string | null; isDate: boolean }
 
+const DAY = 86_400_000;
 const two = (n: number) => String(n).padStart(2, '0');
 const dayOf = (w: Pick<Wall, 'year' | 'month' | 'day'>) => `${String(w.year).padStart(4, '0')}-${two(w.month)}-${two(w.day)}`;
 const utcOf = (w: Wall) => Date.UTC(w.year, w.month - 1, w.day, w.hour, w.minute, w.second);
-const addDays = (date: string, days: number) => new Date(Date.parse(date) + days * 86_400_000).toISOString().slice(0, 10);
+const wallAt = (ms: number): Wall => {
+  const d = new Date(ms);
+  return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate(), hour: d.getUTCHours(), minute: d.getUTCMinutes(), second: d.getUTCSeconds() };
+};
+const addDays = (date: string, days: number) => new Date(Date.parse(date) + days * DAY).toISOString().slice(0, 10);
 
 /** The days that are kept: from the month two before this one to the month thirteen after. */
 export function windowOf(now: Date): { first: string; last: string } {
@@ -59,17 +76,24 @@ function intlZone(name: string): ((moment: number) => number) | null {
 /** Turns a time as written into a moment: by the file's own zone, else `Intl`, else the device's clock. */
 function clock(zones: Map<string, ICAL.Timezone>): (w: Wall, zone: string | null) => number {
   const known = new Map<string, ((moment: number) => number) | null>();
+  /** How far the zone's clock is ahead when it shows `wall`; null: the zone is not known. */
+  function ahead(zone: string): ((wall: number) => number) | null {
+    const own = zones.get(zone);
+    if (own) return (wall) => own.utcOffset(ICAL.Time.fromData(wallAt(wall))) * 1000;
+    if (!known.has(zone)) known.set(zone, intlZone(zone) ?? (WINDOWS[zone] ? intlZone(WINDOWS[zone]) : null));
+    const offset = known.get(zone);
+    // Twice: the offset is that of the moment, which is not yet known.
+    return offset ? (wall) => offset(wall - offset(wall)) : null;
+  }
   return (w, zone) => {
     if (zone === 'UTC') return utcOf(w);
-    const own = zone === null ? undefined : zones.get(zone);
-    if (own) return utcOf(w) - own.utcOffset(ICAL.Time.fromData(w)) * 1000;
-    if (zone !== null) {
-      if (!known.has(zone)) known.set(zone, intlZone(zone) ?? (WINDOWS[zone] ? intlZone(WINDOWS[zone]) : null));
-      const offset = known.get(zone);
-      // Twice: the offset is that of the moment, which is not yet known.
-      if (offset) return utcOf(w) - offset(utcOf(w) - offset(utcOf(w)));
-    }
-    return new Date(w.year, w.month - 1, w.day, w.hour, w.minute, w.second).getTime();
+    const offset = zone === null ? null : ahead(zone);
+    // The device's own clock moves a skipped time on by itself.
+    if (!offset) return new Date(w.year, w.month - 1, w.day, w.hour, w.minute, w.second).getTime();
+    const wall = utcOf(w), here = offset(wall), before = offset(wall - DAY), after = offset(wall + DAY);
+    // A time that the clock skips goes on by the length of the gap: 02:30 becomes 03:30.
+    if (after > before && here !== before && offset(wall - (after - before)) === before) return wall - before;
+    return wall - here;
   };
 }
 
@@ -79,61 +103,97 @@ function written(value: ICAL.Time, tzid: unknown): Written {
   return { wall: { year, month, day, hour: isDate ? 0 : hour, minute: isDate ? 0 : minute, second: isDate ? 0 : second }, zone, isDate };
 }
 /** Every value of every such property: EXDATE and RDATE may have several, in one line or in many. */
-function times(event: ICAL.Component, name: string): Written[] {
-  return event.getAllProperties(name).flatMap((property) => (property.getValues() as (ICAL.Time | ICAL.Period)[])
-    .map((value) => written('start' in value ? value.start : value, property.getParameter('tzid'))));
+function times(event: ICAL.Component, name: string): (Written & { period?: { end?: Written; seconds?: number } })[] {
+  return event.getAllProperties(name).flatMap((property) => (property.getValues() as (ICAL.Time | ICAL.Period)[]).map((value) => {
+    const tzid = property.getParameter('tzid');
+    if (!('start' in value)) return written(value, tzid);
+    const { start, end, duration } = value;
+    return { ...written(start, tzid), period: { end: end ? written(end, tzid) : undefined, seconds: duration?.toSeconds() } };
+  }));
 }
 
 const WEEKDAYS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
 const PARTS = ['BYMONTH', 'BYMONTHDAY', 'BYDAY', 'BYSETPOS'];
+/** Days since 1970; a month past December goes on into the next year. */
+const dayNumber = (year: number, month: number, day: number) => Date.UTC(year, month - 1, day) / DAY;
+const weekdayOf = (day: number) => ((day + 4) % 7 + 7) % 7;
+/** Daily, weekly, monthly and yearly rules that pick their days by these parts. */
+const byPeriod = (rule: ICAL.Recur) => ['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'].includes(rule.freq)
+  && Object.keys(rule.parts).every((part) => PARTS.includes(part));
 /**
- * With BYSETPOS, or BYMONTHDAY together with BYDAY, `ical.js` gives wrong dates for many monthly and yearly
- * rules, and for some it never comes back. Those are worked out here, day by day.
+ * The dates of such a rule, without its UNTIL: period by period up to `to`, so it ends for every rule. `ical.js`
+ * gives wrong dates for many of them, and for some it never comes back. Without COUNT it begins at `from`.
  */
-function byDays(rule: ICAL.Recur): boolean {
-  const parts = rule.parts as Record<string, unknown>;
-  return (rule.freq === 'MONTHLY' || rule.freq === 'YEARLY' && !!parts['BYMONTH']) && Object.keys(parts).every((p) => PARTS.includes(p))
-    && !!(parts['BYSETPOS'] || parts['BYMONTHDAY'] && parts['BYDAY']);
-}
-function* daysOf(rule: ICAL.Recur, start: Wall): Generator<Wall> {
+function* periodDates(rule: ICAL.Recur, start: Wall, from: string, to: string): Generator<Wall> {
   const { BYMONTH, BYMONTHDAY, BYDAY, BYSETPOS } = rule.parts as { BYMONTH?: number[]; BYMONTHDAY?: number[]; BYDAY?: string[]; BYSETPOS?: number[] };
-  const yearly = rule.freq === 'YEARLY';
-  let count = 0;
-  for (let k = 0; k < 2400; k += rule.interval || 1) {
-    const year = start.year + (yearly ? k : Math.floor((start.month - 1 + k) / 12));
-    const months = yearly ? [...BYMONTH!].sort((a, b) => a - b) : [(start.month - 1 + k) % 12 + 1].filter((m) => !BYMONTH || BYMONTH.includes(m));
+  const { freq, count } = rule;
+  const step = rule.interval || 1;
+  const first = dayNumber(start.year, start.month, start.day);
+  const week = first - (weekdayOf(first) - (rule.wkst - 1) + 7) % 7;
+  /** The first day of the period `k` after the first one. */
+  const begins = (k: number) => freq === 'DAILY' ? first + k : freq === 'WEEKLY' ? week + 7 * k
+    : freq === 'MONTHLY' ? dayNumber(start.year, start.month + k, 1) : dayNumber(start.year + k, 1, 1);
+  let k = 0;
+  if (!count) {
+    const day = Date.parse(from) / DAY, at = wallAt(day * DAY);
+    const past = freq === 'DAILY' ? day - first : freq === 'WEEKLY' ? Math.floor((day - week) / 7)
+      : freq === 'MONTHLY' ? (at.year - start.year) * 12 + at.month - start.month : at.year - start.year;
+    k = Math.max(0, Math.floor(past / step) * step);
+  }
+  const last = Date.parse(to) / DAY;
+  let given = 0;
+  for (; begins(k) <= last; k += step) {
+    const opens = begins(k), closes = freq === 'DAILY' ? opens + 1 : freq === 'WEEKLY' ? opens + 7 : begins(k + 1);
     let days: Wall[] = [];
-    for (const month of months) {
-      const length = new Date(Date.UTC(year, month, 0)).getUTCDate();
-      for (let day = 1; day <= length; day++) {
-        if (BYMONTHDAY && !BYMONTHDAY.includes(day) && !BYMONTHDAY.includes(day - length - 1)) continue;
-        const weekday = WEEKDAYS[new Date(Date.UTC(year, month - 1, day)).getUTCDay()];
-        if (BYDAY && !BYDAY.some((value) => {
-          const nth = parseInt(value, 10);
-          return value.slice(-2) === weekday && (!nth || nth === (nth > 0 ? Math.ceil(day / 7) : -Math.ceil((length - day + 1) / 7)));
+    for (let n = opens; n < closes; n++) {
+      const { year, month, day } = wallAt(n * DAY);
+      if (BYMONTH ? !BYMONTH.includes(month) : freq === 'YEARLY' && !BYDAY && !BYMONTHDAY && month !== start.month) continue;
+      const length = dayNumber(year, month + 1, 1) - dayNumber(year, month, 1);
+      if (BYMONTHDAY ? !BYMONTHDAY.includes(day) && !BYMONTHDAY.includes(day - length - 1)
+        : !BYDAY && (freq === 'MONTHLY' || freq === 'YEARLY') && day !== start.day) continue;
+      if (BYDAY) {
+        const weekday = WEEKDAYS[weekdayOf(n)];
+        // `2TU` counts within the month, in a yearly rule without BYMONTH within the year.
+        const [at, of] = freq === 'YEARLY' && !BYMONTH ? [n - opens + 1, closes - opens] : [day, length];
+        if (!BYDAY.some((value) => {
+          const nth = freq === 'MONTHLY' || freq === 'YEARLY' ? parseInt(value, 10) : 0;
+          return value.slice(-2) === weekday && (!nth || nth === (nth > 0 ? Math.ceil(at / 7) : -Math.ceil((of - at + 1) / 7)));
         })) continue;
-        if (!BYMONTHDAY && !BYDAY && day !== start.day) continue;
-        days.push({ ...start, year, month, day });
-      }
+      } else if (!BYMONTHDAY && freq === 'WEEKLY' && weekdayOf(n) !== weekdayOf(first)) continue;
+      days.push({ ...start, year, month, day });
     }
     if (BYSETPOS) days = days.filter((_, i) => BYSETPOS.includes(i + 1) || BYSETPOS.includes(i - days.length));
     for (const day of days) {
-      if (dayOf(day) < dayOf(start)) continue;
-      if (rule.count && ++count > rule.count) return;
+      if (dayNumber(day.year, day.month, day.day) < first) continue;
+      if (count && ++given > count) return;
       yield day;
     }
   }
 }
-/** The dates the rule gives, in order, without its UNTIL. */
-function* ruleDates(rule: ICAL.Recur, start: Written): Generator<Wall> {
-  if (byDays(rule)) {
-    yield* daysOf(rule, start.wall);
-    return;
-  }
+/**
+ * The other rules (by the hour or shorter, BYWEEKNO, BYYEARDAY), by `ical.js`, without their UNTIL. One that
+ * began long ago is begun near the window; where the COUNT cannot be kept then, it gives nothing.
+ */
+function* icalDates(rule: ICAL.Recur, start: Written, from: string, now: Date): Generator<Wall> {
   const own = rule.clone();
   own.until = null;
-  const next = own.iterator(ICAL.Time.fromData({ ...start.wall, isDate: start.isDate }));
-  for (;;) {
+  let { wall } = start;
+  const unit = ({ HOURLY: 3_600_000, MINUTELY: 60_000, SECONDLY: 1000 } as Record<string, number>)[rule.freq];
+  if (unit) {
+    const step = unit * (rule.interval || 1);
+    // Not too long before today: only so many steps are taken.
+    const k = Math.floor((Math.max(Date.parse(from), now.getTime() - 25_000 * step) - utcOf(wall)) / step);
+    if (k > 10_000) {
+      if (rule.count) {
+        if (Object.keys(rule.parts).length || rule.count <= k) return;
+        own.count = rule.count - k;
+      }
+      wall = wallAt(utcOf(wall) + k * step);
+    }
+  }
+  const next = own.iterator(ICAL.Time.fromData({ ...wall, isDate: start.isDate }));
+  // ponytail: enough for every hour of five years.
+  for (let steps = 0; steps < 50_000; steps++) {
     const at = next.next() as ICAL.Time | null;
     if (!at) return;
     yield written(at, null).wall;
@@ -161,7 +221,6 @@ function blocks(text: string): { events: string[]; zones: string[]; name?: strin
   return { events, zones, name: name || undefined };
 }
 const component = (block: string) => new ICAL.Component(ICAL.parse(block) as unknown[]);
-const oneLine = (value: unknown) => typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, 500) : '';
 
 interface Read { event: ICAL.Component; uid: string; start: Written; at: number }
 
@@ -169,8 +228,15 @@ interface Read { event: ICAL.Component; uid: string; start: Written; at: number 
  * `series` is told which repeating event is worked on. One in `skip` gives its first date only: the caller's
  * way past a rule that never ends.
  */
-export function readIcs(text: string, now: Date, skip: ReadonlySet<number> = new Set(), series: (at: number) => void = () => {}): IcsContent {
+export function readIcs(text: string, now: Date, skip: ReadonlySet<number> = new Set(), series: (at: number) => void = () => {},
+  secrets: readonly string[] = []): IcsContent {
   const file = blocks(text);
+  /** One line, not too long, and nothing of the private link. */
+  const oneLine = (value: unknown) => {
+    const line = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
+    // Not cut through the middle of a sign of two halves.
+    return holds(line, secrets) ? '' : line.slice(0, MAX_TEXT).replace(/[\uD800-\uDBFF]$/, '');
+  };
   const zones = new Map<string, ICAL.Timezone>();
   for (const block of file.zones) {
     try {
@@ -188,7 +254,8 @@ export function readIcs(text: string, now: Date, skip: ReadonlySet<number> = new
   for (const [at, block] of file.events.entries()) {
     try {
       const event = component(block);
-      const start = times(event, 'dtstart')[0];
+      // A date that was only called off may name no start of its own.
+      const start = times(event, 'dtstart')[0] ?? times(event, 'recurrence-id')[0];
       if (!start) continue;
       const uid = String(event.getFirstPropertyValue('uid') ?? `\n${at}`);
       groups.set(uid, [...groups.get(uid) ?? [], { event, uid, start, at }]);
@@ -200,7 +267,7 @@ export function readIcs(text: string, now: Date, skip: ReadonlySet<number> = new
   /** Days of a whole-day event, or milliseconds. */
   function length({ event, start }: Read): number {
     const end = times(event, 'dtend')[0], duration = event.getFirstPropertyValue('duration') as ICAL.Duration | null;
-    if (start.isDate) return Math.max(1, end ? Math.round((utcOf(end.wall) - utcOf(start.wall)) / 86_400_000) : duration ? duration.weeks * 7 + duration.days : 1);
+    if (start.isDate) return Math.max(1, end ? Math.round((utcOf(end.wall) - utcOf(start.wall)) / DAY) : duration ? duration.weeks * 7 + duration.days : 1);
     return Math.max(0, end ? moment(end.wall, end.zone) - moment(start.wall, start.zone) : duration ? duration.toSeconds() * 1000 : 0);
   }
   function add({ event }: Read, start: Written, long: number): void {
@@ -244,25 +311,27 @@ export function readIcs(text: string, now: Date, skip: ReadonlySet<number> = new
         const { start } = read, long = length(read);
         for (const value of times(read.event, 'exdate')) gone.add(key(value, start.isDate));
         const seen = new Set<string>();
-        const occur = (at: Written) => {
+        const occur = (at: Written, lasts = long) => {
           const own = key(at, start.isDate);
           if (seen.has(own) || gone.has(own) || gone.has(dayOf(at.wall))) return;
           seen.add(own);
-          add(read, { ...at, isDate: start.isDate }, long);
+          add(read, { ...at, isDate: start.isDate }, lasts);
         };
         occur(start);
-        for (const at of times(read.event, 'rdate')) occur(at);
+        for (const at of times(read.event, 'rdate')) {
+          const { end, seconds } = at.period ?? {};
+          // A period says itself how long it lasts.
+          occur(at, start.isDate ? long : end ? Math.max(0, moment(end.wall, end.zone) - moment(at.wall, at.zone)) : seconds === undefined ? long : seconds * 1000);
+        }
         const rule = read.event.getFirstPropertyValue('rrule') as ICAL.Recur | null;
         if (!rule || skip.has(read.at)) continue;
         series(read.at);
         const until = rule.until && written(rule.until, start.zone);
         const stop = until && (until.isDate || start.isDate ? null : moment(until.wall, until.zone));
-        const end = addDays(last, 2), early = addDays(first, -Math.ceil(start.isDate ? long : long / 86_400_000) - 2);
-        let steps = 0;
-        for (const wall of ruleDates(rule, start)) {
+        const end = addDays(last, 2), early = addDays(first, -Math.ceil(start.isDate ? long : long / DAY) - 2);
+        for (const wall of byPeriod(rule) ? periodDates(rule, start.wall, early, end) : icalDates(rule, start, early, now)) {
           const day = dayOf(wall);
-          // ponytail: a rule by the second or minute stops here, long before it reaches today.
-          if (++steps > 50_000 || events.length > 100_000 || day > end) break;
+          if (events.length > 100_000 || day > end) break;
           if (until && (stop === null ? day > dayOf(until.wall) : moment(wall, start.zone) > stop)) break;
           // Long past: not worth working out its zone.
           if (day < early) continue;
@@ -279,5 +348,6 @@ export function readIcs(text: string, now: Date, skip: ReadonlySet<number> = new
   }
   const order = (e: LinkedEvent) => [e.start, e.end, e.title, e.place ?? ''].join('\n');
   events.sort((a, b) => order(a) < order(b) ? -1 : order(a) > order(b) ? 1 : 0);
-  return { ...(file.name && { name: file.name.slice(0, 500) }), events };
+  const name = oneLine(file.name);
+  return { ...(name && { name }), events, ...(skip.size && { unread: true }) };
 }

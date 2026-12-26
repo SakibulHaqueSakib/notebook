@@ -72,14 +72,75 @@ it('takes added and left out dates, and moved ones that come into the window fro
   expect(starts(event('UID:c', 'DTSTART;VALUE=DATE:20200106', 'RRULE:FREQ=WEEKLY;INTERVAL=2;UNTIL=20270125'))).toEqual(['2027-01-11', '2027-01-25']);
 });
 
-it('gets right the monthly and yearly rules that ical.js gets wrong', () => {
-  const dates = (rule: string, day = '20270129') => starts(event('UID:a', `DTSTART;VALUE=DATE:${day}`, `RRULE:${rule}`)).map((d) => d.slice(5)).join(' ');
-  // Outlook: "day 31, or the last day of a shorter month", and "the last weekday".
-  expect(dates('FREQ=MONTHLY;BYMONTHDAY=28,29,30,31;BYSETPOS=-1;COUNT=4', '20270131')).toBe('01-31 02-28 03-31 04-30');
-  expect(dates('FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1;COUNT=4')).toBe('01-29 02-26 03-31 04-30');
-  expect(dates('FREQ=MONTHLY;BYDAY=TU;BYSETPOS=2;COUNT=3', '20270112')).toBe('01-12 02-09 03-09');
-  expect(dates('FREQ=MONTHLY;BYDAY=MO;BYMONTHDAY=1,2,3,4,5,6,7;COUNT=2', '20270301')).toBe('03-01 04-05');
-  expect(dates('FREQ=YEARLY;BYMONTH=3;BYDAY=SU;BYSETPOS=-1', '20270328')).toBe('03-28 03-26');
+/** What Python's `dateutil` gives in the window: how many dates, the first four and the last. */
+const DATEUTIL: [rule: string, start: string, count: number, dates: string][] = [
+  ['FREQ=DAILY;BYMONTHDAY=-1', '20260131', 16, '27-01-31 27-02-28 27-03-31 27-04-30 .. 28-04-30'],
+  ['FREQ=DAILY;INTERVAL=3;BYDAY=SA,SU;COUNT=200', '20260103', 46, '27-01-10 27-01-16 27-01-31 27-02-06 .. 28-04-22'],
+  ['FREQ=DAILY;BYMONTH=2;BYMONTHDAY=29', '20260101', 1, '28-02-29'],
+  ['FREQ=WEEKLY;BYDAY=MO,FR;BYSETPOS=-1', '20260102', 70, '27-01-01 27-01-08 27-01-15 27-01-22 .. 28-04-28'],
+  ['FREQ=WEEKLY;INTERVAL=2;WKST=SU;BYDAY=TU,SU;COUNT=40', '20261201', 35, '27-01-10 27-01-12 27-01-24 27-01-26 .. 27-09-05'],
+  ['FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,SU;COUNT=40', '20261201', 35, '27-01-03 27-01-12 27-01-17 27-01-26 .. 27-08-29'],
+  ['FREQ=WEEKLY;BYMONTH=1,7;INTERVAL=3', '20240219', 4, '27-01-04 27-01-25 27-07-12 28-01-17'],
+  ['FREQ=MONTHLY;BYMONTHDAY=31', '20250131', 9, '27-01-31 27-03-31 27-05-31 27-07-31 .. 28-03-31'],
+  ['FREQ=MONTHLY;BYMONTHDAY=28,29,30,31;BYSETPOS=-1', '20260131', 16, '27-01-31 27-02-28 27-03-31 27-04-30 .. 28-04-30'],
+  ['FREQ=MONTHLY;INTERVAL=2;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1,-2', '20250301', 16, '27-01-28 27-01-29 27-03-30 27-03-31 .. 28-03-31'],
+  ['FREQ=MONTHLY;BYDAY=5MO,-1SU', '20250101', 21, '27-01-31 27-02-28 27-03-28 27-03-29 .. 28-04-30'],
+  ['FREQ=MONTHLY;BYDAY=FR;BYMONTHDAY=13', '20240913', 1, '27-08-13'],
+  ['FREQ=MONTHLY;BYDAY=2TU;COUNT=40', '20240109', 4, '27-01-12 27-02-09 27-03-09 27-04-13'],
+  ['FREQ=YEARLY;BYMONTHDAY=1;COUNT=6', '20260101', 0, ''],
+  ['FREQ=YEARLY;INTERVAL=2;BYMONTH=1,3;BYMONTHDAY=-1', '20260131', 2, '28-01-31 28-03-31'],
+  ['FREQ=YEARLY;BYDAY=20MO', '20240513', 1, '27-05-17'],
+  ['FREQ=YEARLY;BYDAY=-1FR', '20241227', 1, '27-12-31'],
+  ['FREQ=YEARLY;BYMONTH=3,9;BYDAY=SU;BYSETPOS=2', '20250309', 2, '27-03-14 28-03-12'],
+  ['FREQ=YEARLY;BYDAY=TU,TH;BYSETPOS=3,-3', '20250102', 3, '27-01-12 27-12-23 28-01-11'],
+  ['FREQ=YEARLY;BYMONTH=11;BYDAY=4TH;UNTIL=20271231', '20201126', 1, '27-11-25'],
+  ['FREQ=YEARLY', '20240229', 1, '28-02-29'],
+];
+
+it.each(DATEUTIL)('gives the dates of %s from %s as dateutil does', (rule, day, count, dates) => {
+  const got = starts(event('UID:a', `DTSTART;VALUE=DATE:${day}`, `RRULE:${rule}`)).map((d) => d.slice(2));
+  expect([got.length, [...got.slice(0, 4), ...got.length > 4 ? ['..', got.at(-1)] : []].join(' ')]).toEqual([count, dates]);
+});
+
+it('begins a rule by the hour or shorter near the window, or leaves it out', () => {
+  const some = (rule: string) => read(event('UID:a', 'DTSTART:20180101T000000Z', `RRULE:${rule}`)).map((e) => e.start);
+  for (const rule of ['FREQ=HOURLY;COUNT=10000000', 'FREQ=HOURLY;BYMINUTE=0,30', 'FREQ=MINUTELY;COUNT=10000000', 'FREQ=SECONDLY']) {
+    expect(some(rule).some((s) => Math.abs(Date.parse(s) - NOW.getTime()) < 3_600_000), rule).toBe(true);
+  }
+  // Its COUNT is used up long ago, or cannot be counted on from a later day.
+  expect(some('FREQ=HOURLY;COUNT=100')).toEqual([]);
+  expect(some('FREQ=HOURLY;BYMINUTE=0,30;COUNT=10000000')).toEqual([]);
+});
+
+it('moves a time that the clock skips on by the length of the gap', () => {
+  const newYork = ['BEGIN:VTIMEZONE', 'TZID:America/New_York',
+    'BEGIN:DAYLIGHT', 'DTSTART:20070311T020000', 'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU', 'TZOFFSETFROM:-0500', 'TZOFFSETTO:-0400', 'END:DAYLIGHT',
+    'BEGIN:STANDARD', 'DTSTART:20071104T020000', 'RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU', 'TZOFFSETFROM:-0400', 'TZOFFSETTO:-0500', 'END:STANDARD',
+    'END:VTIMEZONE'].join('\r\n');
+  const daily = event('UID:a', 'DTSTART;TZID=America/New_York:20270313T023000', 'RRULE:FREQ=DAILY;COUNT=3');
+  const want = ['2027-03-13T07:30:00Z', '2027-03-14T07:30:00Z', '2027-03-15T06:30:00Z'];
+  expect(starts(newYork, daily)).toEqual(want);
+  expect(starts(daily)).toEqual(want);
+  expect(starts(event('UID:b', 'DTSTART;TZID=Europe/Berlin:20270328T023000'))).toEqual(['2027-03-28T01:30:00Z']);
+});
+
+it('calls a date off without a start of its own, and takes the end a period gives', () => {
+  expect(starts(
+    event('UID:a', 'DTSTART;VALUE=DATE:20270301', 'RRULE:FREQ=DAILY;COUNT=3'),
+    event('UID:a', 'RECURRENCE-ID;VALUE=DATE:20270302', 'STATUS:CANCELLED'),
+  )).toEqual(['2027-03-01', '2027-03-03']);
+  expect(read(event('UID:b', 'DTSTART:20270301T100000Z', 'DTEND:20270301T110000Z',
+    'RDATE;VALUE=PERIOD:20270302T100000Z/20270302T150000Z,20270303T100000Z/PT30M')).map((e) => e.end))
+    .toEqual(['2027-03-01T11:00:00Z', '2027-03-02T15:00:00Z', '2027-03-03T10:30:00Z']);
+});
+
+it('keeps 300 letters, and nothing that carries a part of the link', () => {
+  const secrets = ['private-0123456789abcdef'];
+  const { name, events } = readIcs(calendar('X-WR-CALNAME:at https://example.invalid/PRIVATE-0123456789abcdef/a.ics',
+    // Cut short, the end of the link would be left: the whole line is looked at first.
+    event('UID:a', 'DTSTART;VALUE=DATE:20270301', `SUMMARY:${'x'.repeat(290)} private-0123456789abcdef`, `LOCATION:${'y'.repeat(400)}`)), NOW, new Set(), () => {}, secrets);
+  expect(name).toBeUndefined();
+  expect(events).toEqual([{ title: 'Busy', start: '2027-03-01', end: '2027-03-01', place: 'y'.repeat(300) }]);
 });
 
 it('loses one bad event only, and refuses a file that is cut off or is no calendar', () => {
@@ -106,6 +167,7 @@ it('keeps the window and at most 10 000 events, the nearest ones', () => {
 it('gives a series that is skipped its first date only, and says which one it works on', () => {
   const text = calendar(event('UID:a', 'DTSTART;VALUE=DATE:20270301', 'RRULE:FREQ=DAILY;COUNT=3'), event('UID:b', 'DTSTART;VALUE=DATE:20270401', 'RRULE:FREQ=DAILY;COUNT=2'));
   const seen: number[] = [];
-  expect(readIcs(text, NOW, new Set([0]), (at) => seen.push(at)).events.map((e) => e.start)).toEqual(['2027-03-01', '2027-04-01', '2027-04-02']);
-  expect(seen).toEqual([1]);
+  const read = readIcs(text, NOW, new Set([0]), (at) => seen.push(at));
+  expect(read.events.map((e) => e.start)).toEqual(['2027-03-01', '2027-04-01', '2027-04-02']);
+  expect([seen, read.unread]).toEqual([[1], true]);
 });
