@@ -57,7 +57,7 @@ The left tree shows **My papers** (papers with imported notes, a status, or an A
 - On a paper’s page, add your own tags with **+ Tag**. Zotero tags appear quietly beside them under **From Zotero** (read only; press **+N more** when there are more than eight).
 - **Import notes** / **Update notes** reads Zotero first, so one press pulls in highlights, comments, pictures, Zotero tags, related papers, and BibTeX. Your own **My notes**, **To do**, **Similar papers** (shown on both sides), and **References to explore** live in the paper's Markdown file and are never touched by Zotero updates.
 - Under **Similar papers**, **Related in Zotero** lists papers linked in Zotero’s Related box so you can open them or press **Add to similar**. Below **References to explore**, **BibTeX** shows the citation entry with a **Copy** button.
-- **Delete paper…** (in **⋯**, or **More** on the paper page) removes the paper, your notes, and its highlights from your desk (recoverable for 90 days; Zotero is not changed).
+- **Delete paper…** (in **⋯** on the row or paper page) removes the paper, your notes, and its highlights from your desk (recoverable for 90 days; Zotero is not changed).
 
 ### Paper page and highlight meanings
 
@@ -82,25 +82,25 @@ Each paper page has a **For AI** section with two tick boxes: **Summarise my not
 
 ![Papers graph](img/graph.png)
 
-Switch to **Graph** in the top bar of **Papers** to see papers and tags as dots. Paper shapes show reading status, squares are tags, and the thicker coloured lines join similar papers.
+Switch to the **Graph** (mind-map) tab in the top bar of **Papers** to see papers and tags as dots. Paper shapes show reading status, squares are tags, and the thicker coloured lines join similar papers.
 
 - Drag the background to pan, scroll to zoom, or use **+**, **−**, and **Fit**. Drag a dot to move it while you work.
 - Point at a dot to light up its neighbours. Paper titles appear as you zoom in.
 - Click a paper to open it. Click a tag to show only its papers; click **Tag: … ×** to clear it.
 - Search by title, author, year, or tag, and filter by status. Untick **Zotero tags** to show only your own tags.
-- **Show in graph** on a paper page centres the graph on that paper.
+- **Show in graph** (the mind-map symbol on a paper page) centres the graph on that paper.
 - **As a list** shows the exact same links as a plain list for keyboards and screen readers.
 
 ## Work
 
-Four columns: **Now**, **Next**, **Later**, and **Done**. Drag a card, use its status menu, or press `←` / `→` while focused on its title. Moving to **Now** sets **Started**; moving to **Done** sets **Finished**. Click a title to edit **About**, **Area**, dates, notes, and tasks. **Delete work…** (in **⋯**, or **More** on the item) removes the item and its tasks.
+Four columns: **Now**, **Next**, **Later**, and **Done**. Drag a card, use its status menu, or press `←` / `→` while focused on its title. Moving to **Now** sets **Started**; moving to **Done** sets **Finished**. Click a title to edit **About**, **Area**, dates, notes, and tasks. **Delete work…** (in **⋯** on the card or item) removes the item and its tasks.
 
 ### What belongs to a work item
 
 A work item can gather things that live elsewhere: tasks, papers, drafts, meetings, thoughts, other work items and files of your computer. Nothing moves, and taking something out never deletes it.
 
 - On the work item, **Belongs to this work → Add…** finds open tasks and notes as you type, or **Choose a file…**. The box stays open, so you can add several. Press **Done** when you have them all.
-- Or start from the thing itself: **Add to work…** in the **⋯** menu (or **More** on its page) of a task, paper, draft, meeting or thought. Tick the work items it belongs to, or type a new one.
+- Or start from the thing itself: **Add to work…** in the **⋯** menu of a task, paper, draft, meeting or thought. Tick the work items it belongs to, or type a new one.
 - What belongs shows a small label with the work’s title wherever it is listed. Press it to open the work item. On a task it is the task’s link to that work, with **Open** and **Remove link**.
 - To take something out, press it under **Belongs to this work** (a task: **⋯**) and choose **Remove from this work**, or untick the work under **Add to work…**. A note you have deleted shows as **Not on this desk** and can be removed the same way.
 - The task count of a work item includes the tasks from elsewhere that belong to it.
@@ -109,9 +109,9 @@ A work item can gather things that live elsewhere: tasks, papers, drafts, meetin
 
 **Graph** on a work item (also in its **⋯** on the board) puts it in the middle. Around it are its tasks, papers, files, drafts and notes, and behind those what they are linked to: above all the other work items that use the same paper or file.
 
-- **Click** anything (on a phone, tap) to read its links at the side. Each link is a button. **Open** opens the thing itself (with **Back to graph** to return to the same dot in the middle); a second click on the dot does the same. A file opens by the same rules as a file linked to a task.
-- **Show its links** puts that thing in the middle, so you can go from a paper to the next work item. **Back** returns to where you were.
-- **Work → Graph** in the top bar shows all work items and what connects them. What hangs on one work item only is quieter; papers and notes that belong to no work are left out.
+- **Click** anything (on a phone, tap) to read its links at the side. Each link is a button. **Open** opens the thing itself (with the **←** back button to return to the same dot in the middle); a second click on the dot does the same. A file opens by the same rules as a file linked to a task.
+- **Show its links** puts that thing in the middle, so you can go from a paper to the next work item. **←** returns to where you were.
+- The **Graph** (mind-map) tab in the top bar of **Work** shows all work items and what connects them. What hangs on one work item only is quieter; papers and notes that belong to no work are left out.
 - Show only **Tasks**, **Papers**, **Files**, **Drafts** or **Notes** beside the work items. **Done tasks** and **Finished work** are off at first.
 - Each kind has its own shape; the row under the graph names them. **As a list** has the same links for the keyboard and screen readers.
 
@@ -119,7 +119,7 @@ A work item can gather things that live elsewhere: tasks, papers, drafts, meetin
 
 ![Draft page](img/drafts.png)
 
-Use **Drafts** to track papers, reports, thesis chapters, or slides you write in LaTeX. Click **New draft** to start one.
+Use **Drafts** to track papers, reports, thesis chapters, or slides you write in LaTeX. Click **+** (**New draft**) to start one.
 
 - **Metadata:** open **Details** under the draft title to set **Kind** (Paper, Report, Thesis, Slides, Other), **Status** (Writing, In review, Submitted, Done), **Where it goes**, **Due**, and an optional linked **Work item**.
 - **Folder:** click **Choose folder** and pick your LaTeX folder. Your files stay there — edit them here or in your own editor, and click **Open folder** to jump to them. The path is remembered on this computer only; on your other devices the draft has its PDF instead (next point), and notes, edits and kept versions work as usual.
@@ -138,7 +138,7 @@ Use **Drafts** to track papers, reports, thesis chapters, or slides you write in
 - **Security note:** on Linux with `bubblewrap` installed, LaTeX is walled off so it can read only your draft folder and TeX installation. Elsewhere, the page warns you that an untrusted `.tex` file could read other files, and only you (not an AI agent) can press **Make PDF**.
 - **Versions:** click **Keep a version** to copy the `.tex`, `.bib`, `.sty`, `.cls`, and `.bst` files plus the PDF into `Drafts/versions/` in your desk (up to 50 MB). Kept versions sync and never change; open one or compare the text of two. **Remove** takes one off your desk; its files stay in the app's history folder for 90 days, if there is room (you are asked again if not).
 - **AI agents:** with **Can read and change** access, agents can list drafts, read notes/edits/files, make exact text replacements, tick edits done, and run **Make PDF** (when walled off). With **Full access**, they can also add and update drafts, link a folder inside your home folder (never a hidden one), set its main files, and keep a version. Changes to the draft note can be undone in **AI log**, and changes to its files while the same folder stays linked; a linked folder, the chosen files and kept versions you change on the draft itself.
-- **Delete draft…** (in **⋯**, or **More** on the draft) removes the draft note, its notes, and its edits from your desk. Your LaTeX folder and kept versions stay.
+- **Delete draft…** (in **⋯** on the row or draft) removes the draft note, its notes, and its edits from your desk. Your LaTeX folder and kept versions stay.
 
 ## Find words
 
@@ -159,18 +159,18 @@ Press `Ctrl+F` (`Cmd+F` on a Mac), or the magnifier button, in a draft’s file,
 - Maths between `$…$`, `$$…$$`, `\(…\)`, or `\[…\]` is rendered; in **Write**, the cursor line shows the raw syntax. Prices like `$5` and code stay plain text.
 - Put your cursor on a line and press **Make task** (`Ctrl+Shift+T`) to turn it into a task.
 - Edits save 600 ms after you stop typing, on leaving the field or screen, and on window close. Unsaved text stays in window storage until written to disk.
-- Delete any meeting, thought, work item, paper, or draft from its **⋯** or **More** menu. Deleting asks once and refuses while that note has unsaved text.
+- Delete any meeting, thought, work item, paper, or draft from its **⋯** menu. Deleting asks once and refuses while that note has unsaved text.
 
 ## Calendar
 
 **Calendar** (`Ctrl+0`) shows your meetings, plain calendar entries, tasks and drafts by due date, and linked Google or Outlook calendars in **Month**, **Week**, or **List** view.
 
-- Click a day, an hour, or **New** to add a **Meeting**, **Task**, or **Entry** (your last choice is remembered). Use the arrow keys in Month view to move between days and `Enter` to add on that day.
+- Click a day, an hour, or **+** (**New**) to add a **Meeting**, **Task**, or **Entry** (your last choice is remembered). Use the arrow keys in Month view to move between days and `Enter` to add on that day.
 - What you type in **New** stays until you save it or empty it. Changes to an entry that you did not save are offered when you open it again.
-- Your other computers and your phone need Notebook 1.1.0 for the calendar; an older one shows plain entries among its meetings.
+- Your other computers and your phone need Notebook 1.2.0 for the calendar; an older one shows plain entries among its meetings.
 - Tick or untick kinds and linked calendars at the top to filter what is shown (remembered on this device).
 - Click any entry to open its note, **Write notes** on a repeating date, **Leave out this date**, **Add task**, edit, delete, or send it to **Google** or **Outlook**. Click a task to tick it done, move its due date, open it where it is, or **Plan a time** for it. For repeating entries, Outlook on the web takes no repeat, so choose **Save as calendar file…** and open the `.ics` file in Outlook.
-- **Add to calendar…** appears in the **⋯** / **More** menu of tasks, work items, papers, drafts, thoughts, and meetings, and in `Ctrl+K`. Entries created this way link back to the item they came from.
+- **Add to calendar…** appears in the **⋯** menu of tasks, work items, papers, drafts, thoughts, and meetings, and in `Ctrl+K`. Entries created this way link back to the item they came from.
 - **Google and Outlook calendars**: add a calendar in **Settings → Calendars** on your computer using its private iCalendar link (read only; no sign-in needed). On Google: *Settings of that calendar → Integrate calendar → Secret address in iCal format*. On Outlook: *Settings → Calendar → Shared calendars → Publish a calendar → ICS link*. Anyone with the link can read that calendar, and a university or workplace may have switched private links off. The link stays on that computer and is never shown again; events sync to your other devices and phone.
 - Linked calendar events update when Notebook opens, every 30 minutes while it is open, and on **Refresh** — so changes come with a delay of up to 30 minutes, and Google or Outlook may add their own delay. Click a linked event and press **Make meeting notes** or **Make task** to turn it into a meeting note or a task on that day.
 

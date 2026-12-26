@@ -9,25 +9,22 @@ import { Rail } from './frame/Rail';
 import {
   AppContext,
   connectDrafts,
-  dismiss,
   FileViewer,
   flushAll,
   Loading,
   MAC,
-  MOD,
   noteDraftFor,
   notify,
   onPhone,
   onShowInMain,
   redo,
   Splitter,
+  Toast,
   undo,
   useApp,
   useData,
   useFindKeys,
   WorkProvider,
-  useNotice,
-  useNoticeAction,
   usePane,
   type AppValue,
   type EntryInit,
@@ -179,25 +176,6 @@ function Frame() {
       {palette !== null && <Palette words={palette} onClose={() => setPalette(null)} onOpenFile={setLinkedFile} sidebarFolded={rail.folded} onToggleSidebar={rail.toggleFold} />}
       {linkedFile && <FileViewer link={linkedFile} onClose={() => setLinkedFile(null)} />}
       {onPhone && <SharedCopy firstRun={false} />}
-    </div>
-  );
-}
-
-function Toast() {
-  const notice = useNotice();
-  const action = useNoticeAction();
-  const run = useCallback(() => {
-    dismiss();
-    action?.run();
-  }, [action]);
-  return (
-    <div className={notice ? 'toast is-shown' : 'toast'} role="status">
-      {notice}
-      {action && (
-        <button type="button" className="btn btn-sm" title={`${action.label} (${MOD}${action.label === 'Redo' ? 'Shift+' : ''}Z)`} onClick={run}>
-          {action.label}
-        </button>
-      )}
     </div>
   );
 }

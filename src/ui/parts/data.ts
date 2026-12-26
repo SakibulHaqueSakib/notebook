@@ -161,6 +161,8 @@ export function notify(text: string, todo?: { label: string; run: () => void }):
 }
 
 export function dismiss(): void {
+  clearTimeout(timer);
+  timer = undefined;
   message = '';
   action = null;
   emit();

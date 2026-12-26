@@ -258,6 +258,14 @@ a:hover {
   display: none;
 }
 
+.rail-sheet {
+  display: contents;
+}
+
+.rail-bar {
+  display: none;
+}
+
 /* Left Navigation Rail */
 .rail {
   display: flex;
@@ -557,6 +565,27 @@ a:hover {
   border-color: var(--border-strong);
 }
 
+.status-banner-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: inherit;
+  opacity: 0.78;
+  cursor: pointer;
+}
+
+.status-banner-close:hover {
+  opacity: 1;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
 .status-banner--offline {
   background: var(--info-bg);
   border-bottom-color: var(--info-border);
@@ -599,6 +628,7 @@ a:hover {
 .screen-title-group {
   --tile: 32px;
   display: flex;
+  flex: 1;
   align-items: center;
   gap: var(--space-3);
   min-width: 0;
@@ -719,6 +749,36 @@ a:hover {
   height: 26px;
   padding: 0 8px;
   font-size: var(--text-xs);
+}
+
+.btn-icon {
+  width: 30px;
+  padding: 0;
+  flex: none;
+}
+
+.btn-sm.btn-icon {
+  width: 26px;
+}
+
+.btn-back {
+  margin-left: -6px;
+}
+
+.note-menu-btn {
+  font-size: var(--text-md);
+  line-height: 1;
+}
+
+.merge-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.merge-head .settings-heading {
+  margin: 0;
 }
 
 .input,
@@ -1164,6 +1224,21 @@ dialog.modal-dialog:has(.file-view) {
   border-bottom-color: var(--kind);
   background: none;
   box-shadow: none;
+}
+
+.segmented--icons {
+  gap: var(--space-1);
+}
+
+.segmented--icons .seg-btn {
+  width: 34px;
+  padding: 0;
+  justify-content: center;
+}
+
+.segmented--icons .seg-btn .icon {
+  width: 16px;
+  height: 16px;
 }
 
 /* Filters make a list shorter: loose round chips. */
@@ -2924,7 +2999,10 @@ dialog.modal-dialog::backdrop {
   position: fixed;
   right: var(--space-5);
   bottom: var(--space-5);
-  padding: 8px 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 6px 8px 6px 14px;
   background: var(--btn-primary-bg);
   color: var(--btn-primary-text);
   border-radius: var(--radius-sm);
@@ -2938,6 +3016,36 @@ dialog.modal-dialog::backdrop {
 
 .toast.is-shown {
   opacity: 1;
+  pointer-events: auto;
+}
+
+.toast-text {
+  min-width: 0;
+}
+
+.toast-btn-face {
+  display: contents;
+}
+
+.toast-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: inherit;
+  opacity: 0.78;
+  cursor: pointer;
+}
+
+.toast-close:hover {
+  opacity: 1;
+  background: color-mix(in srgb, currentColor 14%, transparent);
 }
 
 /* ==========================================================================
@@ -3096,11 +3204,11 @@ button.link:hover {
 
 .toast {
   max-width: min(560px, calc(100vw - 2 * var(--space-5)));
-  pointer-events: auto;
 }
 
 .toast .btn {
-  margin-left: var(--space-3);
+  margin-left: var(--space-1);
+  flex: none;
 }
 
 .toast:empty {

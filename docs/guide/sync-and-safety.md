@@ -112,7 +112,7 @@ If a note changes on disk while you type, your words stay in the editor beside t
 
 ![Older versions screen](img/older-versions.png)
 
-Every overwrite or removal keeps the previous copy on this computer for **90 days** (up to 500 MB; the latest version of a removed note stays the full 90 days). Open **More → Older versions** on any note, or **Settings → Older versions** for all notes.
+Every overwrite or removal keeps the previous copy on this computer for **90 days** (up to 500 MB; the latest version of a removed note stays the full 90 days). Open **⋯ → Older versions** on any note, or **Settings → Older versions** for all notes.
 
 - Saves of one note within ten minutes group into one line (such as *3 versions*); click it to pick a time.
 - Search matches words inside kept versions, as well as titles, kinds, and reasons.

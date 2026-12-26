@@ -199,15 +199,18 @@ export default function WorkGraph({ centre, switcher }: { centre?: string; switc
       bare
       title={centre ? (middle?.label ?? 'Graph') : 'Work'}
       subtitle={centre ? middle && `${kindWord(middle)} and its links` : works > 0 && plural(works, 'work item')}
-      actions={
-        centre ? (
-          <Button icon="back" onClick={back}>
+      back={
+        centre && (
+          <Button variant="ghost" icon="back" onClick={back}>
             Back
           </Button>
-        ) : (
+        )
+      }
+      actions={
+        !centre && (
           <>
             {switcher}
-            <Button variant="primary" icon="plus" onClick={() => quickAdd('work')}>
+            <Button variant="primary" icon="plus" iconOnly onClick={() => quickAdd('work')}>
               New work
             </Button>
           </>

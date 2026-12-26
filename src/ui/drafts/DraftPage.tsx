@@ -132,8 +132,8 @@ export function DraftPageView({ id }: { id: NoteId }) {
         title={kept.label}
         subtitle={`Kept ${moment(kept.at)}`}
         bare
-        actions={
-          <Button icon="back" data-back onClick={() => setView({ tab: 'versions', place: null, kept: null })}>
+        back={
+          <Button variant="ghost" icon="back" data-back onClick={() => setView({ tab: 'versions', place: null, kept: null })}>
             Back to the draft
           </Button>
         }
@@ -147,8 +147,8 @@ export function DraftPageView({ id }: { id: NoteId }) {
       <Screen
         title={page.draft.title}
         bare
-        actions={
-          <Button icon="back" data-back onClick={() => setView(fromPlace(undefined))}>
+        back={
+          <Button variant="ghost" icon="back" data-back onClick={() => setView(fromPlace(undefined))}>
             Back to the draft
           </Button>
         }
@@ -163,24 +163,24 @@ export function DraftPageView({ id }: { id: NoteId }) {
       title="Drafts"
       subtitle={page && plural(page.draft.openEdits, 'open edit')}
       bare
+      back={
+        route.fromGraph ? (
+          <Button variant="ghost" icon="back" onClick={back}>
+            Back to graph
+          </Button>
+        ) : (
+          <Button variant="ghost" icon="back" onClick={() => go({ screen: 'drafts' })}>
+            All drafts
+          </Button>
+        )
+      }
       actions={
-        <>
-          {route.fromGraph ? (
-            <Button icon="back" onClick={back}>
-              Back to graph
-            </Button>
-          ) : (
-            <Button icon="back" onClick={() => go({ screen: 'drafts' })}>
-              All drafts
-            </Button>
-          )}
-          {/* In the top bar, so that the edits stay first. */}
-          {onPhone && page?.pdf && (
-            <Button variant="primary" onClick={() => setView({ ...fromPlace(undefined), read: true })}>
-              Read PDF
-            </Button>
-          )}
-        </>
+        onPhone && page?.pdf && (
+          /* In the top bar, so that the edits stay first. */
+          <Button variant="primary" onClick={() => setView({ ...fromPlace(undefined), read: true })}>
+            Read PDF
+          </Button>
+        )
       }
     >
       {page === undefined && (failed ? <ErrorLine>The draft could not be read.</ErrorLine> : <Loading />)}

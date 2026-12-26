@@ -104,14 +104,12 @@ export function History({ noteId }: { noteId: NoteId | null }) {
     <Screen
       title="Older versions"
       subtitle={`Kept for 90 days on ${THIS_DEVICE}`}
-      actions={
-        <>
-          {noteId && <Button onClick={() => go({ screen: 'settings', section: 'history' })}>All notes</Button>}
-          <Button icon="back" onClick={() => go({ screen: 'settings' })}>
-            Settings
-          </Button>
-        </>
+      back={
+        <Button variant="ghost" icon="back" onClick={() => go({ screen: 'settings' })}>
+          Settings
+        </Button>
       }
+      actions={noteId && <Button onClick={() => go({ screen: 'settings', section: 'history' })}>All notes</Button>}
     >
       {!data && !failed && <Loading />}
       {failed && <ErrorLine>The older versions could not be read.</ErrorLine>}

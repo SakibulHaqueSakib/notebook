@@ -66,23 +66,23 @@ export function NoteList<T extends Twin & { id: NoteId; title: string }>({
       title={title}
       subtitle={!!items?.length && plural(items.length, title.toLowerCase().slice(0, -1))}
       bare
-      actions={
-        <>
-          {route.fromGraph ? (
-            <Button icon="back" onClick={back}>
-              Back to graph
-            </Button>
-          ) : (
-            onPhone && route.id && (
-              <Button icon="back" onClick={() => go({ screen })}>
-                {title}
-              </Button>
-            )
-          )}
-          <Button variant="primary" icon="plus" onClick={onAdd}>
-            {addLabel}
+      back={
+        route.fromGraph ? (
+          <Button variant="ghost" icon="back" onClick={back}>
+            Back to graph
           </Button>
-        </>
+        ) : (
+          onPhone && route.id && (
+            <Button variant="ghost" icon="back" onClick={() => go({ screen })}>
+              {title}
+            </Button>
+          )
+        )
+      }
+      actions={
+        <Button variant="primary" icon="plus" iconOnly onClick={onAdd}>
+          {addLabel}
+        </Button>
       }
     >
       <div className="split-editor" data-show={route.id || !items?.length ? 'note' : 'list'} style={listPane.varStyle('--list-pane-width')}>

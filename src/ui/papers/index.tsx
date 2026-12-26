@@ -1,5 +1,5 @@
 /** Papers: the library (tree and lists) or the graph, or one paper's page. */
-import { Segmented, useApp } from '../parts';
+import { Icon, Segmented, useApp } from '../parts';
 import { GraphScreen } from './Graph';
 import { Library } from './Library';
 import { PaperPage } from './PaperPage';
@@ -7,8 +7,8 @@ import './papers.css';
 
 const SHOW = 'notebook:papers:show';
 const SHOWS = [
-  ['list', 'List'],
-  ['graph', 'Graph'],
+  ['list', 'List', <Icon key="i" name="list" />],
+  ['graph', 'Graph', <Icon key="i" name="graph" />],
 ] as const;
 
 export default function Papers() {
@@ -20,6 +20,7 @@ export default function Papers() {
   const switcher = (
     <Segmented
       as="tabs"
+      iconOnly
       label="View"
       options={SHOWS}
       value={show}

@@ -2,11 +2,7 @@
 
 All notable changes to Notebook are listed here.
 
-## 1.1.0-beta.1 — 2026-12-26
-
-A version for testing; 1.0.0 stays the latest one. Save a copy of your desk first (**Settings → Save a copy**), and update over the installed app: do not remove it on the phone, its changes may still wait there.
-
-Not tried yet: calendars of real Outlook accounts, and updating a phone from 1.0.0 with a desk on it. Changing the date of a repeating meeting leaves dates that have notes of their own where they are.
+## 1.2.0 — 2026-12-26
 
 ### Added
 
@@ -20,9 +16,17 @@ Not tried yet: calendars of real Outlook accounts, and updating a phone from 1.0
 - **Merge…** in a sync conflict: one note made of both versions, beside keeping one of them or both. Lines that only one side has are marked and can be left out; where a property differs you choose.
 - Phone sync through three files says when the phone’s file cannot be read, and the phone says how many changes wait for a computer.
 
-Your other computers and your phone need 1.1.0 for the calendar; an older Notebook shows plain calendar entries among its meetings.
+Your other computers and your phone need 1.2.0 for the calendar; an older Notebook shows plain calendar entries among its meetings.
+
+### Changed
+
+- **Symbols in top bars and notes (all devices)**: top-bar add buttons show **+** (with tooltip and shortcut on computers), back buttons show **←** before the title on every sub-page, note action menus use **⋯** as rows do, and **List** / **Board**, **Graph**, and **Show in graph** use list and mind-map symbols (Calendar’s **Month**, **Week**, and **List** keep their words). Full names stay for screen readers and tooltips.
+- **Close (`×`) on messages and banners**: dismiss any toast message (without losing **Undo** by `Ctrl+Z` or saved words) or status banner (stays hidden until its text changes or the app restarts; conflicts stay reachable in Settings and the phone menu).
+- **Phone bottom bar and messages**: the bottom bar stays visible when **More** is open, with the sheet rising above it holding only the extra screens, search, sync, and settings (press **More** again, Back, or the shaded page to close without losing scroll or typed words). Toast messages on a phone are smaller and appear at the top under the top bar so they never cover the bottom bar, the sheet, or **Sync**.
 
 ### Fixed
+
+- **Edit meanings** next to a paper’s highlight colours now stays inside the frame on narrow phone screens, including at 1.3× text size.
 
 - Sync no longer stops with “ENOENT: no such file or directory” on Linux. Ubuntu’s OneDrive folder can go on listing an old version that was moved to the storage’s trash; such names are now left out. When another device has just replaced a note and it has not arrived whole yet, sync waits and looks again by itself.
 - **Changes from an Android phone arrive again.** OneDrive on Android can leave the end of an older, longer file behind a new, shorter one. Computers took the phone’s file for damaged and waited without saying so. They now read the new part. One updated computer is enough; nothing on the phone was lost.

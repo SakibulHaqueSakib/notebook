@@ -6,6 +6,7 @@ import {
   DateInput,
   Empty,
   ErrorLine,
+  Icon,
   Loading,
   Field,
   List,
@@ -35,8 +36,8 @@ const load = (desk: Desk) => desk.listWork();
 
 const SHOW = 'notebook:work:show';
 const SHOWS = [
-  ['board', 'Board'],
-  ['graph', 'Graph'],
+  ['board', 'Board', <Icon key="i" name="list" />],
+  ['graph', 'Graph', <Icon key="i" name="graph" />],
 ] as const;
 
 const COLUMNS: [WorkStatus, string][] = [
@@ -281,6 +282,7 @@ export function Work() {
   const switcher = (
     <Segmented
       as="tabs"
+      iconOnly
       label="View"
       options={SHOWS}
       value={show}
@@ -309,19 +311,25 @@ function WorkBoard({ switcher, back: backLabel }: { switcher: ReactNode; back: s
       title="Work"
       bare
       subtitle={!onPhone && !route.id && `${data ? `${data.length} items · ` : ''}drag, or use ← → on one to move it`}
+      back={
+        route.id && (
+          <Button variant="ghost" icon="back" onClick={() => (route.fromGraph ? back() : go({ screen: 'work' }))}>
+            {route.fromGraph ? 'Back to graph' : backLabel}
+          </Button>
+        )
+      }
       actions={
         <>
           {route.id ? (
-            <>
-              <Button icon="back" onClick={() => (route.fromGraph ? back() : go({ screen: 'work' }))}>
-                {route.fromGraph ? 'Back to graph' : backLabel}
+            open && (
+              <Button variant="ghost" icon="graph" iconOnly onClick={() => go({ screen: 'work', graph: ownId(open.id) })}>
+                Graph
               </Button>
-              {open && <Button onClick={() => go({ screen: 'work', graph: ownId(open.id) })}>Graph</Button>}
-            </>
+            )
           ) : (
             switcher
           )}
-          <Button variant="primary" icon="plus" onClick={() => quickAdd('work')}>
+          <Button variant="primary" icon="plus" iconOnly onClick={() => quickAdd('work')}>
             New work
           </Button>
         </>

@@ -1,7 +1,9 @@
 /** Small shared pieces: icon, button, tag, status mark, segmented control, screen frame. */
-import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react';
+import { useCallback, useLayoutEffect, useRef, type ButtonHTMLAttributes, type ReactNode, type Ref } from 'react';
 import type { DraftStatus, PaperStatus, Twin, WorkStatus } from '../../shared/types';
 import { useApp } from './context';
+import { dismiss, MOD, useNotice, useNoticeAction } from './data';
+import { onPhone } from './phone';
 
 const ICONS = {
   desk: 'M3 2.5h10a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1ZM6 2.5v11M8.5 6h3.5M8.5 8.5h2.5',
@@ -32,6 +34,9 @@ const ICONS = {
   sidebar: 'M2.5 3h11a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM6 3v10',
   expand: 'M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10',
   shrink: 'M6 2.5V6H2.5M13.5 6H10V2.5M10 13.5V10h3.5M2.5 10H6v3.5',
+  close: 'M4 4l8 8M12 4l-8 8',
+  list: 'M3 4h.01M6 4h7.5M3 8h.01M6 8h7.5M3 12h.01M6 12h7.5',
+  graph: 'M9.8 8a1.8 1.8 0 1 1-3.6 0 1.8 1.8 0 0 1 3.6 0ZM4.4 3.6a1.1 1.1 0 1 1-2.2 0 1.1 1.1 0 0 1 2.2 0ZM13.8 4.2a1.1 1.1 0 1 1-2.2 0 1.1 1.1 0 0 1 2.2 0ZM4.6 12.6a1.1 1.1 0 1 1-2.2 0 1.1 1.1 0 0 1 2.2 0ZM13.6 12a1.1 1.1 0 1 1-2.2 0 1.1 1.1 0 0 1 2.2 0ZM6.7 6.8 4.1 4.4M9.4 6.9 11.8 4.9M6.7 9.3 4.3 11.8M9.3 9.2 11.7 11.3',
 } as const;
 
 export type IconName = keyof typeof ICONS;
@@ -49,14 +54,24 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: 'primary' | 'ghost' | 'danger';
   small?: boolean;
   icon?: IconName;
+  /** Show only the icon; children supply the accessible name and tooltip. Defaults to true for `icon="back"`. */
+  iconOnly?: boolean;
 };
 
-export function Button({ variant, small, icon, className, children, ...rest }: ButtonProps) {
-  const classes = ['btn', variant && `btn-${variant}`, small && 'btn-sm', icon === 'back' && 'btn-back', className].filter(Boolean).join(' ');
+export function Button({ variant, small, icon, iconOnly, className, children, title, 'aria-label': ariaLabel, ...rest }: ButtonProps) {
+  const only = iconOnly ?? icon === 'back';
+  const text = typeof children === 'string' ? children : undefined;
+  const classes = ['btn', variant && `btn-${variant}`, small && 'btn-sm', icon === 'back' && 'btn-back', only && 'btn-icon', className].filter(Boolean).join(' ');
   return (
-    <button type="button" className={classes} {...rest}>
-      {icon && <Icon name={icon} small />}
-      {children}
+    <button
+      type="button"
+      className={classes}
+      aria-label={ariaLabel ?? (only ? text : undefined)}
+      title={title ?? (only ? text : undefined)}
+      {...rest}
+    >
+      {icon && <Icon name={icon} small={!only || small} />}
+      {!only && children}
     </button>
   );
 }
@@ -124,20 +139,31 @@ export function Segmented<T extends string>({
   value,
   onChange,
   as,
+  iconOnly,
 }: {
   label: string;
   /** Value, words, and an optional icon before them. */
   options: readonly (readonly [T, string, ReactNode?])[];
   as?: 'tabs' | 'filters';
+  /** Show only the icon; each option's words supply the accessible name and tooltip. */
+  iconOnly?: boolean;
   value: T | null;
   onChange: (value: T) => void;
 }) {
   return (
-    <div className={as ? `segmented segmented--${as}` : 'segmented'} role="group" aria-label={label}>
+    <div className={[as ? `segmented segmented--${as}` : 'segmented', iconOnly && 'segmented--icons'].filter(Boolean).join(' ')} role="group" aria-label={label}>
       {options.map(([key, text, icon]) => (
-        <button key={key} type="button" className="seg-btn" aria-pressed={key === value} onClick={() => onChange(key)}>
+        <button
+          key={key}
+          type="button"
+          className="seg-btn"
+          aria-pressed={key === value}
+          aria-label={iconOnly ? text : undefined}
+          title={iconOnly ? text : undefined}
+          onClick={() => onChange(key)}
+        >
           {icon}
-          {text}
+          {!iconOnly && text}
         </button>
       ))}
     </div>
@@ -194,12 +220,14 @@ export function GroupHead({ title, mark, count, children }: { title: string; mar
 export function Screen({
   title,
   subtitle,
+  back,
   actions,
   bare,
   children,
 }: {
   title: string;
   subtitle?: ReactNode;
+  back?: ReactNode;
   actions?: ReactNode;
   bare?: boolean;
   children: ReactNode;
@@ -208,6 +236,7 @@ export function Screen({
   return (
     <section className="screen" aria-label={title}>
       <header className="screen-topbar">
+        {back}
         <div className="screen-title-group">
           <KindIcon name={screen} />
           <h1 className="screen-title">{title}</h1>
@@ -225,6 +254,46 @@ export function Screen({
         </div>
       )}
     </section>
+  );
+}
+
+/** Short feedback message, with an optional action (Undo/Redo) and a close button. */
+export function Toast() {
+  const notice = useNotice();
+  const action = useNoticeAction();
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!onPhone || !el) return;
+    if (!notice) {
+      el.style.removeProperty('--toast-top');
+      return;
+    }
+    const bar = document.querySelector<HTMLElement>('.screen-topbar');
+    const bottom = bar ? Math.round(bar.getBoundingClientRect().bottom) : 0;
+    if (bottom > 0) el.style.setProperty('--toast-top', `${bottom + 6}px`);
+    else el.style.removeProperty('--toast-top');
+  }, [notice]);
+  const run = useCallback(() => {
+    dismiss();
+    action?.run();
+  }, [action]);
+  return (
+    <div ref={box} className={notice ? 'toast is-shown' : 'toast'} role="status">
+      {notice && (
+        <>
+          <span className="toast-text">{notice}</span>
+          {action && (
+            <button type="button" className="btn btn-sm toast-action" title={`${action.label} (${MOD}${action.label === 'Redo' ? 'Shift+' : ''}Z)`} onClick={run}>
+              <span className="toast-btn-face">{action.label}</span>
+            </button>
+          )}
+          <button type="button" className="toast-close" aria-label="Close" title="Close" onClick={dismiss}>
+            <Icon name="close" small />
+          </button>
+        </>
+      )}
+    </div>
   );
 }
 

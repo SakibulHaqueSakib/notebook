@@ -158,7 +158,7 @@ Open Notebook on one computer now and then so changes reach both sides. [How pho
 - **Start a new desk** makes an empty desk on the phone. Two desks cannot be joined later: if you have one on your computer, open your synced desk or bring in a copy of it.
 - **Sync on the phone**: in **Settings → Sync**, see sync state, tap **Sync now**, choose **Automatic** (syncs when you open or return to the app, shortly after changes, and when you leave it — never on a background timer; quiet when offline and retries when back online) or **Only when I press Sync**. Direct account connections also have **Sign out** and **Check every file**.
 - **Open in Zotero** copies the paper title and opens Zotero. Paste it into the search box there.
-- The bottom bar shows **Today**, **Tasks**, **Papers**, and **Work**. **More** opens the other screens, search, and Settings. Android's Back button closes what is open, then steps back.
+- The bottom bar shows **Today**, **Tasks**, **Papers**, **Work**, and **More** (three bars). Tapping **More** opens a sheet above the bar with the other screens, search, sync, and Settings while keeping the bottom bar visible; tap **More** again, Back, or the shaded page to close it. Android's Back button closes what is open, then steps back.
 - **Look:** **Settings → Look** has **Clear**, **Calm** and **Plain**, and **Theme** chooses **Same as system**, **Light**, or **Dark**, and matches the status and navigation bars.
 - **Graph:** drag to move, two fingers to zoom. Tap a dot to see its name and links, tap it again to open it. Work has a graph too.
 - **Drafts** shows edits, notes and kept versions with their PDF.

@@ -50,8 +50,16 @@ export function NoteMenu({
   const menu = useMenu('More', [...add, toCalendar, ...extra, actions.older, { line: '' }, actions.remove], SCREEN[kind]);
   return (
     <div className="note-menu">
-      <button type="button" className="btn btn-ghost btn-sm" aria-haspopup="menu" aria-expanded={menu.open} onClick={menu.toggle}>
-        More
+      <button
+        type="button"
+        className="btn btn-ghost btn-sm btn-icon note-menu-btn"
+        aria-label="More"
+        title="More"
+        aria-haspopup="menu"
+        aria-expanded={menu.open}
+        onClick={menu.toggle}
+      >
+        <span aria-hidden="true">⋯</span>
       </button>
       {menu.menu}
       {actions.dialog}

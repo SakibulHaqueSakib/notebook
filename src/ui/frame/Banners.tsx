@@ -18,15 +18,34 @@ import {
 } from '../parts';
 
 const loadSync = (desk: Desk) => desk.getSyncState();
+/** Dismissed banner texts for this run of the app; a changed text shows again. */
+const dismissedBanners = new Map<string, string>();
 
-function Banner({ look, children, action }: { look: 'offline' | 'error' | 'conflict'; children: ReactNode; action: ReactNode }) {
+function Banner({
+  look,
+  children,
+  action,
+  onClose,
+}: {
+  look: 'offline' | 'error' | 'conflict';
+  children: ReactNode;
+  action: ReactNode;
+  onClose?: () => void;
+}) {
   return (
     <div className={`status-banner status-banner--${look}`} role={look === 'error' ? 'alert' : 'status'}>
       <div className="status-banner-left">
         <Icon name="alert" small />
         <span>{children}</span>
       </div>
-      <div className="status-banner-actions">{action}</div>
+      <div className="status-banner-actions">
+        {action}
+        {onClose && (
+          <button type="button" className="status-banner-close" aria-label="Close" title="Close" onClick={onClose}>
+            <Icon name="close" small />
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -85,8 +104,19 @@ export function Banners() {
   const { data: sync } = useData(loadSync);
   const stuck = useStuckDrafts();
   const [showStuck, setShowStuck] = useState(false);
+  const [, setVersion] = useState(0);
   const syncNow = () => void desk.syncNow().then(report);
   const toSettings = (section: 'sync' | 'conflicts') => () => go({ screen: 'settings', section });
+  const isShown = (key: string, text: string) => dismissedBanners.get(key) !== text;
+  const close = (key: string, text: string) => () => {
+    dismissedBanners.set(key, text);
+    setVersion((v) => v + 1);
+  };
+
+  const offlineText = 'Offline. Everything here still works. Sync goes on when the storage is back.';
+  const errorText = sync?.status === 'error' ? `Sync stopped.${sync.problem?.message ? ` ${sync.problem.message}` : ''}` : '';
+  const removalsText = sync?.status === 'needsApproval' ? `Sync stopped before removing ${plural(sync.removals?.paths.length ?? 0, 'file')}.` : '';
+  const conflictText = sync?.conflicts ? `${plural(sync.conflicts, 'sync conflict')}. Both copies were saved.` : '';
 
   return (
     <>
@@ -103,52 +133,56 @@ export function Banners() {
         </Banner>
       )}
       {showStuck && <Stuck drafts={stuck} onClose={() => setShowStuck(false)} />}
-      {!onPhone && sync?.status === 'offline' && (
+      {!onPhone && sync?.status === 'offline' && isShown('offline', offlineText) && (
         <Banner
           look="offline"
+          onClose={close('offline', offlineText)}
           action={
             <Button small onClick={syncNow}>
               Retry sync
             </Button>
           }
         >
-          Offline. Everything here still works. Sync goes on when the storage is back.
+          {offlineText}
         </Banner>
       )}
-      {sync?.status === 'error' && (
+      {sync?.status === 'error' && isShown('error', errorText) && (
         <Banner
           look="error"
+          onClose={close('error', errorText)}
           action={
             <Button small onClick={toSettings('sync')}>
               Open sync settings
             </Button>
           }
         >
-          Sync stopped. {sync.problem?.message}
+          {errorText}
         </Banner>
       )}
-      {sync?.status === 'needsApproval' && (
+      {sync?.status === 'needsApproval' && isShown('needsApproval', removalsText) && (
         <Banner
           look="conflict"
+          onClose={close('needsApproval', removalsText)}
           action={
             <Button small onClick={toSettings('sync')}>
               Review
             </Button>
           }
         >
-          Sync stopped before removing {plural(sync.removals?.paths.length ?? 0, 'file')}.
+          {removalsText}
         </Banner>
       )}
-      {!!sync?.conflicts && !(route.screen === 'settings' && route.section === 'conflicts') && (
+      {!!sync?.conflicts && !(route.screen === 'settings' && route.section === 'conflicts') && isShown('conflict', conflictText) && (
         <Banner
           look="conflict"
+          onClose={close('conflict', conflictText)}
           action={
             <Button small onClick={toSettings('conflicts')}>
               Review conflict
             </Button>
           }
         >
-          {plural(sync.conflicts, 'sync conflict')}. Both copies were saved.
+          {conflictText}
         </Banner>
       )}
     </>
