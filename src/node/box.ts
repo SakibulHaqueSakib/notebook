@@ -18,7 +18,7 @@ import { sharedPdf } from '../core/draftPdf';
 import { ignoredPath } from '../core/syncPlan';
 import { besideOf } from './copies';
 import { atomicWrite, deskStateDir, hashBytes, inside, isMissing, readBytes, readHistory, readVersion, removeFile, safePath, stateDir, withLock, type FileContext } from './files';
-import { checkFileNames, conflictPath, listFolder, type Beside, type Remote, type RemoteFile } from './remotes/folder';
+import { PhoneUnavailable, checkFileNames, conflictPath, listFolder, type Beside, type Remote, type RemoteFile } from './remotes/folder';
 import { readSettings } from './settings';
 import { conflictInfo, downloadDesk, history, SyncService, type DownloadOptions, type Snapshot } from './sync';
 import { NewerDeskError, openWorkspace } from './workspace';
@@ -628,8 +628,7 @@ export class ComputerBox {
   /** The folder with a third file that is empty, so that a phone can choose all three at once. */
   async setUp(beside: Beside): Promise<{ folder: string }> {
     if (inside(this.ctx.root, beside.folder)) throw new Error('The desk is in the folder that the phone’s files would go to.');
-    const state = await this.state(), stamps = await beside.stamps();
-    for (const part of ['notes', 'phone'] as const) if (stamps?.has(BOX_NAMES[part])) await this.look(beside, part, false);
+    const state = await this.state(), stamps = await this.checkFiles(beside, state);
     if (!stamps?.has(BOX_NAMES.phone)) await this.emptyPhone(beside, state);
     // Asked for now: nobody else is making them.
     state.odd = { notes: { stamp: 'missing', since: 0 }, pictures: { stamp: 'missing', since: 0 } };
@@ -642,12 +641,20 @@ export class ComputerBox {
     await beside.store(BOX_NAMES.phone, file);
     await fs.rm(file, { force: true });
   }
-  async remove(beside: Beside): Promise<Result<null>> {
-    const state = await this.state(), stamp = (await beside.stamps())?.get(BOX_NAMES.phone);
-    if (stamp) {
-      const box = await this.look(beside, 'phone', false);
-      if (box && box.index.number > state.taken) return { ok: false, problem: { code: 'changed', message: 'The phone sent changes that are not in this desk yet. Sync first.' } };
+  /** Check all three before setup or removal changes even one. */
+  private async checkFiles(beside: Beside, state: ComputerState, removing = false): Promise<Map<string, string> | null> {
+    const stamps = await beside.stamps();
+    for (const part of Object.keys(BOX_NAMES) as BoxPart[]) {
+      if (!stamps?.has(BOX_NAMES[part])) continue;
+      const box = await this.look(beside, part, removing);
+      if (!box) throw new PhoneUnavailable();
+      if (removing && part === 'phone' && box.index.number > state.taken) return null;
     }
+    return stamps ?? new Map();
+  }
+  async remove(beside: Beside): Promise<Result<null>> {
+    const state = await this.state();
+    if (!await this.checkFiles(beside, state, true)) return { ok: false, problem: { code: 'changed', message: 'The phone sent changes that are not in this desk yet. Sync first.' } };
     await beside.remove(Object.values(BOX_NAMES));
     // The numbers stay: a phone must never take newer files for old ones.
     await this.save({ ...emptyComputer(), last: state.last, taken: state.taken, takenBy: state.takenBy, sent: state.sent });
@@ -659,6 +666,13 @@ export class ComputerBox {
    * 'later': something changed meanwhile. Otherwise the removals the user has to agree to.
    */
   async run(beside: Beside, files: Files, saying: (text: string) => void): Promise<BoxStep> {
+    try { return await this.step(beside, files, saying); }
+    catch (error) {
+      if (error instanceof PhoneUnavailable) return 'later';
+      throw error;
+    }
+  }
+  private async step(beside: Beside, files: Files, saying: (text: string) => void): Promise<BoxStep> {
     const stamps = await beside.stamps(), state = await this.state();
     if (!stamps || !Object.values(BOX_NAMES).some(name => stamps.has(name))) {
       if (state.on) await this.save({ ...state, on: false });

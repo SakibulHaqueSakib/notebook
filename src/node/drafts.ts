@@ -106,7 +106,7 @@ export function draftService(deps: DraftDeps) {
   }
   const stamp = async (file: string) => {
     const stat = await fs.lstat(file).catch(() => null);
-    return stat?.isFile() ? { at: stat.mtime.toISOString(), time: stat.mtimeMs, size: stat.size, version: stat.mtimeMs + ':' + stat.size } : null;
+    return stat?.isFile() ? { at: new Date(stat.mtimeMs).toISOString(), time: stat.mtimeMs, size: stat.size, version: stat.mtimeMs + ':' + stat.size } : null;
   };
   /** The draft's PDF: the one the user chose, else the newer of the made one and the one beside the main file. */
   async function currentPdf(ctx: FileContext, id: NoteId, folder: string | null, link: Link | undefined, main: string | null) {
@@ -583,7 +583,7 @@ export function draftService(deps: DraftDeps) {
       if (!found) return gone();
       if (bytes.byteLength > PDF_LIMIT) return fail('invalid', 'The PDF is larger than 100 MB.');
       const data = Buffer.from(bytes);
-      if (!data.subarray(0, 1024).includes('%PDF-')) return fail('invalid', 'Choose a PDF file.');
+      if (!data.subarray(0, 1024).toString('latin1').includes('%PDF-')) return fail('invalid', 'Choose a PDF file.');
       const key = hashBytes(data);
       const root = path.join(draftsStateDir(found.ctx.deskId), 'pdf-copies');
       const rel = key + '.pdf';
