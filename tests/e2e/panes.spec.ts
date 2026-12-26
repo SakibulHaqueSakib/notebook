@@ -34,23 +34,26 @@ test('drag a border, restart, it is remembered; keyboard and fold work on separa
       // Hit area is at least 8 px wide while the visual hairline stays thin.
       expect(sepBox.width).toBeGreaterThanOrEqual(8);
 
-      const railBefore = (await page.locator('.rail').boundingBox())!.width;
-      const cx = sepBox.x + sepBox.width / 2;
-      const cy = sepBox.y + sepBox.height / 2;
-      await page.mouse.move(cx, cy);
-      await page.mouse.down();
-      await page.mouse.move(cx + 80, cy, { steps: 8 });
-      await page.mouse.up();
-
       const railWidth = async () => (await page.locator('.rail').boundingBox())!.width;
-      await expect.poll(railWidth).toBeGreaterThan(railBefore + 50);
+      const railBefore = await railWidth();
+      // Test apps side by side share one X pointer: a stray event of it ends a drag. Then once more.
+      await expect(async () => {
+        await railSep.dblclick(); // the standard width again
+        const box = (await railSep.boundingBox())!;
+        const cx = box.x + box.width / 2;
+        const cy = box.y + box.height / 2;
+        await page.mouse.move(cx, cy);
+        await page.mouse.down();
+        await page.mouse.move(cx + 80, cy, { steps: 8 });
+        await page.mouse.up();
+        expect(await railWidth()).toBeGreaterThan(railBefore + 50);
+      }).toPass();
 
       // Meetings list border is also draggable and remembered per screen.
       await page.getByRole('navigation', { name: 'Screens' }).getByRole('button', { name: /^Meetings/ }).click();
       await expect(page.getByRole('heading', { level: 1, name: 'Meetings' })).toBeVisible();
       const listSep = page.getByRole('separator', { name: 'Resize meetings list' });
       const listBefore = (await page.locator('.note-list-pane').boundingBox())!.width;
-      // Test apps side by side share one X pointer: a stray event of it ends a drag. Then once more.
       await expect(async () => {
         await listSep.dblclick(); // the standard width again
         const lBox = (await listSep.boundingBox())!;
