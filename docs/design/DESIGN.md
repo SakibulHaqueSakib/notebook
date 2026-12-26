@@ -27,7 +27,7 @@ Target feel: a calm archival paper-and-ink desktop tool that can be read with ha
 
 ### Kinds and their hues
 
-Put `data-kind` on an element (`tasks papers work drafts meetings thoughts ailog`; `late` for overdue, `none` for quiet) and everything in it takes that hue: `--kind`, `--kind-tile`, `--kind-wash`, `--kind-edge`. `KindIcon` sets it by itself. `<main>` has the open screen's kind; a menu gets its kind from `useMenu`, since it stands outside its row. Today and Settings are neutral.
+Put `data-kind` on an element (`tasks papers work drafts meetings calendar thoughts ailog`; `late` for overdue, `none` for quiet) and everything in it takes that hue: `--kind`, `--kind-tile`, `--kind-wash`, `--kind-edge`. `KindIcon` sets it by itself. `<main>` has the open screen's kind; a menu gets its kind from `useMenu`, since it stands outside its row. Today and Settings are neutral.
 
 - **One lightness, one low chroma** (OKLCH 0.47 / 0.085 light, 0.78 / 0.08 dark); only the hue differs. AA as text on all three surfaces.
 - **Not to be taken for a highlight colour.** These are stronger (chroma 0.12 to 0.18, grey apart) and have another form: a wash with a bar on its left, around quoted words. A kind's hue is only ever in an icon tile, a headline, or the top edge or head of a sheet.
@@ -78,7 +78,7 @@ Every screen and action is reachable without a pointer.
 | `Ctrl+F` (`Cmd+F`) | File, PDF, note | Open the find bar; again, or where there is no text to find in: Search & Commands |
 | `Enter`, `F3` · `Shift+Enter`, `Shift+F3` · `Esc` | Find bar | Next match · previous match · close, the cursor stays at the match |
 | `Ctrl+N` (`Cmd+N`) | Global | Open Quick add (`<dialog>`) |
-| `Ctrl+1` … `Ctrl+7` | Global | Switch screen: Today, Tasks, Papers, Work, Meetings, Thoughts, AI log |
+| `Ctrl+1` … `Ctrl+9`, `Ctrl+0` | Global | Switch screen: Today, Tasks, Papers, Work, Drafts, Meetings, Thoughts, AI log, Summaries, Calendar |
 | `Ctrl+,` | Global | Open Settings |
 | `Esc` | Global | Close open `<dialog>`, `popover`, or clear inline search |
 | `↑` / `↓` · `Enter` | Lists, trees, `Ctrl+K` | Move selection; open item |

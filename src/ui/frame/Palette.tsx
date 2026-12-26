@@ -40,7 +40,7 @@ export function Palette({
   sidebarFolded?: boolean;
   onToggleSidebar?: () => void;
 }) {
-  const { desk, shell, go, quickAdd } = useApp();
+  const { desk, shell, go, quickAdd, openEntry } = useApp();
   const [query, setQuery] = useState(words);
   const [active, setActive] = useState(0);
   const needle = query.trim().toLowerCase();
@@ -74,6 +74,7 @@ export function Palette({
     });
     return [
       command('plus', 'Quick add', `${MOD}N`, () => quickAdd()),
+      command('calendar', 'Add to calendar…', '', () => openEntry()),
       ...(!onPhone && onToggleSidebar ? [command('sidebar', sidebarFolded ? 'Expand sidebar' : 'Collapse sidebar', `${MOD}B`, onToggleSidebar)] : []),
       command('undo', 'Undo', `${MOD}Z`, () => void undo(desk)),
       command('redo', 'Redo', `${MOD}Shift+Z`, () => void redo(desk)),
@@ -83,6 +84,7 @@ export function Palette({
       command('work', 'Go to Work', `${MOD}4`, () => go({ screen: 'work' })),
       command('drafts', 'Go to Drafts', `${MOD}5`, () => go({ screen: 'drafts' })),
       command('meetings', 'Go to Meetings', `${MOD}6`, () => go({ screen: 'meetings' })),
+      command('calendar', 'Go to Calendar', `${MOD}0`, () => go({ screen: 'calendar' })),
       command('thoughts', 'Go to Thoughts', `${MOD}7`, () => go({ screen: 'thoughts' })),
       command('ailog', 'Go to AI log', `${MOD}8`, () => go({ screen: 'ailog' })),
       command('summaries', 'Go to Summaries', `${MOD}9`, () => go({ screen: 'summaries' })),
@@ -94,7 +96,7 @@ export function Palette({
         void desk.syncNow().then((r) => report(r) && notify('Synced.'));
       }),
     ].filter((c) => !(onPhone && c.label === 'Check Zotero'));
-  }, [desk, go, quickAdd, sidebarFolded, onToggleSidebar]);
+  }, [desk, go, quickAdd, openEntry, sidebarFolded, onToggleSidebar]);
 
   const items = useMemo<Item[]>(() => {
     if (!needle) return commands;

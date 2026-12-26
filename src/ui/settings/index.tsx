@@ -15,6 +15,7 @@ import { Choices, Row, Section } from './parts';
 import { ComputerPhone, PhoneFiles } from './PhoneSync';
 import { CopyPicker } from './CopyPicker';
 import { Extras } from './Extras';
+import { Calendars } from './Calendars';
 import { VaultImport } from './VaultImport';
 import { AGENT_CHOICES, friendlyName } from './words';
 import './settings.css';
@@ -239,6 +240,7 @@ export default function Settings() {
         <div className="settings-wrap">
           {!onPhone && settings.folder && <YourDesk folder={settings.folder} />}
           <Storage settings={settings} sync={data.sync} />
+          <Calendars scroll={route.section === 'calendars'} />
           {!onPhone && <Agents settings={settings} setup={data.setup} />}
           {!onPhone && <Extras settings={settings} />}
           <Section icon="papers" title={onPhone ? 'Highlight colours' : 'Zotero and highlight colours'} about={onPhone ? undefined : 'Zotero is only read, never changed.'}>

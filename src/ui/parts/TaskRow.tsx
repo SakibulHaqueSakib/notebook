@@ -61,7 +61,7 @@ export function TaskRow({
   /** More for the menu of this row. */
   extra?: MenuItem[];
 }) {
-  const { desk, go, quickAdd } = useApp();
+  const { desk, go, quickAdd, openEntry } = useApp();
   const [dating, setDating] = useState(false);
   const route = sourceRoute(task.source);
   const at = task.at;
@@ -117,6 +117,16 @@ export function TaskRow({
     { label: 'Link a file…', run: () => setLinking(true) },
     { label: 'Set a date…', run: () => setDating(true) },
     { label: 'Add to work…', run: () => setFiling(true) },
+    {
+      label: 'Add to calendar…',
+      run: () =>
+        openEntry({
+          kind: 'event',
+          title: task.text,
+          ...(task.due ? { date: task.due } : {}),
+          ...(task.source.kind !== 'loose' ? { madeFrom: task.source.noteId, madeFromTitle: task.source.title } : {}),
+        }),
+    },
     ...extra,
     ...(source && route ? [{ label: 'Go to its note', run: () => go(route) }] : []),
     { line: '' },

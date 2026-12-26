@@ -106,8 +106,19 @@
   --kind-work: #2e5f88;
   --kind-drafts: #80455d;
   --kind-meetings: #576124;
+  --kind-calendar: #39589b;
   --kind-thoughts: #6f4b7a;
   --kind-ailog: #136a55;
+
+  /* 8 colours for linked calendars (Settings -> Calendars) */
+  --cal-0: #26657a;
+  --cal-1: #7a5329;
+  --cal-2: #336847;
+  --cal-3: #6a4d84;
+  --cal-4: #854759;
+  --cal-5: #3a5a8c;
+  --cal-6: #6b6027;
+  --cal-7: #595959;
 
   /* Semantic states */
   --danger-bg: #fceceb;
@@ -225,8 +236,18 @@
   --kind-work: #8dbde8;
   --kind-drafts: #e1a2ba;
   --kind-meetings: #b2bf84;
+  --kind-calendar: #93b6fe;
   --kind-thoughts: #cda8d9;
   --kind-ailog: #80c8b1;
+
+  --cal-0: #7ac5db;
+  --cal-1: #dfaf7d;
+  --cal-2: #82ca9a;
+  --cal-3: #c8a8e3;
+  --cal-4: #e5a1b4;
+  --cal-5: #93b8ec;
+  --cal-6: #cfc37c;
+  --cal-7: #b5b2aa;
 
   --danger-bg: #321b1a;
   --danger-border: #9e4843;
@@ -339,8 +360,18 @@
     --kind-work: #8dbde8;
     --kind-drafts: #e1a2ba;
     --kind-meetings: #b2bf84;
+    --kind-calendar: #93b6fe;
     --kind-thoughts: #cda8d9;
     --kind-ailog: #80c8b1;
+
+    --cal-0: #7ac5db;
+    --cal-1: #dfaf7d;
+    --cal-2: #82ca9a;
+    --cal-3: #c8a8e3;
+    --cal-4: #e5a1b4;
+    --cal-5: #93b8ec;
+    --cal-6: #cfc37c;
+    --cal-7: #b5b2aa;
 
     --danger-bg: #321b1a;
     --danger-border: #9e4843;

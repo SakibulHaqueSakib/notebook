@@ -90,7 +90,7 @@ export default function PdfWindow({
   file: string | null;
 }) {
   const value = useMemo<AppValue>(
-    () => ({ desk, shell, route: { screen: 'drafts', id: draftId }, go: () => {}, back: () => {}, quickAdd: () => {} }),
+    () => ({ desk, shell, route: { screen: 'drafts', id: draftId }, go: () => {}, back: () => {}, quickAdd: () => {}, openEntry: () => {} }),
     [desk, shell, draftId],
   );
   return (

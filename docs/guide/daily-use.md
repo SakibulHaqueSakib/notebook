@@ -4,7 +4,7 @@ This page follows the left menu from top to bottom. For setup, see [Getting star
 
 On desktop and laptop computers, you can drag the hairline between sidebars and panes to resize them, or focus a border and use the arrow keys, `Home`, and `End`. Double-click any border to return it to its standard size. Press `Ctrl+B` (`Cmd+B` on macOS), click the sidebar button at the top of the left bar, or drag the left bar narrow to fold it to icons only. Sizes are remembered on this computer.
 
-Each kind of thing has its own icon and quiet colour, the same everywhere: tasks, papers, work, drafts, meetings, thoughts and the AI log. A small icon next to a task shows where it comes from. A **!** before a date means it is overdue. **Settings → Look** has three looks: **Clear**, **Calm** (without tints) and **Plain** (without these colours).
+Each kind of thing has its own icon and quiet colour, the same everywhere: tasks, papers, work, drafts, meetings, calendar, thoughts and the AI log. A small icon next to a task shows where it comes from. A **!** before a date means it is overdue. **Settings → Look** has three looks: **Clear**, **Calm** (without tints) and **Plain** (without these colours).
 
 ## Menus and adding
 
@@ -19,6 +19,7 @@ Each kind of thing has its own icon and quiet colour, the same everywhere: tasks
 **Today** puts your day on one screen:
 
 - **Add a task** at the top: type a line and press `Enter` to save a loose task to `Tasks.md`.
+- **On your calendar**: today’s meetings, entries, drafts, and linked calendar events in order of time, plus tomorrow in one quiet line (hidden when nothing is scheduled).
 - **Do now**: overdue tasks and tasks due in the next 7 days, plus **No date yet**.
 - **Working on**: work in **Now**. **Coming up**: work in **Next**, then **Later**.
 - **Papers**: papers marked **Reading** or **Planned**, plus **To explore** references.
@@ -151,13 +152,25 @@ Press `Ctrl+F` (`Cmd+F` on a Mac), or the magnifier button, in a draft’s file,
 
 ## Meetings and thoughts
 
-**Meetings** and **Thoughts** open a list beside the Markdown editor. Meetings add **Date**, **With** (comma-separated names), and starter headings (**Notes**, **Decided**, **To do**).
+**Meetings** and **Thoughts** open a list beside the Markdown editor. Meetings add **Date**, **Time**, **Place**, **With** (comma-separated names), **Repeat**, and starter headings (**Notes**, **Decided**, **To do**).
 
+- **Repeating meetings**: choose how often a meeting repeats (every day, every weekday, every week, every 2 weeks, every month, or every year) and optionally when it ends. Later dates are worked out automatically without creating empty files. Under **Upcoming dates**, press **Write notes** on a date to create its own note, **Leave out** to skip a single date, or **Stop repeating** to end future dates while keeping notes you already wrote. Removing a repeating meeting removes future dates and keeps written notes.
 - In **Write**, Markdown marks (`##`, `**`, `_`, backticks, `>`, link URLs) hide away from your cursor line, and `due:`/`done:` dates stay readable. Switch between **Write** and **Read** anytime.
 - Maths between `$…$`, `$$…$$`, `\(…\)`, or `\[…\]` is rendered; in **Write**, the cursor line shows the raw syntax. Prices like `$5` and code stay plain text.
 - Put your cursor on a line and press **Make task** (`Ctrl+Shift+T`) to turn it into a task.
 - Edits save 600 ms after you stop typing, on leaving the field or screen, and on window close. Unsaved text stays in window storage until written to disk.
 - Delete any meeting, thought, work item, paper, or draft from its **⋯** or **More** menu. Deleting asks once and refuses while that note has unsaved text.
+
+## Calendar
+
+**Calendar** (`Ctrl+0`) shows your meetings, plain calendar entries, tasks and drafts by due date, and linked Google or Outlook calendars in **Month**, **Week**, or **List** view.
+
+- Click a day, an hour, or **New** to add a meeting or a plain calendar entry. Use the arrow keys in Month view to move between days and `Enter` to add on that day.
+- Tick or untick kinds and linked calendars at the top to filter what is shown (remembered on this device).
+- Click any entry to open its note, **Write notes** on a repeating date, **Leave out this date**, edit, delete, or send it to **Google** or **Outlook**. For repeating entries, Outlook on the web takes no repeat, so choose **Save as calendar file…** and open the `.ics` file in Outlook.
+- **Add to calendar…** appears in the **⋯** / **More** menu of tasks, work items, papers, drafts, thoughts, and meetings, and in `Ctrl+K`. Entries created this way link back to the item they came from.
+- **Google and Outlook calendars**: add a calendar in **Settings → Calendars** on your computer using its private iCalendar link (read only; no sign-in needed). On Google: *Settings of that calendar → Integrate calendar → Secret address in iCal format*. On Outlook: *Settings → Calendar → Shared calendars → Publish a calendar → ICS link*. Anyone with the link can read that calendar, and a university or workplace may have switched private links off. The link stays on that computer and is never shown again; events sync to your other devices and phone.
+- Linked calendar events update when Notebook opens, every 30 minutes while it is open, and on **Refresh** — so changes come with a delay of up to 30 minutes, and Google or Outlook may add their own delay. Click a linked event and press **Make meeting notes** to start a meeting note with its title and time filled in.
 
 ### Pictures, clips and links
 
@@ -190,8 +203,8 @@ In **Settings → AI agents**, you can also switch on **Full access** so agents 
 | `Ctrl+K` | Search notes, tasks and draft files, and run commands (`Check Zotero`, `Sync now`) |
 | `Ctrl+F` | Find in the open file, PDF or note. Pressed again, or where there is nothing to find in: the same search as `Ctrl+K` |
 | `Enter` or `F3` / `Shift+Enter` or `Shift+F3` | Next / previous match, while the find bar is open |
-| `Ctrl+N` | Quick add (Task, Thought, Meeting, Work; `Enter` saves, `Ctrl+Enter` saves a Thought) |
-| `Ctrl+1` … `Ctrl+9` | Switch screens: 1 Today, 2 Tasks, 3 Papers, 4 Work, 5 Drafts, 6 Meetings, 7 Thoughts, 8 AI log, 9 Summaries |
+| `Ctrl+N` | Quick add (Task, Thought, Meeting, Work, Entry; `Enter` saves, `Ctrl+Enter` saves a Thought) |
+| `Ctrl+1` … `Ctrl+9`, `Ctrl+0` | Switch screens: 1 Today, 2 Tasks, 3 Papers, 4 Work, 5 Drafts, 6 Meetings, 7 Thoughts, 8 AI log, 9 Summaries, 0 Calendar |
 | `Ctrl+,` | Open Settings |
 | `Ctrl+B` | Fold or expand the left sidebar (desktop) |
 | `Ctrl+Shift+T` | Turn the current editor line into a task |

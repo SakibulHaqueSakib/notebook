@@ -1,6 +1,6 @@
 /** What a meeting, thought and work item share: the text, and the tasks in it. */
 import { useCallback, useState } from 'react';
-import type { Desk, NoteId } from '../../shared/types';
+import type { Desk, IsoDate, NoteId } from '../../shared/types';
 import {
   AddToWork,
   Editor,
@@ -15,6 +15,7 @@ import {
   useMenu,
   type EditableKind,
   type EditorLine,
+  type MenuItem,
 } from '../parts';
 import { SCREEN, useNoteActions, type MenuKind } from './actions';
 
@@ -23,16 +24,30 @@ export function NoteMenu({
   kind,
   note,
   drafts,
+  extra = [],
 }: {
   kind: MenuKind;
-  note: { id: NoteId; title: string; work?: NoteId };
+  note: { id: NoteId; title: string; work?: NoteId; due?: IsoDate | null; repeat?: string | null };
   /** The paper page's own text; the others are worked out. */
   drafts?: string[];
+  extra?: MenuItem[];
 }) {
+  const { openEntry } = useApp();
   const actions = useNoteActions(kind, note, { open: true, drafts });
   const [filing, setFiling] = useState(false);
   const add = kind === 'work' ? [] : [{ label: 'Add to work…', run: () => setFiling(true) }];
-  const menu = useMenu('More', [...add, actions.older, { line: '' }, actions.remove], SCREEN[kind]);
+  const toCalendar: MenuItem = {
+    label: 'Add to calendar…',
+    run: () =>
+      openEntry({
+        kind: 'event',
+        title: note.title,
+        ...(note.due ? { date: note.due } : {}),
+        madeFrom: note.id,
+        madeFromTitle: note.title,
+      }),
+  };
+  const menu = useMenu('More', [...add, toCalendar, ...extra, actions.older, { line: '' }, actions.remove], SCREEN[kind]);
   return (
     <div className="note-menu">
       <button type="button" className="btn btn-ghost btn-sm" aria-haspopup="menu" aria-expanded={menu.open} onClick={menu.toggle}>

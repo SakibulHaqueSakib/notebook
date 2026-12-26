@@ -1,5 +1,5 @@
 import { mediaShell } from './media';
-import { readdir } from 'node:fs/promises';
+import { readdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } from 'electron';
 import { APP_NAME } from '../shared/app';
@@ -117,6 +117,25 @@ export function serve(desk: Desk, windows?: { openPdfWindow?: (target: PdfWindow
         (await dialog.showOpenDialog(window, { properties: ['openFile'], filters })).filePaths[0];
       if (file) copies.set(file, save);
       return file ?? null;
+    },
+    saveCalendarFile: async (noteId) => {
+      const window = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+      if (!window) return { ok: true, value: false };
+      const built = await desk.calendarFile(noteId);
+      if (!built.ok) return built;
+      const note = await desk.readNote(noteId);
+      const base = (note?.title ?? 'event').replace(/[<>:"/\\|?*]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'event';
+      const picked = await dialog.showSaveDialog(window, {
+        defaultPath: `${base}.ics`,
+        filters: [{ name: 'Calendar file', extensions: ['ics'] }],
+      });
+      if (picked.canceled || !picked.filePath) return { ok: true, value: false };
+      try {
+        await writeFile(picked.filePath, built.value, 'utf8');
+        return { ok: true, value: true };
+      } catch (error) {
+        return problem('storage', error instanceof Error ? error.message : 'Could not save the file.');
+      }
     },
     pickProgram: async () => {
       const window = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];

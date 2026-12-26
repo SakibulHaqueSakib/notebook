@@ -161,6 +161,7 @@ export function Rail({
         <NavRow add="work">{item('work', 'work', 'Work', data?.work)}</NavRow>
         <NavRow add="draft">{item('drafts', 'drafts', 'Drafts')}</NavRow>
         <NavRow add="meeting">{item('meetings', 'meetings', 'Meetings')}</NavRow>
+        <NavRow add="event">{item('calendar', 'calendar', 'Calendar')}</NavRow>
         <NavRow add="thought">{item('thoughts', 'thoughts', 'Thoughts')}</NavRow>
         <NavRow>{item('ailog', 'ailog', 'AI log', undefined, data?.aiChecks ? `${data.aiChecks} to check` : undefined)}</NavRow>
         <NavRow>{item('summaries', 'summaries', 'Summaries')}</NavRow>
