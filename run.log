@@ -1,0 +1,183 @@
++ echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"'
++ sudo tee /etc/udev/rules.d/99-kvm.rules
+KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"
++ sudo udevadm control --reload-rules
++ sudo udevadm trigger --name-match=kvm
++ tools=/usr/local/lib/android/sdk/cmdline-tools/latest/bin
++ image='system-images;android-36;google_apis;x86_64'
++ yes
++ /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --licenses
+yes: standard output: Broken pipe
++ true
++ /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager 'platforms;android-36' 'build-tools;36.0.0' platform-tools emulator 'system-images;android-36;google_apis;x86_64'
++ export ANDROID_AVD_HOME=/home/runner/work/_temp/avd
++ ANDROID_AVD_HOME=/home/runner/work/_temp/avd
++ mkdir -p /home/runner/work/_temp/avd
++ echo no
++ /usr/local/lib/android/sdk/cmdline-tools/latest/bin/avdmanager create avd -n notebook-test -k 'system-images;android-36;google_apis;x86_64' -d pixel_6a
+Loading local repository...                                                     [=========                              ] 25% Loading local repository...       Auto-selecting single ABI x86_64
++ npm ci
+npm warn deprecated rimraf@2.6.3: Rimraf versions prior to v4 are no longer supported
+npm warn deprecated inflight@1.0.6: This module is not supported, and leaks memory. Do not use it. Check out lru-cache if you want a good and tested way to coalesce async requests by a key value, which is much more comprehensive and powerful.
+npm warn deprecated glob@7.2.3: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+npm warn deprecated boolean@3.2.0: Package no longer supported. Contact Support at https://www.npmjs.com/support for more info.
+npm warn deprecated eslint@9.39.5: This version is no longer supported. Please see https://eslint.org/version-support for other options.
+
+> notebook@1.3.0 postinstall
+> install-electron
+
+
+added 680 packages, and audited 681 packages in 11s
+
+197 packages are looking for funding
+  run `npm fund` for details
+
+8 vulnerabilities (7 moderate, 1 high)
+
+To address issues that do not require attention, run:
+  npm audit fix
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+
+Run `npm audit` for details.
++ npm run android:test
+
+> notebook@1.3.0 android:test
+> bash scripts/android.sh build && bash scripts/android.sh test
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[33m[IMPORT_IS_UNDEFINED] Import `textFile` will always be undefined because there is no matching export in 'src/android/computerOnly.ts'
+      ╭─[ src/node/desk.ts:1762:11 ]
+      │
+ 1762 │          return fulltext.textFile(ctx.deskId, (await pdfs(ctx, n, false)).map((p) => zoteroKey(p.attachment)), summary ? str(summary, "source") : "");
+      │                 ────────┬────────  
+      │                         ╰────────── 
+──────╯
+[39m
+Note: /home/runner/work/notebook/notebook/android/src/main/java/app/notebook/MainActivity.java uses or overrides a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+-rw-r--r-- 1 runner runner 4996614 Dec 26 08:50 release/notebook-debug.apk
+* daemon not running; starting now at tcp:5037
+* daemon started successfully
+
+Running 26 tests using 1 worker
+
+(node:4033) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:4075) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 tests/android/app.spec.ts:22:1 › a desk on the phone keeps everything, also when the app is killed (1.9m)
+  ✓   2 tests/android/app.spec.ts:127:1 › overlay, font weight and theme changes keep the page, screen and words (27.6s)
+
+  ✓   3 tests/android/app.spec.ts:185:1 › dark mode follows the phone and Settings (System, Light, Dark) with matching system bars (36.0s)
+/tmp/phone-desk-tbj6g4/: 306 files pushed, 0 skipped. 1.3 MB/s (388804 bytes in 0.279s)
+  ✓   4 tests/android/app.spec.ts:253:1 › a desk of 100 papers opens, with its highlights and pictures (11.6s)
+/tmp/phone-copy-Pqjrki/Notebook.zip: 1 file pushed, 0 skipped. 344.0 MB/s (59114 bytes in 0.000s)
+/sdcard/Download/Notebook.zip: 1 file pulled, 0 skipped. 8.2 MB/s (59952 bytes in 0.007s)
+/tmp/phone-copy-Pqjrki/Notebook.zip: 1 file pushed, 0 skipped. 354.8 MB/s (59427 bytes in 0.000s)
+Warning: Activity not started, intent has been delivered to currently running top-most instance.
+Warning: Activity not started, intent has been delivered to currently running top-most instance.
+  ✓   5 tests/android/app.spec.ts:290:1 › the computer's desk comes over as a copy, is used by touch, and changes go both ways (1.0m)
+/tmp/phone-files-4m0Nhr/cloud/Lab phone/Notebook 1 notes.zip: 1 file pushed, 0 skipped. 2.7 MB/s (87789 bytes in 0.031s)
+/tmp/phone-files-4m0Nhr/cloud/Lab phone/Notebook 2 pictures.zip: 1 file pushed, 0 skipped. 232.6 MB/s (83894433 bytes in 0.344s)
+/tmp/phone-files-4m0Nhr/cloud/Lab phone/Notebook 3 from phone.zip: 1 file pushed, 0 skipped. 5.9 MB/s (388 bytes in 0.000s)
+80 MB: stopped while reading: true; opened in 34316 ms; most MB in memory: app 116 (before 91), page 159 (before 96)
+  ✓   6 tests/android/documents.spec.ts:136:1 › first run: chosen while Android stops the app, stopped while reading 80 MB and while opening, and all of it arrives (1.4m)
+/sdcard/Lab phone/Notebook 3 from phone.zip: 1 file pulled, 0 skipped. 0.0 MB/s (436 bytes in 0.078s)
+/tmp/phone-files-4m0Nhr/cloud/Lab phone/Notebook 1 notes.zip: 1 file pushed, 0 skipped. 104.3 MB/s (87814 bytes in 0.001s)
+/sdcard/Lab phone/Notebook 3 from phone.zip: 1 file pulled, 0 skipped. 0.2 MB/s (436 bytes in 0.002s)
+/tmp/phone-files-4m0Nhr/cloud/Lab phone/Notebook 1 notes.zip: 1 file pushed, 0 skipped. 105.4 MB/s (87814 bytes in 0.001s)
+/sdcard/Lab phone/Notebook 3 from phone.zip: 1 file pulled, 0 skipped. 0.3 MB/s (763 bytes in 0.002s)
+/tmp/phone-files-4m0Nhr/cloud/Lab phone/Notebook 1 notes.zip: 1 file pushed, 0 skipped. 25.9 MB/s (87829 bytes in 0.003s)
+/sdcard/Lab phone/Notebook 3 from phone.zip: 1 file pulled, 0 skipped. 0.3 MB/s (763 bytes in 0.002s)
+/tmp/phone-files-4m0Nhr/cloud/Lab phone/Notebook 1 notes.zip: 1 file pushed, 0 skipped. 123.5 MB/s (87800 bytes in 0.001s)
+/sdcard/Lab phone/Notebook 3 from phone.zip: 1 file pulled, 0 skipped. 0.4 MB/s (762 bytes in 0.002s)
+/tmp/phone-files-4m0Nhr/cloud/Lab phone/Notebook 1 notes.zip: 1 file pushed, 0 skipped. 123.2 MB/s (88165 bytes in 0.001s)
+/sdcard/Lab phone/Notebook 3 from phone.zip: 1 file pulled, 0 skipped. 0.2 MB/s (762 bytes in 0.005s)
+/tmp/phone-files-4m0Nhr/cloud/Lab phone/Notebook 1 notes.zip: 1 file pushed, 0 skipped. 111.7 MB/s (88165 bytes in 0.001s)
+/sdcard/Lab phone/Notebook 3 from phone.zip: 1 file pulled, 0 skipped. 0.4 MB/s (762 bytes in 0.002s)
+/tmp/phone-files-4m0Nhr/cloud/Lab phone/Notebook 1 notes.zip: 1 file pushed, 0 skipped. 106.7 MB/s (88165 bytes in 0.001s)
+/sdcard/Lab phone/Notebook 3 from phone.zip: 1 file pulled, 0 skipped. 0.8 MB/s (910 bytes in 0.001s)
+/tmp/phone-files-4m0Nhr/cloud/Lab phone/Notebook 1 notes.zip: 1 file pushed, 0 skipped. 122.1 MB/s (87708 bytes in 0.001s)
+/tmp/phone-files-4m0Nhr/cloud/Lab phone/Notebook 2 pictures.zip: 1 file pushed, 0 skipped. 359.9 MB/s (87040348 bytes in 0.231s)
+/sdcard/Lab phone/Notebook 3 from phone.zip: 1 file pulled, 0 skipped. 0.4 MB/s (910 bytes in 0.002s)
+/tmp/phone-files-4m0Nhr/cloud/Lab phone/Notebook 1 notes.zip: 1 file pushed, 0 skipped. 107.8 MB/s (87708 bytes in 0.001s)
+A sync of the 80 MB desk with nothing new: 651 ms
+  ✓   7 tests/android/documents.spec.ts:188:1 › a change each way, both one note, a removal each way, a new picture: by itself (28.4s)
+/sdcard/Lab phone/Notebook 3 from phone.zip: 1 file pulled, 0 skipped. 0.7 MB/s (764 bytes in 0.001s)
+/tmp/phone-files-4m0Nhr/cloud/Lab phone/Notebook 1 notes.zip: 1 file pushed, 0 skipped. 109.1 MB/s (87655 bytes in 0.001s)
+/sdcard/Lab phone/Notebook 3 from phone.zip: 1 file pulled, 0 skipped. 0.4 MB/s (804 bytes in 0.002s)
+/tmp/phone-files-4m0Nhr/cloud/Lab phone/Notebook 1 notes.zip: 1 file pushed, 0 skipped. 112.9 MB/s (87740 bytes in 0.001s)
+/sdcard/Lab phone/Notebook 3 from phone.zip: 1 file pulled, 0 skipped. 0.6 MB/s (805 bytes in 0.001s)
+/tmp/phone-files-4m0Nhr/cloud/Lab phone/Notebook 1 notes.zip: 1 file pushed, 0 skipped. 117.8 MB/s (87818 bytes in 0.001s)
+/sdcard/Lab phone/Notebook 3 from phone.zip: 1 file pulled, 0 skipped. 0.6 MB/s (764 bytes in 0.001s)
+/tmp/phone-files-4m0Nhr/cloud/Lab phone/Notebook 1 notes.zip: 1 file pushed, 0 skipped. 117.5 MB/s (87854 bytes in 0.001s)
+/sdcard/Lab phone/Notebook 3 from phone.zip: 1 file pulled, 0 skipped. 0.2 MB/s (764 bytes in 0.005s)
+/tmp/phone-files-4m0Nhr/cloud/Lab phone/Notebook 1 notes.zip: 1 file pushed, 0 skipped. 122.0 MB/s (87854 bytes in 0.001s)
+  ✓   8 tests/android/documents.spec.ts:236:1 › stopped by Android again and again while it syncs: nothing is lost or doubled (56.7s)
+/sdcard/Lab phone/Notebook 3 from phone.zip: 1 file pulled, 0 skipped. 56.1 MB/s (155278 bytes in 0.003s)
+/sdcard/Lab phone/Notebook 3 from phone.zip: 1 file pulled, 0 skipped. 53.1 MB/s (155278 bytes in 0.003s)
+/tmp/phone-files-4m0Nhr/cloud/Lab phone/Notebook 1 notes.zip: 1 file pushed, 0 skipped. 240.8 MB/s (238488 bytes in 0.001s)
+/sdcard/Lab phone/Notebook 3 from phone.zip: 1 file pulled, 0 skipped. 0.4 MB/s (775 bytes in 0.002s)
+/tmp/phone-files-4m0Nhr/cloud/Lab phone/Notebook 3 from phone.zip: 1 file pushed, 0 skipped. 218.2 MB/s (155278 bytes in 0.001s)
+/sdcard/Lab phone/Notebook 3 from phone.zip: 1 file pulled, 0 skipped. 53.1 MB/s (155278 bytes in 0.003s)
+/tmp/phone-files-4m0Nhr/cloud/Lab phone/Notebook 1 notes.zip: 1 file pushed, 0 skipped. 225.2 MB/s (238476 bytes in 0.001s)
+/sdcard/Lab phone/Notebook 3 from phone.zip: 1 file pulled, 0 skipped. 48.2 MB/s (155278 bytes in 0.003s)
+/tmp/phone-files-4m0Nhr/cloud/Lab phone/Notebook 1 notes.zip: 1 file pushed, 0 skipped. 227.8 MB/s (238466 bytes in 0.001s)
+/sdcard/Lab phone/Notebook 3 from phone.zip: 1 file pulled, 0 skipped. 0.2 MB/s (437 bytes in 0.002s)
+/tmp/phone-files-4m0Nhr/cloud/Lab phone/Notebook 1 notes.zip: 1 file pushed, 0 skipped. 256.5 MB/s (238468 bytes in 0.001s)
+/sdcard/Lab phone/Notebook 3 from phone.zip: 1 file pulled, 0 skipped. 0.1 MB/s (437 bytes in 0.004s)
+/tmp/phone-files-4m0Nhr/cloud/Lab phone/Notebook 1 notes.zip: 1 file pushed, 0 skipped. 232.8 MB/s (238468 bytes in 0.001s)
+  ✓   9 tests/android/documents.spec.ts:254:1 › a cloud that does not cut a shorter file: all goes on, and the three files can be chosen again (35.0s)
+/sdcard/Lab phone/Notebook 3 from phone.zip: 1 file pulled, 0 skipped. 0.3 MB/s (437 bytes in 0.001s)
+/tmp/phone-files-4m0Nhr/cloud/Lab phone/Notebook 1 notes.zip: 1 file pushed, 0 skipped. 195.6 MB/s (239520 bytes in 0.001s)
+/sdcard/Lab phone/Notebook 3 from phone.zip: 1 file pulled, 0 skipped. 0.5 MB/s (1257 bytes in 0.002s)
+/tmp/phone-files-4m0Nhr/cloud/Lab phone/Notebook 1 notes.zip: 1 file pushed, 0 skipped. 266.5 MB/s (239977 bytes in 0.001s)
+/sdcard/Lab phone/Notebook 3 from phone.zip: 1 file pulled, 0 skipped. 0.6 MB/s (1257 bytes in 0.002s)
+/tmp/phone-files-4m0Nhr/cloud/Lab phone/Notebook 1 notes.zip: 1 file pushed, 0 skipped. 226.0 MB/s (239977 bytes in 0.001s)
+  ✓  10 tests/android/documents.spec.ts:300:1 › the computer's calendar on the phone: a series, an entry and a linked calendar; notes and a tick go back (18.7s)
+/sdcard/Lab phone/Notebook 3 from phone.zip: 1 file pulled, 0 skipped. 0.7 MB/s (1257 bytes in 0.002s)
+/tmp/phone-files-4m0Nhr/cloud/Lab phone/Notebook 1 notes.zip: 1 file pushed, 0 skipped. 201.7 MB/s (240228 bytes in 0.001s)
+/sdcard/Lab phone/Notebook 3 from phone.zip: 1 file pulled, 0 skipped. 0.4 MB/s (806 bytes in 0.002s)
+/tmp/phone-files-4m0Nhr/cloud/Lab phone/Notebook 1 notes.zip: 1 file pushed, 0 skipped. 245.0 MB/s (240640 bytes in 0.001s)
+/sdcard/Lab phone/Notebook 3 from phone.zip: 1 file pulled, 0 skipped. 0.4 MB/s (806 bytes in 0.002s)
+/tmp/phone-files-4m0Nhr/cloud/Lab phone/Notebook 1 notes.zip: 1 file pushed, 0 skipped. 235.0 MB/s (240640 bytes in 0.001s)
+/sdcard/Lab phone/Notebook 3 from phone.zip: 1 file pulled, 0 skipped. 0.4 MB/s (806 bytes in 0.002s)
+/tmp/phone-files-4m0Nhr/cloud/Lab phone/Notebook 1 notes.zip: 1 file pushed, 0 skipped. 211.8 MB/s (240640 bytes in 0.001s)
+/sdcard/Lab phone/Notebook 3 from phone.zip: 1 file pulled, 0 skipped. 0.4 MB/s (895 bytes in 0.002s)
+/tmp/phone-files-4m0Nhr/cloud/Lab phone/Notebook 1 notes.zip: 1 file pushed, 0 skipped. 235.2 MB/s (240325 bytes in 0.001s)
+/sdcard/Lab phone/Notebook 3 from phone.zip: 1 file pulled, 0 skipped. 0.5 MB/s (895 bytes in 0.002s)
+/tmp/phone-files-4m0Nhr/cloud/Lab phone/Notebook 1 notes.zip: 1 file pushed, 0 skipped. 215.0 MB/s (240325 bytes in 0.001s)
+  ✓  11 tests/android/documents.spec.ts:339:1 › a conflict made into one note on the phone: the computer gets that note (15.0s)
+/sdcard/Lab phone/Notebook 3 from phone.zip: 1 file pulled, 0 skipped. 0.5 MB/s (895 bytes in 0.002s)
+/tmp/phone-files-4m0Nhr/cloud/Lab phone/Notebook 1 notes.zip: 1 file pushed, 0 skipped. 215.0 MB/s (240298 bytes in 0.001s)
+/sdcard/Lab phone/Notebook 3 from phone.zip: 1 file pulled, 0 skipped. 0.8 MB/s (895 bytes in 0.001s)
+/tmp/phone-files-4m0Nhr/cloud/Lab phone/Notebook 1 notes.zip: 1 file pushed, 0 skipped. 209.7 MB/s (240298 bytes in 0.001s)
+/sdcard/Lab phone/Notebook 3 from phone.zip: 1 file pulled, 0 skipped. 0.2 MB/s (895 bytes in 0.005s)
+/tmp/phone-files-4m0Nhr/cloud/Lab phone/Notebook 1 notes.zip: 1 file pushed, 0 skipped. 235.1 MB/s (240298 bytes in 0.001s)
+  ✓  12 tests/android/documents.spec.ts:365:1 › a file that is taken away, and a permission: named, and chosen again (32.2s)
+  ✓  13 tests/android/documents.spec.ts:405:1 › Open in Zotero without the Zotero app says so (1.7s)
+
+  ✓  14 tests/android/online.spec.ts:75:1 › which addresses: a release refuses the test server, and every look-alike (5.4s)
+  ✓  15 tests/android/online.spec.ts:83:1 › fetch: methods, bodies, answers, several at once (1.9s)
+  ✓  16 tests/android/online.spec.ts:134:1 › fetch: time limits, giving up, a cut line, offline (4.9s)
+  ✓  17 tests/android/online.spec.ts:165:1 › fetch: redirects are followed, never to a strange host, and the key stays with its own (126ms)
+  ✓  18 tests/android/online.spec.ts:195:1 › the page itself still reaches nothing (1.6s)
+60 MB, most extra memory in MB: {"down":{"ms":5459,"java":0,"page":122},"up":{"ms":13231,"java":73,"page":143}}
+  ✓  19 tests/android/online.spec.ts:215:1 › 60 MB down and up, not several times in memory (20.8s)
+cat: /sdcard/ui.xml: No such file or directory
+  ✓  20 tests/android/online.spec.ts:262:1 › sign-in: there and back, given up, and stopped by Android in between (35.4s)
+  ✓  21 tests/android/online.spec.ts:334:1 › secrets: closed on the disk, open after a restart, and "sign in again" once the key is gone (9.3s)
+  ✓  22 tests/android/online.spec.ts:392:3 › the real sync on the phone, with a work account (24.3s)
+  ✓  23 tests/android/online.spec.ts:392:3 › the real sync on the phone, with a personal account (24.4s)
+  ✓  24 tests/android/online.spec.ts:417:1 › leaving the app: a sync goes on for a moment, and being cut off or stopped in the middle loses nothing (1.4m)
+
+  ✓  25 tests/android/reminders.spec.ts:38:1 › a reminder comes with the app closed, after a restart too, and a tap opens it (2.9m)
+  ✓  26 tests/android/reminders.spec.ts:76:1 › turned off: nothing is left with Android (5.3s)
+
+  26 passed (15.6m)
