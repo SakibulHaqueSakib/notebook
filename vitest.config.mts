@@ -41,7 +41,7 @@ export default defineConfig({
           env: { ...env, TMPDIR: realpathSync(tmpdir()) },
           // Its hashes are made in JavaScript.
           testTimeout: testTimeout * 3,
-          include: ['src/node/desk.test.ts', 'tests/unit/{files,sync,sync-crash,copies,phone-onedrive,box,box-orders,box-random-1,phone-files}.test.ts'],
+          include: ['src/node/desk.test.ts', 'tests/unit/{files,sync,sync-crash,copies,phone-onedrive,box,box-orders,box-random-{1,6,7,8},phone-files}.test.ts'],
           setupFiles: ['tests/android/underService.ts', 'tests/unit/patience.ts'],
         },
       }]),
