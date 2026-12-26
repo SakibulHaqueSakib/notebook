@@ -56,7 +56,13 @@ test('the statuses are always there, in one column; the rest comes with the poin
   const pickers = page.locator('.paper-row .status-picker');
   await expect(pickers.nth(4)).toBeVisible();
   const places = () => pickers.evaluateAll((all) => all.slice(0, 5).map((el) => el.getBoundingClientRect()).map((r) => [r.left, r.width, r.top].map(Math.round)));
-  const before = await places();
+  // Rows get their real height as they come into view: measure once they have it.
+  let before = await places();
+  await expect.poll(async () => {
+    const last = JSON.stringify(before);
+    before = await places();
+    return JSON.stringify(before) === last;
+  }, { intervals: [250] }).toBe(true);
   expect(new Set(before.map(([left, width]) => `${left} ${width}`)).size).toBe(1);
 
   const row = page.getByRole('listitem').filter({ hasText: 'New highlights' }).first();

@@ -322,7 +322,7 @@ test('desktop 1000 px and 1600 px: symbols stand alone with tooltips, back befor
       // Quick add is plus-only with desktop size and shortcut tooltip.
       const quickAdd = page.getByRole('button', { name: 'Quick add', exact: true });
       expect((await quickAdd.innerText()).trim()).toBe('');
-      await expect(quickAdd).toHaveAttribute('title', /Quick add \((Ctrl|⌘)\+N\)/);
+      await expect(quickAdd).toHaveAttribute('title', /Quick add \((Ctrl\+|⌘)N\)/);
       expect((await quickAdd.boundingBox())!.height).toBeLessThan(40);
 
       // Banner closes on desktop too.
