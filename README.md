@@ -32,9 +32,9 @@ Markdown files in a folder of your own; everything works offline.
 | Device | Which one | Download |
 |---|---|---|
 | **Windows** | Most laptops and PCs (Intel or AMD) | [**Installer (.exe)**](https://github.com/SakibulHaqueSakib/notebook/releases/download/v1.2.0/notebook-1.2.0-x64.exe) |
-| **Windows** | Snapdragon and other ARM PCs | Not in this version yet |
-| **Mac** | Apple chip (M1 and later) | Not in this version yet |
-| **Mac** | Intel | Not in this version yet |
+| **Windows** | Snapdragon and other ARM PCs | [**Installer (.exe)**](https://github.com/SakibulHaqueSakib/notebook/releases/download/v1.2.0/notebook-1.2.0-arm64.exe) |
+| **Mac** | Apple chip (M1 and later) | [**Disk image (.dmg)**](https://github.com/SakibulHaqueSakib/notebook/releases/download/v1.2.0/notebook-1.2.0-arm64.dmg) |
+| **Mac** | Intel | [**Disk image (.dmg)**](https://github.com/SakibulHaqueSakib/notebook/releases/download/v1.2.0/notebook-1.2.0-x64.dmg) |
 | **Ubuntu, Debian** | Intel or AMD | [**Package (.deb)**](https://github.com/SakibulHaqueSakib/notebook/releases/download/v1.2.0/notebook-1.2.0-amd64.deb) |
 | **Ubuntu, Debian, Raspberry Pi OS** | ARM | [**Package (.deb)**](https://github.com/SakibulHaqueSakib/notebook/releases/download/v1.2.0/notebook-1.2.0-arm64.deb) |
 | **Other Linux** | Intel or AMD | [**AppImage**](https://github.com/SakibulHaqueSakib/notebook/releases/download/v1.2.0/notebook-1.2.0-x86_64.AppImage) |
