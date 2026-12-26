@@ -337,7 +337,7 @@ export default function Calendar() {
       subtitle={onPhone ? periodTitle : undefined}
       bare
       actions={
-        <Button variant="primary" icon="plus" onClick={() => openEntry({ date: selectedDay })}>
+        <Button variant="primary" icon="plus" iconOnly onClick={() => openEntry({ date: selectedDay })}>
           New
         </Button>
       }
@@ -510,7 +510,7 @@ export default function Calendar() {
             <div className="cal-phone-agenda">
               <div className="cal-day-bar">
                 <h3 className="cal-day-heading">{dayHeading(selectedDay, todayIso)}</h3>
-                <Button small icon="plus" onClick={() => openEntry({ date: selectedDay })}>Add</Button>
+                <Button small icon="plus" iconOnly onClick={() => openEntry({ date: selectedDay })}>Add</Button>
               </div>
               {selectedEntries.length ? (
                 <ul className="cal-agenda-list">
@@ -662,7 +662,7 @@ export default function Calendar() {
                 <section key={date} className="cal-list-day" aria-label={dayAriaLabel(date)}>
                   <div className="cal-day-bar">
                     <h3 className={date === todayIso ? 'cal-day-heading is-today' : 'cal-day-heading'}>{dayHeading(date, todayIso)}</h3>
-                    <Button small icon="plus" onClick={() => openEntry({ date })}>Add</Button>
+                    <Button small icon="plus" iconOnly onClick={() => openEntry({ date })}>Add</Button>
                   </div>
                   {items.length ? (
                     <ul className="cal-agenda-list">
@@ -688,7 +688,7 @@ export default function Calendar() {
                 <section key={date} className="cal-list-day" aria-label={dayAriaLabel(date)}>
                   <div className="cal-day-bar">
                     <h3 className={date === todayIso ? 'cal-day-heading is-today' : 'cal-day-heading'}>{dayHeading(date, todayIso)}</h3>
-                    <Button small variant="ghost" icon="plus" onClick={() => openEntry({ date })}>
+                    <Button small variant="ghost" icon="plus" iconOnly onClick={() => openEntry({ date })}>
                       Add
                     </Button>
                   </div>
@@ -718,6 +718,7 @@ export default function Calendar() {
               small
               variant="primary"
               icon="plus"
+              iconOnly
               onClick={() => {
                 const d = moreDay;
                 setMoreDay(null);

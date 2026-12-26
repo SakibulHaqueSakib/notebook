@@ -113,19 +113,19 @@ export default function AiLog() {
     <Screen
       title="AI log"
       subtitle="What agents did on your desk"
+      back={
+        route.fromGraph && (
+          <Button variant="ghost" icon="back" onClick={back}>
+            Back to graph
+          </Button>
+        )
+      }
       actions={
-        <>
-          {route.fromGraph && (
-            <Button icon="back" onClick={back}>
-              Back to graph
-            </Button>
-          )}
-          {data && !onPhone && (
-            <Button onClick={() => go({ screen: 'settings' })}>
-              Agents: {AGENT_CHOICES.find(([value]) => value === data.access)![1]}
-            </Button>
-          )}
-        </>
+        data && !onPhone && (
+          <Button onClick={() => go({ screen: 'settings' })}>
+            Agents: {AGENT_CHOICES.find(([value]) => value === data.access)![1]}
+          </Button>
+        )
       }
     >
       {!data && !failed && <Loading />}

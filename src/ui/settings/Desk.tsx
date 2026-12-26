@@ -117,7 +117,7 @@ export function AnotherDeskScreen({ settings }: { settings: WorkspaceSettings })
   return (
     <Screen
       title="Open another desk"
-      actions={<Button icon="back" onClick={() => go({ screen: 'settings' })}>Settings</Button>}
+      back={<Button variant="ghost" icon="back" onClick={() => go({ screen: 'settings' })}>Settings</Button>}
     >
       <div className="settings-wrap">
         <AnotherDesk

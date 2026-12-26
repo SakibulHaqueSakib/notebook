@@ -18,16 +18,14 @@ export function Summaries() {
       title="Summaries"
       subtitle={!!items?.length && plural(items.length, 'summary', 'summaries')}
       bare
-      actions={
-        <>
-          {onPhone && route.id && (
-            <Button icon="back" onClick={() => go({ screen: 'summaries' })}>
-              Summaries
-            </Button>
-          )}
-          {open && <Button onClick={() => go({ screen: 'papers', paper: { id: open.paperId } })}>Open paper</Button>}
-        </>
+      back={
+        onPhone && route.id && (
+          <Button variant="ghost" icon="back" onClick={() => go({ screen: 'summaries' })}>
+            Summaries
+          </Button>
+        )
       }
+      actions={open && <Button onClick={() => go({ screen: 'papers', paper: { id: open.paperId } })}>Open paper</Button>}
     >
       <div className="split-editor" data-show={route.id || !items?.length ? 'note' : 'list'} style={listPane.varStyle('--list-pane-width')}>
         <nav className="note-list-pane" aria-label="Summaries">

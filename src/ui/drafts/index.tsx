@@ -55,7 +55,7 @@ function DraftList() {
       subtitle={data && data.length > 0 ? plural(data.length, 'draft') : undefined}
       actions={
         data?.length !== 0 && (
-          <Button variant="primary" icon="plus" onClick={add}>
+          <Button variant="primary" icon="plus" iconOnly onClick={add}>
             New draft
           </Button>
         )

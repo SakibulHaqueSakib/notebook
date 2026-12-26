@@ -127,7 +127,7 @@ export function Conflicts() {
     <Screen
       title="Sync conflicts"
       subtitle={data && `${data.length} changed in two places`}
-      actions={
+      back={
         <Button variant="ghost" icon="back" onClick={() => go({ screen: 'settings' })}>
           Settings
         </Button>

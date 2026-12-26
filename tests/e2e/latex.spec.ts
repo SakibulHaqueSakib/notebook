@@ -343,7 +343,7 @@ test('change a file in the app: nothing typed is lost, and nothing of another pr
     await expect(state).toHaveText('Saved');
     expect(readFileSync(file, 'utf8')).toBe('Really. ' + theirs);
     await expect(page.getByRole('button', { name: 'Make PDF' })).toBeEnabled();
-    await page.getByRole('button', { name: 'Close', exact: true }).click();
+    await page.locator('.draft-view').getByRole('button', { name: 'Close', exact: true }).click();
     await expect(shown(page)).toContainText('Really. The probe marker1x');
 
     // Enter on the marked line; Cancel asks before it drops words.

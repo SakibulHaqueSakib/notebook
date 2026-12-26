@@ -10,6 +10,7 @@ import {
   List,
   Loading,
   longDate,
+  MOD,
   noteRoute,
   notify,
   onPhone,
@@ -322,7 +323,7 @@ export function Today() {
       actions={
         <>
           {!onPhone && <Button onClick={checkZotero}>Check Zotero</Button>}
-          <Button variant="primary" icon="plus" onClick={() => quickAdd()}>
+          <Button variant="primary" icon="plus" iconOnly title={onPhone ? 'Quick add' : `Quick add (${MOD}N)`} onClick={() => quickAdd()}>
             Quick add
           </Button>
         </>

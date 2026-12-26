@@ -50,9 +50,9 @@ All interactive elements use a `2px solid var(--focus-ring)` (`outline-offset: 2
 | Component | Variants / Native Element | States |
 |---|---|---|
 | **Rail nav item** | `<button>` with the kind's icon in a tinted tile + label + optional count or unread dot | Default (`--text-secondary`), Hover (`--bg-hover`), Active (`aria-current="page"`: page surface, solid tile, mark at the left edge, semibold), Focus-visible |
-| **Buttons** | Primary (`--btn-primary-bg` deep ink), Secondary (bordered `--bg-surface`), Ghost (borderless), Danger (`--danger-text` / `--danger-border`) | Default, Hover (subtle surface shift), Active, Disabled (`opacity: 0.5`), Focus-visible |
+| **Buttons** | Primary (`--btn-primary-bg` deep ink), Secondary (bordered `--bg-surface`), Ghost (borderless), Danger (`--danger-text` / `--danger-border`). Icon-only buttons (`+` to add in top bars, `←` back before the title, `⋯` for More on notes and rows, mind-map symbol for Graph / Show in graph) keep full accessible names and tooltips (`title`) on every device | Default, Hover (subtle surface shift), Active, Disabled (`opacity: 0.5`), Focus-visible |
 | **Segmented control** | Sets something: agent mode, sync method, Write/Read, a paper's status. A box with the choice raised in it | Unselected (`--text-secondary`), Selected (`aria-pressed="true"`, `--bg-surface`, semibold) |
-| **Tabs** | `<Segmented as="tabs">`: change what the page shows (List/Graph, PDF/Files/Versions, parts of a paper). Words on a line | Selected: underlined in the hue, semibold |
+| **Tabs** | `<Segmented as="tabs">`: change what the page shows. List/Graph and Board/Graph use list and mind-map symbols alone (with accessible names and tooltips); Calendar's Month/Week/List and draft/paper tabs keep their words | Selected: underlined in the hue, semibold |
 | **Filters** | `<Segmented as="filters">`: make a list shorter. Loose round chips with an icon or shape | Selected: double ring and tint in the hue, semibold |
 | **Extras** | `#tag` in a round outline, `@citekey` in mono, venue in italics, date in tabular figures, count in a round tint | Static |
 | **Inputs & dates** | Native `<input>`, `<select>`, `<textarea>`, `<input type="date">` | Default (`--border-default`), Hover (`--border-strong`), Focus (`--focus-ring`), Invalid (`--danger-border`) |
@@ -63,7 +63,8 @@ All interactive elements use a `2px solid var(--focus-ring)` (`outline-offset: 2
 | **Work slip** | Flat bordered row inside a board column (`--bg-surface`, no resting shadow) | Default, Hover/Focus (`--border-strong`), Dragging (`--shadow-popover`), Keyboard/button column move (`←` / `→`, disabled at outer columns) |
 | **Graph dots** | One shape for each kind (`src/ui/papers/shapes.ts`): work a filled square, the largest and always named; task a diamond, paper a circle, file a triangle, draft a page, meeting a cross, thought a speech bubble. Hue as the kind's. In the papers' graph, circles show the reading status and squares are tags | Chosen (ring), Beside what is pointed at, Faint (hangs on one work item only, or done) |
 | **Dialogs & popovers** | Native `<dialog>` (`Ctrl+K`, Quick add) and native `popover` (compact menus) | Closed, Open (`::backdrop` solid translucent scrim, **no blur/glass**), Active result item (`--bg-selected`) |
-| **Status banners** | Full-width top strip (`--info-bg` offline, `--warning-bg` sync conflict, `--danger-bg` sync error) | Hidden when healthy; visible with one clear recovery button (`Retry sync`, `Review conflict`, `Open sync settings`) |
+| **Status banners** | Full-width top strip (`--info-bg` offline, `--warning-bg` sync conflict, `--danger-bg` sync error) | Hidden when healthy; visible with one clear recovery button (`Retry sync`, `Review conflict`, `Open sync settings`) and an `×` Close button (dismissed until its text changes or the app restarts) |
+| **Toast messages** | Compact status notice (`.toast`) with optional action (`Undo` / `Redo`) and an `×` Close button on all devices | Bottom-right on desktop; top under the top bar on a phone (above the sheet when More is open). Closing dismisses only the notice, never Undo history or saved words |
 | **Broken-file & empty states** | Inline callout on affected screen; plain text + 1–3 direct action buttons (no illustrations) | Broken file shows exact file, line, reason, and "file was not changed" guarantee; empty state offers direct starters |
 
 ---
@@ -119,15 +120,16 @@ One set of screens for both. `src/ui/phone.css` holds only what differs, each ru
 
 **When you make or change a screen**
 
-- **It must work at 360 px wide**, without sideways scrolling of the page. Side by side becomes one below the other. A row of choices that does not fit scrolls inside itself; add its class to that rule.
+- **It must work at 360 px wide** (including at 1.3× text size), without sideways scrolling of the page. Side by side becomes one below the other. A row of choices that does not fit scrolls inside itself (`.segmented`, `.legend-chips`); on a paper page, **Edit meanings** sits on its own line below `.legend-chips` inside the frame.
 - **Two widths.** Below 900 px: one thing at a time and the bar at the bottom. From 900 px (tablets): the desktop layout, with touch sizes.
 - **One thing at a time.** A list and what is opened from it are two views. Put what is open in the route (`go({ screen, id })`), not in local state: Back then works by itself. Do not open the first item unasked (`onPhone`).
-- **Back** closes the open `<dialog>`, then the open `popover`, then clicks the `[data-back]` button, then goes one route back. Use those and there is nothing to write. A way back in the top bar is a button with `icon="back"`; it becomes the arrow before the title.
-- **Touch targets are 48 px** (`--touch`). `.btn`, `.input`, `.select`, `.seg-btn`, `.nav-item` and `button.link` already are. Something drawn smaller gets the room around it, as `.task-check` does.
+- **Back** closes the open `<dialog>`, then the open `popover`, then clicks the `[data-back]` button, then goes one route back. Use those and there is nothing to write. A way back on any page uses `Button` with `icon="back"` before the title (via `Screen`'s `back` prop, or before the heading where there is no `Screen` top bar); it shows only the arrow on every device, keeping its accessible name and tooltip.
+- **Touch targets are 48 px** (`--touch`). `.btn`, `.btn-icon`, `.input`, `.select`, `.seg-btn`, `.nav-item` and `button.link` already are. Something drawn smaller gets the room around it, as `.task-check` and toast buttons do.
 - **Nothing may depend on hover, on dragging or on keys.** Show it, or give it a button. Leave shortcuts out of the text. In the graph a tap shows what hovering shows, and a second tap opens.
-- **Top bar**: 56 px, title on the left, at most one filled button and one quiet one.
-- **The rail**: the first four items are in the bar, the rest behind **More**. A new item needs nothing; order decides.
-- **Bars, cut-outs and the keyboard** are kept free by the app's window (`MainActivity.java`). No `env(safe-area-inset-*)`, and nothing `fixed` to the bottom but the bar, sheets and toasts.
+- **Top bar**: 56 px, back arrow before the title where needed, title on the left, round-cornered 48 px `+` primary add button and icon-only List/Graph tabs where present.
+- **The rail**: the bottom bar stays visible at all times with the first four screens and **More** (three bars, `aria-expanded`). Pressing **More** opens a sheet directly above the bar holding only what is not in the bar (Search, the remaining screens, Sync, and Settings) with the shaded page visible behind it. Pressing **More** again, Back, the shade, or one of the four bar screens closes the sheet without disturbing the page's scroll position or typed words.
+- **Messages (`.toast`)**: on a phone, appear at the top under the top bar (or at the top of the shade when the More sheet is open), compact and only as wide as needed, with an `×` close button and 48 px touch targets that do not inflate visual height. Never cover the bottom bar, the More sheet, Sync, or top bar buttons.
+- **Bars, cut-outs and the keyboard** are kept free by the app's window (`MainActivity.java`). No `env(safe-area-inset-*)`, and nothing `fixed` to the bottom but the bar and sheet.
 - **Writing fields** have 16 px text. While typing, the bar makes room.
 - **Hide what needs a computer** (`!onPhone`): Zotero, importing, agents, choosing folders, starting programs. Show what they brought in. Say `THIS_DEVICE`, not "this computer".
 - **Look at it** at 360 px, in light and dark, with the keyboard open.

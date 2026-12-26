@@ -300,11 +300,11 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
     };
   }, [desk, wantsFullText]);
   const back = route.fromGraph ? (
-    <Button variant="ghost" small icon="back" onClick={goBack}>
+    <Button variant="ghost" icon="back" onClick={goBack}>
       Back to graph
     </Button>
   ) : (
-    <Button variant="ghost" small icon="back" onClick={() => go({ screen: 'papers' })}>
+    <Button variant="ghost" icon="back" onClick={() => go({ screen: 'papers' })}>
       Papers
     </Button>
   );
@@ -332,17 +332,17 @@ export function PaperPage({ paperRef }: { paperRef: PaperRef }) {
   return (
     <section className="screen" aria-label="Paper">
       <header className="screen-topbar paper-topbar">
+        {back}
         <div className="screen-title-group">
           <KindIcon name="papers" />
-          {back}
           <span className="mono citekey section-meta">{paper.citekeys[0]}</span>
         </div>
         <div className="topbar-actions">
           {imported && <span className="section-meta">Updated {ago(imported.importedAt)}</span>}
           {paper.newNotes && <Tag accent>New highlights</Tag>}
           {paper.id && (
-            <Button variant="ghost" onClick={() => go({ screen: 'papers', graph: paper.id! })}>
-              {onPhone ? 'Graph' : 'Show in graph'}
+            <Button variant="ghost" icon="graph" iconOnly onClick={() => go({ screen: 'papers', graph: paper.id! })}>
+              Show in graph
             </Button>
           )}
           {fromZotero && !onPhone && <CheckZotero quiet />}

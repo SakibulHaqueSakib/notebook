@@ -46,7 +46,7 @@ test('manual sync and ZIP copy preview, then bring in', async () => {
     await button('Bring in a copy').click();
     // An old copy: the newer words here stay.
     await expect(page.getByText('Nothing new in this copy.')).toBeVisible();
-    await button('Close').click();
+    await page.locator('main').getByRole('button', { name: 'Close', exact: true }).click();
     // Over the file of before, and with something this desk does not have.
     await button('Save a copy').click();
     const files = () => unzipSync(readFileSync(copy));

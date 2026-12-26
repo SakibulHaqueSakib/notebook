@@ -51,17 +51,17 @@ export function Tasks() {
       title="Tasks"
       subtitle={data && `${open} open`}
       bare
-      actions={
-        <>
-          {route.fromGraph && (
-            <Button icon="back" onClick={back}>
-              Back to graph
-            </Button>
-          )}
-          <Button variant="primary" icon="plus" onClick={() => quickAdd('task')}>
-            Add task
+      back={
+        route.fromGraph && (
+          <Button variant="ghost" icon="back" onClick={back}>
+            Back to graph
           </Button>
-        </>
+        )
+      }
+      actions={
+        <Button variant="primary" icon="plus" iconOnly onClick={() => quickAdd('task')}>
+          Add task
+        </Button>
       }
     >
       <div className="filter-strip">

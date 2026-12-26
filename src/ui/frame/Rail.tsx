@@ -74,12 +74,11 @@ export function Rail({
     setOpen(false);
   }
   // The phone's sheet works as a menu does: arrows, Escape, and the focus back on More.
-  const rail = useRef<HTMLElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
-  const inSheet = () => [...rail.current!.querySelectorAll<HTMLElement>('button:not(.rail-scrim)')].filter((b) => b.checkVisibility());
+  const inSheet = () => [...(sheet.current?.querySelectorAll<HTMLElement>('button') ?? [])].filter((b) => b.checkVisibility());
   const escaped = useRef(false);
   useEffect(() => {
-    // More is hidden while the sheet is open: focus it once it is back.
     if (!open && escaped.current) moreButton.current?.focus();
     escaped.current = false;
     if (!open) return;
@@ -102,7 +101,10 @@ export function Rail({
       data-kind={screen}
       aria-current={route.screen === screen ? 'page' : undefined}
       title={folded ? (count ? `${text} (${count})` : dot ? `${text} · ${dot}` : text) : undefined}
-      onClick={() => go({ screen })}
+      onClick={() => {
+        setOpen(false);
+        go({ screen });
+      }}
     >
       <KindIcon name={icon} />
       <span className="nav-label">{text}</span>
@@ -118,7 +120,7 @@ export function Rail({
   const classes = ['rail', open && 'is-open', !onPhone && folded && 'is-folded'].filter(Boolean).join(' ');
 
   return (
-    <aside ref={rail} className={classes} aria-label="Main menu">
+    <aside className={classes} aria-label="Main menu">
       {open && <button type="button" className="rail-scrim" data-back aria-label="Close menu" onClick={() => setOpen(false)} />}
       <div className="rail-brand">
         <span className="brand-mark">
@@ -140,65 +142,76 @@ export function Rail({
           </button>
         )}
       </div>
-      <div className="rail-actions">
-        <button type="button" className="rail-search-btn" onClick={() => (setOpen(false), onSearch())} title={`Search and commands (${MOD}K; ${MOD}F where there is no text to find in)`}>
-          <span className="rail-search-label">
-            <Icon name="search" small />
-            <span className="rail-search-text">Search</span>
-          </span>
-          <span className="kbd">{MOD}K</span>
-        </button>
-        <button type="button" className="rail-add-btn" onClick={() => quickAdd()} aria-label={`Quick add (${MOD}N)`} title={`Quick add (${MOD}N)`}>
-          <Icon name="plus" small />
-        </button>
-      </div>
-      <nav className="rail-nav" aria-label="Screens">
-        <NavRow>{item('today', 'today', 'Today', data?.today)}</NavRow>
-        <NavRow add="task">{item('tasks', 'tasks', 'Tasks', data?.tasks)}</NavRow>
-        <NavRow add="paper" more={[{ label: 'Check Zotero', run: () => void desk.checkZotero().then(report) }]}>
-          {item('papers', 'papers', 'Papers', data?.papers)}
-        </NavRow>
-        <NavRow add="work">{item('work', 'work', 'Work', data?.work)}</NavRow>
-        <NavRow add="draft">{item('drafts', 'drafts', 'Drafts')}</NavRow>
-        <NavRow add="meeting">{item('meetings', 'meetings', 'Meetings')}</NavRow>
-        <NavRow add="event">{item('calendar', 'calendar', 'Calendar')}</NavRow>
-        <NavRow add="thought">{item('thoughts', 'thoughts', 'Thoughts')}</NavRow>
-        <NavRow>{item('ailog', 'ailog', 'AI log', undefined, data?.aiChecks ? `${data.aiChecks} to check` : undefined)}</NavRow>
-        <NavRow>{item('summaries', 'summaries', 'Summaries')}</NavRow>
-      </nav>
-      {onPhone && (
-        <button ref={moreButton} type="button" className="nav-item rail-more" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <Icon name="more" />
-          More
-        </button>
-      )}
-      <div className="rail-footer">
-        <div className="rail-sync" style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-1)' }}>
-          <button
-            type="button"
-            className="sync-pill"
-            data-sync={look}
-            title={folded ? [label || 'Sync', data?.sync.phoneUnread && PHONE_UNREAD].filter(Boolean).join('. ') : undefined}
-            style={{ flex: 1, minWidth: 0, width: 'auto' }}
-            onClick={() => go({ screen: 'settings', section: 'sync' })}
-          >
-            <span className="sync-dot" aria-hidden="true" />
-            <span className="sync-label" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
+      <div ref={sheet} className="rail-sheet">
+        <div className="rail-actions">
+          <button type="button" className="rail-search-btn" onClick={() => (setOpen(false), onSearch())} title={`Search and commands (${MOD}K; ${MOD}F where there is no text to find in)`}>
+            <span className="rail-search-label">
+              <Icon name="search" small />
+              <span className="rail-search-text">Search</span>
+            </span>
+            <span className="kbd">{MOD}K</span>
           </button>
-          {!folded && data?.sync.waiting !== undefined && (
-            <Button
-              small
-              variant={data.sync.waiting > 0 ? undefined : 'ghost'}
-              disabled={data.sync.status === 'syncing'}
-              onClick={() => void desk.syncNow().then(report)}
-            >
-              Sync
-            </Button>
-          )}
+          <button type="button" className="rail-add-btn" onClick={() => quickAdd()} aria-label={`Quick add (${MOD}N)`} title={`Quick add (${MOD}N)`}>
+            <Icon name="plus" small />
+          </button>
         </div>
-        {!folded && data?.sync.phoneUnread && <p role="status" className="setting-help">{PHONE_UNREAD}</p>}
-        {item('settings', 'settings', 'Settings')}
+        <nav className="rail-nav" aria-label="Screens">
+          <NavRow>{item('today', 'today', 'Today', data?.today)}</NavRow>
+          <NavRow add="task">{item('tasks', 'tasks', 'Tasks', data?.tasks)}</NavRow>
+          <NavRow add="paper" more={[{ label: 'Check Zotero', run: () => void desk.checkZotero().then(report) }]}>
+            {item('papers', 'papers', 'Papers', data?.papers)}
+          </NavRow>
+          <NavRow add="work">{item('work', 'work', 'Work', data?.work)}</NavRow>
+          <NavRow add="draft">{item('drafts', 'drafts', 'Drafts')}</NavRow>
+          <NavRow add="meeting">{item('meetings', 'meetings', 'Meetings')}</NavRow>
+          <NavRow add="event">{item('calendar', 'calendar', 'Calendar')}</NavRow>
+          <NavRow add="thought">{item('thoughts', 'thoughts', 'Thoughts')}</NavRow>
+          <NavRow>{item('ailog', 'ailog', 'AI log', undefined, data?.aiChecks ? `${data.aiChecks} to check` : undefined)}</NavRow>
+          <NavRow>{item('summaries', 'summaries', 'Summaries')}</NavRow>
+        </nav>
+        <div className="rail-footer">
+          <div className="rail-sync" style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-1)' }}>
+            <button
+              type="button"
+              className="sync-pill"
+              data-sync={look}
+              title={folded ? [label || 'Sync', data?.sync.phoneUnread && PHONE_UNREAD].filter(Boolean).join('. ') : undefined}
+              style={{ flex: 1, minWidth: 0, width: 'auto' }}
+              onClick={() => {
+                setOpen(false);
+                go({ screen: 'settings', section: 'sync' });
+              }}
+            >
+              <span className="sync-dot" aria-hidden="true" />
+              <span className="sync-label" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
+            </button>
+            {!folded && data?.sync.waiting !== undefined && (
+              <Button
+                small
+                variant={data.sync.waiting > 0 ? undefined : 'ghost'}
+                disabled={data.sync.status === 'syncing'}
+                onClick={() => void desk.syncNow().then(report)}
+              >
+                Sync
+              </Button>
+            )}
+          </div>
+          {!folded && data?.sync.phoneUnread && <p role="status" className="setting-help">{PHONE_UNREAD}</p>}
+          {item('settings', 'settings', 'Settings')}
+        </div>
       </div>
+      {onPhone && (
+        <nav className="rail-bar" aria-label="Main screens">
+          {item('today', 'today', 'Today', data?.today)}
+          {item('tasks', 'tasks', 'Tasks', data?.tasks)}
+          {item('papers', 'papers', 'Papers', data?.papers)}
+          {item('work', 'work', 'Work', data?.work)}
+          <button ref={moreButton} type="button" className="nav-item rail-more" aria-expanded={open} onClick={() => setOpen((was) => !was)}>
+            <Icon name="more" />
+            More
+          </button>
+        </nav>
+      )}
     </aside>
   );
 }

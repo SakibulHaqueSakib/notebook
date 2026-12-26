@@ -55,9 +55,14 @@ export function Merge({ c, proposal, names, onBack }: {
 
   return (
     <li className="conflict">
-      <h2 className="settings-heading" tabIndex={-1} ref={heading}>
-        Merge: {friendlyName(c.path)}
-      </h2>
+      <div className="merge-head">
+        <Button variant="ghost" icon="back" data-back onClick={onBack}>
+          Back
+        </Button>
+        <h2 className="settings-heading" tabIndex={-1} ref={heading}>
+          Merge: {friendlyName(c.path)}
+        </h2>
+      </div>
       <p className="conflict-why">Lines marked with a name are in that version only. Untick what you do not want.</p>
       <div className="merge-note">
         {proposal.properties.map(({ key, first, second, list, takes, preselected }) => {
@@ -124,9 +129,6 @@ export function Merge({ c, proposal, names, onBack }: {
       <div className="conflict-actions">
         <Button variant="primary" disabled={busy} onClick={() => void save()}>
           Save merged note
-        </Button>
-        <Button data-back onClick={onBack}>
-          Back
         </Button>
       </div>
     </li>
