@@ -47,7 +47,7 @@ says Apple M… or Intel. Linux: `uname -m` says `x86_64` (Intel or AMD) or `aar
 
 The installers are not signed with a paid certificate, so Windows and macOS warn the first time:
 [what to click, checksums and older versions](https://github.com/SakibulHaqueSakib/notebook/releases). The phone syncs through
-[three files you choose](docs/guide/sync-and-safety.md#sync-an-android-phone); its app asks for no permissions.
+[three files you choose](docs/guide/sync-and-safety.md#sync-an-android-phone); its standard app has no internet permission and asks for notifications only when you turn reminders on.
 
 On Windows you can install for your account without administrator rights. On Ubuntu 23.10 and later, use the `.deb` for sandbox support.
 See [installation steps](docs/guide/start.md#1-install) for the Linux commands.

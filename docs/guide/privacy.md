@@ -62,12 +62,19 @@ Only for a calendar you add with its private link (Google, Outlook or another), 
 - To show Zotero reading times and open papers, Notebook reads the matching profile’s saved session and a temporary database copy. It checks whether Zotero is running by contacting only `127.0.0.1:23119/connector/ping` on this computer. Agents with read access can request these lists.
 - On a computer, clicking a `zotero://` link opens your local Zotero app. Zotero links are built from checked IDs, never taken raw from note text.
 
+### 6. Reminders
+
+- Reminders are calculated locally on each device from its own copy of the desk. **Nothing is sent over the network** — there is no push server and no account.
+- Notification text holds title, time, and place only. Whether notifications appear on a locked screen follows your device’s own system setting.
+- On Linux, turning on **Start with this computer** writes a small desktop entry in `$XDG_CONFIG_HOME/autostart/notebook.desktop` (and removes it again when switched off). On Windows and macOS, it uses the system’s login-item setting.
+
 ## What is stored where
 
 | Location | What is inside | Encrypted? |
 | --- | --- | --- |
 | **Your desk folder** (you choose it) | Plain Markdown notes (`Thoughts`, `Meetings`, `Work`, `Papers`, `Summaries`, `Drafts`, `AI log`, `Tasks.md`), `Drafts/pdf/`, `Drafts/versions/`, `Highlights/*.json` (including `legend.json`), `Highlights/pictures/*`, `Calendar/*.json` (events of calendars you added), `desk.json`. | No (plain files) |
-| **App state folder** (`settings.json`) | Paths to your desk, Zotero, Docling, and connected storage; device name; theme; sync mode; agent access level. | No |
+| **App state folder** (`settings.json`) | Paths to your desk, Zotero, Docling, and connected storage; device name; theme; sync mode; agent access level; reminder, background, and start-with-computer settings. | No |
+| **App state folder** (`reminders-shown.json`) | IDs and timestamps of reminders already shown on this computer (pruned after 35 days) so restarts or multiple windows do not show one twice. | No |
 | **App state folder** (`desks/<deskId>/calendars.json`) | The private links of the calendars added on this computer. | Yes, where the system has a safe store (Electron `safeStorage`) |
 | **App state folder** (`links.json`) | Where you found a task’s linked file that was not on this computer. | No |
 | **App state folder** (`desks/<deskId>/`) | Local history (`history/`, `history.jsonl`, 90 days / up to 500 MB), sync base (`base.json`), vault import hashes (`import.json`), agent undo log (`activity.jsonl`), draft folder links and build output (`drafts/`), local Docling output (`fulltext/`), lock file. | No |
@@ -81,8 +88,9 @@ On an Android phone, both folders live inside the app's private storage, outside
 
 ### The Android app and the network
 
-- The standard app asks for no permissions. Android remembers which three files you chose for sync. Notebook can read and write them after a restart. Your storage app, such as OneDrive, transfers them over its own connection.
-- Builds with a OneDrive app ID have one permission, internet access, for direct sign-in and sync.
+- The standard app has no access to the internet or to your files. Android remembers which three files you chose for sync. Notebook can read and write them after a restart. Your storage app, such as OneDrive, transfers them over its own connection.
+- For reminders it may show notifications (Android 13 and later ask you, when you turn reminders on), set alarms to the minute, and set them again after the phone restarts. Your phone shows the reminders itself; nothing is sent anywhere. The app keeps the next ones (title, time, place) in its own private storage.
+- Builds with a OneDrive app ID also have internet access, for direct sign-in and sync.
 - On Android, **Open in Zotero** copies the paper title to the clipboard and opens the Zotero app.
 - The direct sign-in build can reach only Microsoft's addresses for signing in and for your files: `graph.microsoft.com`, `login.microsoftonline.com`, `*.sharepoint.com`, `*.1drv.com` and `my.microsoftpersonalcontent.com`, always encrypted (`https`). Every other address is refused, also when one of these sends the app on to it.
 - The screens themselves load nothing from the network, as on a computer. Android's own usage reports about the app's window are switched off.

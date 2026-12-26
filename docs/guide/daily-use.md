@@ -174,6 +174,17 @@ Press `Ctrl+F` (`Cmd+F` on a Mac), or the magnifier button, in a draft’s file,
 - **Google and Outlook calendars**: add a calendar in **Settings → Calendars** on your computer using its private iCalendar link (read only; no sign-in needed). On Google: *Settings of that calendar → Integrate calendar → Secret address in iCal format*. On Outlook: *Settings → Calendar → Shared calendars → Publish a calendar → ICS link*. Anyone with the link can read that calendar, and a university or workplace may have switched private links off. The link stays on that computer and is never shown again; events sync to your other devices and phone.
 - Linked calendar events update when Notebook opens, every 30 minutes while it is open, and on **Refresh** — so changes come with a delay of up to 30 minutes, and Google or Outlook may add their own delay. Click a linked event and press **Make meeting notes** or **Make task** to turn it into a meeting note or a task on that day.
 
+## Reminders
+
+Each device reminds by itself from the desk it holds — there is no server, no account, and nothing is sent anywhere. Because of that, a computer that is turned off says nothing, and a phone only knows what it last synced.
+
+- **Turn on once**: the first time you have a timed event or a due task, **Today** shows a single quiet line: **Reminders for meetings and due tasks? Turn on · Not now**. Choosing **Not now** leaves them off and does not ask again. You can change everything later in **Settings → Reminders**, separately on each device.
+- **Timed items**: choose how early to be reminded before meetings, calendar entries, and (optionally) linked calendar events — at start time, 5, 10, 15, 30, or 60 minutes, or 1 day before. A left-out date, a done task, or a cancelled event gives no reminder.
+- **Morning summary**: optionally get one message each morning (at a time you pick) with tasks and drafts due that day, overdue items, and whole-day events. Days without any send nothing.
+- **Show one now**: sends a sample notification immediately so you can check that system notifications are allowed. Clicking a reminder opens its calendar entry, note, or **Today**.
+- **On computers**: Notebook must be running to show reminders. Turn on **Keep running in the background** in **Settings → Reminders** so closing the window hides Notebook in the system tray (with **Open**, **Sync**, and **Quit**). On Linux desktops without a tray icon, Notebook still runs in the background; open Notebook again from your apps menu to bring the window back, and press `Ctrl+Q` (`Cmd+Q` on macOS) to quit. Turn on **Start with this computer** to launch Notebook hidden when you sign in. If a reminder came while your computer slept, it shows on waking if the meeting has not ended yet.
+- **On a phone**: Notebook hands the next 30 days of reminders to Android whenever your desk changes or syncs, so reminders still fire while the app is closed or after a restart.
+
 ### Pictures, clips and links
 
 On a computer, paste a screenshot or file into a note, drop a file there, or press **Add picture or file**. Click a picture to see it at full size. Clips have playback controls. For other files, use **Show in folder**. PDFs also have **Open**.

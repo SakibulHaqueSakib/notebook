@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The desk mark of icon_front.xml, filling its room: Android shows a notification's icon in one colour. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="18" android:viewportHeight="18">
+  <path android:strokeColor="#ffffff" android:strokeWidth="1.6" android:strokeLineCap="round"
+      android:pathData="M4,2.5h10a2,2 0,0 1,2 2v9a2,2 0,0 1,-2 2h-10a2,2 0,0 1,-2 -2v-9a2,2 0,0 1,2 -2z" />
+  <path android:strokeColor="#ffffff" android:strokeWidth="1.5" android:strokeLineCap="round"
+      android:pathData="M6.5,2.5v13M9.5,6.5h4M9.5,9.5h3" />
+</vector>

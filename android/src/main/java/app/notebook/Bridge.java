@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
+import android.provider.Settings;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.system.OsConstants;
@@ -213,6 +214,33 @@ final class Bridge {
       activity.startActivity(launch);
       return true;
     } catch (ActivityNotFoundException | SecurityException error) { return false; }
+  }
+
+  /** The whole new list of reminders, in JSON: see Reminders. */
+  @JavascriptInterface
+  public void remind(String list) { Reminders.set(activity, list); }
+
+  /** The answer: `window.notificationsAnswered()`. */
+  @JavascriptInterface
+  public void askNotifications() { activity.runOnUiThread(activity::askNotifications); }
+
+  @JavascriptInterface
+  public boolean tryReminder() { return Reminders.tryOne(activity); }
+
+  @JavascriptInterface
+  public String openedReminder() { return activity.openedReminder(); }
+
+  @JavascriptInterface
+  public String reminderHeld() { return Reminders.held(activity); }
+
+  /** Android's own screen for this app: its notifications, or all about it (battery). */
+  @JavascriptInterface
+  public void openReminderSettings(boolean notifications) {
+    Intent screen = notifications
+        ? new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, activity.getPackageName())
+        : new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", activity.getPackageName(), null));
+    try { activity.startActivity(screen); }
+    catch (ActivityNotFoundException | SecurityException error) { /* This phone has no such screen. */ }
   }
 
   /** Android's file window (Documents.java). The answer: `window.documentsChosen()`, then `chosenDocuments`. */

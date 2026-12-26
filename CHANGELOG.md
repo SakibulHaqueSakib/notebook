@@ -4,6 +4,12 @@ All notable changes to Notebook are listed here.
 
 ## 1.3.0 — not released yet
 
+### Added
+
+- **Reminders**: each device reminds by itself from the desk it holds (no server, no account, nothing sent). Get notifications before timed meetings, calendar entries, and optionally linked calendar events (at start time, 5, 10, 15, 30, 60 minutes, or 1 day before), plus an optional morning summary of due and overdue tasks, drafts, and whole-day events. Clicking a reminder opens its calendar entry, note, or **Today**.
+- **Settings → Reminders** and a one-time quiet prompt on **Today** (**Turn on** · **Not now**), with **Show one now** to test system notifications.
+- **Keep running in the background and Start with this computer (computers)**: optionally hide Notebook in the system tray (**Open**, **Sync**, **Quit**) when closing the window, and launch hidden on sign-in (`Ctrl+Q` / `Cmd+Q` or **Quit** really quits and waits for a running sync). Reminders missed while the computer slept show on waking if the meeting has not ended.
+
 ### Changed
 
 - **Pages use the whole window on computers**: Today (three columns from 1700 px), Tasks, Drafts, AI log, Settings, Calendar’s list, Papers, Sync conflicts, Merge, Summaries, and open work items, meetings and thoughts now use the full window width side by side instead of stopping at a narrow column on the left. Open notes place properties, series dates, tasks and linked items beside the text while keeping lines readable; on ultrawide screens (above about 2600 px) pages stop at a comfortable width and stay centred.

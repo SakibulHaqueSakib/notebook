@@ -14,6 +14,7 @@ import {
   Loading,
   MAC,
   noteDraftFor,
+  noteRoute,
   notify,
   onPhone,
   onShowInMain,
@@ -209,6 +210,20 @@ export function App({ desk, shell }: { desk: Desk; shell: Shell }) {
   }, [desk]);
 
   useEffect(() => onShowInMain(go), [go]);
+
+  useEffect(() => {
+    return window.onOpenReminder?.((target) => {
+      if (target.date) {
+        go({ screen: 'calendar', date: target.date, ...(target.noteId ? { id: target.noteId } : {}) });
+      } else if (target.noteId) {
+        void desk.readNote(target.noteId).then((note) => {
+          go(note ? noteRoute(note.kind, note.id, note.paperId) : { screen: 'today' });
+        });
+      } else {
+        go({ screen: 'today' });
+      }
+    });
+  }, [desk, go]);
 
   // The phone's Back button asks this (MainActivity.java).
   useEffect(() => {

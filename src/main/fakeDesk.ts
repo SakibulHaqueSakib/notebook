@@ -3,6 +3,7 @@ import { localTime, type LinkedEvent } from '../core/calendarFile';
 import { icsText } from '../core/icsText';
 import { mediaInNote } from '../core/media';
 import { isRepeat, repeatDates } from '../core/repeat';
+import { DEFAULT_REMINDERS, localIso, reminderSettings, remindersFrom, shiftLocalDay } from '../core/reminders';
 /**
  * An in-memory `Desk` with invented data, for building the screens. Also runs in a plain
  * browser (`npm run dev:web`), so: no Node, no Electron. Changes last until reload.
@@ -396,6 +397,9 @@ export function createFakeDesk({ empty = false, noCloud = false, removals = fals
     googleDriveAvailable: !noCloud,
     googleDriveAccount: null,
     oneDriveAccount: null,
+    reminders: { ...DEFAULT_REMINDERS, on: empty ? null : false },
+    background: false,
+    startWithComputer: false,
   };
   let zotero: ZoteroStatus = { folder: settings.zoteroFolder, checkedAt: empty ? null : at(0, '09:00'), papersWithNewNotes: empty ? 0 : 2, problem: null };
   let phoneFolder: string | null = null;
@@ -1024,7 +1028,32 @@ export function createFakeDesk({ empty = false, noCloud = false, removals = fals
       entries.sort((a, b) => a.date.localeCompare(b.date) || (a.time ? 1 : 0) - (b.time ? 1 : 0) || (a.time ?? '').localeCompare(b.time ?? '') || a.title.localeCompare(b.title));
       return copy(entries);
     },
-    listReminders: async () => [],
+    listReminders: async () => {
+      const rem = reminderSettings(settings.reminders);
+      if (rem.on !== true) return [];
+      const now = new Date();
+      const today = localIso(now);
+      const entries = await desk.listCalendar(today, shiftLocalDay(today, 31));
+      for (const t of tasks) {
+        if (!t.done && t.due && t.due < today) {
+          entries.push({
+            key: `task:${t.noteId}:${t.ref.line}`,
+            kind: 'task',
+            title: t.text,
+            date: t.due,
+            ...(t.noteId !== LOOSE_TASKS_ID ? { noteId: t.noteId } : {}),
+            task: copy(t.ref),
+            done: false,
+          });
+        }
+      }
+      for (const d of drafts.drafts) {
+        if (d.due && d.due < today && !['submitted', 'done'].includes(d.status)) {
+          entries.push({ key: `draft:${d.id}`, kind: 'draft', title: d.title, date: d.due, noteId: d.id });
+        }
+      }
+      return copy(remindersFrom(entries, rem, now));
+    },
     writeOccurrence: async (seriesId, date) => {
       const series = meetings.find((m) => m.id === seriesId);
       if (!series) return gone();

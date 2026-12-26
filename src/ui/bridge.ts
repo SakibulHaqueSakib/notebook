@@ -9,6 +9,11 @@ export async function connect(): Promise<{ desk: Desk; shell: Shell }> {
   if (!import.meta.env.DEV) throw new Error('The app bridge is missing.');
   const { createFakeDesk } = await import('../main/fakeDesk');
   const params = new URLSearchParams(location.search);
+  if (params.has('phone') && !window.phoneReminders) {
+    const heldParam = params.get('held');
+    const held = heldParam === 'restricted' || heldParam === 'optimised' ? heldParam : null;
+    window.phoneReminders = { held: () => held, openSettings: () => undefined };
+  }
   return {
     desk: createFakeDesk({
       empty: params.has('empty'),

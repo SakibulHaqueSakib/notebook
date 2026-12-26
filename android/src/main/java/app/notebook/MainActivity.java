@@ -1,10 +1,12 @@
 package app.notebook;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Insets;
@@ -28,6 +30,8 @@ import android.window.OnBackInvokedDispatcher;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 /** The window: the app's own page, and nothing else. */
 public final class MainActivity extends Activity {
@@ -43,6 +47,8 @@ public final class MainActivity extends Activity {
   Copies copies;
   Net net;
   SignIn signIn;
+  /** The reminder that was tapped, for the page: `{ date?, noteId? }`, or empty. */
+  private String tapped = "";
 
   @Override
   protected void onCreate(Bundle state) {
@@ -90,13 +96,42 @@ public final class MainActivity extends Activity {
     return root;
   }
 
-  /** The way back from signing in, or a copy of the desk that another app shares or opens with this one. */
+  /** A tapped reminder, the way back from signing in, or a copy of the desk that another app shares or opens with this one. */
   @SuppressWarnings("deprecation")
   private void shared(Intent intent) {
+    if (Reminders.TAPPED.equals(intent.getAction())) {
+      reminderTapped(intent);
+      return;
+    }
     if (signIn.came(intent)) return;
     Uri file = Intent.ACTION_SEND.equals(intent.getAction()) ? intent.getParcelableExtra(Intent.EXTRA_STREAM)
         : Intent.ACTION_VIEW.equals(intent.getAction()) ? intent.getData() : null;
     if (file != null) copies.receive(file);
+  }
+
+  private synchronized void reminderTapped(Intent intent) {
+    try { tapped = new JSONObject().put("date", intent.getStringExtra("date")).put("noteId", intent.getStringExtra("noteId")).toString(); }
+    catch (JSONException impossible) { throw new IllegalStateException(impossible); }
+    run("window.reminderOpened?.()");
+  }
+
+  /** Once. The page asks when it is told to, and when it starts: the tap can be here before the page is. */
+  synchronized String openedReminder() {
+    String where = tapped;
+    tapped = "";
+    return where;
+  }
+
+  /** Android shows its question only the first times; after that the answer comes at once. */
+  void askNotifications() {
+    if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+      requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 0);
+    } else run("window.notificationsAnswered?.()");
+  }
+
+  @Override
+  public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+    run("window.notificationsAnswered?.()");
   }
 
   @Override

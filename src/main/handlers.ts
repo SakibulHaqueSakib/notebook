@@ -8,7 +8,7 @@ import { isAllowedLink } from '../shared/links';
 import { LATEX } from '../node/draftFiles';
 import { safePath } from '../node/files';
 import { checkLinked, readLinked, rememberFound } from '../node/linkedFiles';
-import type { Desk, Result, Shell, StorageTarget, VaultImportPreview } from '../shared/types';
+import type { Desk, Result, Shell, StorageTarget, VaultImportPreview, WorkspaceSettings } from '../shared/types';
 
 type AnyMethod = (...args: unknown[]) => Promise<unknown>;
 
@@ -44,7 +44,15 @@ export interface PdfWindowTarget {
 }
 
 /** Serve a Desk (and the app-only calls) to the window. Every argument is validated here. */
-export function serve(desk: Desk, windows?: { openPdfWindow?: (target: PdfWindowTarget) => void; showMain?: () => void }): void {
+export function serve(
+  desk: Desk,
+  windows?: {
+    openPdfWindow?: (target: PdfWindowTarget) => void;
+    showMain?: () => void;
+    tryReminder?: () => Promise<Result>;
+    onSettings?: (settings: WorkspaceSettings) => void;
+  },
+): void {
   // The page may name only folders the user chose, or ones the settings already hold.
   const chosen = new Set<string>();
   const copies = new Map<string, boolean>();
@@ -118,7 +126,10 @@ export function serve(desk: Desk, windows?: { openPdfWindow?: (target: PdfWindow
       if (file) copies.set(file, save);
       return file ?? null;
     },
-    tryReminder: async () => ({ ok: false, problem: { code: 'notAllowed', message: 'Not built yet.' } }),
+    tryReminder: async () =>
+      windows?.tryReminder
+        ? windows.tryReminder()
+        : { ok: false, problem: { code: 'notAllowed', message: 'System notifications are not available on this desktop.' } },
     saveCalendarFile: async (noteId) => {
       const window = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
       if (!window) return { ok: true, value: false };
@@ -236,6 +247,10 @@ export function serve(desk: Desk, windows?: { openPdfWindow?: (target: PdfWindow
         const preview = result as Result<VaultImportPreview>;
         if (preview.ok) approve(preview.value.source);
       }
+      if (name === 'updateSettings') {
+        const saved = result as Result<WorkspaceSettings>;
+        if (saved.ok) windows?.onSettings?.(saved.value);
+      }
       return result;
     });
   }
@@ -254,9 +269,24 @@ export function serve(desk: Desk, windows?: { openPdfWindow?: (target: PdfWindow
     });
   }
 
+  const staleWindows = new WeakSet<BrowserWindow>();
+  const watchedWindows = new WeakSet<BrowserWindow>();
   desk.subscribe(() => {
     for (const window of BrowserWindow.getAllWindows()) {
-      if (!window.isDestroyed()) window.webContents.send(CHANGED_CHANNEL);
+      if (window.isDestroyed()) continue;
+      if (window.isVisible?.() === false) {
+        staleWindows.add(window);
+        if (!watchedWindows.has(window)) {
+          watchedWindows.add(window);
+          window.on('show', () => {
+            if (staleWindows.delete(window) && !window.isDestroyed()) {
+              window.webContents.send(CHANGED_CHANNEL);
+            }
+          });
+        }
+        continue;
+      }
+      window.webContents.send(CHANGED_CHANNEL);
     }
   });
 }

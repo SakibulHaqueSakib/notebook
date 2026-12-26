@@ -17,15 +17,22 @@ prepare_web() {
   cp LICENSE THIRD-PARTY-LICENSES.txt out/android/web/
 }
 
-# What the finished app may ask Android for: the network with a OneDrive client ID, otherwise nothing at all.
+# What the finished app may ask Android for: what reminders need, and the network only with a OneDrive client ID.
 check_permissions() {
-  local tools asks wanted=""
+  local tools asks wanted online=""
   tools=$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)
-  [ -z "$(tr -d '[:space:]' <<<"${VITE_NOTEBOOK_ONEDRIVE_CLIENT_ID:-}")" ] || wanted="uses-permission: name='android.permission.INTERNET'"
-  asks=$("$tools/aapt2" dump permissions "$1" | grep permission: || true)
-  [ "$asks" = "$wanted" ] || { echo "$1 asks for: ${asks:-nothing}. It should ask for: ${wanted:-nothing}." >&2; exit 1; }
+  [ -z "$(tr -d '[:space:]' <<<"${VITE_NOTEBOOK_ONEDRIVE_CLIENT_ID:-}")" ] || online=yes
+  wanted=$({
+    [ -z "$online" ] || echo "uses-permission: name='android.permission.INTERNET'"
+    echo "uses-permission: name='android.permission.POST_NOTIFICATIONS'"
+    echo "uses-permission: name='android.permission.RECEIVE_BOOT_COMPLETED'"
+    echo "uses-permission: name='android.permission.SCHEDULE_EXACT_ALARM' maxSdkVersion='32'"
+    echo "uses-permission: name='android.permission.USE_EXACT_ALARM'"
+  } | LC_ALL=C sort)
+  asks=$("$tools/aapt2" dump permissions "$1" | grep permission: | LC_ALL=C sort || true)
+  [ "$asks" = "$wanted" ] || { echo "$1 asks for: ${asks:-nothing}. It should ask for: $wanted." >&2; exit 1; }
   # Net.java and what belongs to it are not in there either.
-  [ -n "$wanted" ] || [ "$(unzip -p "$1" 'classes*.dex' | grep -ac 'HttpURLConnection')" = 0 ] || { echo "$1 has code for the network." >&2; exit 1; }
+  [ -n "$online" ] || [ "$(unzip -p "$1" 'classes*.dex' | grep -ac 'HttpURLConnection')" = 0 ] || { echo "$1 has code for the network." >&2; exit 1; }
 }
 
 if [ "$1" = build ]; then

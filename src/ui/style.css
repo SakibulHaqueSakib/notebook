@@ -3746,6 +3746,34 @@ button.link:hover {
   padding-left: var(--space-5);
 }
 
+/* One-time reminder prompt on Today: one quiet line, matching .broken-line. */
+.reminder-prompt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.reminder-prompt-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.reminder-prompt-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-muted);
+}
+
+.reminder-prompt-on {
+  font-weight: var(--weight-semibold);
+}
+
 /* Editor: headings look like headings; task lines get a tick box. */
 .editor-box .cm-line.cm-heading {
   padding-top: var(--space-2);
