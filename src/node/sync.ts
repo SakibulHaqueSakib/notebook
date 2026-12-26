@@ -777,7 +777,8 @@ export class SyncService {
       else if (this.state.status === 'syncing') this.lookingAtStorage();
     }, this.options.settle);
     if (remote instanceof FolderRemote) remote.wait = this.storageWait;
-    this.update({ large: undefined });
+    // Without a word: the screens reload at each one, and the next line has one.
+    this.state = { ...this.state, large: undefined };
     remote.onLarge = bytes => this.sayLarge(bytes);
     if (this.state.status !== 'syncing') this.lookingAtStorage();
     try { await this.options.beforeRun?.(); } catch { /* A draft may be unavailable. Sync the rest. */ }
