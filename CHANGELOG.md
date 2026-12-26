@@ -7,6 +7,7 @@ All notable changes to Notebook are listed here.
 ### Added
 
 - **Calendar** (`Ctrl+0`): Month, Week (with side-by-side overlaps, whole-day strip, and a line for now), and List views showing meetings, plain calendar entries, tasks and drafts by due date, and linked Google or Outlook calendars. Works by keyboard and on a phone at 360 px.
+- **Make meetings and tasks from Calendar**: click a day, an hour, or **New** (or press `Enter` on a day) to add a **Meeting**, **Task**, or **Entry**; tick or reschedule tasks and **Plan a time** from a task popover, **Make task** from a linked calendar event, or **Add task** straight into a meeting’s **To do**.
 - **Repeating meetings**: set start and end times, place, and repeat rules on meetings and calendar entries. Upcoming dates can have notes written individually (**Write notes**), be skipped (**Leave out**), or stopped (**Stop repeating**) while keeping written notes.
 - **Google and Outlook calendars**: connect read-only calendars by their private iCalendar link in **Settings → Calendars** (no sign-in needed). Events refresh every 30 minutes (Google or Outlook may add their own delay) and sync to your other devices and phone.
 - **Send to Google or Outlook**: open any meeting or entry prefilled in Google Calendar or Outlook on the web, or save a repeating entry as an `.ics` file for Outlook.

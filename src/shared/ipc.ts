@@ -143,6 +143,7 @@ export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
   getWorkGraph: nothing,
 
   listMeetings: nothing,
+  getMeeting: z.tuple([id]),
   addMeeting: z.tuple([
     z.strictObject({
       title: id,

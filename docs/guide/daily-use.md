@@ -165,12 +165,12 @@ Press `Ctrl+F` (`Cmd+F` on a Mac), or the magnifier button, in a draft’s file,
 
 **Calendar** (`Ctrl+0`) shows your meetings, plain calendar entries, tasks and drafts by due date, and linked Google or Outlook calendars in **Month**, **Week**, or **List** view.
 
-- Click a day, an hour, or **New** to add a meeting or a plain calendar entry. Use the arrow keys in Month view to move between days and `Enter` to add on that day.
+- Click a day, an hour, or **New** to add a **Meeting**, **Task**, or **Entry** (your last choice is remembered). Use the arrow keys in Month view to move between days and `Enter` to add on that day.
 - Tick or untick kinds and linked calendars at the top to filter what is shown (remembered on this device).
-- Click any entry to open its note, **Write notes** on a repeating date, **Leave out this date**, edit, delete, or send it to **Google** or **Outlook**. For repeating entries, Outlook on the web takes no repeat, so choose **Save as calendar file…** and open the `.ics` file in Outlook.
+- Click any entry to open its note, **Write notes** on a repeating date, **Leave out this date**, **Add task**, edit, delete, or send it to **Google** or **Outlook**. Click a task to tick it done, move its due date, open it where it is, or **Plan a time** for it. For repeating entries, Outlook on the web takes no repeat, so choose **Save as calendar file…** and open the `.ics` file in Outlook.
 - **Add to calendar…** appears in the **⋯** / **More** menu of tasks, work items, papers, drafts, thoughts, and meetings, and in `Ctrl+K`. Entries created this way link back to the item they came from.
 - **Google and Outlook calendars**: add a calendar in **Settings → Calendars** on your computer using its private iCalendar link (read only; no sign-in needed). On Google: *Settings of that calendar → Integrate calendar → Secret address in iCal format*. On Outlook: *Settings → Calendar → Shared calendars → Publish a calendar → ICS link*. Anyone with the link can read that calendar, and a university or workplace may have switched private links off. The link stays on that computer and is never shown again; events sync to your other devices and phone.
-- Linked calendar events update when Notebook opens, every 30 minutes while it is open, and on **Refresh** — so changes come with a delay of up to 30 minutes, and Google or Outlook may add their own delay. Click a linked event and press **Make meeting notes** to start a meeting note with its title and time filled in.
+- Linked calendar events update when Notebook opens, every 30 minutes while it is open, and on **Refresh** — so changes come with a delay of up to 30 minutes, and Google or Outlook may add their own delay. Click a linked event and press **Make meeting notes** or **Make task** to turn it into a meeting note or a task on that day.
 
 ### Pictures, clips and links
 
