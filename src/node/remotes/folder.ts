@@ -98,6 +98,11 @@ export function checkFileNames(names: string[]): void {
   checkNames(names);
   checkFileFolder(names);
 }
+/**
+ * The name of an old version in `.notebook-trash`. GNOME's OneDrive folder goes on listing a file that was moved
+ * there in the folder it came from, under this name, and says then that there is no such file.
+ */
+const TRASHED = /^[a-f0-9]{64}$/;
 // Leave a thread free in Node's default four-thread pool for local work.
 export const FOLDER_BATCH_SIZE = 3;
 export async function listFolder(root: string, allowClashes = false, hints?: Map<string, string>, leftovers?: string[], sizes?: Map<string, number>): Promise<string[]> {
@@ -112,7 +117,7 @@ export async function listFolder(root: string, allowClashes = false, hints?: Map
       const folder = dir ? await safePath(root, dir) : root;
       const entries = (await fs.readdir(folder)).map(entry => dir ? dir + '/' + entry : entry);
       leftovers?.push(...entries.filter(rel => path.posix.basename(rel).startsWith('.notebook-tmp-')));
-      const children = entries.filter(rel => !ignoredPath(rel));
+      const children = entries.filter(rel => !ignoredPath(rel) && !TRASHED.test(path.posix.basename(rel)));
       for (let i = 0; i < children.length; i += FOLDER_BATCH_SIZE) {
         await Promise.all(children.slice(i, i + FOLDER_BATCH_SIZE).map(async rel => {
           validateRelative(rel);
@@ -241,7 +246,7 @@ export class FolderRemote implements Remote {
       [hints, sizes, leftovers] = [new Map<string, string>(), new Map<string, number>(), []];
       try { names = await listFolder(this.root, true, hints, leftovers, sizes); break; }
       catch (error) {
-        // A OneDrive mount may still list a file by the name it just had in the trash. Never taken for a removal.
+        // Listed, and not there: on its way. Never taken for a removal.
         if (!isMissing(error) || !await fs.lstat(this.root).catch(() => null)) throw error;
         if (tries === 4) throw new Error('The storage is still busy with its last change. Nothing was lost. Sync again in a minute.');
         await new Promise(resolve => { setTimeout(resolve, this.pause); });

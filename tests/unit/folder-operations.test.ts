@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import { FolderRemote } from '../../src/node/remotes/folder';
 
 const counts = vi.hoisted(() => new Map<string, number>());
-/** How often the mount still lists a file that has just gone to the trash, by its new name. */
-const ghost = vi.hoisted(() => ({ times: 0 }));
+/** How often the mount lists a file that it does not have. */
+const ghost = vi.hoisted(() => ({ times: 0, name: 'gone.md' }));
 vi.mock('node:fs/promises', async importOriginal => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
   const count = (name: string) => counts.set(name, (counts.get(name) ?? 0) + 1);
@@ -19,7 +19,7 @@ vi.mock('node:fs/promises', async importOriginal => {
     ...actual, ...wrapped,
     readdir: async (...args: unknown[]) => {
       const names = await readdir(...args);
-      return ghost.times && String(args[0]).endsWith('Work') && ghost.times-- ? [...names as string[], '4'.repeat(64)] : names;
+      return ghost.times && String(args[0]).endsWith('Work') && ghost.times-- ? [...names as string[], ghost.name] : names;
     },
     link: () => { count('link'); return Promise.reject(Object.assign(new Error('Mock mount refuses hard links'), { code: 'EPERM' })); },
     open: async (...args: Parameters<typeof actual.open>) => {
@@ -56,6 +56,20 @@ test('remote calls per new, changed and removed file on a mount without hard lin
     const second = (await remote.read(rel))!;
     await measure('removed', 56, () => remote.remove(rel, second));
   } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('an old version that went to the trash and stays in the list of its folder is not looked for', async () => {
+  const root = await fs.mkdtemp(join(tmpdir(), 'folder-ghost-'));
+  try {
+    await fs.mkdir(join(root, 'Work'));
+    await fs.writeFile(join(root, 'Work/note.md'), 'x');
+    // For as long as the mount is there (user's OneDrive folder, 26 Dec 2026).
+    Object.assign(ghost, { times: Infinity, name: '4'.repeat(64) });
+    expect(await new FolderRemote(root, undefined, 60_000).list()).toEqual(['Work/note.md']);
+  } finally {
+    Object.assign(ghost, { times: 0, name: 'gone.md' });
+    await fs.rm(root, { recursive: true, force: true });
+  }
 });
 
 test('a name that the mount lists and does not have: it looks again, and says so only when that stays', async () => {
