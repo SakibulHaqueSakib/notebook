@@ -207,7 +207,7 @@ type Move = { rel: string; expected: Version; at: string; discard?: boolean; wan
 
 export class FolderRemote implements Remote {
   readonly id: string;
-  constructor(readonly root: string, private readonly afterStep?: (step: string) => void | Promise<void>) {
+  constructor(readonly root: string, private readonly afterStep?: (step: string) => void | Promise<void>, private readonly pause = 2000) {
     this.id = 'folder:' + path.resolve(root);
   }
   private listing = new Map<string, string>();
@@ -236,10 +236,17 @@ export class FolderRemote implements Remote {
     await atomicWrite(destination, bytes, guard, true, temp);
   }
   async list(): Promise<string[]> {
-    const hints = new Map<string, string>();
-    const sizes = new Map<string, number>();
-    const leftovers: string[] = [];
-    const names = await listFolder(this.root, true, hints, leftovers, sizes);
+    let hints: Map<string, string>, sizes: Map<string, number>, leftovers: string[], names: string[];
+    for (let tries = 1; ; tries++) {
+      [hints, sizes, leftovers] = [new Map<string, string>(), new Map<string, number>(), []];
+      try { names = await listFolder(this.root, true, hints, leftovers, sizes); break; }
+      catch (error) {
+        // A OneDrive mount may still list a file by the name it just had in the trash. Never taken for a removal.
+        if (!isMissing(error) || !await fs.lstat(this.root).catch(() => null)) throw error;
+        if (tries === 4) throw new Error('The storage is still busy with its last change. Nothing was lost. Sync again in a minute.');
+        await new Promise(resolve => { setTimeout(resolve, this.pause); });
+      }
+    }
     this.listing = hints;
     this.fileSizes = sizes;
     // 0.2.0 staged next to the notes. After a day no writer is left, and the desk that wrote it has the words.

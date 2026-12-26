@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { FolderRemote } from '../../src/node/remotes/folder';
 
 const counts = vi.hoisted(() => new Map<string, number>());
+/** How often the mount still lists a file that has just gone to the trash, by its new name. */
+const ghost = vi.hoisted(() => ({ times: 0 }));
 vi.mock('node:fs/promises', async importOriginal => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
   const count = (name: string) => counts.set(name, (counts.get(name) ?? 0) + 1);
@@ -12,8 +14,13 @@ vi.mock('node:fs/promises', async importOriginal => {
   const wrapped = Object.fromEntries(operations.map(name => [name, (...args: unknown[]) => {
     count(name); return Reflect.apply(actual[name], actual, args) as Promise<unknown>;
   }]));
+  const readdir = wrapped['readdir']!;
   return {
     ...actual, ...wrapped,
+    readdir: async (...args: unknown[]) => {
+      const names = await readdir(...args);
+      return ghost.times && String(args[0]).endsWith('Work') && ghost.times-- ? [...names as string[], '4'.repeat(64)] : names;
+    },
     link: () => { count('link'); return Promise.reject(Object.assign(new Error('Mock mount refuses hard links'), { code: 'EPERM' })); },
     open: async (...args: Parameters<typeof actual.open>) => {
       count('open');
@@ -49,4 +56,22 @@ test('remote calls per new, changed and removed file on a mount without hard lin
     const second = (await remote.read(rel))!;
     await measure('removed', 56, () => remote.remove(rel, second));
   } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('a name that the mount lists and does not have: it looks again, and says so only when that stays', async () => {
+  const root = await fs.mkdtemp(join(tmpdir(), 'folder-ghost-'));
+  try {
+    await fs.mkdir(join(root, 'Work'));
+    await fs.writeFile(join(root, 'Work/note.md'), 'x');
+    const remote = new FolderRemote(root, undefined, 1);
+    ghost.times = 2;
+    expect(await remote.list()).toEqual(['Work/note.md']);
+    ghost.times = 99;
+    await expect(remote.list()).rejects.toThrow('The storage is still busy with its last change. Nothing was lost. Sync again in a minute.');
+    // The folder itself is not there: as before, and at once.
+    await expect(new FolderRemote(join(root, 'none'), undefined, 60_000).list()).rejects.toMatchObject({ code: 'ENOENT' });
+  } finally {
+    ghost.times = 0;
+    await fs.rm(root, { recursive: true, force: true });
+  }
 });
