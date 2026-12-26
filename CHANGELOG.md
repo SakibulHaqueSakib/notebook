@@ -21,12 +21,13 @@ Your other computers and your phone need 1.2.0 for the calendar; an older Notebo
 ### Changed
 
 - **Symbols in top bars and notes (all devices)**: top-bar add buttons show **+** (with tooltip and shortcut on computers), back buttons show **←** before the title on every sub-page, note action menus use **⋯** as rows do, and **List** / **Board**, **Graph**, and **Show in graph** use list and mind-map symbols (Calendar’s **Month**, **Week**, and **List** keep their words). Full names stay for screen readers and tooltips.
-- **Close (`×`) on messages and banners**: dismiss any toast message (without losing **Undo** by `Ctrl+Z` or saved words) or status banner (stays hidden until its text changes or the app restarts; conflicts stay reachable in Settings and the phone menu).
+- **Close (`×`) on messages and banners**: dismiss any toast message (without losing **Undo** by `Ctrl+Z` or saved words) or status banner (it comes back when its text changes or the same problem comes again; conflicts stay reachable in Settings and the phone menu).
 - **Phone bottom bar and messages**: the bottom bar stays visible when **More** is open, with the sheet rising above it holding only the extra screens, search, sync, and settings (press **More** again, Back, or the shaded page to close without losing scroll or typed words). Toast messages on a phone are smaller and appear at the top under the top bar so they never cover the bottom bar, the sheet, or **Sync**.
 
 ### Fixed
 
 - Sync waits for a note being replaced on another computer, tells you which files have yet to arrive and leaves the phone’s files alone when it cannot reach one.
+- After **Disconnect**, Settings shows at once that no storage is connected, so the phone’s files can be chosen again.
 - **Edit meanings** next to a paper’s highlight colours now stays inside the frame on narrow phone screens, including at 1.3× text size.
 - Sync no longer stops with “ENOENT: no such file or directory” on Linux. Ubuntu’s OneDrive folder can go on listing an old version that was moved to the storage’s trash; such names are now left out. When another device has just replaced a note and it has not arrived whole yet, sync waits and looks again by itself.
 - **Changes from an Android phone arrive again.** OneDrive on Android can leave the end of an older, longer file behind a new, shorter one. Computers took the phone’s file for damaged and waited without saying so. They now read the new part. One updated computer is enough; nothing on the phone was lost.
