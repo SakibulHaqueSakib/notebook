@@ -105,7 +105,7 @@ export function checkFileNames(names: string[]): void {
 const TRASHED = /^[a-f0-9]{64}$/;
 // Leave a thread free in Node's default four-thread pool for local work.
 export const FOLDER_BATCH_SIZE = 3;
-export async function listFolder(root: string, allowClashes = false, hints?: Map<string, string>, leftovers?: string[], sizes?: Map<string, number>): Promise<string[]> {
+export async function listFolder(root: string, allowClashes = false, hints?: Map<string, string>, leftovers?: string[], sizes?: Map<string, number>, gone?: Set<string>): Promise<string[]> {
   const rootStat = await fs.lstat(root);
   if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) throw new Error('Invalid storage folder');
   const files: string[] = [];
@@ -121,7 +121,12 @@ export async function listFolder(root: string, allowClashes = false, hints?: Map
       for (let i = 0; i < children.length; i += FOLDER_BATCH_SIZE) {
         await Promise.all(children.slice(i, i + FOLDER_BATCH_SIZE).map(async rel => {
           validateRelative(rel);
-          const stat = await fs.lstat(path.join(root, rel));
+          const stat = await fs.lstat(path.join(root, rel)).catch(error => {
+            if (!gone || !isMissing(error)) throw error;
+            gone.add(rel);
+            return null;
+          });
+          if (!stat) return;
           names.push(rel);
           if (stat.isSymbolicLink()) throw new Error('Symbolic link: ' + rel);
           if (stat.isDirectory()) dirs.push(rel);
@@ -218,6 +223,8 @@ export class FolderRemote implements Remote {
   private listing = new Map<string, string>();
   private fileSizes = new Map<string, number>();
   private owner: string | undefined;
+  /** Names in the last listing that could not be reached. */
+  private gone = new Set<string>();
 
   /** The caller holds this desk's sync lock, including across local processes. */
   async useOwner(deskId: string): Promise<void> {
@@ -244,13 +251,11 @@ export class FolderRemote implements Remote {
     let hints: Map<string, string>, sizes: Map<string, number>, leftovers: string[], names: string[];
     for (let tries = 1; ; tries++) {
       [hints, sizes, leftovers] = [new Map<string, string>(), new Map<string, number>(), []];
-      try { names = await listFolder(this.root, true, hints, leftovers, sizes); break; }
-      catch (error) {
-        // Listed, and not there: on its way. Never taken for a removal.
-        if (!isMissing(error) || !await fs.lstat(this.root).catch(() => null)) throw error;
-        if (tries === 4) throw new Error('The storage is still busy with its last change. Nothing was lost. Sync again in a minute.');
-        await new Promise(resolve => { setTimeout(resolve, this.pause); });
-      }
+      this.gone = new Set();
+      names = await listFolder(this.root, true, hints, leftovers, sizes, this.gone);
+      // Listed and not there: on its way, or a name the mount has not forgotten yet.
+      if (!this.gone.size || tries === 3) break;
+      await new Promise(resolve => { setTimeout(resolve, this.pause); });
     }
     this.listing = hints;
     this.fileSizes = sizes;
@@ -383,6 +388,8 @@ export class FolderRemote implements Remote {
     return true;
   }
   async confirmMissing(rel: string): Promise<boolean> {
+    // Listed, itself or a folder above it: that it cannot be reached is no removal.
+    if (rel.split('/').some((_, i, parts) => this.gone.has(parts.slice(0, i + 1).join('/')))) return false;
     if (await this.read(rel)) return false;
     for (const entry of await this.trashEntries()) {
       if (entry.startsWith('replace-') && await this.restoreReplacement('.notebook-trash/' + entry, rel)) return false;

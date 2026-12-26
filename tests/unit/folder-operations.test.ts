@@ -72,20 +72,27 @@ test('an old version that went to the trash and stays in the list of its folder 
   }
 });
 
-test('a name that the mount lists and does not have: it looks again, and says so only when that stays', async () => {
+test('a name that the mount lists and does not have: it looks again, then goes on without it, and it is no removal', async () => {
   const root = await fs.mkdtemp(join(tmpdir(), 'folder-ghost-'));
   try {
     await fs.mkdir(join(root, 'Work'));
     await fs.writeFile(join(root, 'Work/note.md'), 'x');
     const remote = new FolderRemote(root, undefined, 1);
-    ghost.times = 2;
+    for (const times of [2, Infinity]) {
+      Object.assign(ghost, { times, name: 'data' });
+      expect(await remote.list()).toEqual(['Work/note.md']);
+    }
+    // A note of the desk that is listed and cannot be reached: the sync stops, nothing is removed.
+    ghost.name = 'other.md';
     expect(await remote.list()).toEqual(['Work/note.md']);
-    ghost.times = 99;
-    await expect(remote.list()).rejects.toThrow('The storage is still busy with its last change. Nothing was lost. Sync again in a minute.');
+    expect(await remote.confirmMissing('Work/other.md')).toBe(false);
+    ghost.times = 0;
+    await remote.list();
+    expect(await remote.confirmMissing('Work/other.md')).toBe(true);
     // The folder itself is not there: as before, and at once.
     await expect(new FolderRemote(join(root, 'none'), undefined, 60_000).list()).rejects.toMatchObject({ code: 'ENOENT' });
   } finally {
-    ghost.times = 0;
+    Object.assign(ghost, { times: 0, name: 'gone.md' });
     await fs.rm(root, { recursive: true, force: true });
   }
 });
