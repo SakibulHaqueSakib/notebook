@@ -175,6 +175,26 @@ test('the same with the pictures, and Sync now looks at once', async () => {
   } finally { spy.mockRestore(); }
 });
 
+test('a phone whose cloud leaves the end of the longer file before: its changes arrive', async () => {
+  await start(three);
+  trouble.uncut = true;
+  const long = 'from phone\n' + Array.from({ length: 300 }, (_, i) => `line ${i * 7919}`).join('\n');
+  await type(phone, 'Thoughts/here.md', note('here', long));
+  await type(phone, 'Thoughts/there.md', note('there', long));
+  await phone.sync();
+  await a.sync();
+  await phone.sync();
+  const whole = (await fs.stat(place('phone'))).size;
+  await type(phone, 'Thoughts/here.md', note('here', 'a task from the phone'));
+  await phone.sync();
+  expect((await fs.stat(place('phone'))).size).toBe(whole);
+  await a.sync();
+  expect(await text(a, 'Thoughts/here.md')).toBe(note('here', 'a task from the phone'));
+  await quiet();
+  expect((await same())['Thoughts/here.md']).toBe(note('here', 'a task from the phone'));
+  expect(await conflicts(a)).toEqual([]);
+});
+
 test('a note damaged inside the phone file: the phone writes it again', async () => {
   await start(three);
   await type(phone, 'Thoughts/here.md', note('here', 'from phone'));

@@ -98,13 +98,29 @@ export class Zip {
     return bytes;
   }
 
-  /** Checks the whole directory before anything is read, let alone written. */
-  static async open(file: string): Promise<Zip> {
+  /**
+   * Where the end record of the ZIP that begins the file is, found from the front. OneDrive on Android writes a
+   * shorter file over a longer one and leaves the end of that behind it, with a directory of its own.
+   */
+  private static async firstEnd(handle: Awaited<ReturnType<typeof fs.open>>): Promise<number> {
+    for (let at = 0, i = 0; i < 2 * (COUNT_LIMIT + 2); i++) {
+      const kind = (await Zip.piece(handle, at, 4)).readUInt32LE(0);
+      if (kind === 0x06054b50) return at;
+      if (kind !== 0x04034b50 && kind !== 0x02014b50) break;
+      const inside = kind === 0x04034b50, head = view(await Zip.piece(handle, at, inside ? 30 : 46));
+      at += inside ? 30 + head.getUint32(18, true) + head.getUint16(26, true) + head.getUint16(28, true)
+        : 46 + head.getUint16(28, true) + head.getUint16(30, true) + head.getUint16(32, true);
+    }
+    throw damaged();
+  }
+
+  /** Checks the whole directory before anything is read, let alone written. `overOld`: see `firstEnd`. */
+  static async open(file: string, overOld = false): Promise<Zip> {
     const stat = await fs.lstat(file);
     if (!stat.isFile() || stat.size >= 2 ** 32) throw new Error('Invalid copy file.');
     const handle = await fs.open(file, 'r');
     try {
-      const end = stat.size - 22;
+      const end = overOld ? await Zip.firstEnd(handle) : stat.size - 22;
       if (end < 0) throw damaged();
       const e = view(await Zip.piece(handle, end, 22));
       const count = e.getUint16(10, true), start = e.getUint32(16, true);

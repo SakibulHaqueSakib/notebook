@@ -24,6 +24,8 @@ export const randomBox = (first: number, seeds: number) => test.each(Array.from(
     await type(a, 'Thoughts/b.md', '---\nid: b\ndate: 2030-01-01\n---\n');
     await fs.mkdir(path.join(ctx.root, 'Media'));
   });
+  // Every second run with a cloud that leaves the end of a longer file (OneDrive on Android).
+  trouble.uncut = start_ % 2 === 1;
   const all = [a, b, phone], story: string[] = [];
   /** Words that must be there, and those that went with a note that somebody removed. */
   const typed = new Set<string>(), gone = new Set<string>();

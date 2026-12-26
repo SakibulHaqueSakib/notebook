@@ -129,7 +129,7 @@ class Box {
   static async open(file: string, check: boolean): Promise<Box | null> {
     let zip: Zip | undefined;
     try {
-      zip = await Zip.open(file);
+      zip = await Zip.open(file, true);
       const index = readIndex(await zip.read(BOX_INDEX), await zip.read(START));
       if (!index) return null;
       const box = new Box(index, zip);

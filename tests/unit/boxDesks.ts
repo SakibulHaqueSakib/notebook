@@ -23,6 +23,8 @@ export const trouble: {
   old?: (part: BoxPart, reader: Device['name']) => string | undefined;
   /** Give up part way through writing this file. */
   cut?: (part: BoxPart) => boolean;
+  /** As OneDrive on Android: a shorter file is written over a longer one, whose end stays behind it. */
+  uncut?: boolean;
   /** Every file that was written, for `old`. */
   written?: (part: BoxPart, file: string) => Promise<void>;
   /** Contents fetched or written, by device. */
@@ -38,7 +40,8 @@ async function store(part: BoxPart, from: string, who: string): Promise<void> {
     await fs.writeFile(place(part), bytes.subarray(0, Math.floor(bytes.length * 0.6)));
     throw new Stopped();
   }
-  await fs.writeFile(place(part), bytes);
+  const before = trouble.uncut && part === 'phone' ? await fs.readFile(place(part)) : Buffer.alloc(0);
+  await fs.writeFile(place(part), Buffer.concat([bytes, before.subarray(bytes.length)]));
   await trouble.written?.(part, from);
 }
 const source = (part: BoxPart, who: Device['name']) => trouble.old?.(part, who) ?? place(part);
@@ -115,7 +118,7 @@ export function device(name: Device['name'], patience = 0): Device {
 export let a: Device, b: Device, phone: Device;
 beforeEach(async () => {
   dir = await fs.mkdtemp(path.join(tmpdir(), 'desk-box-'));
-  Object.assign(trouble, { step: undefined, old: undefined, cut: undefined, written: undefined, log: [] });
+  Object.assign(trouble, { step: undefined, old: undefined, cut: undefined, uncut: undefined, written: undefined, log: [] });
   [a, b, phone] = [device('a'), device('b'), device('phone')];
   await fs.mkdir(storage(), { recursive: true });
   await fs.mkdir(a.ctx.root);

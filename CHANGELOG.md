@@ -16,6 +16,10 @@ All notable changes to Notebook are listed here.
 
 Your other computers and your phone need 1.1.0 for the calendar; an older Notebook shows plain calendar entries among its meetings.
 
+### Fixed
+
+- **Changes from an Android phone arrive again.** OneDrive on Android can leave the end of an older, longer file behind a new, shorter one. Computers took the phone’s file for damaged and waited without saying so. They now read the new part. One updated computer is enough; nothing on the phone was lost.
+
 ## 1.0.0 — 2026-12-25
 
 ### Added
