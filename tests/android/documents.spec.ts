@@ -4,12 +4,14 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync }
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { calendarPath, type CalendarFile } from '../../src/core/calendarFile';
 import { createDesk } from '../../src/node/desk';
 import { listFolder } from '../../src/node/remotes/folder';
 import { APP_ID } from '../../src/shared/app';
 import type { Desk, Result, SyncState } from '../../src/shared/types';
 import { adb, attach, disconnect, files, inApp, kill, open, press } from './device';
 import { writeDesk } from './seed';
+import { goTo } from './ui';
 
 const NAMES = ['Notebook 1 notes.zip', 'Notebook 2 pictures.zip', 'Notebook 3 from phone.zip'] as const;
 const [NOTES, PICTURES, FROM_PHONE] = NAMES;
@@ -20,6 +22,8 @@ const value = <T>(result: Result<T>): T => {
   return result.value;
 };
 const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
+/** A day as the calendar writes it, from today. */
+const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toLocaleDateString('sv');
 
 let page: Page;
 let dir: string;
@@ -39,6 +43,9 @@ function fromPhone(): void {
   files('pull', `${there}/${FROM_PHONE}`, join(dir, 'box.zip'));
   writeFileSync(join(dir, 'cloud', 'Lab phone', FROM_PHONE), readFileSync(join(dir, 'box.zip')));
 }
+/** The third file as the phone has it now. */
+const third = () => { fromPhone(); return readFileSync(join(dir, 'box.zip')); };
+const thirdSize = () => Number(adb(`stat -c %s "${there}/${FROM_PHONE}"`));
 let pictures = '';
 async function onComputer(): Promise<SyncState> {
   fromPhone();
@@ -244,11 +251,121 @@ test('stopped by Android again and again while it syncs: nothing is lost or doub
   expect(await onPhone((d) => d.listConflicts(), null)).toEqual([]);
 });
 
+test('a cloud that does not cut a shorter file: all goes on, and the three files can be chosen again', async () => {
+  test.setTimeout(240_000);
+  // Much that no computer has taken in yet makes a long third file: random words do not pack small.
+  expect(await onPhone(change, ['thought-9', randomBytes(150_000).toString('base64')])).toBe(true);
+  await syncPhone();
+  const longer = third();
+  await onComputer();
+  await syncPhone();
+  // Then little: a short one.
+  expect(await onPhone(change, ['thought-10', 'Short, from the phone'])).toBe(true);
+  await syncPhone();
+  const shorter = third();
+  expect(shorter.length).toBeLessThan(longer.length - 100_000);
+  // As OneDrive on Android leaves it: the shorter file written over the longer one, whose end stays behind it.
+  writeFileSync(join(dir, 'cloud', 'Lab phone', FROM_PHONE), Buffer.concat([shorter, longer.subarray(shorter.length)]));
+  toPhone(FROM_PHONE);
+
+  await onComputer();
+  expect(await words(computer, 'thought-10')).toBe('Short, from the phone');
+  expect(await computer.listConflicts()).toEqual([]);
+  await syncPhone();
+  expect((await onPhone((d) => d.getSyncState(), null)).problem).toBeFalsy();
+
+  await goTo(page, 'Settings');
+  await button('Disconnect').click();
+  await expect.poll(() => onPhone(async (d) => (await d.getSettings()).storage, null)).toBeNull();
+  // The screen can go on showing the connection, and then choosing says "Storage is not connected". Left and come back to, it is right.
+  await goTo(page, 'Today');
+  await goTo(page, 'Settings');
+  await expect(button('Disconnect')).toBeHidden();
+  await change(computer, ['thought-11', 'Made while the files are chosen again']);
+  await onComputer();
+  // The old end is still there: the phone had nothing to write over it.
+  expect(thirdSize()).toBe(longer.length);
+  await button('Choose the files').click();
+  await pickThree();
+  await expect(page.getByText(/MB in three files\.$/)).toBeVisible({ timeout: 60_000 });
+  expect(await ticks()).toBe(3);
+  await button('Connect').click();
+  await expect(button('Disconnect')).toBeVisible({ timeout: 60_000 });
+  await settled();
+  await expect.poll(() => onPhone(async (d) => (await d.listThoughts()).find((t) => t.id === 'thought-11')?.body.trim(), null), { timeout: 60_000 }).toBe('Made while the files are chosen again');
+  await both();
+  await same();
+});
+
+test('the computer\'s calendar on the phone: a series, an entry and a linked calendar; notes and a tick go back', async () => {
+  test.setTimeout(180_000);
+  const series = value(await computer.addMeeting({ title: 'Soil rig sync', date: day(1), time: '09:30', end: '10:15', place: 'Lab 2B', repeat: 'FREQ=WEEKLY' }));
+  value(await computer.addMeeting({ event: true, title: 'Probe delivery', date: day(2) }));
+  value(await computer.addTask({ text: 'Calibrate the array', due: day(3) }));
+  // As a computer that reads a private link writes it.
+  const id = '0f5b6a2e-1c3d-4e8f-9a0b-1234567890ab';
+  const linked: CalendarFile = { version: 1, id, name: 'Department', color: 0, from: 'google', device: 'Lab computer', first: day(-30), last: day(90), events: [{ title: 'Invented seminar', start: day(4), end: day(4) }] };
+  mkdirSync(join(dir, 'desk', 'Calendar'), { recursive: true });
+  writeFileSync(join(dir, 'desk', calendarPath(id)), JSON.stringify(linked));
+  await onComputer();
+  await syncPhone();
+
+  const list = async () => { await goTo(page, 'Calendar'); await button('List').click(); };
+  const row = (words: string) => page.getByRole('button', { name: new RegExp(words) });
+  await list();
+  // The list shows four weeks.
+  await expect(row('Soil rig sync')).toHaveCount(4);
+  await expect(row('Probe delivery')).toHaveCount(1);
+  await expect(row('Invented seminar.*Department')).toHaveCount(1);
+
+  await row('Soil rig sync').nth(1).click();
+  await page.getByRole('dialog', { name: 'Soil rig sync' }).getByRole('button', { name: 'Write notes' }).click();
+  await page.locator('.cm-content').click();
+  await page.keyboard.type('Bring the spare probe. ');
+  const notes = async (d: Desk, [of, date]: string[]) => (await d.listMeetings()).find((m) => m.series === of && m.occurrence === date)?.body ?? '';
+  await expect.poll(() => onPhone(notes, [series.id, day(8)])).toContain('Bring the spare probe.');
+
+  await list();
+  await row('Calibrate the array').click();
+  await page.getByRole('dialog', { name: 'Calibrate the array' }).getByRole('checkbox', { name: 'Done' }).check();
+  await expect.poll(() => inApp('cat files/notebook/desk/Tasks.md')).toContain('- [x] Calibrate the array');
+
+  await both();
+  expect(await notes(computer, [series.id, day(8)])).toContain('Bring the spare probe.');
+  expect(readFileSync(join(dir, 'desk', 'Tasks.md'), 'utf8')).toContain('- [x] Calibrate the array');
+  await same();
+});
+
+test('a conflict made into one note on the phone: the computer gets that note', async () => {
+  test.setTimeout(180_000);
+  const note = value(await computer.addThought({ title: 'Pump log', body: 'Shared line' }));
+  await onComputer();
+  await syncPhone();
+  expect(await onPhone(change, [note.id, 'Shared line\n\nAdded on the phone'])).toBe(true);
+  expect(await change(computer, [note.id, 'Shared line\n\nAdded on the computer'])).toBe(true);
+  await syncPhone();
+  await onComputer();
+  await both();
+  expect(await onPhone((d) => d.listConflicts(), null)).toHaveLength(1);
+
+  await goTo(page, 'Settings');
+  await button('Review').click();
+  await button('Merge…').click();
+  await button('Save merged note').click();
+  await expect(page.getByText('No conflicts.')).toBeVisible();
+  await both();
+  const merged = await words(computer, note.id);
+  expect(merged).toContain('Added on the phone');
+  expect(merged).toContain('Added on the computer');
+  expect(merged!.match(/Shared line/g)).toHaveLength(1);
+  expect(await computer.listConflicts()).toEqual([]);
+  await same();
+});
+
 test('a file that is taken away, and a permission: named, and chosen again', async () => {
   test.setTimeout(180_000);
   const settings = async () => {
-    await page.locator('.rail').getByRole('button', { name: 'More' }).click();
-    await page.locator('.rail').getByRole('button', { name: /^Settings/ }).click();
+    await goTo(page, 'Settings');
     await expect(page.getByText(/^Last from your computers: Today, \d\d:\d\d\.$/)).toBeVisible();
   };
   await settings();
@@ -286,7 +403,7 @@ test('a file that is taken away, and a permission: named, and chosen again', asy
 });
 
 test('Open in Zotero without the Zotero app says so', async () => {
-  await page.locator('.rail').getByRole('button', { name: /^Papers/ }).click();
+  await goTo(page, 'Papers');
   await page.getByRole('button', { name: /^Open Paper 1:.* in Zotero$/ }).first().click();
   await expect(page.getByText('The Zotero app is not on this phone.')).toBeVisible();
 });

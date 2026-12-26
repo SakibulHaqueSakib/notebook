@@ -8,12 +8,12 @@ import { createDesk } from '../../src/node/desk';
 import type { Desk, Result, Shell } from '../../src/shared/types';
 import { adb, disconnect, files, inApp, kill, open, press } from './device';
 import { writeDesk } from './seed';
+import { goTo, mainMenu, more } from './ui';
 
 type AppWindow = typeof globalThis & { desk: Desk; shell: Shell; goBack: () => boolean };
 let page: Page;
 const start = async () => { page = await open(); };
-const bar = (name: string) => page.locator('.rail').getByRole('button', { name: new RegExp(`^${name}`) }).click();
-const menu = async (name: string) => { await bar('More'); await bar(name); };
+const menu = (name: string) => goTo(page, name);
 const back = () => adb('input keyevent KEYCODE_BACK');
 
 test.beforeAll(() => { adb(`pm clear ${APP_ID}`); });
@@ -31,7 +31,7 @@ test('a desk on the phone keeps everything, also when the app is killed', async 
     await page.locator('dialog').getByRole('button', { name: 'Save' }).click();
     await page.getByPlaceholder('Add a task').fill('Call the station');
     await page.keyboard.press('Enter');
-    await bar('Tasks');
+    await menu('Tasks');
     await page.getByRole('checkbox', { name: 'Order probes' }).click();
     await expect(page.getByText('1 open')).toBeVisible();
   });
@@ -74,7 +74,7 @@ test('a desk on the phone keeps everything, also when the app is killed', async 
       await page.waitForTimeout(wait);
       kill();
       await start();
-      await page.locator('.rail').waitFor();
+      await mainMenu(page).waitFor();
       const found = await page.evaluate(async () => {
         const { desk } = window as unknown as AppWindow;
         return { tasks: (await desk.listTasks({})).map((t) => t.text), bodies: (await desk.listThoughts()).filter((t) => t.title.startsWith('Long')).map((t) => t.body.trim()) };
@@ -91,9 +91,12 @@ test('a desk on the phone keeps everything, also when the app is killed', async 
     await expect(page.locator('.cm-content')).toBeVisible();
     back();
     await expect(page.locator('.cm-content')).toBeHidden();
-    await bar('More');
+    // Settings is never in the bar itself.
+    const behindMore = mainMenu(page).getByRole('button', { name: /^Settings/ });
+    await more(page).click();
+    await expect(behindMore).toBeVisible();
     back();
-    await expect(page.getByRole('button', { name: 'Close menu' })).toBeHidden();
+    await expect(behindMore).toBeHidden();
     await expect(page.getByRole('heading', { name: 'Thoughts' })).toBeVisible();
     back();
     await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
@@ -262,7 +265,7 @@ test('a desk of 100 papers opens, with its highlights and pictures', async () =>
   await start();
   // A first run that was cut short: the desk that is there is opened, not a second one made.
   await page.getByRole('button', { name: 'Start a new desk' }).click();
-  await bar('Papers');
+  await menu('Papers');
   await page.getByRole('button', { name: /^Paper 0:/ }).click();
   await expect(page.locator('.hl-item')).toHaveCount(10);
   const picture = page.locator('.hl-picture');
@@ -327,7 +330,7 @@ test('the computer\'s desk comes over as a copy, is used by touch, and changes g
     });
 
     await test.step('graph: tap picks, a second tap opens, two fingers zoom', async () => {
-      await bar('Papers');
+      await menu('Papers');
       await page.getByRole('button', { name: 'Graph', exact: true }).click();
       const box = (await page.locator('.graph-canvas').boundingBox())!;
       const touch = await page.context().newCDPSession(page);

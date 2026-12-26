@@ -11,17 +11,32 @@ export const inApp = (command: string) => adb(`run-as ${APP_ID} sh -c '${command
 
 let device: AndroidDevice | undefined;
 export const disconnect = async () => { await device?.close().catch(() => undefined); device = undefined; };
-/** The app's page as it is, without bringing the app to the front. */
-export async function attach(): Promise<Page> {
-  await disconnect();
-  device = (await _android.devices({ port: Number(process.env['ANDROID_ADB_SERVER_PORT'] ?? 5037) })).find((d) => d.serial() === serial)!;
-  const page = await (await device.webView({ pkg: APP_ID })).page();
-  page.setDefaultTimeout(10_000);
-  return page;
+/**
+ * The app's page as it is, without bringing the app to the front.
+ * Playwright reads which app a page belongs to once, when it first sees its debugger socket: after a restart that
+ * reading can come out wrong, and that device object then waits for ever. A new one reads again. Three times,
+ * each said in the log: a page that does not start still fails. `again`: before each new try.
+ */
+export async function attach(again: () => void = () => undefined): Promise<Page> {
+  for (let n = 1; ; n++) {
+    await disconnect();
+    device = (await _android.devices({ port: Number(process.env['ANDROID_ADB_SERVER_PORT'] ?? 5037) })).find((d) => d.serial() === serial)!;
+    try {
+      const page = await (await device.webView({ pkg: APP_ID }, { timeout: 20_000 })).page();
+      page.setDefaultTimeout(10_000);
+      return page;
+    } catch (error) {
+      const seen = `App process: ${adb(`pidof ${APP_ID} || true`).trim() || 'none'}. Debugger sockets: ${adb('grep -a devtools_remote /proc/net/unix || true').trim() || 'none'}`;
+      if (n === 3) throw new Error(`The app's page did not come in three tries. ${seen}`, { cause: error });
+      console.log(`The app's page did not come (try ${n} of 3). ${seen}\n${String(error)}`);
+      again();
+    }
+  }
 }
+const start = () => { adb(`am start -W -n ${APP_ID}/.MainActivity`); };
 export async function open(): Promise<Page> {
-  adb(`am start -W -n ${APP_ID}/.MainActivity`);
-  return attach();
+  start();
+  return attach(start);
 }
 /** As Android does it: without a word to the app. */
 export function kill(): void {
