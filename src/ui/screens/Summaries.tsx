@@ -54,12 +54,27 @@ export function Summaries() {
           <div className="editor-inner">
             {!items && (failed ? <ErrorLine>The summaries could not be read.</ErrorLine> : <Loading />)}
             {open ? (
-              <article aria-label="Summary">
-                <h2 className="paper-title-serif">{open.title}</h2>
-                <p className="section-meta">
-                  {OF[open.of]} · by AI, {shortDate(open.at.slice(0, 10))}
-                </p>
-                <NoteText key={open.id} text={open.text} />
+              <article aria-label="Summary" className="note-layout">
+                <div className="note-head">
+                  <h2 className="paper-title-serif">{open.title}</h2>
+                </div>
+                <div className="note-body">
+                  <div className="summary-body">
+                    <NoteText key={open.id} text={open.text} />
+                  </div>
+                </div>
+                <aside className="note-extra" aria-label="Summary details">
+                  <dl className="summary-details">
+                    <div>
+                      <dt>Kind</dt>
+                      <dd>{OF[open.of]}</dd>
+                    </div>
+                    <div>
+                      <dt>Written</dt>
+                      <dd>By AI, {shortDate(open.at.slice(0, 10))}</dd>
+                    </div>
+                  </dl>
+                </aside>
               </article>
             ) : (
               items && <Empty>{!items.length ? 'No summaries yet. Tick a box under For AI on a paper, then ask your AI agent.' : route.id ? 'That summary is no longer there.' : 'Choose one from the list.'}</Empty>

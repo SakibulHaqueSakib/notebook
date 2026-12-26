@@ -674,7 +674,9 @@ a:hover {
 }
 
 .content-wrap {
+  width: 100%;
   max-width: var(--content-max);
+  margin-inline: auto;
 }
 
 /* ==========================================================================
@@ -1531,6 +1533,15 @@ span.twin-mark {
   padding-left: var(--space-4);
 }
 
+.today-grid--3 {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+.today-grid--3 > .today-col--side {
+  padding-left: 0;
+}
+
 .list-row {
   display: flex;
   align-items: baseline;
@@ -1598,6 +1609,36 @@ span.twin-mark {
 /* ==========================================================================
    Screen 2: Tasks
    ========================================================================== */
+
+.tasks-grid {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+@media (min-width: 1180px) {
+  html:not(.phone) .tasks-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(500px, 100%), 1fr));
+    gap: var(--space-4);
+    align-items: start;
+  }
+
+  html:not(.phone) .tasks-grid .task-meta {
+    max-width: 280px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 2px var(--space-2);
+  }
+
+  html:not(.phone) .tasks-grid .source-name {
+    max-width: 145px;
+  }
+
+  html:not(.phone) .tasks-grid .place-link .source-name {
+    max-width: 15ch;
+  }
+}
 
 .filter-strip {
   display: flex;
@@ -2132,6 +2173,8 @@ html:not(.phone) .paper-row-actions > .btn:first-of-type {
   gap: var(--space-3);
   align-items: start;
   min-height: 100%;
+  max-width: var(--content-max);
+  margin-inline: auto;
 }
 
 .board-col {
@@ -2304,7 +2347,146 @@ html:not(.phone) .paper-row-actions > .btn:first-of-type {
 }
 
 .editor-inner {
-  max-width: var(--reading-max);
+  width: 100%;
+  max-width: var(--content-max);
+  margin-inline: auto;
+}
+
+.summary-details {
+  margin: 0 0 var(--space-4);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.summary-details > div {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.summary-details dt {
+  color: var(--text-muted);
+}
+
+.summary-details dd {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+@media (min-width: 1180px) {
+  html:not(.phone) .editor-pane {
+    container-type: inline-size;
+  }
+
+  @container (min-width: 800px) {
+    html:not(.phone) .note-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) clamp(320px, 34%, 480px);
+      grid-template-rows: auto auto minmax(0, 1fr);
+      gap: 0 var(--space-6);
+      align-items: start;
+    }
+
+    html:not(.phone) .note-head {
+      grid-column: 1 / -1;
+      grid-row: 1;
+      margin-bottom: var(--space-4);
+      padding-bottom: var(--space-2);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    html:not(.phone) .note-head .editor-title-input {
+      padding-bottom: var(--space-1);
+    }
+
+    html:not(.phone) .note-body {
+      grid-column: 1;
+      grid-row: 2 / 4;
+      min-width: 0;
+    }
+
+    html:not(.phone) .note-props {
+      grid-column: 2;
+      grid-row: 2;
+      min-width: 0;
+      padding-left: var(--space-5);
+      border-left: 1px solid var(--border-subtle);
+    }
+
+    html:not(.phone) .note-extra {
+      grid-column: 2;
+      grid-row: 3;
+      align-self: stretch;
+      min-width: 0;
+      padding-left: var(--space-5);
+      border-left: 1px solid var(--border-subtle);
+    }
+
+    html:not(.phone) .note-layout:not(:has(> .note-props)) > .note-extra {
+      grid-row: 2 / 4;
+    }
+
+    html:not(.phone) .note-props .props-strip {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: end;
+      border-top: 0;
+      padding-top: 0;
+      margin-bottom: var(--space-3);
+    }
+
+    html:not(.phone) .note-props .prop-field--time {
+      grid-column: 1 / -1;
+    }
+
+    html:not(.phone) .note-props .date-field {
+      width: 100%;
+    }
+
+    html:not(.phone) .note-props .date-text {
+      flex: 1;
+      min-width: 9ch;
+      width: 0;
+    }
+
+    html:not(.phone) .note-extra > .task-section:first-child {
+      margin-top: 0;
+    }
+
+    html:not(.phone) .note-props ~ .note-extra > .task-section:first-child {
+      margin-top: var(--space-2);
+    }
+
+    html:not(.phone) .note-body .editor-box .cm-editor {
+      min-height: 360px;
+    }
+
+    html:not(.phone) .note-body .editor-box .cm-line,
+    html:not(.phone) .note-body .editor-read .note-text > *,
+    html:not(.phone) .note-body .summary-body .note-text > * {
+      max-width: var(--reading-max);
+    }
+
+    html:not(.phone) .summary-body {
+      padding: var(--space-4) var(--space-5);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      background: var(--bg-surface);
+      min-height: 240px;
+    }
+
+    html:not(.phone) .summary-details {
+      flex-direction: column;
+      gap: var(--space-3);
+      margin: 0;
+    }
+
+    html:not(.phone) .summary-details > div {
+      flex-direction: column;
+      gap: 2px;
+    }
+  }
 }
 
 .editor-title-input {
@@ -2606,9 +2788,8 @@ html:not(.phone) .paper-row-actions > .btn:first-of-type {
   gap: var(--space-2);
 }
 
-/* One note made of the two, in one column. Each side has its word, a tint and an edge. */
+/* One note made of the two, in one column (with differing properties beside it on wide screens). */
 .merge-note {
-  max-width: 740px;
   margin: var(--space-3) 0;
   padding: var(--space-3);
   border: 1px solid var(--border-default);
@@ -2616,6 +2797,33 @@ html:not(.phone) .paper-row-actions > .btn:first-of-type {
   background: var(--bg-surface);
   font-size: var(--text-sm);
   line-height: 1.65;
+}
+
+.merge-note .merge-text {
+  max-width: var(--reading-max);
+}
+
+@media (min-width: 1180px) {
+  html:not(.phone) .merge-note:has(> .merge-props) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(280px, 32%, 440px);
+    gap: var(--space-5);
+    align-items: start;
+  }
+
+  html:not(.phone) .merge-note > .merge-body {
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+  }
+
+  html:not(.phone) .merge-note > .merge-props {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+    padding-left: var(--space-4);
+    border-left: 1px solid var(--border-subtle);
+  }
 }
 
 /* Tables and code. */

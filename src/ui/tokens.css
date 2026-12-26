@@ -47,8 +47,8 @@
   --tree-width: 244px;
   --list-pane-width: 276px;
   --topbar-height: 56px;
-  --content-max: 1120px;
-  --reading-max: 740px;
+  --content-max: 2400px;
+  --reading-max: 110ch;
 
   /* Radius — crisp architectural corners */
   --radius-xs: 3px;

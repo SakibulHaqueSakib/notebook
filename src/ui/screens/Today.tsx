@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { CalendarEntry, Desk, IsoDate, LinkedCalendar, PaperCard, Task, WorkItem } from '../../shared/types';
 import { addDays, entriesOnDay, entryIcon, entryKindName, formatTimeRange, parseIso } from '../calendar/dates';
 import {
@@ -300,12 +300,28 @@ const paperRow = (paper: PaperCard) => (
   />
 );
 
+const WIDE_TODAY = '(min-width: 1700px)';
+
+function useThreeCols() {
+  const [wide, setWide] = useState(() => !onPhone && typeof window !== 'undefined' && window.matchMedia?.(WIDE_TODAY).matches);
+  useEffect(() => {
+    if (onPhone || !window.matchMedia) return;
+    const mq = window.matchMedia(WIDE_TODAY);
+    const update = () => setWide(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
+  return wide;
+}
+
 export function Today() {
   const { desk, go, quickAdd } = useApp();
   const todayIso = useToday();
   const load = useCallback((d: Desk) => loadToday(d, todayIso), [todayIso]);
   const { data, failed } = useData(load, { keepPrevious: true });
   const cols = usePane('today:cols', { mode: 'ratio', defaultSize: 0.574, min: 300, otherMin: 240 });
+  const threeCols = useThreeCols();
   const overview = data?.overview;
 
   const checkZotero = () =>
@@ -360,127 +376,158 @@ export function Today() {
         </div>
       )}
 
-      {overview && !data.nothingYet && (
-        <>
-          <QuickTask />
-          <div className="today-grid" style={cols.varStyle('--today-split')}>
-            <div className="today-col">
-              <DoNow tasks={overview.doNow} undated={data.undated} />
-              <Work
-                title="Working on"
-                items={overview.workingOn}
-                limit={4}
-                empty="Nothing in Now."
-                sub={(item) => (item.started ? `started ${shortDate(item.started)}` : '')}
-              />
-              <Work
-                title="Coming up"
-                items={overview.comingUp}
-                limit={3}
-                empty="Nothing waiting."
-                sub={(item) => (item.status === 'next' ? 'Next' : 'Later')}
-              />
-            </div>
-
-            <Splitter pane={cols} orientation="vertical" label="Resize Today columns" />
-
-            <div className="today-col today-col--side">
-              <OnYourCalendar todayIso={todayIso} todayItems={data.todayCal} tomorrowItems={data.tomorrowCal} calendars={data.linkedCalendars} />
-              <Section
-                title="Papers"
-                icon="papers"
-                count={overview.reading.length + overview.planned.length + overview.toExplore.length}
-                empty={
-                  !overview.reading.length &&
-                  !overview.planned.length &&
-                  !overview.toExplore.length &&
-                  (data.anyPapers ? (
-                    <>
-                      Nothing marked Reading or Planned.{' '}
-                      <button type="button" className="link" onClick={() => go({ screen: 'papers' })}>
-                        Open Papers
-                      </button>
-                    </>
-                  ) : (
-                    'No papers yet.'
-                  ))
-                }
-              >
-                <PaperGroup title="Reading" mark={<StageGlyph stage="reading" />} items={overview.reading} limit={sideLimit} row={paperRow} />
-                <PaperGroup title="Planned" mark={<StageGlyph stage="planned" />} items={overview.planned} limit={sideLimit} row={paperRow} />
-                <PaperGroup
-                  title="To explore"
-                  mark={<Icon name="search" small />}
-                  items={overview.toExplore}
-                  limit={hasCalendar ? 1 : 3}
-                  row={(ref) => (
-                    <Row
-                      key={`${ref.ref.noteId}:${ref.ref.line}`}
-                      to={{ screen: 'papers', paper: { id: ref.paperId } }}
-                      title={ref.text}
-                      sub={`From ${ref.paperTitle}`}
-                    />
-                  )}
-                />
-              </Section>
-
-              <Section
-                title="AI did this"
-                icon="ailog"
-                count={overview.aiDid.length}
-                meta={
-                  <button type="button" className="link" onClick={() => go({ screen: 'ailog' })}>
-                    View log
+      {overview && !data.nothingYet && (() => {
+        const doNow = <DoNow tasks={overview.doNow} undated={data.undated} />;
+        const workingOn = (
+          <Work
+            title="Working on"
+            items={overview.workingOn}
+            limit={4}
+            empty="Nothing in Now."
+            sub={(item) => (item.started ? `started ${shortDate(item.started)}` : '')}
+          />
+        );
+        const comingUp = (
+          <Work
+            title="Coming up"
+            items={overview.comingUp}
+            limit={3}
+            empty="Nothing waiting."
+            sub={(item) => (item.status === 'next' ? 'Next' : 'Later')}
+          />
+        );
+        const calendar = <OnYourCalendar todayIso={todayIso} todayItems={data.todayCal} tomorrowItems={data.tomorrowCal} calendars={data.linkedCalendars} />;
+        const papers = (
+          <Section
+            title="Papers"
+            icon="papers"
+            count={overview.reading.length + overview.planned.length + overview.toExplore.length}
+            empty={
+              !overview.reading.length &&
+              !overview.planned.length &&
+              !overview.toExplore.length &&
+              (data.anyPapers ? (
+                <>
+                  Nothing marked Reading or Planned.{' '}
+                  <button type="button" className="link" onClick={() => go({ screen: 'papers' })}>
+                    Open Papers
                   </button>
-                }
-                empty={!overview.aiDid.length && 'Nothing yet.'}
-              >
-                <List>
-                  {overview.aiDid.slice(0, sideLimit).map((entry) => (
-                    <Row
-                      key={entry.id}
-                      to={noteRoute('aiLog', entry.id)}
-                      title={entry.done}
-                      sub={entry.check && <span className="ai-mini-check">Check: {entry.check}</span>}
-                    />
-                  ))}
-                </List>
-              </Section>
-
-              <Section
-                title="Latest meetings & thoughts"
-                icon="meetings"
-                empty={!overview.meetings.length && !overview.thoughts.length && 'Nothing written yet.'}
-              >
-                <List>
-                  {[
-                    ...overview.meetings.map((m) => ({
-                      ...m,
-                      icon: 'meetings' as const,
-                      to: noteRoute('meeting', m.id),
-                      sub: m.with.length ? `Meeting · with ${m.with.join(', ')}` : 'Meeting',
-                    })),
-                    ...overview.thoughts.map((t) => ({ ...t, icon: 'thoughts' as const, to: noteRoute('thought', t.id), sub: 'Thought' })),
-                  ]
-                    .sort((a, b) => b.date.localeCompare(a.date))
-                    .slice(0, sideLimit)
-                    .map((note) => (
-                      <Row
-                        key={note.id}
-                        tag={note.id}
-                        to={note.to}
-                        icon={note.icon}
-                        title={note.title}
-                        sub={[note.sub, twinWords(note)].filter(Boolean).join(' · ')}
-                        right={note.date === todayIso ? 'Today' : shortDate(note.date)}
-                      />
-                    ))}
-                </List>
-              </Section>
-            </div>
-          </div>
-        </>
-      )}
+                </>
+              ) : (
+                'No papers yet.'
+              ))
+            }
+          >
+            <PaperGroup title="Reading" mark={<StageGlyph stage="reading" />} items={overview.reading} limit={sideLimit} row={paperRow} />
+            <PaperGroup title="Planned" mark={<StageGlyph stage="planned" />} items={overview.planned} limit={sideLimit} row={paperRow} />
+            <PaperGroup
+              title="To explore"
+              mark={<Icon name="search" small />}
+              items={overview.toExplore}
+              limit={hasCalendar ? 1 : 3}
+              row={(ref) => (
+                <Row
+                  key={`${ref.ref.noteId}:${ref.ref.line}`}
+                  to={{ screen: 'papers', paper: { id: ref.paperId } }}
+                  title={ref.text}
+                  sub={`From ${ref.paperTitle}`}
+                />
+              )}
+            />
+          </Section>
+        );
+        const aiDid = (
+          <Section
+            title="AI did this"
+            icon="ailog"
+            count={overview.aiDid.length}
+            meta={
+              <button type="button" className="link" onClick={() => go({ screen: 'ailog' })}>
+                View log
+              </button>
+            }
+            empty={!overview.aiDid.length && 'Nothing yet.'}
+          >
+            <List>
+              {overview.aiDid.slice(0, sideLimit).map((entry) => (
+                <Row
+                  key={entry.id}
+                  to={noteRoute('aiLog', entry.id)}
+                  title={entry.done}
+                  sub={entry.check && <span className="ai-mini-check">Check: {entry.check}</span>}
+                />
+              ))}
+            </List>
+          </Section>
+        );
+        const latest = (
+          <Section
+            title="Latest meetings & thoughts"
+            icon="meetings"
+            empty={!overview.meetings.length && !overview.thoughts.length && 'Nothing written yet.'}
+          >
+            <List>
+              {[
+                ...overview.meetings.map((m) => ({
+                  ...m,
+                  icon: 'meetings' as const,
+                  to: noteRoute('meeting', m.id),
+                  sub: m.with.length ? `Meeting · with ${m.with.join(', ')}` : 'Meeting',
+                })),
+                ...overview.thoughts.map((t) => ({ ...t, icon: 'thoughts' as const, to: noteRoute('thought', t.id), sub: 'Thought' })),
+              ]
+                .sort((a, b) => b.date.localeCompare(a.date))
+                .slice(0, sideLimit)
+                .map((note) => (
+                  <Row
+                    key={note.id}
+                    tag={note.id}
+                    to={note.to}
+                    icon={note.icon}
+                    title={note.title}
+                    sub={[note.sub, twinWords(note)].filter(Boolean).join(' · ')}
+                    right={note.date === todayIso ? 'Today' : shortDate(note.date)}
+                  />
+                ))}
+            </List>
+          </Section>
+        );
+        return (
+          <>
+            <QuickTask />
+            {threeCols ? (
+              <div className="today-grid today-grid--3">
+                <div className="today-col">{doNow}</div>
+                <div className="today-col">
+                  {calendar}
+                  {workingOn}
+                  {comingUp}
+                </div>
+                <div className="today-col today-col--side">
+                  {papers}
+                  {aiDid}
+                  {latest}
+                </div>
+              </div>
+            ) : (
+              <div className="today-grid" style={cols.varStyle('--today-split')}>
+                <div className="today-col">
+                  {doNow}
+                  {workingOn}
+                  {comingUp}
+                </div>
+                <Splitter pane={cols} orientation="vertical" label="Resize Today columns" />
+                <div className="today-col today-col--side">
+                  {calendar}
+                  {papers}
+                  {aiDid}
+                  {latest}
+                </div>
+              </div>
+            )}
+          </>
+        );
+      })()}
     </Screen>
   );
 }

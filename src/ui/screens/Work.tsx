@@ -233,45 +233,53 @@ function Detail({ item }: { item: WorkItem }) {
     <Field {...noteDraft(desk, 'work', item.id, item.title, name)} label={label} value={value} className={className} />
   );
   return (
-    <div className="editor-inner">
-      <div className="title-row">
-        {field('title', 'Title', item.title, 'editor-title-input')}
-        <NoteMenu kind="work" note={item} />
+    <div className="editor-inner note-layout">
+      <div className="note-head">
+        <div className="title-row">
+          {field('title', 'Title', item.title, 'editor-title-input')}
+          <NoteMenu kind="work" note={item} />
+        </div>
+        <WorkTags id={item.id} />
       </div>
-      <WorkTags id={item.id} />
-      <div className="props-strip">
-        <div className="prop-field">
-          <span className="prop-label">Status</span>
-          <StatusMenu item={item} onMove={(status) => void move(desk, item, status)} />
+      <div className="note-props">
+        <div className="props-strip">
+          <div className="prop-field">
+            <span className="prop-label">Status</span>
+            <StatusMenu item={item} onMove={(status) => void move(desk, item, status)} />
+          </div>
+          <div className="prop-field prop-field--wide">
+            <span className="prop-label">About</span>
+            {field('about', 'About', item.about, 'input')}
+          </div>
+          <div className="prop-field">
+            <span className="prop-label">Area</span>
+            {field('area', 'Area', item.area, 'input')}
+          </div>
+          {(['started', 'finished'] as const).map((name) => {
+            if (name === 'finished' && !item.finished && item.status !== 'done') return null;
+            const label = name === 'started' ? 'Started' : 'Finished';
+            return (
+              <div key={name} className="prop-field">
+                <span className="prop-label">{label}</span>
+                <DateInput
+                  value={item[name] ?? ''}
+                  label={label}
+                  onCommit={(date) =>
+                    void desk.updateWork(item.id, { [name]: date || null, version: item.version }).then(report)
+                  }
+                />
+              </div>
+            );
+          })}
         </div>
-        <div className="prop-field prop-field--wide">
-          <span className="prop-label">About</span>
-          {field('about', 'About', item.about, 'input')}
-        </div>
-        <div className="prop-field">
-          <span className="prop-label">Area</span>
-          {field('area', 'Area', item.area, 'input')}
-        </div>
-        {(['started', 'finished'] as const).map((name) => {
-          if (name === 'finished' && !item.finished && item.status !== 'done') return null;
-          const label = name === 'started' ? 'Started' : 'Finished';
-          return (
-            <div key={name} className="prop-field">
-              <span className="prop-label">{label}</span>
-              <DateInput
-                value={item[name] ?? ''}
-                label={label}
-                onCommit={(date) =>
-                  void desk.updateWork(item.id, { [name]: date || null, version: item.version }).then(report)
-                }
-              />
-            </div>
-          );
-        })}
       </div>
-      <NoteEditor kind="work" note={item} />
-      <NoteTasks noteId={item.id} />
-      <BelongsToWork item={item} />
+      <div className="note-body">
+        <NoteEditor kind="work" note={item} />
+      </div>
+      <div className="note-extra">
+        <NoteTasks noteId={item.id} />
+        <BelongsToWork item={item} />
+      </div>
     </div>
   );
 }

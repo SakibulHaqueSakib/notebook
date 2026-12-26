@@ -97,6 +97,7 @@ html:not(.phone) .papers-toolbar .btn-sm { height: 28px; }
 .paper-topbar { flex-wrap: wrap; }
 .paper-topbar .topbar-actions { flex-wrap: wrap; flex-shrink: 1; justify-content: flex-end; margin-left: auto; }
 .paper-why { margin: 0 0 var(--space-3); font-size: var(--text-sm); color: var(--text-secondary); max-width: 720px; }
+.paper-body-grid { max-width: var(--content-max); margin-inline: auto; }
 .paper-body-grid > * { min-width: 0; }
 .tag-remove { margin-left: 4px; padding: 0 2px; border: 0; background: transparent; color: inherit; cursor: pointer; }
 .zotero-related { margin-bottom: var(--space-3); }
@@ -136,6 +137,15 @@ button.side-row-title:hover { color: var(--accent); text-decoration: underline; 
 
 .paper-tabs { display: none; }
 @media (min-width: 1200px) {
+  html:not(.phone) .paper-body-grid > section { container-type: inline-size; }
+  @container (min-width: 1050px) {
+    html:not(.phone) .paper-body-grid .highlight-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      align-items: start;
+    }
+  }
   .paper-body-grid:has(> .splitter) {
     grid-template-columns: clamp(300px, var(--paper-split, 60.4%), calc(100% - 280px - 1px)) 1px minmax(0, 1fr);
     gap: 0;
@@ -143,6 +153,25 @@ button.side-row-title:hover { color: var(--accent); text-decoration: underline; 
   }
   .paper-body-grid:has(> .splitter) > section { margin-right: var(--space-2); }
   .paper-body-grid:has(> .splitter) > .paper-side-col { padding-left: var(--space-2); }
+}
+
+@media (min-width: 2000px) {
+  html:not(.phone) .papers-list-scroll > .rows {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-6);
+    max-width: var(--content-max);
+    margin-inline: auto;
+  }
+}
+
+@media (min-width: 2600px) {
+  html:not(.phone) .paper-header {
+    padding-inline: max(var(--space-6), calc((100% - var(--content-max)) / 2 + var(--space-6)));
+  }
+  html:not(.phone) .paper-ai {
+    margin-inline: max(var(--space-6), calc((100% - var(--content-max)) / 2 + var(--space-6)));
+  }
 }
 @media (max-width: 1199px) {
   .paper-ai { margin-inline: var(--space-4); }

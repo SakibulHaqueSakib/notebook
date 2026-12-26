@@ -76,18 +76,22 @@ export function Tasks() {
         <div className="content-wrap" data-list role="presentation" onKeyDown={arrowList}>
           {!data && (failed ? <ErrorLine>The tasks could not be read.</ErrorLine> : <Loading />)}
           {data && !shown.length && <Empty>No tasks here.</Empty>}
-          {shown.map(([title, tasks]) => (
-            <div key={title} className="sheet" data-kind={NEAR[title]?.[0] ?? 'none'}>
-              <SectionHead title={title} icon={NEAR[title]?.[1] ?? (title === 'Done' ? undefined : 'calendar')} mark={title === 'Done' && <StageGlyph stage="done" />} count={tasks.length} />
-              <ul className="rows">
-                {tasks.map((task) => (
-                  <li key={`${task.ref.noteId}:${task.ref.line}:${task.text}`}>
-                    <TaskRow task={task} staysWhenDone={showDone} />
-                  </li>
-                ))}
-              </ul>
+          {shown.length > 0 && (
+            <div className="tasks-grid">
+              {shown.map(([title, tasks]) => (
+                <div key={title} className="sheet" data-kind={NEAR[title]?.[0] ?? 'none'}>
+                  <SectionHead title={title} icon={NEAR[title]?.[1] ?? (title === 'Done' ? undefined : 'calendar')} mark={title === 'Done' && <StageGlyph stage="done" />} count={tasks.length} />
+                  <ul className="rows">
+                    {tasks.map((task) => (
+                      <li key={`${task.ref.noteId}:${task.ref.line}:${task.text}`}>
+                        <TaskRow task={task} staysWhenDone={showDone} />
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
             </div>
-          ))}
+          )}
         </div>
         {area.menu}
       </div>

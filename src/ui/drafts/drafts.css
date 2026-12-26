@@ -55,6 +55,35 @@ li:last-child > .draft-row {
   overflow: hidden;
 }
 
+@media (min-width: 1180px) {
+  html:not(.phone) .drafts-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(460px, 100%), 1fr));
+    gap: var(--space-4);
+    align-items: start;
+    align-content: start;
+  }
+  html:not(.phone) .drafts-grid > .sheet + .sheet {
+    margin-top: 0;
+  }
+  html:not(.phone) .drafts-grid > :not(.sheet) {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 2600px) {
+  html:not(.phone) .draft-page {
+    background: var(--bg-canvas);
+  }
+  html:not(.phone) .draft-cols {
+    width: 100%;
+    max-width: var(--content-max);
+    margin-inline: auto;
+    background: var(--bg-surface);
+    border-inline: 1px solid var(--border-subtle);
+  }
+}
+
 /* Two columns: left holds title, details, edits and notes; right gives the PDF most of the space. */
 .draft-cols {
   display: grid;
