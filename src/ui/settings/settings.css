@@ -25,6 +25,7 @@
 .conflict .diff-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .conflict-why { margin: 0 0 var(--space-3); font-size: var(--text-sm); color: var(--text-secondary); }
 .conflict .diff-body { font-family: var(--font-sans); font-size: var(--text-sm); }
+html:not(.phone) .conflict .diff-body { max-height: min(55vh, 520px); }
 .diff-props { margin: 0 0 var(--space-3); padding-bottom: var(--space-3); border-bottom: 1px solid var(--border-subtle); }
 .diff-props > div { display: grid; grid-template-columns: minmax(80px, 30%) minmax(0, 1fr); gap: var(--space-2); padding: 2px 6px; border-radius: 2px; }
 .diff-props dt { color: var(--text-muted); }
@@ -56,6 +57,32 @@ fieldset.choice-list { margin: 0 0 var(--space-5); padding: 0; }
 .old-grid > section { position: sticky; top: 0; }
 .old-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); overflow-wrap: anywhere; }
 .diff-body.old-text { max-height: 60vh; white-space: normal; font-family: var(--font-sans); }
+html:not(.phone) .old-text .note-text > * { max-width: var(--reading-max); }
+
+@media (min-width: 1180px) {
+  html:not(.phone) .settings-wrap:has(> .sheet) {
+    max-width: none;
+    display: block;
+    column-count: 2;
+    column-gap: var(--space-4);
+  }
+  html:not(.phone) .settings-wrap:has(> .sheet) > * {
+    display: inline-block;
+    width: 100%;
+    vertical-align: top;
+    break-inside: avoid;
+    margin-bottom: var(--space-4);
+  }
+  html:not(.phone) .settings-wrap:not(:has(> .sheet)) {
+    margin-inline: auto;
+  }
+}
+
+@media (min-width: 2200px) {
+  html:not(.phone) .settings-wrap:has(> .sheet) {
+    column-count: 3;
+  }
+}
 /* Where the desk is */
 .desk-move, .desk-gone { overflow-wrap: anywhere; }
 .other-desk { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }

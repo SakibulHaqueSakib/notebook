@@ -493,8 +493,38 @@
   min-height: 0;
   overflow-y: auto;
   padding: var(--space-3) var(--space-5) var(--space-8);
-  max-width: var(--content-max);
   width: 100%;
+}
+
+.cal-list-grid {
+  width: 100%;
+  max-width: var(--content-max);
+  margin-inline: auto;
+}
+
+@media (min-width: 1260px) {
+  html:not(.phone) .cal-list-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(500px, 100%), 1fr));
+    gap: var(--space-4) var(--space-6);
+    align-items: start;
+  }
+
+  html:not(.phone) .cal-list-grid > .cal-list-day {
+    margin-bottom: 0;
+  }
+}
+
+@media (min-width: 2600px) {
+  html:not(.phone) .cal-weekdays,
+  html:not(.phone) .cal-month-row,
+  html:not(.phone) .cal-week-sticky,
+  html:not(.phone) .cal-week-body {
+    width: 100%;
+    max-width: var(--content-max);
+    margin-inline: auto;
+    border-inline: 1px solid var(--border-subtle);
+  }
 }
 
 .cal-list-day {
@@ -927,6 +957,22 @@
 .meeting-time-pair .input {
   min-width: 0;
   flex: 1;
+}
+
+html:not(.phone) .meeting-time-pair {
+  flex-wrap: wrap;
+}
+
+html:not(.phone) .meeting-time-pair .input {
+  min-width: 124px;
+  flex: 1 1 124px;
+  padding-inline: 6px;
+}
+
+@media (min-width: 720px) {
+  html:not(.phone) .props-strip .prop-field--time {
+    grid-column: span 2;
+  }
 }
 
 .today-cal .list-row {

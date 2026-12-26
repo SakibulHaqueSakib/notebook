@@ -6,3 +6,18 @@
 /* Undone rows stay readable: struck through, not faded. */
 .ai-log-row.is-undone { opacity: 1; }
 .ai-log-row.is-undone .ai-log-summary { color: var(--text-muted); text-decoration: line-through; }
+
+@media (min-width: 1260px) {
+  html:not(.phone) .ai-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 var(--space-6);
+    align-items: start;
+  }
+}
+
+@media (min-width: 1850px) {
+  html:not(.phone) .ai-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

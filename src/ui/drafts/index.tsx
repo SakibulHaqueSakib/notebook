@@ -61,7 +61,7 @@ function DraftList() {
         )
       }
     >
-      <div className="list-area" onContextMenu={area.onContextMenu}>
+      <div className="list-area drafts-grid" onContextMenu={area.onContextMenu}>
         {!data && (failed ? <ErrorLine>The drafts could not be read.</ErrorLine> : <Loading />)}
         {data?.length === 0 && (
           <div className="empty-state">

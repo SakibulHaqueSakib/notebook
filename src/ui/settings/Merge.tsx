@@ -65,64 +65,70 @@ export function Merge({ c, proposal, names, onBack }: {
       </div>
       <p className="conflict-why">Lines marked with a name are in that version only. Untick what you do not want.</p>
       <div className="merge-note">
-        {proposal.properties.map(({ key, first, second, list, takes, preselected }) => {
-          const chosen = properties[key] ?? preselected;
-          const take = (value: Take) => () => setProperties((all) => ({ ...all, [key]: value }));
-          return (
-            <fieldset key={key} className="merge-choice">
-              <legend>{propertyName(key)}</legend>
-              {takes.includes('both') && radio(key, chosen === 'both', take('both'), null, property(shown(key, joined(first, second))))}
-              {radio(key, chosen === 'first', take('first'), 'first', property(shown(key, first)))}
-              {takes.includes('second') && radio(key, chosen === 'second', take('second'), 'second', property(shown(key, second)))}
-              {!takes.includes('second') ? (
-                <p className="conflict-why">
-                  The value in {name('second')} ({shown(key, second)}) cannot be written into this note without damage. To have it, keep that version.
-                </p>
-              ) : list && !takes.includes('both') && <p className="conflict-why">The two together cannot be written into this note without damage.</p>}
-            </fieldset>
-          );
-        })}
-        {proposal.pieces.map((piece, i) => {
-          if (piece.kind === 'same') return <div key={i} className="merge-line"><Line text={piece.text} /></div>;
-          if (piece.kind === 'task') {
-            const chosen = tasks[i] ?? piece.preselected;
-            const take = (side: Side) => () => setTasks((all) => ({ ...all, [i]: side }));
+        {proposal.properties.length > 0 && (
+          <div className="merge-props">
+            {proposal.properties.map(({ key, first, second, list, takes, preselected }) => {
+              const chosen = properties[key] ?? preselected;
+              const take = (value: Take) => () => setProperties((all) => ({ ...all, [key]: value }));
+              return (
+                <fieldset key={key} className="merge-choice">
+                  <legend>{propertyName(key)}</legend>
+                  {takes.includes('both') && radio(key, chosen === 'both', take('both'), null, property(shown(key, joined(first, second))))}
+                  {radio(key, chosen === 'first', take('first'), 'first', property(shown(key, first)))}
+                  {takes.includes('second') && radio(key, chosen === 'second', take('second'), 'second', property(shown(key, second)))}
+                  {!takes.includes('second') ? (
+                    <p className="conflict-why">
+                      The value in {name('second')} ({shown(key, second)}) cannot be written into this note without damage. To have it, keep that version.
+                    </p>
+                  ) : list && !takes.includes('both') && <p className="conflict-why">The two together cannot be written into this note without damage.</p>}
+                </fieldset>
+              );
+            })}
+          </div>
+        )}
+        <div className="merge-body">
+          {proposal.pieces.map((piece, i) => {
+            if (piece.kind === 'same') return <div key={i} className="merge-line"><Line text={piece.text} /></div>;
+            if (piece.kind === 'task') {
+              const chosen = tasks[i] ?? piece.preselected;
+              const take = (side: Side) => () => setTasks((all) => ({ ...all, [i]: side }));
+              return (
+                <fieldset key={i} className="merge-choice">
+                  <legend>One task, two ways</legend>
+                  {radio(String(i), chosen === 'first', take('first'), 'first', <Line text={piece.first} />)}
+                  {radio(String(i), chosen === 'second', take('second'), 'second', <Line text={piece.second} />)}
+                </fieldset>
+              );
+            }
+            const look = `merge-line merge-only merge-only--${piece.side}`;
+            // A heading or an empty line that goes with the lines under or beside it.
+            if (piece.follows) {
+              if (!taken(proposal.pieces, i, omit)) return null;
+              if (!piece.text.trim()) return <div key={i} className="merge-line"> </div>;
+              return (
+                <div key={i} className={look}>
+                  <span className="merge-side">{name(piece.side)}</span>
+                  <Line text={piece.text} />
+                </div>
+              );
+            }
             return (
-              <fieldset key={i} className="merge-choice">
-                <legend>One task, two ways</legend>
-                {radio(String(i), chosen === 'first', take('first'), 'first', <Line text={piece.first} />)}
-                {radio(String(i), chosen === 'second', take('second'), 'second', <Line text={piece.second} />)}
-              </fieldset>
-            );
-          }
-          const look = `merge-line merge-only merge-only--${piece.side}`;
-          // A heading or an empty line that goes with the lines under or beside it.
-          if (piece.follows) {
-            if (!taken(proposal.pieces, i, omit)) return null;
-            if (!piece.text.trim()) return <div key={i} className="merge-line"> </div>;
-            return (
-              <div key={i} className={look}>
+              <label key={i} className={look}>
+                <input
+                  type="checkbox"
+                  checked={!omit.has(i)}
+                  onChange={() => setOmit((all) => {
+                    const next = new Set(all);
+                    if (!next.delete(i)) next.add(i);
+                    return next;
+                  })}
+                />
                 <span className="merge-side">{name(piece.side)}</span>
                 <Line text={piece.text} />
-              </div>
+              </label>
             );
-          }
-          return (
-            <label key={i} className={look}>
-              <input
-                type="checkbox"
-                checked={!omit.has(i)}
-                onChange={() => setOmit((all) => {
-                  const next = new Set(all);
-                  if (!next.delete(i)) next.add(i);
-                  return next;
-                })}
-              />
-              <span className="merge-side">{name(piece.side)}</span>
-              <Line text={piece.text} />
-            </label>
-          );
-        })}
+          })}
+        </div>
       </div>
       {problem && <ErrorLine>{problem}</ErrorLine>}
       <p className="conflict-why">Both versions stay in Older versions.</p>

@@ -7,14 +7,18 @@ Target feel: a calm archival paper-and-ink desktop tool that can be read with ha
 
 ## 1. Layout Rules
 
-- **Window shell**: fixed left navigation rail (`210px`, shrinks to `196px` below `1180px`) + flexible main pane (`minmax(0, 1fr)`). Full viewport height (`100vh`); each pane scrolls independently.
+- **Window shell**: fixed left navigation rail (`210px`, shrinks to `196px` below `1180px`, foldable to `52px` icons-only) + flexible main pane (`minmax(0, 1fr)`). Full viewport height (`100vh`); each pane scrolls independently. Every desktop page fills the workspace up to `--content-max` (`2400px`) and centres evenly from about `2600px` on (e.g. `3440px`).
 - **Secondary sidebars**:
-  - **Papers**: Zotero collection tree (`244px` wide; `214px` below `1180px`) next to the main paper list.
-  - **Meetings / Thoughts**: note list (`276px`; `232px` below `1180px`) beside the Markdown editor (`max-width: 740px`).
-- **Responsive targets (1000 px and 1600 px)**:
-  - **Today**: 2-column layout of sheets (`1.35fr 1fr`, `max-width: 1120px`) at both widths; left holds Do now, Working on, Coming up; right holds Papers, AI did this, Latest meetings & thoughts.
-  - **Paper page**: 2-column split (`1.45fr 0.95fr`) above `1180px` (Imported notes on left; My notes, To do, Similar papers, References to explore on right). Stacks vertically with a top hairline rule below `1180px`.
-  - **Work board**: 4 equal columns, each a tray (`Now`, `Next`, `Later`, `Done`) at all desktop widths; zero horizontal scroll at `1000px`.
+  - **Papers**: Zotero collection tree (`244px` wide; `214px` below `1180px`, resizable) next to the main paper list (2 columns from `2000px`).
+  - **Meetings / Thoughts / Summaries**: note list (`276px`; `232px` below `1180px`, resizable) beside the open note or summary pane.
+- **Responsive targets (`1000px` through `3440px`)**:
+  - **Today**: 2-column layout of sheets (resizable) below `1700px` (left: Do now, Working on, Coming up; right: On your calendar, Papers, AI did this, Latest meetings & thoughts); 3 columns from `1700px` (Do now; On your calendar, Working on, Coming up; Papers, AI did this, Latest meetings & thoughts).
+  - **Open work item, meeting, thought, summary**: from `1180px` (when the editor pane is at least `800px` wide), the note fills the left column with prose wrapped to `--reading-max` (`110ch`), beside a right column (`clamp(320px, 34%, 480px)`) holding properties, series dates, tasks in this note, and what belongs to the work item (or summary details). Stacks vertically below `1180px`.
+  - **Tasks, Drafts, Calendar list**: groups flow side by side in multi-column grids when there is room (`minmax(500px, 1fr)` for Tasks and Calendar list; `minmax(460px, 1fr)` for Drafts).
+  - **AI log & Settings**: AI log flows in 2 columns from `1260px` and 3 from `1850px`. Settings sections flow in 2 columns from `1180px` and 3 from `2200px`.
+  - **Paper page**: 2-column split (resizable) from `1200px` (Imported notes on left, with 2 highlight columns when the pane reaches `1050px`; My notes, To do, Similar papers, References to explore, BibTeX on right). Switches to tabs below `1200px`.
+  - **Conflicts & Merge**: fill up to `--content-max`; Merge places differing properties beside the merged text from `1180px` with prose capped at `110ch`.
+  - **Work board**: 4 equal columns, each a tray (`Now`, `Next`, `Later`, `Done`) at all desktop widths, capped at `--content-max` and centred on ultrawide displays; zero horizontal scroll at `1000px`.
 - **Three surfaces**: the bar (`--bg-rail`), the desk (`--bg-canvas`: side lists, and what lies behind sections), the page you read (`--bg-surface`). Each is one clear step lighter, in both themes.
 - **A section is a sheet** (`.sheet`) on the desk, with its headline first. One level only: inside a sheet there are rows and groups, never another sheet. Board columns are trays that hold slips. Shadows only on `<dialog>` and popovers.
 - **Three headlines**, set once in the tokens and used everywhere:

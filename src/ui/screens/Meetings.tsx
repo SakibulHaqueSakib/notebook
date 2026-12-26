@@ -329,7 +329,7 @@ function MeetingProps({
         <span>{summary || 'Add time, place, or repeat'}</span>
         <span className="section-meta">{extraOpen ? 'Hide' : 'Edit'}</span>
       </button>
-      <div className="prop-field prop-field--extra">
+      <div className="prop-field prop-field--extra prop-field--time">
         <span className="prop-label">Time</span>
         <div className="meeting-time-pair">
           <TimeInput label="Start time" value={meeting.time ?? ''} onCommit={onTime} />
@@ -441,32 +441,40 @@ export function Meetings() {
       meta={listMeta}
     >
       {(meeting) => (
-        <div key={meeting.id}>
-          <div className="title-row">
-            <Field
-              {...noteDraft(desk, 'meeting', meeting.id, meeting.title, 'title')}
-              label="Title"
-              value={meeting.title}
-              className="editor-title-input"
-            />
-            <NoteMenu kind="meeting" note={meeting} extra={exportItems(meeting)} />
+        <div key={meeting.id} className="note-layout">
+          <div className="note-head">
+            <div className="title-row">
+              <Field
+                {...noteDraft(desk, 'meeting', meeting.id, meeting.title, 'title')}
+                label="Title"
+                value={meeting.title}
+                className="editor-title-input"
+              />
+              <NoteMenu kind="meeting" note={meeting} extra={exportItems(meeting)} />
+            </div>
+            <WorkTags id={meeting.id} />
+            {meeting.madeFrom && <MadeFrom id={meeting.madeFrom} />}
+            {meeting.series && meetings && <OccurrenceBanner meeting={meeting} all={meetings} />}
           </div>
-          <WorkTags id={meeting.id} />
-          {meeting.madeFrom && <MadeFrom id={meeting.madeFrom} />}
-          {meeting.series && meetings && <OccurrenceBanner meeting={meeting} all={meetings} />}
-          <MeetingProps
-            meeting={meeting}
-            onDate={(date) => setDate(meeting, date)}
-            onTime={(time) => setTime(meeting, time)}
-            onEnd={(end) => setEnd(meeting, end)}
-            onRepeat={(r) => setRepeat(meeting, r)}
-          />
-          {meeting.repeat && (
-            <p className="field-note">Date, time and place change the whole series. Dates with their own notes stay as they are.</p>
-          )}
-          {meeting.repeat && meetings && <SeriesUpcoming meeting={meeting} all={meetings} />}
-          <NoteEditor kind="meeting" note={meeting} />
-          <NoteTasks noteId={meeting.id} />
+          <div className="note-props">
+            <MeetingProps
+              meeting={meeting}
+              onDate={(date) => setDate(meeting, date)}
+              onTime={(time) => setTime(meeting, time)}
+              onEnd={(end) => setEnd(meeting, end)}
+              onRepeat={(r) => setRepeat(meeting, r)}
+            />
+            {meeting.repeat && (
+              <p className="field-note">Date, time and place change the whole series. Dates with their own notes stay as they are.</p>
+            )}
+            {meeting.repeat && meetings && <SeriesUpcoming meeting={meeting} all={meetings} />}
+          </div>
+          <div className="note-body">
+            <NoteEditor kind="meeting" note={meeting} />
+          </div>
+          <div className="note-extra">
+            <NoteTasks noteId={meeting.id} />
+          </div>
         </div>
       )}
     </NoteList>

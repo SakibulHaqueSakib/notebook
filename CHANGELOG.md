@@ -4,6 +4,11 @@ All notable changes to Notebook are listed here.
 
 ## 1.3.0 — not released yet
 
+### Changed
+
+- **Pages use the whole window on computers**: Today (three columns from 1700 px), Tasks, Drafts, AI log, Settings, Calendar’s list, Papers, Sync conflicts, Merge, Summaries, and open work items, meetings and thoughts now use the full window width side by side instead of stopping at a narrow column on the left. Open notes place properties, series dates, tasks and linked items beside the text while keeping lines readable; on ultrawide screens (above about 2600 px) pages stop at a comfortable width and stay centred.
+- Meeting start and end time fields now have room to show full times (such as `10:00 AM`) without cutting them off.
+
 ### Fixed
 
 - **Sync brings the phone’s changes also when they are still on their way.** What the phone sent takes a minute or two through the cloud. After you press **Sync** on a computer, it goes on looking for the phone’s file for 90 seconds, in the background, and takes it in by itself. Pressing **Sync** again always looks into the file once more, also within a minute.

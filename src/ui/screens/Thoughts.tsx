@@ -20,19 +20,25 @@ export function Thoughts() {
       meta={(t) => shortDate(t.date)}
     >
       {(thought) => (
-        <div key={thought.id}>
-          <div className="title-row">
-            <Field
-              {...noteDraft(desk, 'thought', thought.id, thought.title, 'title')}
-              label="Title"
-              value={thought.title}
-              className="editor-title-input"
-            />
-            <NoteMenu kind="thought" note={thought} />
+        <div key={thought.id} className="note-layout">
+          <div className="note-head">
+            <div className="title-row">
+              <Field
+                {...noteDraft(desk, 'thought', thought.id, thought.title, 'title')}
+                label="Title"
+                value={thought.title}
+                className="editor-title-input"
+              />
+              <NoteMenu kind="thought" note={thought} />
+            </div>
+            <WorkTags id={thought.id} />
           </div>
-          <WorkTags id={thought.id} />
-          <NoteEditor kind="thought" note={thought} />
-          <NoteTasks noteId={thought.id} />
+          <div className="note-body">
+            <NoteEditor kind="thought" note={thought} />
+          </div>
+          <div className="note-extra">
+            <NoteTasks noteId={thought.id} />
+          </div>
         </div>
       )}
     </NoteList>

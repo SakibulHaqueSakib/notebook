@@ -684,23 +684,25 @@ export default function Calendar() {
         {data && view === 'list' && (
           <div className="cal-list-scroll">
             {listDates.length ? (
-              listDates.map(({ date, items }) => (
-                <section key={date} className="cal-list-day" aria-label={dayAriaLabel(date)}>
-                  <div className="cal-day-bar">
-                    <h3 className={date === todayIso ? 'cal-day-heading is-today' : 'cal-day-heading'}>{dayHeading(date, todayIso)}</h3>
-                    <Button small variant="ghost" icon="plus" iconOnly onClick={() => openEntry({ date })}>
-                      Add
-                    </Button>
-                  </div>
-                  <ul className="cal-agenda-list">
-                    {items.map((entry) => (
-                      <li key={entry.key}>
-                        <ListRow entry={entry} date={date} calendars={calendars} onSelect={selectEntry} />
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ))
+              <div className="cal-list-grid">
+                {listDates.map(({ date, items }) => (
+                  <section key={date} className="cal-list-day" aria-label={dayAriaLabel(date)}>
+                    <div className="cal-day-bar">
+                      <h3 className={date === todayIso ? 'cal-day-heading is-today' : 'cal-day-heading'}>{dayHeading(date, todayIso)}</h3>
+                      <Button small variant="ghost" icon="plus" iconOnly onClick={() => openEntry({ date })}>
+                        Add
+                      </Button>
+                    </div>
+                    <ul className="cal-agenda-list">
+                      {items.map((entry) => (
+                        <li key={entry.key}>
+                          <ListRow entry={entry} date={date} calendars={calendars} onSelect={selectEntry} />
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ))}
+              </div>
             ) : (
               <p className="empty-line cal-pad">Nothing in the next four weeks.</p>
             )}
