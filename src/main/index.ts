@@ -11,6 +11,7 @@ import { OneDriveAuth } from '../node/onedriveAuth';
 import { readSettings } from '../node/settings';
 import { NewerDeskError, openWorkspace } from '../node/workspace';
 import { runAgent } from '../agent/cli';
+import { ownAppImage } from './reminders';
 
 const nodeMode = process.env.ELECTRON_RUN_AS_NODE === '1';
 if (nodeMode) {
@@ -32,7 +33,7 @@ if (nodeMode) {
     });
     if (result.error) console.error(result.error.message);
     process.exit(result.status ?? 1);
-  } else if (!app.requestSingleInstanceLock()) {
+  } else if (!app.requestSingleInstanceLock({ version: app.getVersion(), path: ownAppImage() ?? process.execPath })) {
     app.quit();
   } else {
     if (process.platform === 'win32') app.setAppUserModelId(APP_ID);
@@ -184,8 +185,14 @@ if (nodeMode) {
 
         lockDown(devUrl);
 
-        app.on('second-instance', () => {
-          if (ready) showMainWindow();
+        app.on('second-instance', (_event, _argv, _cwd, started) => {
+          if (!ready) return;
+          // An update came while this one stayed in the background: the version just started takes over.
+          const { version, path } = (started ?? {}) as { version?: unknown; path?: unknown };
+          if (app.isPackaged && typeof version === 'string' && typeof path === 'string' && version !== app.getVersion() && !syncing) {
+            app.relaunch({ execPath: path, args: [] });
+            app.quit();
+          } else showMainWindow();
         });
 
         /** Why the window must not open, or null. */

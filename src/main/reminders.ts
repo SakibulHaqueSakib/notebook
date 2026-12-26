@@ -2,7 +2,7 @@ import { mkdir, readFile, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { MenuItemConstructorOptions, NativeImage } from 'electron';
-import { localIso, localMs, missedReminders, reminderSettings, shiftLocalDay } from '../core/reminders';
+import { isLateMorning, localIso, localMs, missedReminders, reminderSettings, shiftLocalDay } from '../core/reminders';
 import { APP_NAME, CLI_NAME, LOOSE_TASKS_ID } from '../shared/app';
 import type { ReminderTarget } from '../shared/ipc';
 import type { Desk, Reminder, Result } from '../shared/types';
@@ -98,6 +98,8 @@ export class ReminderScheduler {
   private again = false;
   private pendingResumed = false;
   private lastCheck: number | null = null;
+  /** Looked once with reminders on: from here on a late morning message is not news. */
+  private greeted = false;
   private readonly onResume = () => { void this.check(true); };
 
   constructor(desk: Desk, opts: ReminderSchedulerOptions) {
@@ -143,7 +145,15 @@ export class ReminderScheduler {
       do {
         this.again = false;
         this.pendingResumed = false;
-        await this.runOnce(isResume);
+        const before = this.lastCheck;
+        try {
+          await this.runOnce(isResume);
+        } catch (error) {
+          // The next look, in a minute, takes in what this one missed.
+          console.error(error);
+          this.lastCheck = before;
+          this.arm(null, this.now());
+        }
         isResume = this.pendingResumed;
       } while (!this.stopped && this.again);
     } finally {
@@ -163,7 +173,7 @@ export class ReminderScheduler {
       return;
     }
 
-    const upcoming = await this.desk.listReminders();
+    const upcoming = (await this.desk.listReminders()).filter((r) => !this.greeted || !isLateMorning(r, nowMs));
     const due: Reminder[] = upcoming.filter((r) => r.at <= nowMs + 1000);
     const seenIds = new Set(due.map((r) => r.id));
 
@@ -218,6 +228,7 @@ export class ReminderScheduler {
       }
     }
 
+    this.greeted = true;
     const next = upcoming.find((r) => r.at > nowMs + 1000)?.at ?? null;
     this.arm(next, nowMs);
   }
@@ -364,6 +375,11 @@ export interface AutostartOptions {
   setLoginItemSettings?: (settings: { openAtLogin: boolean; path?: string; args?: string[] }) => void;
 }
 
+/** The file of this AppImage. A program started from inside another AppImage inherits that one's name. */
+export function ownAppImage(env: NodeJS.ProcessEnv = process.env, execPath = process.execPath): string | undefined {
+  return env['APPDIR'] && execPath.startsWith(`${env['APPDIR']}/`) ? env['APPIMAGE'] : undefined;
+}
+
 function escapeDesktopExecArg(arg: string): string {
   if (!/[\s"'`\\$<>~|&;*?#()]/.test(arg)) return arg;
   return `"${arg.replace(/([\\"`$])/g, '\\$1')}"`;
@@ -402,7 +418,7 @@ export async function applyStartWithComputer(on: boolean, opts: AutostartOptions
       await rm(file, { force: true });
       return;
     }
-    const target = env['APPIMAGE'] || execPath;
+    const target = ownAppImage(env, execPath) || execPath;
     const content = [
       '[Desktop Entry]',
       'Type=Application',

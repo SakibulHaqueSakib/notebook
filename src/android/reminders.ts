@@ -2,6 +2,7 @@
  * The other side of Reminders.java: the phone is told what to remind of after each change, so that
  * Android can show it with the app closed, and a tapped notification opens what it is about.
  */
+import { isLateMorning } from '../core/reminders';
 import type { PhoneReminders } from '../shared/phoneReminders';
 import type { Desk, Reminder, Result, Shell } from '../shared/types';
 import type { Route } from '../ui/parts/context';
@@ -33,11 +34,18 @@ async function routeOf(desk: Desk, { date, noteId }: Pick<Reminder, 'date' | 'no
 export function phoneReminders(desk: Desk) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let last: Promise<void> = Promise.resolve();
+  /** The phone was told once with reminders on (`isLateMorning`). */
+  let greeted = false;
   /** One after the other, so that the newest list stays. A desk that cannot be read leaves what the phone has. */
   function handOver(): Promise<void> {
     clearTimeout(timer);
     timer = undefined;
-    last = last.then(async () => phone().remind(JSON.stringify(await desk.listReminders()))).catch(() => undefined);
+    last = last.then(async () => {
+      const on = (await desk.getSettings()).reminders?.on === true;
+      const list = await desk.listReminders();
+      phone().remind(JSON.stringify(greeted ? list.filter((one) => !isLateMorning(one, Date.now())) : list));
+      greeted = on;
+    }).catch(() => undefined);
     return last;
   }
   // Out of sight there is little time left.
@@ -51,7 +59,7 @@ export function phoneReminders(desk: Desk) {
     page().notificationsAnswered = () => { asking = undefined; done(); };
     phone().askNotifications();
   // What was due while nothing could be shown comes now.
-  }).then(handOver);
+  }).then(() => { greeted = false; return handOver(); });
 
   const openTapped = async () => {
     const tapped = phone().openedReminder();

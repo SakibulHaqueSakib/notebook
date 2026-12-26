@@ -196,6 +196,45 @@ describe('ReminderScheduler', () => {
     scheduler.stop();
   });
 
+  it('brings a late morning message at the start only, and looks again after a failed look', async () => {
+    const dir = await makeTemp('nb-rem-late-');
+    let nowMs = new Date(2026, 3, 6, 10, 0).getTime();
+    const morning = (day: number): Reminder => ({ id: `morning:2026-04-0${day}`, at: new Date(2026, 3, day, 8, 0).getTime(), title: 'Today: 1 task due', text: 'Email Sam' });
+    let list: Reminder[] = [];
+    let broken = false;
+    const settings: WorkspaceSettings = {
+      ...(await createFakeDesk({ empty: true }).getSettings()),
+      reminders: { on: true, before: 10, linked: true, morning: '08:00' },
+    };
+    const { desk } = stubDesk({ settings, reminders: () => { if (broken) throw new Error('not now'); return list; } });
+    const timers: number[] = [];
+    const make = () => new ReminderScheduler(desk, {
+      Notification: FakeNotification, now: () => nowMs, setTimer: (_fn, ms) => timers.push(ms), clearTimer: () => undefined,
+      shownFile: join(dir, 'shown.json'), onClick: () => undefined,
+    });
+    const open = make();
+    await open.check();
+    list = [morning(6)];
+    await open.check();
+    expect(FakeNotification.created).toHaveLength(0);
+    await make().check();
+    expect(FakeNotification.created).toHaveLength(1);
+
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    broken = true;
+    timers.length = 0;
+    nowMs = new Date(2026, 3, 7, 8, 0).getTime();
+    await open.check();
+    expect(timers).toEqual([60_000]);
+    expect(logged).toHaveBeenCalledOnce();
+    logged.mockRestore();
+    broken = false;
+    list = [morning(7)];
+    nowMs += 60_000;
+    await open.check();
+    expect(FakeNotification.created).toHaveLength(2);
+  });
+
   it('handles tryReminder when supported and when blocked', async () => {
     const desk = createFakeDesk({ empty: true });
     const clicks: ReminderTarget[] = [];
@@ -316,12 +355,19 @@ describe('applyStartWithComputer', () => {
       isPackaged: true,
       platform: 'linux',
       execPath: '/tmp/mount/notebook',
-      env: { ...env, APPIMAGE: '/home/user/My Apps/Notebook.AppImage' },
+      env: { ...env, APPDIR: '/tmp/mount', APPIMAGE: '/home/user/My Apps/Notebook.AppImage' },
       home: dir,
     });
     const text = await readFile(desktopFile, 'utf8');
     expect(text).toContain('Exec="/home/user/My Apps/Notebook.AppImage" --hidden');
     expect(text).toContain('X-GNOME-Autostart-enabled=true');
+
+    // Started from inside another program's AppImage: that one's name is not ours.
+    await applyStartWithComputer(true, {
+      isPackaged: true, platform: 'linux', execPath: '/opt/Notebook/notebook', home: dir,
+      env: { ...env, APPDIR: '/tmp/mount', APPIMAGE: '/home/user/Editor.AppImage' },
+    });
+    expect(await readFile(desktopFile, 'utf8')).toContain('Exec=/opt/Notebook/notebook --hidden');
 
     // Removes when switched off.
     await applyStartWithComputer(false, { isPackaged: true, platform: 'linux', execPath: '/opt/notebook', env, home: dir });

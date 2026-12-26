@@ -3,6 +3,7 @@ export * from './bits';
 export * from './context';
 export * from './data';
 export * from './DateInput';
+export * from './TimeInput';
 export * from './Dialog';
 export * from './drafts';
 export * from './extras';

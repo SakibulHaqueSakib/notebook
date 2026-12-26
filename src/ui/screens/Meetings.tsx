@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { canLinkSeriesToGoogle, googleCalendarUrl, outlookCalendarUrl } from '../../core/calendarLinks';
 import { isRepeat, repeatDates } from '../../core/repeat';
 import { followDate, repeatWords, withUntil } from '../../core/repeatWords';
 import type { Desk, IsoDate, Meeting, Note } from '../../shared/types';
 import { addDays, formatTimeRange, hasPersonalOutlook } from '../calendar/dates';
 import { RepeatField } from '../calendar/RepeatField';
-import { Button, DateInput, Field, formatClock, noteDraft, noteRoute, notify, onPhone, report, shortDate, today, undoable, useApp, useData, useOnce, WorkTags, type MenuItem } from '../parts';
+import { Button, DateInput, Field, formatClock, noteDraft, noteRoute, notify, onPhone, report, shortDate, TimeInput, today, undoable, useApp, useData, useOnce, WorkTags, type MenuItem } from '../parts';
 import { NoteList } from './NoteList';
 import { NoteEditor, NoteMenu, NoteTasks } from './NoteParts';
 
@@ -215,70 +215,6 @@ function SeriesUpcoming({ meeting, all }: { meeting: Meeting; all: readonly Meet
         </details>
       )}
     </section>
-  );
-}
-
-/**
- * Native time input. It saves only what the user typed, not at each digit: when the field is left, at Enter, and when it
- * goes away (another screen or meeting, the window closing). Until then it follows the desk.
- */
-function TimeInput({
-  label,
-  value,
-  disabled,
-  onCommit,
-}: {
-  label: string;
-  value: string;
-  disabled?: boolean;
-  onCommit: (next: string) => void;
-}) {
-  const ref = useRef<HTMLInputElement>(null);
-  const typed = useRef<string | null>(null);
-  const latest = useRef({ value, onCommit });
-  useLayoutEffect(() => {
-    latest.current = { value, onCommit };
-  });
-  useEffect(() => {
-    if (ref.current && typed.current === null) ref.current.value = value;
-  }, [value]);
-  const commit = useCallback(() => {
-    const next = typed.current;
-    typed.current = null;
-    if (next !== null && next !== latest.current.value) latest.current.onCommit(next);
-  }, []);
-  useEffect(() => {
-    // As for typed words (App.tsx): a closing window, and a phone that puts the app out of sight.
-    const hidden = () => document.hidden && commit();
-    window.addEventListener('beforeunload', commit);
-    document.addEventListener('visibilitychange', hidden);
-    return () => {
-      window.removeEventListener('beforeunload', commit);
-      document.removeEventListener('visibilitychange', hidden);
-      commit();
-    };
-  }, [commit]);
-  return (
-    <input
-      ref={ref}
-      type="time"
-      className="input"
-      aria-label={label}
-      disabled={disabled}
-      defaultValue={value}
-      onChange={(e) => (typed.current = e.currentTarget.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          commit();
-        } else if (e.key === 'Escape') {
-          e.preventDefault();
-          typed.current = null;
-          e.currentTarget.value = value;
-        }
-      }}
-    />
   );
 }
 

@@ -146,7 +146,7 @@ describe('remindersFrom', () => {
     const lateMorning = remindersFrom(items, { ...ON, morning: '08:00' }, new Date(2026, 3, 6, 10, 30));
     expect(lateMorning[0]).toMatchObject({
       id: 'morning:2026-04-06',
-      at: new Date(2026, 3, 6, 10, 30).getTime(),
+      at: new Date(2026, 3, 6, 8, 0).getTime(),
       title: 'Today: 2 tasks due, 1 overdue',
     });
     const afternoon = remindersFrom(items, { ...ON, morning: '08:00' }, new Date(2026, 3, 6, 12, 0));
@@ -176,6 +176,14 @@ describe('remindersFrom', () => {
     expect(entryEndMs(items[1]!)).toBe(new Date(2026, 3, 7, 1, 0).getTime());
     // Meeting ending at 00:00 ends at next day's midnight.
     expect(entryEndMs(entry({ date: '2026-04-06', time: '22:00', end: '00:00' }))).toBe(new Date(2026, 3, 7, 0, 0).getTime());
+  });
+
+  it('keeps the id of a date of a series when its notes are written', () => {
+    const now = new Date(2026, 3, 6, 13, 0);
+    const at = { title: 'Lab meeting', date: '2026-04-06', time: '14:00' };
+    const [before] = remindersFrom([entry({ ...at, key: 'a', kind: 'meeting', noteId: undefined, series: 's1' })], { ...ON, morning: null }, now);
+    const [after] = remindersFrom([entry({ ...at, key: 'b', kind: 'meeting', noteId: 'n2' })], { ...ON, morning: null }, now);
+    expect(after!.id).toBe(before!.id);
   });
 
   it('skips left-out dates of a repeating series', () => {

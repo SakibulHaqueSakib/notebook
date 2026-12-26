@@ -167,3 +167,55 @@ test('turn on from Today, reminder click opens its entry, Not now stays off, and
     else process.env['NOTEBOOK_FAKE'] = prevFake;
   }
 });
+
+test('the morning time is saved as typed, and a long task beside a note keeps room for its words', async () => {
+  const prevFake = process.env['NOTEBOOK_FAKE'];
+  process.env['NOTEBOOK_FAKE'] = '0';
+  const home = mkdtempSync(join(tmpdir(), 'notebook-rem-time-'));
+  const deskDir = join(home, 'desk');
+  mkdirSync(deskDir, { recursive: true });
+  const { app, close } = await launch(home);
+  try {
+    const page = await app.firstWindow();
+    await setupDesk(app, page, deskDir);
+    await desk(page, (d) => d.updateSettings({ reminders: { on: true, before: 10, linked: true, morning: '08:00' } }));
+    const nav = (name: string) => page.locator('.rail').getByRole('button', { name: new RegExp(`^${name}`) }).first().click();
+    const saved = () => desk(page, async (d) => (await d.getSettings()).reminders?.morning);
+
+    await nav('Settings');
+    const time = page.getByLabel('Morning summary time');
+    for (const [keys, clock] of [['1030a', '10:30'], ['0730a', '07:30'], ['1145a', '11:45']] as const) {
+      await time.click({ position: { x: 12, y: 10 } });
+      await page.keyboard.type(keys, { delay: 60 });
+      await page.keyboard.press('Enter');
+      await expect.poll(saved).toBe(clock);
+      await expect(time).toHaveValue(clock);
+    }
+    // Half emptied, it goes back.
+    await time.click({ position: { x: 12, y: 10 } });
+    await page.keyboard.press('Backspace');
+    await time.blur();
+    await expect(time).toHaveValue('11:45');
+    expect(await saved()).toBe('11:45');
+
+    await desk(page, async (d) => {
+      const made = await d.addMeeting({ title: 'Lab', date: '2026-04-01' });
+      if (!made.ok) throw new Error(made.problem.message);
+      const note = await d.readNote(made.value.id);
+      await d.updateMeeting(made.value.id, { body: { text: '- [ ] send the signed ethics form to the department office before the review', version: note!.version } });
+    });
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1366, 800));
+    await nav('Meetings');
+    await page.getByRole('main').getByText('Lab', { exact: true }).first().click();
+    const row = page.locator('.note-extra .task-row').first();
+    await expect(row).toBeVisible();
+    const [whole, words] = await Promise.all([row.boundingBox(), row.locator('.task-text').boundingBox()]);
+    expect(words!.width).toBeGreaterThan(whole!.width * 0.8);
+    if (process.env['SHOTS']) await page.screenshot({ path: join(process.env['SHOTS'], 'beside.png') });
+  } finally {
+    await close();
+    if (prevFake === undefined) delete process.env['NOTEBOOK_FAKE'];
+    else process.env['NOTEBOOK_FAKE'] = prevFake;
+    rmSync(home, { recursive: true, force: true });
+  }
+});

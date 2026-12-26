@@ -2450,6 +2450,12 @@ html:not(.phone) .paper-row-actions > .btn:first-of-type {
       width: 0;
     }
 
+    /* The column is narrow here: the date and the menu go below the words. */
+    @media (max-width: 1699px) {
+      html:not(.phone) .note-extra .task-row { grid-template-columns: 18px minmax(0, 1fr); row-gap: 0; }
+      html:not(.phone) .note-extra .task-meta { grid-column: 2; justify-content: flex-end; }
+    }
+
     html:not(.phone) .note-extra > .task-section:first-child {
       margin-top: 0;
     }

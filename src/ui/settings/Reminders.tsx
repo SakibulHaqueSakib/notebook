@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { reminderSettings } from '../../core/reminders';
 import type { PhoneReminders } from '../../shared/phoneReminders';
 import type { ClockTime, ReminderSettings, WorkspaceSettings } from '../../shared/types';
-import { Button, ErrorLine, MOD, notify, onPhone, report, Segmented, useApp } from '../parts';
+import { Button, ErrorLine, MOD, notify, onPhone, report, Segmented, TimeInput, useApp } from '../parts';
 import { Row, Section } from './parts';
 
 const BEFORE_OPTIONS: readonly (readonly [number, string])[] = [
@@ -14,8 +14,6 @@ const BEFORE_OPTIONS: readonly (readonly [number, string])[] = [
   [60, '1 hour before'],
   [1440, '1 day before'],
 ];
-
-const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 function usePhoneHeld(): ReturnType<PhoneReminders['held']> {
   const [held, setHeld] = useState<ReturnType<PhoneReminders['held']>>(() => (onPhone ? window.phoneReminders?.held() ?? null : null));
@@ -130,17 +128,14 @@ export function Reminders({ settings }: { settings: WorkspaceSettings }) {
               }}
             />
             {rem.morning && (
-              <input
-                type="time"
+              <TimeInput
+                required
                 className="input reminder-time"
-                aria-label="Morning summary time"
+                label="Morning summary time"
                 value={rem.morning}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  if (CLOCK.test(val)) {
-                    setLastMorning(val);
-                    void save({ morning: val });
-                  }
+                onCommit={(val) => {
+                  setLastMorning(val);
+                  void save({ morning: val });
                 }}
               />
             )}

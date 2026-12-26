@@ -278,11 +278,12 @@ export function serve(
         staleWindows.add(window);
         if (!watchedWindows.has(window)) {
           watchedWindows.add(window);
-          window.on('show', () => {
-            if (staleWindows.delete(window) && !window.isDestroyed()) {
-              window.webContents.send(CHANGED_CHANNEL);
-            }
-          });
+          const seen = () => {
+            if (staleWindows.delete(window) && !window.isDestroyed()) window.webContents.send(CHANGED_CHANNEL);
+          };
+          window.on('show', seen);
+          // A Mac calls a window in the Dock not visible, and says only this when it is back.
+          window.on('restore', seen);
         }
         continue;
       }

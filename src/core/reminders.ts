@@ -80,12 +80,9 @@ function formatTimedBody(entry: CalendarEntry, locale?: string): string {
   return place ? `${range} · ${place}` : range;
 }
 
-/** Stable identifier for a timed entry's reminder, independent of linked array index or creation time. */
+/** Steady: a date of a series gets another note once it is written, and a linked event another place in its list. */
 function timedBaseId(entry: CalendarEntry): string {
-  if (entry.kind === 'linked') {
-    return `timed:linked:${entry.calendar ?? ''}:${entry.date}:${entry.time}:${entry.title}`;
-  }
-  return `timed:${entry.noteId ?? entry.series ?? entry.key}:${entry.date}:${entry.time}`;
+  return `timed:${entry.kind === 'linked' ? `linked:${entry.calendar ?? ''}:` : ''}${entry.date}:${entry.time}:${entry.title}`;
 }
 
 function timedTarget(entry: CalendarEntry): Pick<Reminder, 'date' | 'noteId'> {
@@ -160,6 +157,13 @@ function morningReminderFor(
 }
 
 /**
+ * This morning's message, past its time. It is for who begins the day later than that: once the app has
+ * been open, a task added at ten must not bring it up while the user types.
+ */
+export const isLateMorning = (reminder: Reminder, nowMs: number): boolean =>
+  reminder.id.startsWith('morning:') && nowMs - reminder.at > 2 * MINUTE;
+
+/**
  * Upcoming reminders for the next 30 days (at most 200, soonest first).
  * Empty when reminders are off (`settings.on !== true`).
  */
@@ -226,15 +230,8 @@ export function remindersFrom(
     for (let offset = 0; offset <= REMINDER_DAYS; offset++) {
       const day = shiftLocalDay(todayIso, offset);
       const morningAt = localMs(day, settings.morning);
-      let at: number;
-      if (offset === 0 && lateTodayMorning) {
-        at = nowMs;
-      } else if (morningAt >= nowMs && morningAt <= untilMs) {
-        at = morningAt;
-      } else {
-        continue;
-      }
-      const summary = morningReminderFor(day, at, entries, settings, day === firstMorningDay);
+      if (!(offset === 0 && lateTodayMorning) && (morningAt < nowMs || morningAt > untilMs)) continue;
+      const summary = morningReminderFor(day, morningAt, entries, settings, day === firstMorningDay);
       if (summary) out.push(summary);
     }
   }
