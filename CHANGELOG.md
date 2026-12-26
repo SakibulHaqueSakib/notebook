@@ -2,7 +2,11 @@
 
 All notable changes to Notebook are listed here.
 
-## 1.1.0 — not released yet
+## 1.1.0-beta.1 — 2026-12-26
+
+A version for testing; 1.0.0 stays the latest one. Save a copy of your desk first (**Settings → Save a copy**), and update over the installed app: do not remove it on the phone, its changes may still wait there.
+
+Not tried yet: calendars of real Outlook accounts, and updating a phone from 1.0.0 with a desk on it. Changing the date of a repeating meeting leaves dates that have notes of their own where they are.
 
 ### Added
 
