@@ -92,7 +92,7 @@ A conflict happens when the same note changes on two computers before they sync.
 
 Click **Review conflict** in the banner (or **Settings → Sync → Review**) to compare both versions and pick **Merge…**, **Keep both** (gives the copy a new ID so both notes appear), **Keep the synced one**, or **Keep the one from \<device\>**. Any dropped version goes to local history.
 
-**Merge…** makes one note of the two, for notes and the task list. You see it in one column: lines in both once, under their headings, and lines that only one version has marked with its name, each with a tick you can take away. A task ticked in one is ticked. Where a property, or the due date or links of a task, differ, you choose one; lists such as the people of a meeting are joined. **Save merged note** keeps it under the first name. Both versions stay in **Older versions**. There is no **Merge…** for pictures, PDFs, LaTeX files, or a note whose properties cannot be read.
+**Merge…** makes one note of the two, for notes and the task list. You see it in one column: lines in both once, under their headings, and lines that only one version has marked with its name, each with a tick you can take away. A task ticked in one is ticked. Where a property, or the due date or links of a task, differ, you choose one; lists such as the people of a meeting are joined. **Save merged note** keeps it under the first name. Both versions stay in **Older versions**. There is no **Merge…** for pictures, PDFs, LaTeX files, a note whose properties cannot be read, or two different notes that only share a file name.
 
 ### One note, two names
 

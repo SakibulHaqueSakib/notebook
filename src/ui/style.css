@@ -2539,9 +2539,18 @@ html:not(.phone) .paper-row-actions > .btn:first-of-type {
   border: 1px solid var(--border-default);
   border-radius: var(--radius-sm);
   background: var(--bg-surface);
+  font-size: var(--text-sm);
+  line-height: 1.65;
+}
+
+/* Tables and code. */
+.merge-raw {
   font-family: var(--font-mono);
   font-size: var(--text-xs);
-  line-height: 1.65;
+}
+
+.merge-heading {
+  font-weight: var(--weight-semibold);
 }
 
 .merge-line {
@@ -2582,8 +2591,8 @@ html:not(.phone) .paper-row-actions > .btn:first-of-type {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: var(--font-sans);
   font-weight: var(--weight-semibold);
+  font-size: var(--text-xs);
   color: var(--text-secondary);
 }
 
@@ -2594,7 +2603,6 @@ html:not(.phone) .paper-row-actions > .btn:first-of-type {
 }
 
 .merge-choice legend {
-  font-family: var(--font-sans);
   font-weight: var(--weight-semibold);
   color: var(--text-primary);
 }

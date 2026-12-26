@@ -268,10 +268,10 @@ function differing(first: ParsedNote, second: ParsedNote): MergeProperty[] {
   });
 }
 
-/** `path`: of the note both are versions of. null: one of them cannot be read as that note. */
+/** `path`: of the note both are versions of. null: one of them cannot be read as that note, or they are two notes. */
 export function proposeMerge(path: string, first: string, second: string): Proposal | null {
   const a = parseNote(path, first, ''), b = parseNote(path, second, '');
-  if (!a || !b) return null;
+  if (!a || !b || a.id !== b.id) return null;
   return { path, first, second, properties: differing(a, b), pieces: mergeBodies(a.body, b.body) };
 }
 

@@ -1,5 +1,5 @@
 import { originalPath, parseNote } from '../../core/notes';
-import { plural, shortDate } from '../parts/format';
+import { dateWords, plural, shortDate } from '../parts/format';
 
 /** `Meetings/Lab meeting.md` as `Lab meeting (Meetings)`: the user picks by these, so they must be told apart. */
 export function friendlyName(path: string): string {
@@ -49,6 +49,23 @@ export function readable(path: string, text: string, other: string): Readable {
     return [{ key, label: propertyName(key), value: shown(key, value), changed }];
   });
   return { properties, words: note.body };
+}
+
+/**
+ * A line of a note as it reads, for the merge view, where a box beside a `- [ ]` would be two. What is saved
+ * stays as written. `raw`: a table or code, shown as it is.
+ */
+export function readLine(line: string): { text: string; heading?: true; raw?: true } {
+  if (line.includes('\n') || /^\s*(\||```|~~~)/.test(line)) return { text: line, raw: true };
+  const heading = /^ {0,3}#{1,6}(?:\s+|$)(.*?)(?:\s+#+)?\s*$/.exec(line);
+  if (heading) return { text: heading[1]!, heading: true };
+  const task = /^(\s*)[-*+] \[([ xX])\] (.*)$/.exec(line);
+  if (task) {
+    const words = dateWords(task[3]!).replace(/(?<=^|\s)link:(desk\/)?(\S+)/g, (_, note: string | undefined, to: string) => `link to ${note ? 'note ' : ''}${to.replace(/%20/g, ' ')}`);
+    return { text: `${task[1]!}${task[2] === ' ' ? 'Task' : 'Done task'} · ${words}` };
+  }
+  // Not a line across the page (`- - -`).
+  return { text: /^\s*([-*_])(\s*\1){2,}\s*$/.test(line) ? line : line.replace(/^(\s*)[-*+]\s+/, '$1• ') };
 }
 
 export const AGENT_CHOICES = [

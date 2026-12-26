@@ -59,6 +59,19 @@ test.each([
   expect(await found(b)).toEqual(conflict);
 });
 
+test('two different notes under one name are not merged', async () => {
+  const [a, b] = await pair(async (_desk, ctx) => write({ ctx }, rel, thought('t0', 'before')));
+  await write(a, rel, thought('t1', 'from a'));
+  await write(b, rel, thought('t2', 'from b'));
+  await a.sync();
+  await b.sync();
+  const conflict = await found(b);
+  expect(proposeMerge(conflict.path, conflict.text, conflict.copyText)).toBeNull();
+  expect(await merge(b, conflict, conflict.text)).toMatchObject({ ok: false, problem: { code: 'invalid', message: 'These are two different notes. Keep both.' } });
+  expect(await read(b, rel)).toBe(conflict.text);
+  expect(await found(b)).toEqual(conflict);
+});
+
 test('merged the same way on two computers before they sync: one note, no new conflict', async () => {
   const [a, b] = await both();
   await a.sync();

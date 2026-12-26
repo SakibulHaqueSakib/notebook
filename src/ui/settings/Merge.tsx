@@ -1,9 +1,20 @@
 /** One note made of the two versions of a conflict, in one column: the user leaves out what they do not want. */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { mergedText, taken, type Proposal, type Side, type Take } from '../../core/mergeNotes';
 import type { SyncConflict } from '../../shared/types';
 import { Button, ErrorLine, report, useApp } from '../parts';
-import { friendlyName, propertyName, shown } from './words';
+import { friendlyName, propertyName, readLine, shown } from './words';
+
+/** One line as it reads. An empty one keeps its height. */
+function Line({ text }: { text: string }) {
+  const line = readLine(text);
+  return (
+    <span className={`merge-text${line.raw ? ' merge-raw' : ''}${line.heading ? ' merge-heading' : ''}`}>
+      {line.raw ? line.text : line.text.split(/\*\*(.+?)\*\*/).map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : part))}
+      {!line.text && ' '}
+    </span>
+  );
+}
 
 export function Merge({ c, proposal, names, onBack }: {
   c: SyncConflict;
@@ -33,13 +44,14 @@ export function Merge({ c, proposal, names, onBack }: {
     setProblem('');
     report(await desk.resolveConflict(c.id, 'merge', c.version, c.copyVersion, text).finally(() => setBusy(false)));
   }
-  const radio = (group: string, checked: boolean, choose: () => void, side: Side | null, text: string) => (
+  const radio = (group: string, checked: boolean, choose: () => void, side: Side | null, value: ReactNode) => (
     <label key={side ?? 'both'} className={`merge-line merge-only merge-only--${side ?? 'both'}`}>
       <input type="radio" name={`${c.id} ${group}`} checked={checked} onChange={choose} />
       <span className="merge-side">{side ? name(side) : 'Both'}</span>
-      <span className="merge-text">{text}</span>
+      {value}
     </label>
   );
+  const property = (text: string) => <span className="merge-text">{text}</span>;
 
   return (
     <li className="conflict">
@@ -55,22 +67,22 @@ export function Merge({ c, proposal, names, onBack }: {
           return (
             <fieldset key={key} className="merge-choice">
               <legend>{propertyName(key)}</legend>
-              {list && radio(key, chosen === 'both', take('both'), null, shown(key, items))}
-              {radio(key, chosen === 'first', take('first'), 'first', shown(key, first))}
-              {radio(key, chosen === 'second', take('second'), 'second', shown(key, second))}
+              {list && radio(key, chosen === 'both', take('both'), null, property(shown(key, items)))}
+              {radio(key, chosen === 'first', take('first'), 'first', property(shown(key, first)))}
+              {radio(key, chosen === 'second', take('second'), 'second', property(shown(key, second)))}
             </fieldset>
           );
         })}
         {proposal.pieces.map((piece, i) => {
-          if (piece.kind === 'same') return <div key={i} className="merge-line merge-text">{piece.text || ' '}</div>;
+          if (piece.kind === 'same') return <div key={i} className="merge-line"><Line text={piece.text} /></div>;
           if (piece.kind === 'task') {
             const chosen = tasks[i] ?? piece.preselected;
             const take = (side: Side) => () => setTasks((all) => ({ ...all, [i]: side }));
             return (
               <fieldset key={i} className="merge-choice">
                 <legend>One task, two ways</legend>
-                {radio(String(i), chosen === 'first', take('first'), 'first', piece.first)}
-                {radio(String(i), chosen === 'second', take('second'), 'second', piece.second)}
+                {radio(String(i), chosen === 'first', take('first'), 'first', <Line text={piece.first} />)}
+                {radio(String(i), chosen === 'second', take('second'), 'second', <Line text={piece.second} />)}
               </fieldset>
             );
           }
@@ -82,7 +94,7 @@ export function Merge({ c, proposal, names, onBack }: {
             return (
               <div key={i} className={look}>
                 <span className="merge-side">{name(piece.side)}</span>
-                <span className="merge-text">{piece.text}</span>
+                <Line text={piece.text} />
               </div>
             );
           }
@@ -98,7 +110,7 @@ export function Merge({ c, proposal, names, onBack }: {
                 })}
               />
               <span className="merge-side">{name(piece.side)}</span>
-              <span className="merge-text">{piece.text || ' '}</span>
+              <Line text={piece.text} />
             </label>
           );
         })}

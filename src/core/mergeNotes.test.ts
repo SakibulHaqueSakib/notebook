@@ -138,6 +138,8 @@ describe('merge of two versions of a note', () => {
     expect(proposeMerge('Work/Invented.md', note('x'), 'no properties')).toBeNull();
     expect(proposeMerge('Work/Invented.md', '---\nid: [\n---\n', note('x'))).toBeNull();
     expect(proposeMerge('Drafts/notes.tex', 'a', 'b')).toBeNull();
+    // Two notes that only share a name.
+    expect(proposeMerge('Work/Invented.md', note('x'), note('x').replace('n1', 'n2'))).toBeNull();
   });
 
   it('every line of both is there, for texts put together at random', () => {
