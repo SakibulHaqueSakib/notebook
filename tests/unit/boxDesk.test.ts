@@ -43,7 +43,15 @@ test('set up on a computer, opened on a phone, both ways, and removed', async ()
   expect(await a.use().listThoughts()).toHaveLength(2);
 
   // Disconnected, changed, connected again: only what changed goes over.
-  must(await onPhone().disconnectStorage());
+  onPhone();
+  const shown: unknown[] = [];
+  const looks: Promise<unknown>[] = [];
+  // As Settings does: whenever it is told of a change, it looks again.
+  const stop = phone.subscribe(() => { looks.push(phone.getSettings().then(({ storage }) => shown.push(storage))); });
+  must(await phone.disconnectStorage());
+  await Promise.all(looks);
+  stop();
+  expect(shown.at(-1)).toBeNull();
   const [thought] = await phone.listThoughts();
   must(await phone.updateThought(thought!.id, { body: { text: 'more words', version: thought!.version } }));
   must(await phone.connectStorage({ kind: 'box' }));

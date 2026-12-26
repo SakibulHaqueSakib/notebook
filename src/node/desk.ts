@@ -1520,6 +1520,8 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
       const expected = await desk.getSettings();
       const r=await (await syncService(expected)).disconnectStorage();
       if(r.ok && !await saveSettings({storage:null}, expected)) return changed();
+      // The screens were told before this was saved, and would go on showing the storage.
+      notify();
       return r;
     },
     async openSyncedDesk(target,folder) { return download(target,folder); },
