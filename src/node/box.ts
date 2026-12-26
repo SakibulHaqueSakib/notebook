@@ -201,6 +201,8 @@ const otherDesk = () => new Error('The files of phone sync belong to another des
 interface Sent extends Change {
   /** The number of our file that has it, or will have it. */
   n: number;
+  /** Since when this file waits for a computer. */
+  since?: string;
 }
 interface PhoneState {
   me: string;
@@ -421,7 +423,10 @@ class BoxRemote implements Remote {
     const sent = !!old && old.n <= number;
     const from = !old ? [this.theirs.get(rel) ?? null] : sent ? [...new Set([...old.from, old.version])] : old.from;
     if (!sent && from.length === 1 && from[0] === version) delete out[rel];
-    else out[rel] = { version, from, at: new Date().toISOString(), n: number + 1 };
+    else {
+      const at = new Date().toISOString();
+      out[rel] = { version, from, at, n: number + 1, since: old?.since ?? old?.at ?? at };
+    }
     // Before sync notes it as agreed: from then on only this knows that it has to be sent.
     await this.save();
     if (version) this.view.set(rel, version);
@@ -499,8 +504,12 @@ export class PhoneBox {
     this.anew = false;
     return new BoxRemote(this.files, ctx, device, anew ? 0 : this.patience, anew);
   }
-  /** When a computer wrote the notes that were brought in last. */
-  async lastFromComputers(deskId: string): Promise<IsoDateTime | null> { return (await readState(deskId, PHONE, emptyPhone())).seen?.at ?? null; }
+  /** When a computer wrote the notes that were brought in last, and what of ours no computer has taken in yet. */
+  async status(deskId: string): Promise<{ lastFromComputers: IsoDateTime | null; waiting?: { count: number; since: IsoDateTime } }> {
+    const { seen, out } = await readState(deskId, PHONE, emptyPhone());
+    const since = Object.values(out).map(change => change.since ?? change.at).sort();
+    return { lastFromComputers: seen?.at ?? null, ...since.length && { waiting: { count: since.length, since: since[0]! } } };
+  }
   async first(folder: string, options?: DownloadOptions): Promise<Result<string>> {
     const done = await downloadDesk(this.remote(null), folder, undefined, options);
     return done.ok ? { ok: true, value: done.value.root } : done;
@@ -531,12 +540,14 @@ interface ComputerState {
   takenBy: Record<string, number>;
   takenAt: IsoDateTime | null;
   sent: SentVersions;
-  /** Not whole, missing or old, and since when. */
-  odd: Partial<Record<BoxPart, { stamp: string; since: number }>>;
+  /** Not whole, missing or old, and since when. `said`: the user is told that the phone's file cannot be read. */
+  odd: Partial<Record<BoxPart, { stamp: string; since: number; said?: boolean }>>;
   /** Being written: if it is not whole after a stop, that was us. */
   storing: BoxPart | null;
 }
 const COMPUTER = 'computer.json';
+/** How long the phone's file is unreadable before that is said: it may only be on its way. */
+const UNREAD = 600_000;
 const emptyComputer = (): ComputerState => ({ on: false, folder: null, last: { number: 0, tag: '' }, notes: null, read: {}, pictures: null, taken: 0, takenBy: {}, takenAt: null, sent: {}, odd: {}, storing: null });
 const keyOf = (files: Files) => hashBytes(Buffer.from(JSON.stringify(Object.entries(files).filter(([rel]) => rel !== 'desk.json').sort(([a], [b]) => a < b ? -1 : 1))));
 /** What goes in the second file: as good as all of a desk's size, and it seldom changes. */
@@ -589,9 +600,9 @@ export class ComputerBox {
     await saveState(this.ctx.deskId, COMPUTER, state);
     if (step) await this.options.afterStep?.(step);
   }
-  async status(): Promise<{ on: boolean; folder: string | null; lastFromPhone: IsoDateTime | null }> {
-    const { on, folder, takenAt } = await this.state();
-    return { on, folder: on ? folder : null, lastFromPhone: on ? takenAt : null };
+  async status(): Promise<{ on: boolean; folder: string | null; lastFromPhone: IsoDateTime | null; unread?: boolean }> {
+    const { on, folder, takenAt, odd } = await this.state();
+    return { on, folder: on ? folder : null, lastFromPhone: on ? takenAt : null, ...on && odd.phone?.said && { unread: true } };
   }
   /** The user agreed to what the phone removed. false: the question was not ours. */
   approve(runId: string): boolean { return this.approved = this.asked?.runId === runId; }
@@ -695,10 +706,16 @@ export class ComputerBox {
       else await this.emptyPhone(beside, state);
       return null;
     }
-    if (isSeen(state.read.phone, stamp, this.patience)) return null;
+    if (isSeen(state.read.phone, stamp, this.patience)) return this.readable(state);
     const box = await this.look(beside, 'phone');
-    // Half written: the phone, or a later run, sees to it.
-    if (!box) return null;
+    // Half written: the phone, or a later run, sees to it. If it stays so, the user hears of it, until it is read.
+    if (!box) {
+      const odd = state.odd.phone, since = odd?.stamp === stamp ? odd.since : Date.now();
+      state.odd.phone = { stamp, since, said: odd?.said || Math.abs(Date.now() - since) >= UNREAD };
+      await this.save(state);
+      return null;
+    }
+    await this.readable(state);
     const { index } = box, read = seenNow(state.read.phone, stamp, (await beside.stamps())?.get(BOX_NAMES.phone), index.tag);
     // The phone has seen a later notes file than any that is known here.
     if ((index.notes ?? 0) > state.last.number) state.last = { number: index.notes!, tag: '' };
@@ -718,8 +735,14 @@ export class ComputerBox {
       return 'again';
     }
     state.read.phone = read;
-    delete state.odd.phone;
     await this.save(state);
+    return null;
+  }
+  private async readable(state: ComputerState): Promise<null> {
+    if (state.odd.phone) {
+      delete state.odd.phone;
+      await this.save(state);
+    }
     return null;
   }
 

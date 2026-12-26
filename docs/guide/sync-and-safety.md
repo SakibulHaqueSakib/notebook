@@ -16,6 +16,8 @@ Keep the files in place. **Notebook 1 notes.zip** and **Notebook 2 pictures.zip*
 
 If you changed a note on the phone and on a computer, the computer’s words keep the name and the phone’s are saved beside it as a conflict. If you removed many notes on the phone, the computer asks first. One phone at a time: a second one can take over, and the first then says so and stops.
 
+While changes wait for a computer, **Settings → Sync** on the phone says how many, and since when. If a computer cannot read the phone’s file for 10 minutes, it says so in the sidebar and under **Settings → Sync**: your changes are still on the phone. Sync on the phone again.
+
 To stop, go to **Settings → Sync → Stop syncing with the phone** on the computer and confirm. The phone keeps its desk. **Disconnect** on the phone releases access to the files.
 
 ## The PDFs of your drafts
@@ -88,7 +90,9 @@ Files are compared by SHA-256 hash against `base` (the last agreed state):
 
 A conflict happens when the same note changes on two computers before they sync. Nothing is deleted: the synced version keeps the original name, and your local version is saved beside it as `name (conflict DEVICE YYYY-MM-DD HHMM <hash>).md` and synced too.
 
-Click **Review conflict** in the banner (or **Settings → Sync → Review**) to compare both versions and pick **Keep both** (gives the copy a new ID so both notes appear), **Keep the synced one**, or **Keep the one from \<device\>**. Any dropped version goes to local history.
+Click **Review conflict** in the banner (or **Settings → Sync → Review**) to compare both versions and pick **Merge…**, **Keep both** (gives the copy a new ID so both notes appear), **Keep the synced one**, or **Keep the one from \<device\>**. Any dropped version goes to local history.
+
+**Merge…** makes one note of the two, for notes and the task list. You see it in one column: lines in both once, under their headings, and lines that only one version has marked with its name, each with a tick you can take away. A task ticked in one is ticked. Where a property, or the due date or links of a task, differ, you choose one; lists such as the people of a meeting are joined. **Save merged note** keeps it under the first name. Both versions stay in **Older versions**. There is no **Merge…** for pictures, PDFs, LaTeX files, or a note whose properties cannot be read.
 
 ### One note, two names
 
@@ -96,6 +100,7 @@ A note you rename on one computer arrives on the others as renamed, with nothing
 
 - **Keep this one** or **Keep that one**: the other goes to **Older versions**.
 - **Keep both**: they become two separate notes. For a paper, the highlights, summaries and Zotero link stay with the file they are named after.
+- **Merge…**: one note of both, under the first name.
 
 You can change the words of either before you choose, but not its name. If two computers each keep a different one before they sync, both files come back and you are asked again.
 

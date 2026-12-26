@@ -2531,6 +2531,74 @@ html:not(.phone) .paper-row-actions > .btn:first-of-type {
   gap: var(--space-2);
 }
 
+/* One note made of the two, in one column. Each side has its word, a tint and an edge. */
+.merge-note {
+  max-width: 740px;
+  margin: var(--space-3) 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1.65;
+}
+
+.merge-line {
+  padding: 2px 6px;
+  border-left: 3px solid transparent;
+}
+
+.merge-text {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.merge-only {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin-top: 1px;
+}
+
+.merge-only--first {
+  background: var(--info-bg);
+  border-left-color: var(--info-border);
+}
+
+.merge-only--second {
+  background: var(--warning-bg);
+  border-left-color: var(--warning-border);
+}
+
+.merge-only--both {
+  border-left-color: var(--border-strong);
+}
+
+.merge-side {
+  flex: none;
+  max-width: 9em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-sans);
+  font-weight: var(--weight-semibold);
+  color: var(--text-secondary);
+}
+
+.merge-choice {
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  border: 0;
+}
+
+.merge-choice legend {
+  font-family: var(--font-sans);
+  font-weight: var(--weight-semibold);
+  color: var(--text-primary);
+}
+
 /* ==========================================================================
    Screen 10: First Run (Full-Window Calm Setup)
    ========================================================================== */

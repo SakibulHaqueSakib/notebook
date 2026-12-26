@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { PARTS, type Selection } from '../../shared/phoneSync';
 import type { Desk, StorageTarget } from '../../shared/types';
-import { ago, Button, ErrorLine, notify, report, useApp, useData } from '../parts';
+import { ago, Button, ErrorLine, notify, PHONE_UNREAD, report, useApp, useData } from '../parts';
 
 const status = (desk: Desk) => desk.phoneStatus();
 const syncState = (desk: Desk) => desk.getSyncState();
@@ -32,6 +32,7 @@ export function ComputerPhone({ busy, storage }: { busy: boolean; storage: Stora
         {data.on ? (
           <>
             <p className="setting-help">Last from the phone: {data.lastFromPhone ? ago(data.lastFromPhone) : 'Waiting for the first sync.'}</p>
+            {data.unread && <p role="status" className="setting-help">{PHONE_UNREAD}</p>}
             {driveRoot && <p role="alert" className="setting-help">
               This folder may be outside your synced storage. Check that you can see it on the phone.
               If it is missing, use a folder inside your synced storage for the desk.

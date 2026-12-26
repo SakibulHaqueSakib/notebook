@@ -1,3 +1,4 @@
+import { mergedText, proposeMerge } from '../../src/core/mergeNotes';
 import { expect, test, vi } from 'vitest';
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
@@ -74,14 +75,17 @@ export const randomRounds = (start: number, alternative?: { remote: () => Remote
       expect((await syncs[index]!.approveRemovals(result.value.removals.runId)).ok).toBe(true);
     }
   }
-  const chosen: Record<ConflictChoice, number> = { original: 0, copy: 0, both: 0 };
+  const chosen: Record<ConflictChoice, number> = { original: 0, copy: 0, both: 0, merge: 0 };
   async function resolve(index: number): Promise<boolean> {
     use(index);
     const found = await syncs[index]!.listConflicts();
     const one = found[random(found.length || 1)];
     if (!one) return false;
-    const choice = (['original', 'copy', 'both'] as const)[random(3)]!;
-    const result = await syncs[index]!.resolveConflict(one.id, choice, one.version, one.copyVersion);
+    let choice = (['original', 'copy', 'both', 'merge'] as const)[random(4)]!;
+    // Nothing left out: every typed word of both must still be there afterwards.
+    const proposal = choice === 'merge' && one.version !== null ? proposeMerge(one.path, one.text, one.copyText) : null;
+    if (choice === 'merge' && !proposal) choice = 'both';
+    const result = await syncs[index]!.resolveConflict(one.id, choice, one.version, one.copyVersion, proposal ? mergedText(proposal) : undefined);
     expect(result.ok, one.id + ' ' + choice + ' ' + JSON.stringify(result)).toBe(true);
     chosen[choice]++;
     return true;
@@ -206,5 +210,5 @@ export const randomRounds = (start: number, alternative?: { remote: () => Remote
   }
   await settle();
   await findable(ROUNDS);
-  expect(Math.min(chosen.original, chosen.copy, chosen.both, renamed, twins)).toBeGreaterThan(0);
+  expect(Math.min(chosen.original, chosen.copy, chosen.both, chosen.merge, renamed, twins)).toBeGreaterThan(0);
 }, process.platform === 'win32' ? 600_000 : 120_000);

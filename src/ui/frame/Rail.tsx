@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { APP_NAME } from '../../shared/app';
 import type { Desk, SyncState } from '../../shared/types';
-import { ago, Button, Icon, KindIcon, menuKeys, MOD, onPhone, plural, report, useApp, useData, useMenu, type IconName, type MenuItem, type ScreenName } from '../parts';
+import { ago, Button, Icon, KindIcon, menuKeys, MOD, onPhone, PHONE_UNREAD, plural, report, useApp, useData, useMenu, type IconName, type MenuItem, type ScreenName } from '../parts';
 import { NEW_LABEL, SCREEN, useNew } from '../screens/actions';
 
 const loadCounts = async (desk: Desk) => {
@@ -178,7 +178,7 @@ export function Rail({
             type="button"
             className="sync-pill"
             data-sync={look}
-            title={folded ? label || 'Sync' : undefined}
+            title={folded ? [label || 'Sync', data?.sync.phoneUnread && PHONE_UNREAD].filter(Boolean).join('. ') : undefined}
             style={{ flex: 1, minWidth: 0, width: 'auto' }}
             onClick={() => go({ screen: 'settings', section: 'sync' })}
           >
@@ -196,6 +196,7 @@ export function Rail({
             </Button>
           )}
         </div>
+        {!folded && data?.sync.phoneUnread && <p role="status" className="setting-help">{PHONE_UNREAD}</p>}
         {item('settings', 'settings', 'Settings')}
       </div>
     </aside>

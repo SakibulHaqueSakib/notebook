@@ -131,3 +131,38 @@ test('real process kills after each durable sync step converge and retain each v
   expect(steps).toBeGreaterThan(10);
   for (let step = 1; step <= steps; step++) await run(step);
 }, 300_000);
+
+test('killed between the merged note and the removal of the copy: the conflict is still there, nothing lost', async () => {
+  await fs.writeFile(path.join(ctx.root, 'desk.json'), marker);
+  await put(ctx, 'Tasks.md', '- [ ] here\n');
+  await fs.writeFile(path.join(remoteRoot, 'desk.json'), marker);
+  await fs.writeFile(path.join(remoteRoot, 'Tasks.md'), '- [ ] there\n');
+  await setup();
+  const [found] = await service().listConflicts();
+  const merged = '- [ ] there\n- [ ] here\n';
+  const script = `
+    import { registerHooks } from 'node:module';
+    registerHooks({ resolve(specifier, context, next) {
+      try { return next(specifier, context); }
+      catch (error) {
+        if (specifier.startsWith('.') && error.code === 'ERR_MODULE_NOT_FOUND') return next(specifier + '.ts', context);
+        throw error;
+      }
+    } });
+    const { SyncService } = await import(${JSON.stringify(new URL('../../src/node/sync.ts', import.meta.url).href)});
+    const sync = new SyncService(${JSON.stringify(ctx)}, { deviceName: 'test', afterStep: name => { if (name === 'merged') process.kill(process.pid, 'SIGKILL'); } });
+    console.error(await sync.resolveConflict(...${JSON.stringify([found!.id, 'merge', found!.version, found!.copyVersion, merged])}));
+  `;
+  const child = spawn(process.execPath, ['--experimental-transform-types', '--input-type=module', '-e', script], { env: process.env, stdio: ['ignore', 'ignore', 'pipe'] });
+  let stderr = '';
+  child.stderr.on('data', chunk => { stderr += String(chunk); });
+  const [code, signal] = await once(child, 'exit') as [number | null, NodeJS.Signals | null];
+  expect(process.platform === 'win32' ? code : signal, stderr).toBe(process.platform === 'win32' ? 1 : 'SIGKILL');
+  const resumed = service();
+  const [left] = await resumed.listConflicts();
+  expect(left).toMatchObject({ text: merged, copyText: '- [ ] here\n' });
+  expect((await readHistory(ctx, hashBytes(bytes('- [ ] there\n'))))?.toString()).toBe('- [ ] there\n');
+  expect(await resumed.resolveConflict(left!.id, 'merge', left!.version, left!.copyVersion, merged)).toEqual({ ok: true, value: null });
+  expect(await resumed.listConflicts()).toEqual([]);
+  expect((await readBytes(ctx.root, 'Tasks.md'))?.bytes.toString()).toBe(merged);
+});

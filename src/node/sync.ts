@@ -153,6 +153,16 @@ function bothTasks(kept: string, other: string): string {
   if (closed !== open) head += closed.slice(open.length + 1) + eol;
   return head + added.join(eol) + eol;
 }
+const NOT_MERGED = 'The merged note cannot be read. Nothing was changed.';
+/** Are both versions notes that can be read whole, and `merged` one of the same kind and id as the first? */
+function canBeMerged(rel: string, first: Buffer, second: Buffer, merged: string | undefined): boolean {
+  if (merged === undefined || Buffer.byteLength(merged) > 5 * 1024 * 1024) return false;
+  const [a, b] = [first, second].map(bytes => {
+    const raw = bytes.toString('utf8');
+    return Buffer.from(raw).equals(bytes) ? parseNote(rel, raw, '') : null;
+  });
+  return !!a && !!b && parseNote(rel, merged, '')?.id === a.id;
+}
 export function conflictInfo(copyPath: string): { path: string; device: string; at: string } | null {
   const match = /^(.*) \(conflict (.+) (\d{4}-\d{2}-\d{2}) (\d{2})(\d{2}) [a-f0-9]{6}\)(\.[^/]*)?$/.exec(copyPath);
   if (!match) return null;
@@ -535,6 +545,11 @@ export class SyncService {
     return { local, remote: remoteFiles, clashing, clashes: pairs };
   }
   async getSyncState(): Promise<SyncState> {
+    const state = await this.ownState();
+    const unread = (await this.options.box?.status().catch(() => null))?.unread;
+    return unread ? { ...state, phoneUnread: true } : state;
+  }
+  private async ownState(): Promise<SyncState> {
     if (this.options.manual && this.target && this.ctx && this.state.status !== 'syncing') {
       const ctx = this.ctx;
       // The pending count uses only local data, including when cloud sign-in has expired.
@@ -1004,14 +1019,15 @@ export class SyncService {
     }
     return [...conflicts, ...await listTwins(this.ctx)];
   }
-  async resolveConflict(id: string, choice: ConflictChoice, expected: Version | null, copyVersion: Version): Promise<Result> {
+  async resolveConflict(id: string, choice: ConflictChoice, expected: Version | null, copyVersion: Version, merged?: string): Promise<Result> {
     try {
       const ctx = this.context();
       return await withLock(ctx.deskId, async () => {
         const twin = (await listTwins(ctx)).find(c => c.id === id);
         if (twin) {
           if (twin.version !== expected || twin.copyVersion !== copyVersion) return error('Conflict changed. Reload and try again.', 'changed');
-          unwrap(await resolveTwin(ctx, twin, choice));
+          if (choice === 'merge' && !canBeMerged(twin.path, Buffer.from(twin.text), Buffer.from(twin.copyText), merged)) return error(NOT_MERGED, 'invalid');
+          unwrap(await resolveTwin(ctx, twin, choice, merged));
           this.update({ conflicts: (await this.listConflicts()).length });
           this.localChanged();
           return ok(null);
@@ -1023,6 +1039,12 @@ export class SyncService {
         const original = await readBytes(ctx.root, info.path);
         if (!copy || copy.version !== copyVersion || version(original) !== expected) return error('Conflict changed. Reload and try again.', 'changed');
         if (choice === 'copy') unwrap(await replaceFile(ctx, info.path, copy.bytes, version(original)));
+        if (choice === 'merge') {
+          if (!original || !canBeMerged(info.path, original.bytes, copy.bytes, merged)) return error(NOT_MERGED, 'invalid');
+          // The merged note first: stopped before the copy goes, the conflict is still there.
+          unwrap(await replaceFile(ctx, info.path, Buffer.from(merged!), original.version));
+          await this.step('merged');
+        }
         if (choice === 'both' && info.path === 'Tasks.md') {
           const [kept, other] = [original?.bytes ?? Buffer.alloc(0), copy.bytes].map(bytes => {
             const raw = bytes.toString('utf8');

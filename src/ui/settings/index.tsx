@@ -54,7 +54,7 @@ function Storage({ settings, sync }: { settings: WorkspaceSettings; sync: SyncSt
   const syncMode = settings.syncMode ?? 'automatic';
   const cloudAvailable = !!(settings.oneDriveAvailable || settings.googleDriveAvailable);
   const box = storage?.kind === 'box';
-  const fromComputers = useData(phoneStatus).data?.lastFromComputers;
+  const { lastFromComputers: fromComputers, waiting } = useData(phoneStatus).data ?? {};
   const storageLabel = box ? 'Three files' : storage?.kind === 'folder' ? 'Synced folder' : storage?.kind === 'googledrive' ? 'Google Drive' : 'OneDrive';
   return (
     <Section
@@ -70,6 +70,11 @@ function Storage({ settings, sync }: { settings: WorkspaceSettings; sync: SyncSt
               {!box && <><span className="mono">{storage.path}</span> · </>}
               {syncWords(sync)}
               {box && fromComputers && <div>Last from your computers: {moment(fromComputers)}.</div>}
+              {box && waiting && (
+                <div>
+                  {plural(waiting.count, 'change waits', 'changes wait')} for a computer since {moment(waiting.since).replace(/^Today, /, '')}.
+                </div>
+              )}
             </>
           }
         >

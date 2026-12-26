@@ -25,7 +25,8 @@ const LABELS: Record<string, string> = {
 /** Ids and hashes: nothing to read, so only that they are there, and only where the two differ. */
 const INNER = ['similar', 'zoteroKeys', 'work', 'paper', 'source'];
 const isEmpty = (value: unknown) => value == null || value === '' || (Array.isArray(value) && !value.length);
-function shown(key: string, value: unknown): string {
+export const propertyName = (key: string) => LABELS[key] ?? key.charAt(0).toUpperCase() + key.slice(1);
+export function shown(key: string, value: unknown): string {
   if (isEmpty(value)) return 'None';
   if (INNER.includes(key)) return Array.isArray(value) ? plural(value.length, 'link') : 'Set';
   const text = Array.isArray(value) ? value.join(', ') : typeof value === 'string' ? value : JSON.stringify(value);
@@ -45,7 +46,7 @@ export function readable(path: string, text: string, other: string): Readable {
     const [value, theirs] = [note.properties[key], there[key]];
     const changed = !(isEmpty(value) && isEmpty(theirs)) && JSON.stringify(value) !== JSON.stringify(theirs);
     if (key === 'id' || (INNER.includes(key) ? !changed : isEmpty(value) && isEmpty(theirs))) return [];
-    return [{ key, label: LABELS[key] ?? key.charAt(0).toUpperCase() + key.slice(1), value: shown(key, value), changed }];
+    return [{ key, label: propertyName(key), value: shown(key, value), changed }];
   });
   return { properties, words: note.body };
 }

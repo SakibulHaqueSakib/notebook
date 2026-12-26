@@ -1,5 +1,5 @@
 /** Small shared pieces: icon, button, tag, status mark, segmented control, screen frame. */
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react';
 import type { DraftStatus, PaperStatus, Twin, WorkStatus } from '../../shared/types';
 import { useApp } from './context';
 
@@ -45,6 +45,7 @@ export function Icon({ name, small }: { name: IconName; small?: boolean }) {
 }
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+  ref?: Ref<HTMLButtonElement>;
   variant?: 'primary' | 'ghost' | 'danger';
   small?: boolean;
   icon?: IconName;

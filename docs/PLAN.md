@@ -69,7 +69,7 @@ Tasks.md                      loose tasks
   re-write the whole block). Everything else stays byte for byte: comments, quotes, unknown properties, CRLF, BOM, final newline.
 - Two files with the same `id` (a note renamed on one computer, and changed or renamed on another): both are in every list, marked, and are one conflict
   in the conflict screen: Keep this one, Keep that one (the other goes to local history), or Keep both (one of them gets a new `id`). Nothing is merged or removed by itself.
-  The first by path answers to the `id`; a task that is in both counts once. (User, 24 Dec 2026, for 0.3; before, both were hidden as broken.) Files with `(conflict ` in the name are not notes; only the conflict list shows them.
+  **Merge…** (1.1) makes one note of the two instead, under the first name. The first by path answers to the `id`; a task that is in both counts once. (User, 24 Dec 2026, for 0.3; before, both were hidden as broken.) Files with `(conflict ` in the name are not notes; only the conflict list shows them.
 - `log_done` with a check writes the check as a task line in that AI log note.
 - `zoteroKeys` entries are `KEY` (My Library) or `<groupId>/KEY`.
 - A file with broken properties is shown with a plain message and never rewritten until fixed.
@@ -126,6 +126,8 @@ Content is identified by the SHA-256 of its bytes. `base` is the last agreed sta
 What belongs to a paper (highlights, summaries) is found by the paper's id, never by file name: it stays while its paper stays, under whatever name.
 If two computers each keep another of two files with one `id`, both come back. Removals come last in a run, so a renamed note is there before its old name goes.
 Removing means moving to local history, or to the remote `.notebook-trash/`.
+The user settles a conflict: keep one, keep both, or **merge** (1.1, notes and `Tasks.md`): `src/core/mergeNotes.ts` proposes one note of both, the
+screen sends its text, and it goes under the first name before the copy is removed, both in history. The same choices make the same bytes on every device.
 
 Safety rules, each with a test:
 - **The right place.** `base` belongs to one desk id and one remote folder. The remote `desk.json` must be readable and carry our desk id at the start of every
@@ -303,6 +305,7 @@ Many universities register no app, so the phone gets no sign-in there. But the c
 - **To the phone this is a storage like any other** (`{ kind: 'box' }`): base, conflicts, removals and limits are those of `sync.ts`. Each change it sends names the version it was made from, and the versions it sent before. If one of them is still in the storage, the change is taken; if not, both sides changed the file: the storage's version keeps the name, the phone's goes beside it, under a name every computer makes alike. A removal is taken only for the version that was removed, and many wait for a yes on the computer too.
 - **No counts of changes** as in copies by hand: a note that reaches the second computer through the storage would be counted as its own change there, and then look changed on both sides. What a change was made from tells the same without that.
 - **Several computers**: each run is sync, notes file, phone's file, sync again if that changed anything, then write what differs. Two may do it at once. A computer that finds a notes file it does not know syncs again before it writes, so a later number is never an older desk. `taken` in the notes file says up to which number the phone's changes are in the storage; until then the phone sends them again. The same words twice as conflict copies become one, and a copy of words that the phone has written further itself goes to history (`sent` in the notes file).
+- **A phone file that cannot be read** is waited for in silence. After 10 minutes of it, the computer says so (`odd.phone.said`) until it reads one; sync goes on. The phone says how many changed files no computer has taken in, and since when.
 - **One phone.** A second one takes over only when nothing of the first is still on its way; the first then says so and stops.
 - On the phone the pictures are read one at a time, and the file with them only when one is missing, in a second pass: notes never wait for pictures, in or out.
 - The phone reads the notes file itself when its last look is over a minute old, and at each **Sync now**: a cloud's app may go on showing an old size and time.

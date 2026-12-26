@@ -355,10 +355,10 @@ function sample() {
       copyPath: `Meetings/Lab meeting (conflict Laptop ${day(-1)} 1810 3fa9c1).md`,
       device: 'Laptop',
       at: at(-1, '18:10'),
-      text: `---\nid: meeting-9\ndate: ${day(-2)}\nwith: [Sam]\n---\n## Notes\n\nWritten on the office computer.\n`,
+      text: `---\nid: meeting-9\ndate: ${day(-2)}\nwith: [Sam]\n---\n## Notes\n\nWritten on the office computer.\n\n## To do\n- [ ] Send the plan due:2030-03-01\n- [ ] Order the filters\n`,
       version: 'original-version',
       copyVersion: 'copy-version',
-      copyText: `---\nid: meeting-9\ndate: ${day(-2)}\nwith: [Sam, Kim]\n---\n## Notes\n\nWritten on the laptop, on the train.\n`,
+      copyText: `---\nid: meeting-9\ndate: ${day(-2)}\nwith: [Sam, Kim]\n---\n## Notes\n\nWritten on the laptop, on the train.\n\n## To do\n- [ ] Send the plan due:2030-03-08\n- [ ] Book the small room for the next one\n`,
     },
   ];
 

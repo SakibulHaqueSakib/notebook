@@ -262,7 +262,7 @@ export const deskArgs: ArgSchemas<Desk, DeskMethod> = {
   removePhone: nothing,
   approveRemovals: z.tuple([id]),
   listConflicts: nothing,
-  resolveConflict: z.tuple([id, z.enum(['original', 'copy', 'both']), str.nullable(), str]),
+  resolveConflict: z.tuple([id, z.enum(['original', 'copy', 'both', 'merge']), str.nullable(), str, str.max(5 * 1024 * 1024).optional()]),
 
   listDrafts: nothing,
   addDraft: z.tuple([z.strictObject({ title: id })]),
