@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import { linkName } from '../../core/links';
 import { rankPalette } from '../../core/search';
-import type { Desk, NoteKind, SearchHit } from '../../shared/types';
+import type { Desk, IsoDate, NoteKind, SearchHit } from '../../shared/types';
 import { Dialog, Icon, KindIcon, MOD, noteRoute, notify, onPhone, redo, report, SOURCE_ICON, SOURCE_LABEL, sourceRoute, twinWords, undo, useApp, useData, type IconName } from '../parts';
 
 const KINDS: Record<NoteKind, [IconName, string]> = {
@@ -44,19 +44,36 @@ export function Palette({
   const [query, setQuery] = useState(words);
   const [active, setActive] = useState(0);
   const needle = query.trim().toLowerCase();
-  const [found, setFound] = useState<{ needle: string; hits: SearchHit[] }>({ needle: '', hits: [] });
+  const [found, setFound] = useState<{ needle: string; hits: SearchHit[]; entries: Map<string, IsoDate> }>({
+    needle: '',
+    hits: [],
+    entries: new Map(),
+  });
   const tasks = useData(loadTasks).data;
   const files = useData(loadFiles).data;
 
   useEffect(() => {
     if (!needle) return;
     let alive = true;
-    const run = () => void desk.search(needle).then((hits) => alive && setFound({ needle, hits }), () => {});
+    const run = async () => {
+      try {
+        const hits = await desk.search(needle);
+        const entries = new Map<string, IsoDate>();
+        const meetingIds = hits.filter((h) => h.kind === 'meeting').slice(0, 20).map((h) => h.id);
+        if (meetingIds.length) {
+          const loaded = await Promise.all(meetingIds.map((id) => desk.getMeeting(id)));
+          for (const m of loaded) if (m?.event) entries.set(m.id, m.date);
+        }
+        if (alive) setFound({ needle, hits, entries });
+      } catch {
+        // ignore
+      }
+    };
     // Run at once when opened with words; wait briefly while typing to skip an IPC call per key.
     const immediate = needle === words.trim().toLowerCase();
-    const timer = immediate ? undefined : setTimeout(run, 40);
-    if (immediate) run();
-    const stop = desk.subscribe(run);
+    const timer = immediate ? undefined : setTimeout(() => void run(), 40);
+    if (immediate) void run();
+    const stop = desk.subscribe(() => void run());
     return () => {
       alive = false;
       clearTimeout(timer);
@@ -112,13 +129,23 @@ export function Palette({
       commands: commands.map((c) => c.label),
     }).map((match): Item => {
       switch (match.kind) {
-        case 'note':
+        case 'note': {
+          const entryDate = match.hit.kind === 'meeting' ? found.entries.get(match.hit.id) : undefined;
+          if (entryDate !== undefined) {
+            return {
+              icon: 'calendar',
+              label: match.hit.title,
+              meta: ['Entry', twinWords(match.hit)].filter(Boolean).join(' · '),
+              run: () => go({ screen: 'calendar', ...(entryDate ? { date: entryDate } : {}), id: match.hit.id }),
+            };
+          }
           return {
             icon: KINDS[match.hit.kind][0],
             label: match.hit.title,
             meta: [KINDS[match.hit.kind][1], twinWords(match.hit)].filter(Boolean).join(' · '),
             run: () => go(noteRoute(match.hit.kind, match.hit.id, match.hit.paperId)),
           };
+        }
         case 'task':
           return {
             icon: SOURCE_ICON[match.task.source.kind],

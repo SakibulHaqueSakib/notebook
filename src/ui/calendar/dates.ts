@@ -134,39 +134,129 @@ export function dayAriaLabel(date: IsoDate): string {
   return parseIso(date).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 }
 
-/**
- * Order within a day: whole-day and multi-day events, timed meetings/entries/events by time,
- * drafts, open tasks, done tasks last. So busy month cells hide tasks first.
- */
-function dayOrderRank(entry: CalendarEntry): number {
-  if (entry.kind === 'task') return entry.done ? 4 : 3;
-  if (entry.kind === 'draft') return 2;
-  return !entry.time || entry.endDate ? 0 : 1;
+export function dayMonthLabel(date: IsoDate): string {
+  return parseIso(date).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
 }
 
-export function sortDayEntries(entries: readonly CalendarEntry[]): CalendarEntry[] {
-  return [...entries].sort(
-    (a, b) =>
-      dayOrderRank(a) - dayOrderRank(b) ||
-      (a.time ?? '').localeCompare(b.time ?? '') ||
-      a.title.localeCompare(b.title),
-  );
+/** Default chosen day for a shown period: today when in view, else the first day of that month, week or list. */
+export function defaultDayForPeriod(
+  view: 'month' | 'week' | 'list',
+  anchor: IsoDate,
+  todayIso: IsoDate,
+  firstDay: number,
+): IsoDate {
+  if (view === 'month') {
+    const month = anchor.slice(0, 7);
+    return todayIso.slice(0, 7) === month ? todayIso : `${month}-01`;
+  }
+  if (view === 'week') {
+    const days = weekDays(anchor, firstDay);
+    return days.includes(todayIso) ? todayIso : days[0]!;
+  }
+  return todayIso >= anchor && todayIso <= addDays(anchor, 27) ? todayIso : anchor;
 }
 
-export function entriesOnDay(entries: readonly CalendarEntry[], date: IsoDate): CalendarEntry[] {
-  return sortDayEntries(entries.filter((e) => e.date <= date && (e.endDate ?? e.date) >= date));
+function daySpan(a: IsoDate, b: IsoDate): number {
+  return Math.round((parseIso(b).getTime() - parseIso(a).getTime()) / 86_400_000);
 }
-
-export const isWholeDay = (entry: CalendarEntry): boolean => !entry.time || !!entry.endDate;
 
 export function toMinutes(time: ClockTime): number {
   const [h, m] = time.split(':').map(Number) as [number, number];
   return h * 60 + m;
 }
 
-export function formatTimeRange(entry: Pick<CalendarEntry, 'time' | 'end'>): string {
+export function minutesToClock(minutes: number): ClockTime {
+  const clamped = Math.max(0, Math.min(1439, Math.floor(minutes)));
+  return `${two(Math.floor(clamped / 60))}:${two(clamped % 60)}`;
+}
+
+/** Total duration in minutes for a timed entry, or null for whole-day entries. */
+function durationMinutes(entry: Pick<CalendarEntry, 'date' | 'endDate' | 'time' | 'end'>): number | null {
+  if (!entry.time) return null;
+  const span = entry.endDate ? daySpan(entry.date, entry.endDate) : 0;
+  const startMin = toMinutes(entry.time);
+  if (!entry.end) return span > 0 ? span * 1440 : 60;
+  const endMin = toMinutes(entry.end);
+  if (span <= 0) {
+    if (endMin === 0) return 1440 - startMin;
+    if (endMin <= startMin) return 1440 - startMin + endMin;
+    return endMin - startMin;
+  }
+  return span * 1440 + endMin - startMin;
+}
+
+/** True for untimed entries and timed entries lasting 24 hours or longer. */
+export const isWholeDay = (entry: CalendarEntry): boolean => {
+  const mins = durationMinutes(entry);
+  return mins === null || mins >= 1440;
+};
+
+/** Effective start clock time of an entry on `date` (00:00 on the morning tail of an overnight event). */
+export function dayStartTime(entry: CalendarEntry, date?: IsoDate): ClockTime | undefined {
+  if (!entry.time) return undefined;
+  if (date && entry.endDate && entry.endDate > entry.date && date > entry.date) return '00:00';
+  return entry.time;
+}
+
+/**
+ * Order within a day: whole-day and 24h+ events, timed meetings/entries/events by their time on that day,
+ * drafts, open tasks, done tasks last. So busy month cells hide tasks first.
+ */
+function dayOrderRank(entry: CalendarEntry): number {
+  if (entry.kind === 'task') return entry.done ? 4 : 3;
+  if (entry.kind === 'draft') return 2;
+  return isWholeDay(entry) ? 0 : 1;
+}
+
+export function sortDayEntries(entries: readonly CalendarEntry[], date?: IsoDate): CalendarEntry[] {
+  return [...entries].sort(
+    (a, b) =>
+      dayOrderRank(a) - dayOrderRank(b) ||
+      (dayStartTime(a, date) ?? '').localeCompare(dayStartTime(b, date) ?? '') ||
+      a.title.localeCompare(b.title),
+  );
+}
+
+export function entriesOnDay(entries: readonly CalendarEntry[], date: IsoDate): CalendarEntry[] {
+  return sortDayEntries(entries.filter((e) => e.date <= date && (e.endDate ?? e.date) >= date), date);
+}
+
+/**
+ * Format clock hours for an entry. When `date` is passed for a multi-day timed entry,
+ * shows only the hours belonging to that day (`22:00–00:00`, `Whole day`, or `00:00–01:00`).
+ */
+export function formatTimeRange(
+  entry: Pick<CalendarEntry, 'time' | 'end'> & Partial<Pick<CalendarEntry, 'date' | 'endDate'>>,
+  date?: IsoDate,
+): string {
   if (!entry.time) return 'Whole day';
+  if (date && entry.date && entry.endDate && entry.endDate > entry.date) {
+    if (date === entry.date) return `${formatClock(entry.time)}–${formatClock('00:00')}`;
+    if (date === entry.endDate) return entry.end ? `${formatClock('00:00')}–${formatClock(entry.end)}` : 'Whole day';
+    return 'Whole day';
+  }
   return entry.end ? `${formatClock(entry.time)}–${formatClock(entry.end)}` : formatClock(entry.time);
+}
+
+/** Minutes `[startMin, endMin]` a timed (< 24h) entry covers on `date`, or null if whole-day / absent. */
+export function dayTimedSlice(entry: CalendarEntry, date: IsoDate): { startMin: number; endMin: number } | null {
+  if (isWholeDay(entry) || !entry.time) return null;
+  const last = entry.endDate ?? entry.date;
+  if (date < entry.date || date > last) return null;
+  if (last === entry.date) {
+    const startMin = toMinutes(entry.time);
+    const endMin = entry.end ? (toMinutes(entry.end) <= startMin ? 1440 : toMinutes(entry.end)) : Math.min(1440, startMin + 60);
+    return endMin > startMin ? { startMin, endMin } : null;
+  }
+  if (date === entry.date) {
+    const startMin = toMinutes(entry.time);
+    return startMin < 1440 ? { startMin, endMin: 1440 } : null;
+  }
+  if (date === last) {
+    const endMin = entry.end ? toMinutes(entry.end) : 0;
+    return endMin > 0 ? { startMin: 0, endMin } : null;
+  }
+  return null;
 }
 
 export interface TimedPlacement {
@@ -175,41 +265,97 @@ export interface TimedPlacement {
   endMin: number;
   col: number;
   cols: number;
+  hasOverflow: boolean;
 }
 
-/** Position overlapping timed events side by side within a day column. */
-export function layoutOverlap(entries: readonly CalendarEntry[]): TimedPlacement[] {
-  const items = entries
-    .filter((e) => e.time && !e.endDate)
-    .map((entry) => {
-      const startMin = toMinutes(entry.time!);
-      let endMin = entry.end ? toMinutes(entry.end) : startMin + 60;
-      if (endMin <= startMin) endMin = 1440;
-      return { entry, startMin, endMin: Math.max(endMin, startMin + 30) };
-    })
-    .sort((a, b) => a.startMin - b.startMin || b.endMin - a.endMin);
+export interface TimedOverflow {
+  startMin: number;
+  endMin: number;
+  count: number;
+}
 
-  const out: TimedPlacement[] = [];
+const MIN_EVENT_WIDTH = 60;
+const OVERFLOW_BADGE_WIDTH = 36;
+
+/** How many events fit side by side in a week column of `colWidth` px (~60 px each). */
+export function weekColumnLimits(colWidth: number): { maxCols: number; overflowCols: number } {
+  return {
+    maxCols: Math.max(1, Math.floor(colWidth / MIN_EVENT_WIDTH)),
+    overflowCols: Math.max(1, Math.floor((colWidth - OVERFLOW_BADGE_WIDTH) / MIN_EVENT_WIDTH)),
+  };
+}
+
+/** Position overlapping timed events side by side within a day column, capping width at readable columns. */
+export function layoutOverlap(
+  entries: readonly CalendarEntry[],
+  date: IsoDate,
+  maxCols = Infinity,
+  overflowCols = maxCols,
+): { placed: TimedPlacement[]; overflow: TimedOverflow[] } {
+  const items = entries
+    .flatMap((entry) => {
+      const slice = dayTimedSlice(entry, date);
+      if (!slice) return [];
+      return [{ entry, startMin: slice.startMin, endMin: slice.endMin, layoutEnd: Math.max(slice.endMin, slice.startMin + 30) }];
+    })
+    .sort((a, b) => a.startMin - b.startMin || b.layoutEnd - a.layoutEnd || a.entry.title.localeCompare(b.entry.title));
+
+  const placed: TimedPlacement[] = [];
+  const overflow: TimedOverflow[] = [];
   let cluster: typeof items = [];
   let clusterEnd = -1;
 
   const flush = () => {
     if (!cluster.length) return;
     const colEnds: number[] = [];
-    const placed: { item: (typeof items)[number]; col: number }[] = [];
+    const assigned: { item: (typeof items)[number]; col: number }[] = [];
     for (const item of cluster) {
       let col = colEnds.findIndex((end) => end <= item.startMin);
       if (col < 0) {
         col = colEnds.length;
-        colEnds.push(item.endMin);
+        colEnds.push(item.layoutEnd);
       } else {
-        colEnds[col] = item.endMin;
+        colEnds[col] = item.layoutEnd;
       }
-      placed.push({ item, col });
+      assigned.push({ item, col });
     }
-    const cols = Math.max(1, colEnds.length);
-    for (const { item, col } of placed) {
-      out.push({ ...item, col, cols });
+    const totalCols = Math.max(1, colEnds.length);
+    if (totalCols <= maxCols) {
+      for (const { item, col } of assigned) {
+        placed.push({ entry: item.entry, startMin: item.startMin, endMin: item.endMin, col, cols: totalCols, hasOverflow: false });
+      }
+    } else {
+      const keep = Math.max(1, Math.min(overflowCols, maxCols));
+      const hidden: (typeof items)[number][] = [];
+      for (const { item, col } of assigned) {
+        if (col < keep) {
+          placed.push({ entry: item.entry, startMin: item.startMin, endMin: item.endMin, col, cols: keep, hasOverflow: true });
+        } else {
+          hidden.push(item);
+        }
+      }
+      hidden.sort((a, b) => a.startMin - b.startMin || b.layoutEnd - a.layoutEnd);
+      let groupStart = -1;
+      let groupEnd = -1;
+      let groupLayoutEnd = -1;
+      let groupCount = 0;
+      for (const h of hidden) {
+        if (groupCount && h.startMin >= groupLayoutEnd) {
+          overflow.push({ startMin: groupStart, endMin: groupEnd, count: groupCount });
+          groupCount = 0;
+        }
+        if (!groupCount) {
+          groupStart = h.startMin;
+          groupEnd = h.endMin;
+          groupLayoutEnd = h.layoutEnd;
+          groupCount = 1;
+        } else {
+          groupEnd = Math.max(groupEnd, h.endMin);
+          groupLayoutEnd = Math.max(groupLayoutEnd, h.layoutEnd);
+          groupCount++;
+        }
+      }
+      if (groupCount) overflow.push({ startMin: groupStart, endMin: groupEnd, count: groupCount });
     }
     cluster = [];
     clusterEnd = -1;
@@ -218,10 +364,10 @@ export function layoutOverlap(entries: readonly CalendarEntry[]): TimedPlacement
   for (const item of items) {
     if (cluster.length && item.startMin >= clusterEnd) flush();
     cluster.push(item);
-    clusterEnd = Math.max(clusterEnd, item.endMin);
+    clusterEnd = Math.max(clusterEnd, item.layoutEnd);
   }
   flush();
-  return out;
+  return { placed, overflow };
 }
 
 export const hasPersonalOutlook = (calendars: readonly LinkedCalendar[]): boolean =>

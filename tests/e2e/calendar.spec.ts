@@ -262,6 +262,38 @@ test('desktop 1000 px / 1600 px and phone (?phone at 360 px) fit without sideway
       const popOverflow = await phone.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       expect(popOverflow, `phone 360px ${theme} task popover overflow`).toBeLessThanOrEqual(1);
       await phone.keyboard.press('Escape');
+
+      // Point 7 & 15 on phone: Month grid has rows, single tabIndex=0, and Next moves the agenda day.
+      await phone.getByRole('button', { name: 'Month', exact: true }).click();
+      await expect(phone.locator('.cal-phone-grid [role="row"]').first()).toBeVisible();
+      await expect(phone.locator('.cal-phone-grid [tabindex="0"]')).toHaveCount(1);
+      await phone.getByRole('button', { name: 'Next', exact: true }).click();
+      await expect(phone.locator('.cal-phone-agenda .cal-day-heading')).not.toContainText('Today');
+      await expect(phone.locator('.cal-phone-agenda .cal-day-heading')).toContainText(/\b1\s+[A-Z][a-z]{2}/);
+
+      // Point 17 on phone: Settings calendar colour buttons are 48 x 48 px touch targets.
+      await phone.getByRole('button', { name: 'More', exact: true }).click();
+      await phone.getByRole('button', { name: /^Settings/ }).click();
+      await expect(phone.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+      const calSection = phone.getByRole('region', { name: 'Calendars' });
+      await calSection.scrollIntoViewIfNeeded();
+      const colorBtns = calSection.locator('.cal-color-btn');
+      await expect(colorBtns.first()).toBeVisible();
+      const btnBoxes = await colorBtns.evaluateAll((els) =>
+        els.map((el) => {
+          const r = el.getBoundingClientRect();
+          return { w: r.width, h: r.height };
+        }),
+      );
+      for (const b of btnBoxes) {
+        expect(b.w, 'phone colour button width').toBeGreaterThanOrEqual(48);
+        expect(b.h, 'phone colour button height').toBeGreaterThanOrEqual(48);
+      }
+      const settingsOverflow = await phone.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(settingsOverflow, `phone 360px ${theme} settings overflow`).toBeLessThanOrEqual(1);
+      if (shotsDir) {
+        await phone.screenshot({ path: join(shotsDir, `settings-calendars-${theme}-360.png`) });
+      }
       await phone.close();
     }
   } finally {
@@ -790,4 +822,257 @@ test('tasks and meetings from calendar: month, week hour, keyboard, task popover
   expect(occNotes).toHaveLength(1);
   const occTasks = await desk(async (d, id) => d.listTasks({ noteId: id, includeDone: true }), occNotes[0]!.id);
   expect(occTasks.some((t) => t.text === 'Inspect valve')).toBe(true);
+});
+test('plain entry found by search is called Entry and opens in Calendar with its popover', async () => {
+  const targetDate = isoOffset(3);
+  await desk(
+    (d, date) => d.addMeeting({ title: 'Calibration slot 904', date, time: '15:00', end: '16:00', event: true }),
+    targetDate,
+  );
+
+  await page.keyboard.press('ControlOrMeta+k');
+  const input = page.getByRole('combobox', { name: /Search notes/ });
+  await input.fill('Calibration slot 904');
+
+  const hit = page.locator('#cmdk-list [role="option"]').first();
+  await expect(hit).toContainText('Calibration slot 904');
+  await expect(hit.locator('.cmdk-item-meta')).toHaveText('Entry');
+  await page.keyboard.press('Enter');
+
+  await expect(page.getByRole('heading', { level: 1, name: 'Calendar' })).toBeVisible();
+  const pop = page.locator('.cal-popover');
+  await expect(pop).toBeVisible();
+  await expect(pop).toContainText('Calibration slot 904');
+  await expect(page.getByText('That note is no longer there.')).toBeHidden();
+});
+
+test('chosen day follows Next, empty periods keep their grid, and Month keeps keyboard focus and accessible names', async () => {
+  // Remove fake linked calendars so an empty period shows the quiet offer above the grid.
+  await desk(async (d) => {
+    for (const c of await d.listCalendars()) await d.removeCalendar(c.id);
+  });
+
+  // Add 8 entries on today so the overflow button name includes day and month.
+  const todayStr = isoOffset(0);
+  const todayDayMonth = new Date(`${todayStr}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+  await desk(async (d, date) => {
+    for (let i = 1; i <= 8; i++) {
+      await d.addMeeting({ title: `Overflow item ${i}`, date, event: true });
+    }
+  }, todayStr);
+
+  await page.keyboard.press('ControlOrMeta+0');
+  await expect(page.getByRole('heading', { level: 1, name: 'Calendar' })).toBeVisible();
+
+  // Month grid has row roles and exactly one tabbable day.
+  const grid = page.locator('.cal-month-grid[role="grid"]');
+  expect(await grid.locator('[role="row"]').count()).toBeGreaterThanOrEqual(5);
+  await expect(grid.locator('[tabindex="0"]')).toHaveCount(1);
+
+  // Overflow button accessible name includes count and date ("N more on 26 December").
+  const moreBtn = page.locator(`[data-cal-day="${todayStr}"] .cal-more-btn`);
+  await expect(moreBtn).toBeVisible();
+  const moreLabel = await moreBtn.getAttribute('aria-label');
+  expect(moreLabel).toMatch(new RegExp(`^\\d+ more on ${todayDayMonth}$`));
+
+  // Go two months back to an empty month (before all fakeDesk items): grid stays visible with quiet offer,
+  // New uses 1st of that month, and exactly 1 day is tabbable.
+  await page.getByRole('button', { name: 'Previous', exact: true }).click();
+  await page.getByRole('button', { name: 'Previous', exact: true }).click();
+  await expect(grid).toBeVisible();
+  await expect(page.locator('.cal-empty-bar')).toBeVisible();
+  await expect(page.locator('.cal-empty-bar').getByRole('button', { name: 'Add a Google or Outlook calendar' })).toBeVisible();
+  await expect(grid.locator('[tabindex="0"]')).toHaveCount(1);
+
+  const firstOfShownMonth = await grid.locator('[tabindex="0"]').getAttribute('data-cal-day');
+  expect(firstOfShownMonth).toMatch(/-01$/);
+  await page.getByRole('button', { name: 'New', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add to calendar' });
+  await expect(dialog.locator('input[type=date]').first()).toHaveValue(firstOfShownMonth!);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+
+  // Arrow across month boundary while listCalendar is delayed: focus stays in the grid on the 1st of next month.
+  const [y, m] = firstOfShownMonth!.split('-').map(Number) as [number, number];
+  const lastDayNum = new Date(y, m, 0).getDate();
+  const lastOfMonth = `${firstOfShownMonth!.slice(0, 7)}-${String(lastDayNum).padStart(2, '0')}`;
+  const nextMonthFirst = new Date(y, m, 1, 12);
+  const expectedNext = `${nextMonthFirst.getFullYear()}-${String(nextMonthFirst.getMonth() + 1).padStart(2, '0')}-01`;
+
+  await page.evaluate(() => {
+    const d = window.desk!;
+    const orig = d.listCalendar.bind(d);
+    d.listCalendar = (from, to) => new Promise((r) => setTimeout(() => void orig(from, to).then(r), 200));
+  });
+  await page.locator(`[data-cal-day="${lastOfMonth}"]`).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator(`[data-cal-day="${expectedNext}"]`)).toBeFocused();
+  await page.waitForTimeout(260);
+  await expect(page.locator(`[data-cal-day="${expectedNext}"]`)).toBeFocused();
+
+  // Empty week also keeps its hour grid and preselects the first day of that week.
+  await page.getByRole('button', { name: 'Previous', exact: true }).click();
+  await page.getByRole('button', { name: 'Week', exact: true }).click();
+  await expect(page.locator('.cal-week-wrap')).toBeVisible();
+  await expect(page.locator('.cal-hour-slot').first()).toBeVisible();
+  await expect(page.locator('.cal-empty-bar')).toBeVisible();
+  await page.getByRole('button', { name: 'Previous', exact: true }).click();
+  const firstWeekDay = await page.locator('.cal-week-col').first().getAttribute('data-cal-week-day');
+  await page.getByRole('button', { name: 'New', exact: true }).click();
+  await expect(dialog.locator('input[type=date]').first()).toHaveValue(firstWeekDay!);
+  await page.keyboard.press('Escape');
+});
+
+test('busy week at 1000 px keeps buttons readable and puts extra events behind +N', async () => {
+  await page.setViewportSize({ width: 1000, height: 820 });
+  const todayStr = isoOffset(0);
+  await desk(async (d, date) => {
+    for (let i = 1; i <= 10; i++) {
+      await d.addMeeting({ title: `Busy slot ${i}`, date, time: '11:00', end: '12:00', event: true });
+    }
+  }, todayStr);
+
+  await page.keyboard.press('ControlOrMeta+0');
+  await page.getByRole('button', { name: 'Week', exact: true }).click();
+  const todayCol = page.locator(`[data-cal-week-day="${todayStr}"]`);
+  const more = todayCol.locator('.cal-week-more', { hasText: '+9' });
+  await expect(more).toBeVisible();
+
+  const widths = await todayCol.locator('.cal-week-event').evaluateAll((els) =>
+    els.map((el) => el.getBoundingClientRect().width),
+  );
+  expect(widths.length).toBeGreaterThan(0);
+  for (const w of widths) {
+    expect(w, 'readable week event width at 1000 px').toBeGreaterThanOrEqual(55);
+  }
+  if (shotsDir) {
+    mkdirSync(shotsDir, { recursive: true });
+    await page.screenshot({ path: join(shotsDir, 'cal-week-busy-light-1000.png') });
+    await desk((d) => d.updateSettings({ theme: 'dark' }));
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await page.screenshot({ path: join(shotsDir, 'cal-week-busy-dark-1000.png') });
+    await desk((d) => d.updateSettings({ theme: 'light' }));
+  }
+
+  await more.click();
+  const dayDialog = page.getByRole('dialog');
+  await expect(dayDialog).toBeVisible();
+  await expect(dayDialog.getByText('Busy slot 10')).toBeVisible();
+});
+
+test('Today and Calendar move on at midnight and the Week now-line moves each minute', async () => {
+  await desk(async (d) => {
+    await d.addMeeting({ title: 'Aug 10 Standup', date: '2026-08-10', time: '09:00', end: '10:00', event: true });
+    await d.addMeeting({ title: 'Aug 11 Review', date: '2026-08-11', time: '10:00', end: '11:00', event: true });
+  });
+
+  await page.clock.install({ time: new Date(2026, 7, 10, 23, 59, 50) });
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
+  await expect(page.locator('.screen-subtitle')).toContainText('10 August 2026');
+  const calSheet = page.getByRole('region', { name: 'On your calendar' });
+  await expect(calSheet).toContainText('Aug 10 Standup');
+  await expect(calSheet).toContainText('Tomorrow: Aug 11 Review');
+
+  // Advance across midnight with an idle desk.
+  await page.clock.fastForward('03:00');
+  await expect(page.locator('.screen-subtitle')).toContainText('11 August 2026');
+  await expect(calSheet).toContainText('Aug 11 Review');
+  await expect(calSheet).not.toContainText('Aug 10 Standup');
+  await expect(calSheet).not.toContainText('Tomorrow: Aug 11 Review');
+
+  // Week view now-line moves every minute while Week is on screen.
+  await page.keyboard.press('ControlOrMeta+0');
+  await expect(page.getByRole('heading', { level: 1, name: 'Calendar' })).toBeVisible();
+  await page.getByRole('button', { name: 'Week', exact: true }).click();
+  const nowLine = page.locator('.cal-now-line');
+  await expect(nowLine).toBeVisible();
+  const topBefore = await nowLine.evaluate((el) => parseFloat(getComputedStyle(el).top));
+  await page.clock.fastForward('10:00');
+  await expect.poll(() => nowLine.evaluate((el) => parseFloat(getComputedStyle(el).top))).toBeCloseTo(topBefore + 8, 0);
+
+  // Month view advances today's highlight when waking up / window is shown again on the next day.
+  await page.getByRole('button', { name: 'Month', exact: true }).click();
+  await expect(page.locator('[data-cal-day="2026-08-11"]')).toHaveClass(/is-today/);
+  await page.clock.setSystemTime(new Date(2026, 7, 12, 8, 0, 0));
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.locator('[data-cal-day="2026-08-12"]')).toHaveClass(/is-today/);
+});
+
+test('real desk: overnight timed events show hours on both days in Week and List; 24h+ stays in All day', async () => {
+  const prevFake = process.env['NOTEBOOK_FAKE'];
+  const realHome = mkdtempSync(join(tmpdir(), 'notebook-cal-overnight-'));
+  await close();
+  let realClose: (() => Promise<void>) | null = null;
+  try {
+    process.env['NOTEBOOK_FAKE'] = '0';
+    const launched = await launch(realHome);
+    realClose = launched.close;
+    const win = await launched.app.firstWindow();
+    await win.setViewportSize({ width: 1200, height: 820 });
+    await pick(launched.app, win, join(realHome, 'desk'));
+    await win.evaluate(
+      async (path) => {
+        const d = (window as unknown as { desk: Desk }).desk;
+        await d.createDesk(path);
+        await d.updateSettings({ setupDone: true });
+      },
+      join(realHome, 'desk'),
+    );
+    await expect(win.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
+
+    // Open Week view to read the actual last day of this week (handles both Sun and Mon week starts).
+    await win.keyboard.press('ControlOrMeta+0');
+    await win.getByRole('button', { name: 'Week', exact: true }).click();
+    await expect(win.locator('.cal-week-col').last()).toBeVisible();
+    const weekEnd = (await win.locator('.cal-week-col').last().getAttribute('data-cal-week-day'))!;
+    const nextDayDate = new Date(`${weekEnd}T12:00:00`);
+    nextDayDate.setDate(nextDayDate.getDate() + 1);
+    const two = (n: number) => String(n).padStart(2, '0');
+    const nextWeekStart = `${nextDayDate.getFullYear()}-${two(nextDayDate.getMonth() + 1)}-${two(nextDayDate.getDate())}`;
+
+    await win.evaluate(
+      async ({ d1 }) => {
+        const d = (window as unknown as { desk: Desk }).desk;
+        await d.addMeeting({ title: 'Night pump run', date: d1, time: '22:00', end: '01:00', event: true });
+        await d.addMeeting({ title: 'Full day soak', date: d1, time: '10:00', end: '10:00', event: true });
+      },
+      { d1: weekEnd },
+    );
+
+    // Day 1 (end of this week): Night pump run is timed, Full day soak is in All day.
+    await expect(win.locator(`[data-cal-week-day="${weekEnd}"] .cal-week-event`, { hasText: 'Night pump run' })).toBeVisible();
+    await expect(win.locator('.cal-week-allday', { hasText: 'Night pump run' })).toHaveCount(0);
+    await expect(win.locator('.cal-week-allday', { hasText: 'Full day soak' })).toBeVisible();
+    await expect(win.locator(`[data-cal-week-day="${weekEnd}"] .cal-week-event`, { hasText: 'Full day soak' })).toHaveCount(0);
+
+    // Day 2 (start of next week): Night pump run appears as a timed block starting at 00:00.
+    await win.getByRole('button', { name: 'Next', exact: true }).click();
+    const day2Block = win.locator(`[data-cal-week-day="${nextWeekStart}"] .cal-week-event`, { hasText: 'Night pump run' });
+    await expect(day2Block).toBeVisible();
+    expect(await day2Block.evaluate((el) => parseFloat(getComputedStyle(el).top))).toBeCloseTo(0, 0);
+    await expect(win.locator('.cal-week-allday', { hasText: 'Night pump run' })).toHaveCount(0);
+    await expect(win.locator('.cal-week-allday', { hasText: 'Full day soak' })).toBeVisible();
+
+    // List view: Night pump run appears once under each day with that day's hours.
+    await win.locator('.cal-toolbar').getByRole('button', { name: 'Today', exact: true }).click();
+    await win.getByRole('button', { name: 'List', exact: true }).click();
+    const day1Label = new Date(`${weekEnd}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    const day2Label = new Date(`${nextWeekStart}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    const day1Rows = win.getByRole('region', { name: day1Label }).locator('.cal-list-row', { hasText: 'Night pump run' });
+    const day2Rows = win.getByRole('region', { name: day2Label }).locator('.cal-list-row', { hasText: 'Night pump run' });
+    await expect(day1Rows).toHaveCount(1);
+    await expect(day2Rows).toHaveCount(1);
+    const t1 = await day1Rows.locator('.cal-list-time').textContent();
+    const t2 = await day2Rows.locator('.cal-list-time').textContent();
+    expect(t1).not.toBe(t2);
+    expect(t1).toMatch(/22:00|10:00\s*PM/i);
+    expect(t2).toMatch(/01:00|1:00\s*AM/i);
+  } finally {
+    if (realClose) await realClose();
+    rmSync(realHome, { recursive: true, force: true });
+    if (prevFake === undefined) delete process.env['NOTEBOOK_FAKE'];
+    else process.env['NOTEBOOK_FAKE'] = prevFake;
+    close = async () => {};
+  }
 });

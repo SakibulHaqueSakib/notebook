@@ -1,6 +1,6 @@
-import { useState, type ReactNode } from 'react';
-import type { CalendarEntry, Desk, LinkedCalendar, PaperCard, Task, WorkItem } from '../../shared/types';
-import { entriesOnDay, entryIcon, entryKindName, formatTimeRange } from '../calendar/dates';
+import { useCallback, useState, type ReactNode } from 'react';
+import type { CalendarEntry, Desk, IsoDate, LinkedCalendar, PaperCard, Task, WorkItem } from '../../shared/types';
+import { addDays, entriesOnDay, entryIcon, entryKindName, formatTimeRange, parseIso } from '../calendar/dates';
 import {
   Button,
   formatClock,
@@ -20,19 +20,18 @@ import {
   Splitter,
   StageGlyph,
   TaskRow,
-  today,
   twinWords,
   useApp,
   useData,
   usePane,
+  useToday,
   WorkTags,
   type IconName,
   type Route,
 } from '../parts';
 
-const load = async (desk: Desk) => {
-  const now = today();
-  const tomorrow = today(1);
+const loadToday = async (desk: Desk, now: IsoDate) => {
+  const tomorrow = addDays(now, 1);
   const [overview, broken, tasks, work, papers, calendar, linkedCalendars] = await Promise.all([
     desk.overview(),
     desk.listBrokenFiles(),
@@ -105,26 +104,30 @@ function Tasks({ tasks }: { tasks: Task[] }) {
 }
 
 function OnYourCalendar({
+  todayIso,
   todayItems,
   tomorrowItems,
   calendars,
 }: {
+  todayIso: IsoDate;
   todayItems: CalendarEntry[];
   tomorrowItems: CalendarEntry[];
   calendars: LinkedCalendar[];
 }) {
   const { go } = useApp();
   if (!todayItems.length && !tomorrowItems.length) return null;
+  const tomorrowIso = addDays(todayIso, 1);
   const calName = (id?: string) => (id ? calendars.find((c) => c.id === id)?.name : undefined);
   const routeFor = (entry: CalendarEntry): Route => {
     if (entry.kind === 'meeting' && entry.noteId) return { screen: 'meetings', id: entry.noteId };
     if (entry.kind === 'draft' && entry.noteId) return { screen: 'drafts', id: entry.noteId };
-    return { screen: 'calendar', date: entry.date };
+    return { screen: 'calendar', date: entry.date, ...(entry.noteId ? { id: entry.noteId } : {}) };
   };
   const tomorrowLine = (() => {
     if (!tomorrowItems.length) return null;
     const first = tomorrowItems[0]!;
-    const label = first.time ? `${first.title} at ${formatClock(first.time)}` : first.title;
+    const startTime = first.time && first.date === tomorrowIso ? first.time : first.time ? '00:00' : undefined;
+    const label = startTime ? `${first.title} at ${formatClock(startTime)}` : first.title;
     const rest = tomorrowItems.length - 1;
     return rest > 0 ? `Tomorrow: ${label}, +${rest} more` : `Tomorrow: ${label}`;
   })();
@@ -132,7 +135,9 @@ function OnYourCalendar({
   const now = new Date();
   const nowHHMM = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   const isOver = (entry: CalendarEntry) => {
-    if (!entry.time || entry.endDate) return false;
+    if (!entry.time) return false;
+    if (entry.endDate && entry.endDate > todayIso) return false;
+    if (entry.date < todayIso && entry.endDate === todayIso) return !!entry.end && entry.end <= nowHHMM;
     if (entry.end) return entry.end > entry.time && entry.end <= nowHHMM;
     return entry.time < nowHHMM;
   };
@@ -167,7 +172,7 @@ function OnYourCalendar({
                 icon={entryIcon(entry.kind)}
                 title={entry.title}
                 sub={[entry.place, calName(entry.calendar) ?? (entry.kind === 'linked' ? entryKindName(entry.kind) : '')].filter(Boolean).join(' · ')}
-                right={formatTimeRange(entry)}
+                right={formatTimeRange(entry, todayIso)}
               />
             ))}
           </List>
@@ -176,7 +181,7 @@ function OnYourCalendar({
         )}
         {tomorrowLine && (
           <p className="today-cal-tomorrow">
-            <button type="button" className="link" onClick={() => go({ screen: 'calendar', date: today(1) })}>
+            <button type="button" className="link" onClick={() => go({ screen: 'calendar', date: tomorrowIso })}>
               {tomorrowLine}
             </button>
           </p>
@@ -293,7 +298,9 @@ const paperRow = (paper: PaperCard) => (
 
 export function Today() {
   const { desk, go, quickAdd } = useApp();
-  const { data, failed } = useData(load);
+  const todayIso = useToday();
+  const load = useCallback((d: Desk) => loadToday(d, todayIso), [todayIso]);
+  const { data, failed } = useData(load, { keepPrevious: true });
   const cols = usePane('today:cols', { mode: 'ratio', defaultSize: 0.574, min: 300, otherMin: 240 });
   const overview = data?.overview;
 
@@ -308,7 +315,7 @@ export function Today() {
   return (
     <Screen
       title="Today"
-      subtitle={longDate()}
+      subtitle={longDate(parseIso(todayIso))}
       actions={
         <>
           {!onPhone && <Button onClick={checkZotero}>Check Zotero</Button>}
@@ -374,7 +381,7 @@ export function Today() {
             <Splitter pane={cols} orientation="vertical" label="Resize Today columns" />
 
             <div className="today-col today-col--side">
-              <OnYourCalendar todayItems={data.todayCal} tomorrowItems={data.tomorrowCal} calendars={data.linkedCalendars} />
+              <OnYourCalendar todayIso={todayIso} todayItems={data.todayCal} tomorrowItems={data.tomorrowCal} calendars={data.linkedCalendars} />
               <Section
                 title="Papers"
                 icon="papers"
@@ -461,7 +468,7 @@ export function Today() {
                         icon={note.icon}
                         title={note.title}
                         sub={[note.sub, twinWords(note)].filter(Boolean).join(' · ')}
-                        right={note.date === today() ? 'Today' : shortDate(note.date)}
+                        right={note.date === todayIso ? 'Today' : shortDate(note.date)}
                       />
                     ))}
                 </List>
