@@ -272,6 +272,11 @@ export class FolderRemote implements Remote {
     const root = path.resolve(this.root);
     return path.dirname(root) === root ? null : new FolderBeside(besideName(root));
   }
+  /** What `error` did not find, when that is something inside this folder and not the folder itself. */
+  nameIn(error: unknown): string | null {
+    const file = isMissing(error) ? (error as NodeJS.ErrnoException).path : undefined, root = path.resolve(this.root) + path.sep;
+    return file && path.resolve(file).startsWith(root) ? path.resolve(file).slice(root.length).split(path.sep).join('/') : null;
+  }
   async identity(): Promise<string> {
     const stat = await fs.lstat(this.root);
     if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error('Invalid storage folder');

@@ -187,7 +187,7 @@ test('listing error or omitted file cannot cause removal; slow reads retry and u
     replace: (rel, contents, expected) => folder.replace(rel, contents, expected),
     remove: (rel, expected) => folder.remove(rel, expected),
   };
-  const runner = service({ target: target(), remote: () => faulty });
+  const runner = service({ target: target(), remote: () => faulty, settle: 1 });
   expect((await runner.syncNow()).ok).toBe(false);
   faulty.list = async () => ['desk.json'];
   expect((await runner.syncNow()).ok).toBe(false);
@@ -1005,4 +1005,34 @@ test('stopped after a file was sent or brought, and another computer wrote on: n
   const other = new FolderRemote(remoteRoot);
   expect(await other.replace('a.md', bytes('from there'), await other.read('a.md'))).toBe(true);
   expect(await service({ target: target(), manual: true }).syncNow()).toMatchObject({ ok: true, value: { conflicts: 1 } });
+});
+
+test.each(['listing', 'stat', 'reading'] as const)('a note that another device is just replacing in the storage (%s): sync waits for it by itself', async way => {
+  await put(ctx, 'a.md', 'before');
+  await setup();
+  await fs.writeFile(path.join(remoteRoot, 'a.md'), 'from Windows');
+  let busy = 2;
+  const folder = () => {
+    const remote = new FolderRemote(remoteRoot, undefined, 1);
+    const list = remote.list.bind(remote), read = remote.read.bind(remote), hints = remote.hints.bind(remote);
+    remote.list = async () => { const names = await list(); return way === 'listing' && busy-- > 0 ? names.filter(rel => rel !== 'a.md') : names; };
+    remote.hints = async (...args) => {
+      if (way === 'stat' && busy-- > 0) throw Object.assign(new Error('ENOENT: no such file or directory, lstat'), { code: 'ENOENT', path: path.join(remoteRoot, 'a.md') });
+      return hints(...args);
+    };
+    remote.read = async rel => {
+      return way === 'reading' && rel === 'a.md' && busy-- > 0 ? null : read(rel);
+    };
+    return remote;
+  };
+  const sync = service({ target: target(), remote: folder, settle: 1 });
+  expect(await sync.syncNow()).toMatchObject({ ok: true, value: { status: 'idle' } });
+  expect((await readBytes(ctx.root, 'a.md'))?.bytes.toString()).toBe('from Windows');
+
+  // It stays so: said in plain words, and the note is still here.
+  busy = Infinity;
+  await put(ctx, 'b.md', 'more');
+  await fs.writeFile(path.join(remoteRoot, 'a.md'), 'later');
+  expect(await sync.syncNow()).toMatchObject({ ok: false, problem: { message: expect.stringMatching(/^The storage is still taking in changes from another device \(a\.md\)\. Nothing was lost\. Sync again in a minute\.$/) as string } });
+  expect((await readBytes(ctx.root, 'a.md'))?.bytes.toString()).toBe('from Windows');
 });

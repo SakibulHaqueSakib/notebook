@@ -383,6 +383,8 @@ export interface SyncOptions {
   beforeRun?: () => Promise<void>;
   /** After a run that left nothing, so both sides agree. True: something was removed here, to be sent. */
   afterRun?: () => Promise<boolean>;
+  /** How long to wait for a storage that is still taking in changes, each time. */
+  settle?: number;
   target?: StorageTarget | null;
   /** From the service before this one, when only a setting changed. */
   lastSyncAt?: string | null;
@@ -401,6 +403,10 @@ export interface SyncOptions {
   afterStep?: (step: string) => void | Promise<void>;
 }
 
+/** Something of this name was there a moment ago, or is about to be. */
+class Unsettled extends Error {
+  constructor(readonly rel: string) { super('The storage is still changing: ' + rel); }
+}
 export class SyncService {
   private target: StorageTarget | null;
   private state: SyncState;
@@ -524,11 +530,11 @@ export class SyncService {
       }
       if (isLarge(rel) && remote instanceof FolderRemote) {
         const version = await readVersion(remote.root, rel);
-        if (!version) throw new Error('Storage file changed during scan: ' + rel);
+        if (!version) throw new Unsettled(rel);
         return [rel, { bytes: NOTHING, version }] as const;
       }
       const file = rel === 'desk.json' && marker ? marker : await readRemote(remote, rel);
-      if (!file || hashBytes(file.bytes) !== file.version) throw new Error('Storage file changed during scan: ' + rel);
+      if (!file || hashBytes(file.bytes) !== file.version) throw new Unsettled(rel);
       return [rel, { ...file, bytes: NOTHING }] as const;
     };
     const entries = await parallel(readableRemote.filter(rel => !isLarge(rel)), read,
@@ -695,13 +701,29 @@ export class SyncService {
   }
   /** What both sides hold after a run that left nothing; null after any other. */
   private settled: Record<string, Version> | null = null;
+  /**
+   * Another device has just replaced a note, and the mount shows the time in between: the old one is gone, the new
+   * one not here yet. Look again from the start, a few times, before the user has to.
+   */
+  private async patiently(remote: Remote, force: boolean, scheduled = false): Promise<Result<SyncState>> {
+    for (let tries = 1; ; tries++) {
+      try { return await this.once(remote, force, scheduled); }
+      catch (cause) {
+        const rel = cause instanceof Unsettled ? cause.rel : remote instanceof FolderRemote ? remote.nameIn(cause) : null;
+        if (!rel) throw cause;
+        if (tries === 4) throw new Error(`The storage is still taking in changes from another device (${rel}). Nothing was lost. Sync again in a minute.`);
+        this.update({ status: 'syncing', progress: { completed: 0, total: 0, text: 'Waiting for the storage…' } });
+        await new Promise(resolve => { setTimeout(resolve, this.options.settle ?? 5000); });
+      }
+    }
+  }
   /** A run, and on a computer the files for the phone after it (box.ts). */
   private async run(remote: Remote, force = true, scheduled = false): Promise<Result<SyncState>> {
     if (this.state.status !== 'syncing') this.lookingAtStorage();
     try { await this.options.beforeRun?.(); } catch { /* A draft may be unavailable. Sync the rest. */ }
-    let result = await this.once(remote, force, scheduled);
-    while (result.ok && this.state.status === 'idle' && await remote.finish?.()) result = await this.once(remote, false);
-    if (result.ok && this.settled && await this.options.afterRun?.().catch(() => false)) result = await this.once(remote, false);
+    let result = await this.patiently(remote, force, scheduled);
+    while (result.ok && this.state.status === 'idle' && await remote.finish?.()) result = await this.patiently(remote, false);
+    if (result.ok && this.settled && await this.options.afterRun?.().catch(() => false)) result = await this.patiently(remote, false);
     const box = this.options.box, beside = box && remote.beside?.();
     if (!box || !beside) return result;
     for (let round = 0; result.ok && this.settled; round++) {
@@ -715,7 +737,7 @@ export class SyncService {
         this.update({ progress: undefined, status: 'needsApproval', removals: next });
         return ok(await this.getSyncState());
       }
-      result = await this.once(remote, false);
+      result = await this.patiently(remote, false);
     }
     return result;
   }
@@ -754,7 +776,7 @@ export class SyncService {
     // A listing omission must never be interpreted as a deletion.
     await parallel(list.filter(p => p.base && !p.remote), async p => {
       const missing = remote.confirmMissing ? await remote.confirmMissing(p.rel) : !await readRemote(remote, p.rel);
-      if (!missing) throw new Error('Storage listing missed ' + p.rel);
+      if (!missing) throw new Unsettled(p.rel);
     });
     const removalPlans = list.filter(p => removes(p) && !generated(p));
     // Large files after the notes.

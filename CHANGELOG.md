@@ -20,7 +20,7 @@ Your other computers and your phone need 1.1.0 for the calendar; an older Notebo
 
 ### Fixed
 
-- Sync no longer stops with “ENOENT: no such file or directory” on Linux. Ubuntu’s OneDrive folder can go on listing an old version that was moved to the storage’s trash; such names are now left out.
+- Sync no longer stops with “ENOENT: no such file or directory” on Linux. Ubuntu’s OneDrive folder can go on listing an old version that was moved to the storage’s trash; such names are now left out. When another device has just replaced a note and it has not arrived whole yet, sync waits and looks again by itself.
 - **Changes from an Android phone arrive again.** OneDrive on Android can leave the end of an older, longer file behind a new, shorter one. Computers took the phone’s file for damaged and waited without saying so. They now read the new part. One updated computer is enough; nothing on the phone was lost.
 
 ## 1.0.0 — 2026-12-25
