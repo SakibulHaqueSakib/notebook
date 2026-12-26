@@ -1609,7 +1609,7 @@ export function createDesk({ who, oneDrive, googleDrive, phoneBox, onSyncChange,
       if (who === 'agent' && (await readSettings()).storage?.kind === 'onedrive') return fail('notAllowed', 'Sync OneDrive in the app.');
       const service = await syncService();
       phoneBox?.lookAnew();
-      return service.syncNow();
+      return who === 'agent' ? service.syncNow() : service.pressed();
     },
     async checkEveryFile() {
       return who === 'agent' ? fail('notAllowed', 'Check every file in the app.') : (await syncService()).syncNow(true);

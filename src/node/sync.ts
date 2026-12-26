@@ -392,6 +392,8 @@ export interface SyncOptions {
   beforeRun?: () => Promise<void>;
   /** After a run that left nothing, so both sides agree. True: something was removed here, to be sent. */
   afterRun?: () => Promise<boolean>;
+  /** After a press of Sync: how often, and how long, to look whether the phone's file has come (ms). */
+  watchPhone?: { every: number; during: number };
   /** How long to wait for a storage that is still taking in changes, each time. */
   settle?: number;
   target?: StorageTarget | null;
@@ -712,6 +714,33 @@ export class SyncService {
       return await this.alone(() => this.run(remote, force, scheduled));
     } catch (cause) { this.approval = null; return this.fail(cause); }
     finally { this.running = false; }
+  }
+  private watching: ReturnType<typeof setTimeout> | null = null;
+  /**
+   * The user pressed Sync. What the phone sent may still be on its way through the cloud, a minute or two after the
+   * phone was done: for a while its file is looked for, and taken in when it comes.
+   */
+  async pressed(): Promise<Result<SyncState>> {
+    const { box, watchPhone: { every, during } = { every: 10_000, during: 180_000 } } = this.options;
+    box?.lookAnew();
+    const result = await this.syncNow();
+    const until = Date.now() + during;
+    const look = () => {
+      if (this.watching) clearTimeout(this.watching);
+      this.watching = null;
+      if (!box || !this.target || Date.now() >= until) return;
+      this.watching = setTimeout(() => {
+        void (async () => {
+          if (!this.running && this.target && this.state.status === 'idle') {
+            const beside = this.remote(this.target).beside?.();
+            if (beside && await box.news(beside)) await this.syncNow();
+          }
+        })().catch(() => undefined).finally(() => { if (this.watching) look(); });
+      }, every);
+      this.watching.unref();
+    };
+    if (result.ok && box && (await box.status()).on) look();
+    return result;
   }
   /** Shared by every pass of this run, also after a change from the phone. */
   private storageWait!: StorageWait;
@@ -1198,6 +1227,7 @@ export class SyncService {
     this.started = false;
     if (this.timer) clearInterval(this.timer);
     if (this.pending) clearTimeout(this.pending);
-    this.timer = this.pending = null;
+    if (this.watching) clearTimeout(this.watching);
+    this.timer = this.pending = this.watching = null;
   }
 }

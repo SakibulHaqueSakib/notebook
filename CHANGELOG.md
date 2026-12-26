@@ -2,6 +2,12 @@
 
 All notable changes to Notebook are listed here.
 
+## 1.3.0 — not released yet
+
+### Fixed
+
+- **Sync brings the phone’s changes also when they are still on their way.** What the phone sent takes a minute or two through the cloud. After you press **Sync** on a computer, it looks for the phone’s file for three more minutes and takes it in by itself. Pressing **Sync** again always looks into the file once more, also within a minute.
+
 ## 1.2.0 — 2026-12-26
 
 ### Added

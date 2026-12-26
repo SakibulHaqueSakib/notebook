@@ -591,6 +591,16 @@ export class ComputerBox {
   } = {}) {}
 
   private get patience(): number { return this.options.patience ?? PATIENCE; }
+  private anew = false;
+  /** The phone's file that was last looked at. */
+  private looked: string | undefined;
+  /** The user asks: the next run looks into the files, also just after the last one. */
+  lookAnew(): void { this.anew = true; }
+  /** Has the phone's file come, or changed, since a run looked at it? It costs no reading. */
+  async news(beside: Beside): Promise<boolean> {
+    const stamp = (await beside.stamps())?.get(BOX_NAMES.phone);
+    return !!stamp && stamp !== this.looked;
+  }
   private file(name: string): string { return join(folderOf(this.ctx.deskId), name); }
   private state(): Promise<ComputerState> { return readState(this.ctx.deskId, COMPUTER, emptyComputer()); }
   private async save(state: ComputerState, step?: string): Promise<void> {
@@ -677,7 +687,7 @@ export class ComputerBox {
   /** What the computers last wrote, perhaps another one. */
   private async notes(beside: Beside, state: ComputerState, stamps: Map<string, string>, files: Files, saying: (text: string) => void): Promise<BoxStep | null> {
     const stamp = stamps.get(BOX_NAMES.notes);
-    if (state.notes && isSeen(state.read.notes, stamp, this.patience)) return null;
+    if (state.notes && isSeen(state.read.notes, stamp, this.anew ? 0 : this.patience)) return null;
     if (stamp) saying('Looking at the files of phone sync…');
     const index = stamp ? (await this.look(beside, 'notes'))?.index : undefined;
     if (!index || index.number < state.last.number) {
@@ -709,7 +719,10 @@ export class ComputerBox {
       else await this.emptyPhone(beside, state);
       return null;
     }
-    if (isSeen(state.read.phone, stamp, this.patience)) return this.readable(state);
+    const patience = this.anew ? 0 : this.patience;
+    this.anew = false;
+    this.looked = stamp;
+    if (isSeen(state.read.phone, stamp, patience)) return this.readable(state);
     const box = await this.look(beside, 'phone');
     // Half written: the phone, or a later run, sees to it. If it stays so, the user hears of it, until it is read.
     if (!box) {

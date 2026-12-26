@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { PhoneBox } from '../../src/node/box';
+import { ComputerBox, PhoneBox } from '../../src/node/box';
 import { FolderRemote } from '../../src/node/remotes/folder';
 import { SyncService } from '../../src/node/sync';
 import { a, b, conflicts, device, dir, drop, must, phone, phoneFiles, place, quiet, same, start, storage, text, trouble, type } from './boxDesks';
@@ -305,4 +305,52 @@ test('a phone connected again after another one does not send again what was tak
   await quiet();
   expect((await same())['Thoughts/here.md']).toBe(note('here', 'from p2'));
   expect(await conflicts(a)).toEqual([]);
+});
+
+test('Sync was pressed before the phone’s file had come: it is taken in as soon as it is there, without another press', async () => {
+  await start(three);
+  await type(phone, 'Thoughts/here.md', note('here', 'from the phone'));
+  const before = await fs.readFile(place('phone'));
+  await phone.sync();
+  const after = await fs.readFile(place('phone'));
+  // OneDrive on this computer has not brought it yet.
+  await fs.writeFile(place('phone'), before);
+  a.use();
+  const service = new SyncService({ ...a.ctx, why: 'sync' }, { deviceName: 'a', manual: true, target: { kind: 'folder', path: storage() }, box: a.box, watchPhone: { every: 5, during: 2000 } });
+  must(await service.pressed());
+  expect(await text(a, 'Thoughts/here.md')).toBe(note('here', 'first'));
+  await fs.writeFile(place('phone'), after);
+  const later = new Date(Date.now() + 2000);
+  await fs.utimes(place('phone'), later, later);
+  await vi.waitFor(async () => { expect(await text(a, 'Thoughts/here.md')).toBe(note('here', 'from the phone')); }, 5000);
+  service.stop();
+});
+
+test('Sync pressed again within a minute reads a phone file that was old under its new time', async () => {
+  await start(three);
+  await type(phone, 'Thoughts/here.md', note('here', 'from the phone'));
+  const before = await fs.readFile(place('phone'));
+  await phone.sync();
+  const after = await fs.readFile(place('phone')), stat = await fs.stat(place('phone'));
+  // The new size and time, and still the old content.
+  const old = path.join(dir, 'old.zip');
+  await fs.writeFile(old, before);
+  const box = new ComputerBox(a.ctx, { patience: 60_000 });
+  let stale = true;
+  const beside = () => {
+    const real = new FolderRemote(storage()).beside()!;
+    return { ...real, folder: real.folder, stamps: () => real.stamps(), store: real.store.bind(real), remove: real.remove.bind(real),
+      fetch: (name: string, to: string) => stale && name.includes('from phone') ? fs.copyFile(old, to) : real.fetch(name, to) };
+  };
+  class Late extends FolderRemote { override beside() { return beside(); } }
+  a.use();
+  const service = new SyncService({ ...a.ctx, why: 'sync' }, { deviceName: 'a', manual: true, target: { kind: 'folder', path: storage() }, remote: () => new Late(storage()), box, watchPhone: { every: 5, during: 0 } });
+  must(await service.pressed());
+  stale = false;
+  must(await service.syncNow());
+  expect(await text(a, 'Thoughts/here.md')).toBe(note('here', 'first'));
+  must(await service.pressed());
+  expect(await text(a, 'Thoughts/here.md')).toBe(note('here', 'from the phone'));
+  expect([after.length > 0, stat.size > 0]).toEqual([true, true]);
+  service.stop();
 });
