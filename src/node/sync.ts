@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { platform } from 'node:os';
 import { atomicWrite, deskStateDir, dropGenerated, emptyFolder, hashBytes, historyEntries, isMissing, readBytes, readVersion, replaceFile, removeFile, withLock } from './files';
 import type { FileContext } from './files';
-import { checkFileFolder, checkFileNames, checkNames, conflictPath, FOLDER_BATCH_SIZE, FolderRemote, StorageWait, changing, listFolder, nameClashes } from './remotes/folder';
+import { checkFileFolder, checkFileNames, checkNames, conflictPath, FOLDER_BATCH_SIZE, FolderRemote, PhoneUnavailable, StorageWait, changing, listFolder, nameClashes } from './remotes/folder';
 import type { Remote, RemoteFile } from './remotes/folder';
 import { closeFence, kindOf, originalPath, parseNote } from '../core/notes';
 import { calendarIdOf } from '../core/calendarFile';
@@ -15,7 +15,7 @@ import type { ConflictChoice, Result, StoragePreview, StorageTarget, SyncConflic
 import { mediaUsed } from '../core/media';
 import { asOwnNote, isPaper, listTwins, resolveTwin, stillWanted, withoutRenames, type ReadSide } from './sameNote';
 import { refuseNewer } from './workspace';
-import type { ComputerBox } from './box';
+import type { BoxStep, ComputerBox } from './box';
 
 export type { Remote, RemoteFile } from './remotes/folder';
 type Base = { deskId: string; remoteId: string; files: Record<string, Version>; hints?: Record<string, { hint: string; version: Version }>; lastFull?: number;
@@ -239,6 +239,7 @@ export async function downloadDesk(
     return await withLock(id + '-sync', async () => {
       await remote.recover?.();
       const names = (await remote.list()).sort(largeLast);
+      checkDownload(remote);
       checkNames(names);
       const hints = copied ? undefined : await remote.hints?.(names, true);
       let manifest: DownloadManifest = { identity, files: {} };
@@ -316,7 +317,6 @@ export async function downloadDesk(
       }
       if (dirty > 0) await saveManifest();
       if (options?.signal?.aborted) return paused();
-      checkDownload(remote);
       if (files.get('desk.json')?.version !== marker.version) {
         keepStaging = false;
         return error('Storage desk changed.', 'changed');
@@ -679,12 +679,6 @@ export class SyncService {
   }
   async disconnectStorage(): Promise<Result<SyncState>> {
     if (this.running) return error('Sync is running', 'busy');
-    if (this.options.box && this.target?.kind === 'folder') {
-      try {
-        const beside = this.remote(this.target).beside?.();
-        if (beside) await beside.stamps();
-      } catch (cause) { return error(message(cause)); }
-    }
     this.stop();
     // No next run will come for what the last one left.
     if (this.ctx) {
@@ -732,8 +726,7 @@ export class SyncService {
     for (let tries = 1; ; tries++) {
       try { return await this.once(remote, force, scheduled, checked); }
       catch (cause) {
-        if (!(remote instanceof FolderRemote)) throw cause;
-        const rel = cause instanceof Unsettled ? cause.rel : remote.nameIn(cause);
+        const rel = cause instanceof Unsettled ? cause.rel : remote instanceof FolderRemote ? remote.nameIn(cause) : null;
         if (!rel) throw cause;
         if (tries === 4) throw changing(rel);
         await this.storageWait.pause(5000, rel);
@@ -742,9 +735,10 @@ export class SyncService {
   }
   /** A run, and on a computer the files for the phone after it (box.ts). */
   private async run(remote: Remote, force = true, scheduled = false): Promise<Result<SyncState>> {
-    this.storageWait = new StorageWait(() => this.update({
-      status: 'syncing', progress: { completed: 0, total: 0, text: 'Waiting for the storage…' },
-    }), this.options.settle);
+    this.storageWait = new StorageWait(waiting => {
+      if (waiting) this.update({ status: 'syncing', progress: { completed: 0, total: 0, text: 'Waiting for the storage…' } });
+      else if (this.state.status === 'syncing') this.lookingAtStorage();
+    }, this.options.settle);
     if (remote instanceof FolderRemote) remote.wait = this.storageWait;
     if (this.state.status !== 'syncing') this.lookingAtStorage();
     try { await this.options.beforeRun?.(); } catch { /* A draft may be unavailable. Sync the rest. */ }
@@ -754,7 +748,14 @@ export class SyncService {
     const box = this.options.box, beside = box && remote.beside?.();
     if (!box || !beside) return result;
     for (let round = 0; result.ok && this.settled; round++) {
-      const next = await box.run(beside, this.settled, text => this.update({ status: 'syncing', progress: { completed: 0, total: 0, text } }));
+      let next: BoxStep;
+      try {
+        next = await box.run(beside, this.settled, text => this.update({ status: 'syncing', progress: { completed: 0, total: 0, text } }));
+      } catch (cause) {
+        if (!(cause instanceof PhoneUnavailable)) throw cause;
+        this.update({ status: 'idle', progress: undefined, problem: { code: 'storage', message: cause.message }, conflicts: (await this.listConflicts()).length });
+        return ok(await this.getSyncState());
+      }
       if (next === 'done' || next === 'later' || round === 6) {
         this.update({ status: 'idle', progress: undefined, conflicts: (await this.listConflicts()).length });
         if (next !== 'done') this.localChanged();
@@ -815,13 +816,15 @@ export class SyncService {
       if (!missing) throw new Unsettled(p.rel);
     });
     if (folder) {
+      const remoteVersions = new Set(list.flatMap(p => p.remote ? [p.remote.version] : []));
       // One pause for the whole batch. Plan again from the marker, including the new name of a renamed note.
-      const missing = list.filter(p => action(p) === 'removeLocal' && !generated(p) && !checked.has(removal(p)));
+      const missing = list.filter(p => p.base && !p.remote && p.local && !generated(p) &&
+        !remoteVersions.has(p.base) && !checked.has(p.rel + '\n' + p.base) && !this.approval?.has(removal(p)));
       if (missing.length) {
         const recent = await parallel(missing, p => folder.recent(p.base!));
         const delay = recent.reduce((longest, ms) => Math.max(longest, ms), 10_000);
         await this.storageWait.pause(delay, missing[0]!.rel);
-        for (const p of missing) checked.add(removal(p));
+        for (const p of missing) checked.add(p.rel + '\n' + p.base);
         return this.once(remote, force, scheduled, checked);
       }
     }
@@ -943,6 +946,8 @@ export class SyncService {
     }
     base.left = work.filter(p => !done.has(p)).map(p => p.rel);
     await withLock(ctx.deskId, () => this.saveBase(base));
+    const left = new Set(base.left);
+    if (!removalPlans.some(p => left.has(p.rel) && this.approval?.has(removal(p)))) this.approval = null;
     if (base.left.length) {
       // What was agreed to and has to wait is not asked again.
       this.localChanged();
@@ -953,16 +958,16 @@ export class SyncService {
       this.update({ progress: undefined, status: 'error', lastSyncAt: new Date().toISOString(), problem, conflicts });
       return { ok: false, problem };
     }
-    if (!base.left.length) this.approval = null;
-    if (folder?.unreadable.size) {
+    const skippedChanged = !!folder?.unreadable.size && [...data.clashing].some(rel =>
+      folder.skipped(rel) && version(data.local.get(rel) ?? null) !== (base.files[rel] ?? null));
+    if (!base.left.length && !skippedChanged) this.settled = { ...base.files };
+    const problem = folder?.unreadable.size ? (() => {
       const n = folder.unreadable.size, first = [...folder.unreadable].sort()[0]!;
       const message = n === 1 ? `1 file is not here yet: ${first}. It comes with the next sync.`
         : `${n} files are not here yet: ${first} and ${n - 1} more. They come with the next sync.`;
-      this.update({ progress: undefined, status: 'idle', problem: { code: 'storage', message }, conflicts });
-      return ok(await this.getSyncState());
-    }
-    if (!base.left.length) this.settled = { ...base.files };
-    this.update({ progress: undefined, status: 'idle', problem: null, lastSyncAt: new Date().toISOString(), conflicts });
+      return { code: 'storage' as const, message };
+    })() : null;
+    this.update({ progress: undefined, status: 'idle', problem, lastSyncAt: new Date().toISOString(), conflicts });
     return ok(await this.getSyncState());
   }
   async approveRemovals(runId: string): Promise<Result<SyncState>> {

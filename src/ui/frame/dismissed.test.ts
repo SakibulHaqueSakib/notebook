@@ -1,8 +1,9 @@
 import { expect, test } from 'vitest';
 import type { SyncState } from '../../shared/types';
-import { dismissedBanners, forgetSolved } from './dismissed';
+import { dismissedBanners, forgetSolved, syncLabel, syncNote } from './dismissed';
 
-const state = (status: SyncState['status'], conflicts = 0): SyncState => ({ status, conflicts, lastSyncAt: null, problem: null, removals: null });
+const state = (status: SyncState['status'], conflicts = 0, problem: SyncState['problem'] = null): SyncState =>
+  ({ status, conflicts, lastSyncAt: null, problem, removals: null });
 
 test('a banner closed with × comes back when its problem was solved and comes again, not at each new try', () => {
   const closed = () => [...dismissedBanners.keys()].sort();
@@ -15,4 +16,16 @@ test('a banner closed with × comes back when its problem was solved and comes a
   expect(closed()).toEqual(['conflict']);
   forgetSolved(state('syncing'));
   expect(closed()).toEqual([]);
+});
+
+test('sidebar and phone sheet show unreadable files and phone trouble without turning sync into an error', () => {
+  const one = state('idle', 0, { code: 'storage', message: '1 file is not here yet: Work/x.md. It comes with the next sync.' });
+  expect(syncLabel(one)[0]).toBe('ok');
+  expect(syncNote(one)).toBe('1 file not here yet');
+  const many = state('idle', 0, { code: 'storage', message: '3 files are not here yet: a.md and 2 more. They come with the next sync.' });
+  expect(syncNote(many)).toBe('3 files not here yet');
+  const phone = state('idle', 0, { code: 'storage', message: 'The phone files cannot be reached now. Try again in a minute.' });
+  expect(syncLabel(phone)[0]).toBe('ok');
+  expect(syncNote(phone)).toBe('The phone files cannot be reached now. Try again in a minute.');
+  expect(syncNote(state('error', 0, { code: 'storage', message: 'Sync stopped' }))).toBeNull();
 });

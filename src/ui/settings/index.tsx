@@ -110,7 +110,7 @@ function Storage({ settings, sync }: { settings: WorkspaceSettings; sync: SyncSt
           <Button disabled={sync.status === 'syncing'} onClick={() => void desk.checkEveryFile().then(report)}>Check every file</Button>
         </Row>
       )}
-      {sync.problem && <ErrorLine>{sync.problem.message}</ErrorLine>}
+      {sync.problem && (sync.status === 'idle' ? <p role="status" className="setting-help">{sync.problem.message}</p> : <ErrorLine>{sync.problem.message}</ErrorLine>)}
       {box && <PhoneFiles repair />}
       {sync.problem?.code === 'otherDesk' && storage && !box && <OtherDesk target={storage} onDone={() => notify('Desk opened.')} />}
       {removals && (

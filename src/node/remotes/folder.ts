@@ -11,21 +11,30 @@ export interface RemoteFile {
   /** Opaque revision for providers that support conditional writes. */
   revision?: string;
 }
+export type BoxPart = 'notes' | 'pictures' | 'phone';
+export const BOX_NAMES: Record<BoxPart, string> = {
+  notes: 'Notebook 1 notes.zip',
+  pictures: 'Notebook 2 pictures.zip',
+  phone: 'Notebook 3 from phone.zip',
+};
+const PHONE_FILES = new Set(Object.values(BOX_NAMES));
+
 const MINUTE = 60_000;
 /** So long after a version went to the trash its replacement may still be on its way. */
 const REPLACING = 30_000;
-/** All folder scans and phone writes in one press of Sync share this much waiting. */
+/** All folder scans and retries in one press of Sync share this much waiting. */
 export class StorageWait {
   private left = MINUTE;
   // The test runner and its crash-test children exercise the same budget in milliseconds.
-  constructor(private readonly waiting?: () => void, private readonly settle = process.env['VITEST'] === 'true' ? 1 : undefined) {}
+  constructor(private readonly waiting?: (waiting: boolean) => void, private readonly settle = process.env['VITEST'] === 'true' ? 1 : undefined) {}
 
   async pause(ms: number, rel: string): Promise<void> {
     const delay = Math.min(ms, this.left);
     this.left -= delay;
     if (delay) {
-      this.waiting?.();
-      await new Promise(resolve => setTimeout(resolve, this.settle ?? delay));
+      this.waiting?.(true);
+      try { await new Promise(resolve => setTimeout(resolve, this.settle ?? delay)); }
+      finally { this.waiting?.(false); }
     }
     if (delay < ms) throw changing(rel);
   }
@@ -192,7 +201,7 @@ export class PhoneUnavailable extends Error {
   constructor() { super('The phone files cannot be reached now. Try again in a minute.'); }
 }
 class FolderBeside implements Beside {
-  constructor(readonly folder: string, private readonly wait: StorageWait) {}
+  constructor(readonly folder: string, private readonly tick = process.env['VITEST'] === 'true' ? 1 : 1000) {}
   async stamps(): Promise<Map<string, string> | null> {
     const names = await fs.readdir(this.folder).catch(error => {
       if (isMissing(error)) return null;
@@ -201,6 +210,7 @@ class FolderBeside implements Beside {
     if (!names) return null;
     const found = new Map<string, string>();
     for (const name of names) {
+      if (!PHONE_FILES.has(name)) continue;
       const stat = await fs.lstat(path.join(this.folder, name)).catch(() => { throw new PhoneUnavailable(); });
       if (!stat.isFile()) throw new PhoneUnavailable();
       found.set(name, fileHint(stat));
@@ -226,7 +236,7 @@ class FolderBeside implements Beside {
     const { size } = await fs.stat(from);
     let stamp: string | null = null;
     for (let wait = 0; wait <= 8 && !stamp; wait++) {
-      if (wait) await this.wait.pause(1000, name);
+      if (wait) await new Promise(resolve => setTimeout(resolve, this.tick));
       const now = (await this.stamps())?.get(name);
       if (now && now !== before && now.startsWith(size + ':')) stamp = now;
     }
@@ -329,7 +339,7 @@ export class FolderRemote implements Remote {
   async replaced(version: Version): Promise<boolean> { return !!await fs.lstat(await safePath(this.root, '.notebook-trash/' + version)).catch(() => null); }
   beside(): Beside | null {
     const root = path.resolve(this.root);
-    return path.dirname(root) === root ? null : new FolderBeside(besideName(root), this.wait);
+    return path.dirname(root) === root ? null : new FolderBeside(besideName(root));
   }
   /** What `error` did not find, when that is something inside this folder and not the folder itself. */
   nameIn(error: unknown): string | null {

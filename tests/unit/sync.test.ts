@@ -1183,3 +1183,75 @@ test('a retry never adds a second copy of a conflict, even after a stop in the p
   expect(await fresh.listConflicts()).toHaveLength(1);
   await equalFolders(ctx.root, remoteRoot);
 });
+
+test('approval ends even when a case clash is reported, and approved removals do not pause again', async () => {
+  for (let n = 0; n < 10; n++) await put(ctx, n + '.md', 'file ' + n);
+  await put(ctx, 'Clash.md', 'upper');
+  await setup();
+  await put(ctx, 'clash.md', 'lower');
+  for (let n = 0; n < 10; n++) await fs.unlink(path.join(remoteRoot, n + '.md'));
+  const sync = service({ target: target() });
+  const asked = await sync.syncNow();
+  expect(asked).toMatchObject({ ok: true, value: { status: 'needsApproval' } });
+  const pause = vi.spyOn(StorageWait.prototype, 'pause');
+  try {
+    const applied = await sync.approveRemovals(asked.ok ? asked.value.removals!.runId : '');
+    expect(applied.ok).toBe(false); // case clash reported
+    expect(pause).not.toHaveBeenCalled();
+  } finally { pause.mockRestore(); }
+  // Restoring those 10 files, syncing them back and deleting them again must ask again.
+  for (let n = 0; n < 10; n++) await put(ctx, n + '.md', 'file ' + n);
+  await sync.syncNow();
+  for (let n = 0; n < 10; n++) await fs.unlink(path.join(remoteRoot, n + '.md'));
+  expect(await sync.syncNow()).toMatchObject({ ok: true, value: { status: 'needsApproval' } });
+});
+
+test('a cloud listing omission is retried when the file can still be read', async () => {
+  await put(ctx, 'a.md', 'base');
+  await setup();
+  const folder = new FolderRemote(remoteRoot);
+  let omit = true, lists = 0;
+  const provider: Remote = {
+    id: folder.id,
+    list: async () => {
+      lists++;
+      const names = await folder.list();
+      if (omit) { omit = false; return names.filter(n => n !== 'a.md'); }
+      return names;
+    },
+    read: rel => folder.read(rel),
+    replace: (rel, b, e) => folder.replace(rel, b, e),
+    remove: (rel, e) => folder.remove(rel, e),
+  };
+  const sync = service({ target: { kind: 'onedrive', path: 'folder' }, remote: () => provider });
+  expect(await sync.syncNow()).toMatchObject({ ok: true, value: { status: 'idle' } });
+  expect(lists).toBe(2);
+  expect((await readBytes(ctx.root, 'a.md'))?.bytes.toString()).toBe('base');
+});
+
+test('a locally edited note missing during a folder replacement gap waits so both versions stay', async () => {
+  await put(ctx, 'a.md', 'base');
+  await setup();
+  await put(ctx, 'a.md', 'local edit');
+  await fs.mkdir(path.join(remoteRoot, '.notebook-trash'), { recursive: true });
+  await fs.rename(path.join(remoteRoot, 'a.md'), path.join(remoteRoot, '.notebook-trash', hashBytes(bytes('base'))));
+  const folder = new FolderRemote(remoteRoot);
+  const real = folder.list.bind(folder);
+  let lists = 0;
+  folder.list = async () => {
+    if (++lists === 2) await fs.writeFile(path.join(remoteRoot, 'a.md'), 'remote edit');
+    return real();
+  };
+  const texts: string[] = [];
+  const sync = service({ target: target(), remote: () => folder, onChange: state => {
+    if (state.progress?.text) texts.push(state.progress.text);
+  } });
+  expect(await sync.syncNow()).toMatchObject({ ok: true, value: { conflicts: 1 } });
+  expect(lists).toBe(2);
+  // Waiting ends before the second scan starts.
+  const waited = texts.indexOf('Waiting for the storage…');
+  expect(waited).toBeGreaterThan(-1);
+  expect(texts[waited + 1]).toBe('Looking at the storage…');
+  const [conflict] = await sync.listConflicts();
+  expect(conflict).toMatchObject({ text: 'remote edit', copyText: 'local edit' });
+});

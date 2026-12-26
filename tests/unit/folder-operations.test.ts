@@ -131,9 +131,14 @@ test('a real hash name, a listed but unreadable note and a folder, on a new and 
     expect(await text(b, 'other.md')).toBe('ready');
     expect(await text(b, hashName)).toBe('a file');
     expect(await text(b, 'Work/' + hashName + '/real.md')).toBe('in a folder');
+    const reads: string[] = [];
+    const read = folder.read.bind(folder);
+    folder.read = async rel => { reads.push(rel); return read(rel); };
     const to = join(dir, 'unpacked');
     const failed = await downloadDesk(folder, to);
     expect(failed).toMatchObject({ ok: false, problem: { message: 'Not everything could be read yet: Work/x.md. Try again in a minute.' } });
+    expect(reads).toEqual(['desk.json']);
+    folder.read = read;
     expect(await fs.readdir(to)).toEqual([]);
     mount.hidden = join(root, 'Work');
     await type(b, note, 'my edit');
@@ -162,16 +167,17 @@ test.each(['ENOENT', 'EACCES', 'EIO'])('a listed phone file cannot be reached (%
     await expect(a.box.remove(beside)).rejects.toThrow('cannot be reached');
     await type(a, 'other.md', 'local');
     trouble.log = [];
-    await a.sync();
+    const synced = await a.sync();
+    expect(synced).toMatchObject({ status: 'idle', lastSyncAt: expect.any(String) as string, problem: { message: expect.stringContaining('cannot be reached') as string } });
     expect(trouble.log).toEqual([]);
     expect(await fs.readFile(join(storage(), 'other.md'), 'utf8')).toBe('local');
     expect(await fs.readFile(place('phone'))).toEqual(before);
   } finally { mount.hidden = ''; mount.code = 'ENOENT'; }
-  await a.sync();
+  expect((await a.sync()).problem).toBeNull();
   expect(await text(a, note)).toBe('from the phone');
 });
 
-test('disconnect, setup and removal explain a listed file with a failed stat without changing settings', async () => {
+test('setup and removal explain an unreachable phone file, while disconnecting still works', async () => {
   const [client] = await pair(async () => undefined);
   const desk = client.use();
   const { folder } = must(await desk.setUpPhone());
@@ -180,13 +186,184 @@ test('disconnect, setup and removal explain a listed file with a failed stat wit
   try {
     mount.hidden = phoneFile;
     const unreachable = { ok: false, problem: { message: expect.stringContaining('cannot be reached') as string } };
-    expect(await desk.disconnectStorage()).toMatchObject(unreachable);
     expect(await desk.removePhone()).toMatchObject(unreachable);
     expect(await desk.setUpPhone()).toMatchObject(unreachable);
     expect((await desk.getSettings()).storage).toMatchObject({ kind: 'folder' });
     expect((await desk.phoneStatus()).on).toBe(true);
     expect(await fs.readFile(phoneFile)).toEqual(before);
+    // Disconnecting a storage never asks for the phone files, even when the mount is away.
+    expect(await desk.disconnectStorage()).toMatchObject({ ok: true, value: { status: 'off' } });
+    expect((await desk.getSettings()).storage).toBeNull();
   } finally { mount.hidden = ''; }
+});
+
+test('broken phone files allow setup and removal without opening pictures, while untaken phone changes still block removal', async () => {
+  await oneNote();
+  a.use();
+  const beside = storageFolder().beside()!;
+  const opened: string[] = [];
+  const fetch = beside.fetch.bind(beside);
+  beside.fetch = (name, to) => { opened.push(name); return fetch(name, to); };
+  await fs.writeFile(place('notes'), 'truncated');
+  await fs.writeFile(place('pictures'), 'truncated');
+  await a.box.setUp(beside);
+  expect(opened).not.toContain(BOX_NAMES.pictures);
+  await a.sync();
+  // Whole phone changes still stop removal.
+  await type(phone, note, 'from phone');
+  await phone.sync();
+  opened.length = 0;
+  expect(await a.box.remove(beside)).toMatchObject({ ok: false, problem: { code: 'changed' } });
+  expect(opened).not.toContain(BOX_NAMES.pictures);
+  // A reached but broken phone file can be removed (and setup succeeds without throwing).
+  await fs.writeFile(place('phone'), 'broken');
+  await a.box.setUp(beside);
+  expect(await a.box.remove(beside)).toEqual({ ok: true, value: null });
+});
+
+test('phone stamp wait stays separate from the sync minute and never fails a good write', async () => {
+  await oneNote();
+  a.use();
+  const folder = storageFolder();
+  await folder.wait.pause(60_000, note);
+  const beside = folder.beside()!;
+  const realStamps = beside.stamps.bind(beside);
+  const before = (await realStamps())!;
+  // Stale stat for every check after the write.
+  beside.stamps = async () => new Map(before);
+  const tmp = join(dir, 'fresh.zip');
+  await fs.writeFile(tmp, 'new whole content');
+  expect(await beside.store(BOX_NAMES.notes, tmp)).toBeNull();
+  expect(await fs.readFile(place('notes'), 'utf8')).toBe('new whole content');
+});
+
+test('unreadable listed note still runs phone sync unless that note was changed here', async () => {
+  await oneNote();
+  const root = storage();
+  await fs.writeFile(join(root, 'Work/new.md'), 'coming');
+  a.use();
+  let afterRuns = 0;
+  const runSync = () => new SyncService(a.ctx, {
+    deviceName: 'a', manual: true, target: { kind: 'folder', path: root }, box: a.box,
+    afterRun: async () => { afterRuns++; return false; },
+    remote: () => storageFolder(),
+  });
+  try {
+    // Unknown unreadable file: lastSyncAt, afterRun and phone sync all run.
+    mount.hidden = join(root, 'Work/new.md');
+    await type(a, 'other.md', 'for phone');
+    const s1 = must(await runSync().syncNow());
+    expect(s1).toMatchObject({ status: 'idle', lastSyncAt: expect.any(String) as string, problem: { message: expect.stringContaining('Work/new.md') as string } });
+    expect(afterRuns).toBe(1);
+    await phone.sync();
+    expect(await text(phone, 'other.md')).toBe('for phone');
+    // Known unreadable file, unchanged here: phone sync still runs.
+    mount.hidden = join(root, note);
+    await type(a, 'other.md', 'for phone 2');
+    const s2 = must(await runSync().syncNow());
+    expect(s2).toMatchObject({ status: 'idle', lastSyncAt: expect.any(String) as string, problem: { message: expect.stringContaining(note) as string } });
+    await phone.sync();
+    expect(await text(phone, 'other.md')).toBe('for phone 2');
+    // Known unreadable file, changed here: phone sync waits without failing or looping.
+    await type(a, note, 'edited while hidden');
+    await type(a, 'other.md', 'waits for phone');
+    const s3 = must(await runSync().syncNow());
+    expect(s3).toMatchObject({ status: 'idle', lastSyncAt: expect.any(String) as string, problem: { message: expect.stringContaining(note) as string } });
+    await phone.sync();
+    expect(await text(phone, 'other.md')).toBe('for phone 2');
+  } finally { mount.hidden = ''; }
+});
+
+test('automatic sync over a pretended hour stays calm with a subfolder, a ghost name or away phone files', async () => {
+  await oneNote();
+  const root = storage();
+  const hour = async (prepare: () => Promise<void>, cleanup: () => Promise<void>) => {
+    await prepare();
+    const realTimer = globalThis.setTimeout;
+    vi.useFakeTimers();
+    try {
+      a.use();
+      const t0 = Date.now();
+      let runs = 0, busy = false;
+      const seen: string[] = [];
+      const sync = new SyncService(a.ctx, {
+        deviceName: 'a', target: { kind: 'folder', path: root }, box: a.box, settle: 1,
+        remote: () => { runs++; return storageFolder(); },
+        onChange: state => { if (state.status === 'idle') seen.push(state.problem?.message ?? ''); },
+      });
+      const realSync = sync.syncNow.bind(sync);
+      sync.syncNow = (...args) => {
+        busy = true;
+        return realSync(...args).finally(() => { busy = false; });
+      };
+      const settle = async () => {
+        for (let n = 0; n < 200 && busy; n++) {
+          await vi.advanceTimersByTimeAsync(1);
+          await new Promise(resolve => realTimer(resolve, 1));
+        }
+        expect(busy).toBe(false);
+      };
+      sync.start();
+      await settle();
+      // Check 2 s after each run (would fire any 1.5 s self-retrigger), then jump to each 10-minute mark.
+      for (let i = 1; i <= 6; i++) {
+        await vi.advanceTimersByTimeAsync(2000);
+        await settle();
+        await vi.advanceTimersByTimeAsync(Math.max(0, t0 + i * 600_000 - Date.now()));
+        await settle();
+      }
+      sync.stop();
+      return { runs, state: await sync.getSyncState(), seen };
+    } finally {
+      vi.useRealTimers();
+      await cleanup();
+    }
+  };
+  // (a) Subfolder beside the zips: ignored, no problem, 7 runs (start + 6 every 10 min).
+  const sub = join(root + ' phone', 'extra');
+  const withSub = await hour(() => fs.mkdir(sub, { recursive: true }).then(() => undefined), () => fs.rm(sub, { recursive: true, force: true }));
+  expect(withSub.runs).toBe(7);
+  expect(withSub.state).toMatchObject({ status: 'idle', problem: null, lastSyncAt: expect.any(String) as string });
+  // (b) One name listed forever: 7 runs, says it once per state, never stuck on Waiting.
+  const forever = join(root, 'Work/forever.md');
+  const withGhost = await hour(
+    async () => { await fs.writeFile(forever, 'waiting'); mount.hidden = forever; },
+    async () => { mount.hidden = ''; await fs.rm(forever, { force: true }); },
+  );
+  expect(withGhost.runs).toBe(7);
+  expect(withGhost.state).toMatchObject({ status: 'idle', progress: undefined, lastSyncAt: expect.any(String) as string, problem: { message: '1 file is not here yet: Work/forever.md. It comes with the next sync.' } });
+  // (c) Phone files away: 7 runs (no 1.5 s loop), says so, desk itself stays idle with lastSyncAt.
+  const withAway = await hour(async () => { mount.hidden = place('phone'); }, async () => { mount.hidden = ''; });
+  expect(withAway.runs).toBe(7);
+  expect(withAway.state).toMatchObject({ status: 'idle', progress: undefined, lastSyncAt: expect.any(String) as string, problem: { message: 'The phone files cannot be reached now. Try again in a minute.' } });
+});
+
+test('ordinary removal and rename from another device finish in one press (no pause on rename)', async () => {
+  await start(async () => {
+    await type(a, 'Work/keep.md', '---\nid: keep-1\ndate: 2026-01-01\n---\nhello\n');
+    await type(a, 'Work/drop.md', '---\nid: drop-1\ndate: 2026-01-01\n---\nbye\n');
+  });
+  const pause = vi.spyOn(StorageWait.prototype, 'pause');
+  try {
+    // Rename on a (same agreed bytes under a new name): b syncs in one press with 0 pause.
+    const body = (await text(a, 'Work/keep.md'))!;
+    await type(a, 'Work/renamed.md', body);
+    await fs.rm(join(a.ctx.root, 'Work/keep.md'));
+    await a.sync();
+    pause.mockClear();
+    expect((await b.sync()).status).toBe('idle');
+    expect(pause).not.toHaveBeenCalled();
+    expect(await text(b, 'Work/keep.md')).toBeNull();
+    expect(await text(b, 'Work/renamed.md')).toBe(body);
+    // Removal on a: b syncs in one press with one pause (up to 30 s for fresh trash).
+    await fs.rm(join(a.ctx.root, 'Work/drop.md'));
+    await a.sync();
+    pause.mockClear();
+    expect((await b.sync()).status).toBe('idle');
+    expect(pause).toHaveBeenCalledTimes(1);
+    expect(pause.mock.calls[0]![0]).toBeLessThanOrEqual(30_000);
+    expect(await text(b, 'Work/drop.md')).toBeNull();
+  } finally { pause.mockRestore(); }
 });
 
 test('one minute covers all the rounds, scans and phone stamps together', async () => {

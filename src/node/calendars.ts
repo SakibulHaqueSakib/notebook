@@ -78,10 +78,23 @@ async function load(ctx: FileContext): Promise<Kept[]> {
 async function save(ctx: FileContext, calendars: Kept[]): Promise<void> {
   await atomicWrite(stateFile(ctx), Buffer.from(JSON.stringify({ version: 1, calendars })), undefined, false, undefined, 0o600);
 }
+/** The links of this folder, out of `all`. A desk that was moved takes its links with it. */
+async function ownOf(ctx: FileContext, all: Kept[]): Promise<Kept[]> {
+  const own: Kept[] = [];
+  for (const one of all) {
+    if (one.root !== ctx.root) {
+      // The folder it was written in is still this desk, and is not this one: the link stays with it.
+      if (await realOf(one.root) !== await realOf(ctx.root) && await openWorkspace(one.root).then((desk) => desk.deskId === ctx.deskId, () => false)) continue;
+      one.root = ctx.root;
+    }
+    own.push(one);
+  }
+  return own;
+}
 /** Under the desk lock, after sync confirmed the removal and saved the old version. */
 export async function forgetCalendar(ctx: FileContext, id: string): Promise<void> {
-  const all = await load(ctx);
-  const kept = all.filter(one => one.id !== id || one.root !== ctx.root);
+  const all = await load(ctx), own = new Set(await ownOf(ctx, all));
+  const kept = all.filter(one => one.id !== id || !own.has(one));
   if (kept.length !== all.length) await save(ctx, kept);
 }
 
@@ -95,19 +108,6 @@ export function calendarService({ context, device, changed, secrets, worker, lim
   limits?: LinkLimits;
 }) {
   // What follows with `ctx` is called inside `withLock(ctx.deskId)` when it writes.
-  /** The links of this folder, out of `all`. A desk that was moved takes its links with it. */
-  async function ownOf(ctx: FileContext, all: Kept[]): Promise<Kept[]> {
-    const own: Kept[] = [];
-    for (const one of all) {
-      if (one.root !== ctx.root) {
-        // The folder it was written in is still this desk, and is not this one: the link stays with it.
-        if (await realOf(one.root) !== await realOf(ctx.root) && await openWorkspace(one.root).then((desk) => desk.deskId === ctx.deskId, () => false)) continue;
-        one.root = ctx.root;
-      }
-      own.push(one);
-    }
-    return own;
-  }
   async function fileOf(ctx: FileContext, id: string): Promise<{ file: CalendarFile | null; raw: Buffer } | null> {
     const data = await readBytes(ctx.root, calendarPath(id));
     return data && { file: parseCalendarFile(calendarPath(id), data.bytes.toString('utf8')), raw: data.bytes };
